@@ -193,6 +193,14 @@ void Document::remove(Id id)
 Id Document::duplicate(Id id)
 {
     if (!scene.find(id)) return 0;
+    const Id copy = copySubtree(id);
+    touch();
+    commit();
+    return copy;
+}
+
+Id Document::copySubtree(Id id)
+{
     std::map<Id, Id> renamed;
     std::vector<Entity> copies;
     for (const auto& e : scene.entities) {
@@ -200,15 +208,76 @@ Id Document::duplicate(Id id)
         renamed[e.id] = newId();
         copies.push_back(e);
     }
+    const bool instance = !scene.find(id)->prefab.empty();
+    const auto remap = [&](Id& target) {
+        if (const auto it = renamed.find(target); it != renamed.end()) target = it->second;
+    };
     for (auto& c : copies) {
         if (c.id == id) c.name += " copy";
         c.id = renamed.at(c.id);
-        if (renamed.count(c.parent)) c.parent = renamed.at(c.parent);
+        remap(c.parent);
+        if (c.trigger) remap(c.trigger->target); // references inside the copy stay inside it
+        if (c.script) remap(c.script->target);
+        if (!instance) c.prefabPart = false; // a copy taken out of an instance is the user's own
     }
     scene.entities.insert(scene.entities.end(), copies.begin(), copies.end());
+    return renamed.at(id);
+}
+
+void Document::makePrefab(Id id, const std::string& name)
+{
+    const std::string path = savePrefab(project, scene, id, name);
+    scene.find(id)->prefab = path;
+    for (auto& e : scene.entities)
+        if (isDescendant(e.id, id)) e.prefabPart = true;
     touch();
     commit();
-    return renamed.at(id);
+}
+
+Id Document::addPrefab(const std::string& path, Id parent)
+{
+    const Id id = instantiatePrefab(scene, loadPrefab(project, path), path, parent);
+    touch();
+    commit();
+    return id;
+}
+
+int Document::applyToPrefab(Id instance)
+{
+    const Entity* e = scene.find(instance);
+    if (!e || e->prefab.empty()) throw std::runtime_error("That entity is not a prefab instance.");
+    const std::string path = e->prefab;
+    const auto slash = path.find_last_of('/');
+    savePrefab(project, scene, instance, path.substr(slash + 1, path.find_last_of('.') - slash - 1));
+    return updateFromPrefab(path);
+}
+
+int Document::updateFromPrefab(const std::string& path)
+{
+    const int count = updateInstances(scene, loadPrefab(project, path), path);
+    touch();
+    commit();
+    return count;
+}
+
+void Document::makePool(Id id, int copies)
+{
+    Entity* original = scene.find(id);
+    if (!original) return;
+    if (original->tag.empty()) original->tag = original->name;
+    original->enabled = false;
+    const std::string name = original->name;
+    const std::string prefab = original->prefab;
+    const Id parent = original->parent;
+    for (int i = 0; i < copies; i++) {
+        const Id copy = copySubtree(id); // may move `original`
+        Entity* added = scene.find(copy);
+        added->name = name + " " + std::to_string(i + 2);
+        added->prefab = prefab;
+        added->parent = parent;
+    }
+    touch();
+    commit();
 }
 
 bool Document::reparent(Id id, Id parent)

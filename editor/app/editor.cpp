@@ -90,6 +90,16 @@ void shortcuts(Editor& e)
     }
 }
 
+// Runs a document operation, showing its message if it cannot be done.
+void attempt(Editor& e, const std::function<void()>& action)
+{
+    try {
+        action();
+    } catch (const std::exception& error) {
+        e.log(error.what());
+    }
+}
+
 void addMenu(Editor& e, Id parent)
 {
     struct Item { const char* name; NewEntity kind; };
@@ -102,6 +112,14 @@ void addMenu(Editor& e, Id parent)
     for (const auto& item : items) {
         if (item.kind == NewEntity::Sprite) ImGui::SeparatorText("2D");
         if (ImGui::MenuItem(item.name)) e.addEntity(item.kind, parent);
+    }
+    ImGui::Separator();
+    if (ImGui::BeginMenu("Prefab")) {
+        const auto files = prefabFiles(e.doc.project);
+        if (files.empty()) ImGui::TextDisabled("Right-click an entity to save one.");
+        for (const auto& path : files)
+            if (ImGui::MenuItem(path.c_str())) attempt(e, [&] { e.selected = e.doc.addPrefab(path, parent); });
+        ImGui::EndMenu();
     }
 }
 
@@ -232,6 +250,7 @@ void projectManager(Editor& e)
     static int kind = 1;
     ImGui::RadioButton("2D platformer (sample game)", &kind, 1); // one per line: the window is narrow
     ImGui::RadioButton("3D first-person (sample game)", &kind, 2);
+    ImGui::RadioButton("Scripted 2D game (sample)", &kind, 4);
     ImGui::RadioButton("Benchmark scenes (to measure)", &kind, 3);
     ImGui::RadioButton("Empty 3D scene", &kind, 0);
     ImGui::BeginDisabled(name.empty() || folder.empty());
@@ -274,6 +293,9 @@ void hierarchy(Editor& e)
 
     // Structural edits are applied after the tree is drawn.
     std::function<void()> pending;
+    static Id prefabSource = 0;
+    static std::string prefabName;
+    bool askPrefab = false;
     const auto row = [&](const Entity& entity, ImGuiTreeNodeFlags flags) {
         const Id id = entity.id;
         if (e.selected == id) flags |= ImGuiTreeNodeFlags_Selected;
@@ -304,6 +326,23 @@ void hierarchy(Editor& e)
             }
             if (ImGui::MenuItem("Duplicate")) pending = [&e] { duplicateSelected(e); };
             if (ImGui::MenuItem("Delete")) pending = [&e] { deleteSelected(e); };
+            ImGui::Separator();
+            if (ImGui::MenuItem("Save as prefab...")) {
+                prefabSource = id;
+                prefabName = entity.name;
+                askPrefab = true;
+            }
+            if (!entity.prefab.empty()) {
+                if (ImGui::MenuItem("Apply to the prefab and its instances"))
+                    pending = [&e, id] {
+                        attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.applyToPrefab(id)) + " instance(s)."); });
+                    };
+                if (ImGui::MenuItem("Reload instances from the prefab"))
+                    pending = [&e, path = entity.prefab] {
+                        attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.updateFromPrefab(path)) + " instance(s)."); });
+                    };
+            }
+            if (ImGui::MenuItem("Make a pool of 8")) pending = [&e, id] { attempt(e, [&] { e.doc.makePool(id, 7); }); };
             ImGui::EndPopup();
         }
         ImGui::PopID();
@@ -344,6 +383,19 @@ void hierarchy(Editor& e)
         ImGui::EndDragDropTarget();
     }
     if (pending) pending();
+    if (askPrefab) ImGui::OpenPopup("Save prefab");
+    if (ImGui::BeginPopupModal("Save prefab", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::InputText("Name", &prefabName);
+        ImGui::BeginDisabled(prefabName.empty());
+        if (ImGui::Button("Save")) {
+            attempt(e, [&] { e.doc.makePrefab(prefabSource, prefabName); });
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
     ImGui::End();
 }
 
@@ -629,6 +681,7 @@ void Editor::newProject(const fs::path& folder, const std::string& name, Project
         if (kind == ProjectTemplate::Platformer) createPlatformerProject(folder, name);
         else if (kind == ProjectTemplate::FirstPerson) createFirstPersonProject(folder, name);
         else if (kind == ProjectTemplate::Benchmark) createBenchmarkProject(folder, name);
+        else if (kind == ProjectTemplate::Gameplay) createGameplayProject(folder, name);
         else createProject(folder, name);
         openProject(folder / "project.p2proj");
     } catch (const std::exception& error) {
@@ -897,6 +950,8 @@ void Editor::frame(float dt)
         cookedRevision = doc.revision();
         static std::string lastError;
         const std::string error = preview.rebuild(doc, cache);
+        // Editing views do not step the world, so a scene's fade-in would stay black.
+        if (!playing && preview.world()) preview.mutableWorld()->fade = 0;
         if (playing && error.empty()) { // an edit during Play restarts the scene
             play.reset();
             play.scene(*preview.world());

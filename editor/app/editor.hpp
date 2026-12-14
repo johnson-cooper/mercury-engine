@@ -67,7 +67,7 @@ enum class Tool { Select, Paint, Erase, Rect };
 
 enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report };
 
-enum class ProjectTemplate { Empty, Platformer, FirstPerson, Benchmark };
+enum class ProjectTemplate { Empty, Platformer, FirstPerson, Benchmark, Gameplay };
 
 struct Editor {
     SDL_Window* window = nullptr;

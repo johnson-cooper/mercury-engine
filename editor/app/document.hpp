@@ -40,6 +40,16 @@ public:
     bool reparent(Id id, Id parent); // false if it would create a cycle
     bool isDescendant(Id id, Id ancestor) const;
 
+    // Prefabs. Each throws std::runtime_error with a readable message.
+    void makePrefab(Id id, const std::string& name); // the entity becomes its first instance
+    Id addPrefab(const std::string& path, Id parent);
+    // Writes the instance back to its prefab, then updates this scene's others.
+    int applyToPrefab(Id instance);
+    int updateFromPrefab(const std::string& path);
+    // Disabled copies for scripts to spawn, all with the entity's tag (its name
+    // if it has none). The entity is disabled too: it is one of the pool.
+    void makePool(Id id, int copies);
+
     // Autosave sits beside the scene; recover() replaces the scene with it.
     void autosave() const;
     bool hasAutosave() const;
@@ -47,6 +57,7 @@ public:
     void discardAutosave() const;
 
 private:
+    Id copySubtree(Id id); // no undo step
     std::filesystem::path autosavePath() const;
     void adopt(Scene loaded, std::string path);
     void restore(const std::string& json);

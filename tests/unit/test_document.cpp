@@ -89,6 +89,51 @@ static void scenes(const fs::path& dir)
     CHECK(d.scenePath == "scenes/level.p2scene" && d.scene.entities.size() == 5);
 }
 
+// Prefab and pool operations are single undo steps that keep references inside.
+static void prefabs(const fs::path& dir)
+{
+    p2e::createProject(dir, "Prefabs");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    d.newScene("yard", true);
+    const p2e::Id coin = d.add(p2e::NewEntity::Collectible, 0);
+    d.scene.find(coin)->name = "Coin";
+    d.makePrefab(coin, "coin");
+    CHECK(d.scene.find(coin)->prefab == "prefabs/coin.p2prefab");
+    const p2e::Id other = d.addPrefab("prefabs/coin.p2prefab", 0);
+    CHECK(d.scene.entities.size() == 2 && d.scene.find(other)->prefab == d.scene.find(coin)->prefab);
+
+    d.scene.find(coin)->trigger->halfSize = {30, 30};
+    d.touch();
+    CHECK(d.applyToPrefab(coin) == 2 && d.scene.find(other)->trigger->halfSize[0] == 30);
+    d.undo();
+    CHECK(d.scene.find(other)->trigger->halfSize[0] != 30);
+
+    d.makePool(other, 7);
+    CHECK(d.scene.entities.size() == 9);
+    int pooled = 0;
+    for (const auto& e : d.scene.entities) pooled += !e.enabled && e.tag == "Coin" && !e.prefab.empty();
+    CHECK(pooled == 8);
+    CHECK(p2e::cook(d.project, d.scene, nullptr, d.scenePath).blockers.empty());
+    d.undo();
+    CHECK(d.scene.entities.size() == 2 && d.scene.find(other)->enabled);
+
+    const p2e::Id gate = d.add(p2e::NewEntity::Sprite, 0);
+    const p2e::Id lever = d.add(p2e::NewEntity::Collectible, gate);
+    d.scene.find(lever)->trigger->target = gate;
+    const p2e::Id copy = d.duplicate(gate);
+    for (const auto& e : d.scene.entities)
+        if (e.parent == copy) CHECK(e.trigger->target == copy);
+
+    bool refused = false;
+    try {
+        d.applyToPrefab(gate); // not an instance
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    CHECK(refused);
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -136,6 +181,7 @@ int main()
     gsBudget(dir);
     fs::remove_all(dir);
     scenes(dir);
+    prefabs(dir / "prefabs");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

@@ -121,6 +121,113 @@ bool tilemap(Editor& e, Tilemap& map)
     return changed || edited;
 }
 
+// A choice among this scene's entities that pass `want`.
+bool entityCombo(Editor& e, const char* label, const char* none, Id& value)
+{
+    const Entity* current = e.doc.scene.find(value);
+    bool changed = false;
+    if (ImGui::BeginCombo(label, current ? current->name.c_str() : none)) {
+        if (ImGui::Selectable(none, value == 0)) {
+            value = 0;
+            changed = true;
+        }
+        for (const auto& other : e.doc.scene.entities) {
+            ImGui::PushID(static_cast<int>(other.id));
+            if (ImGui::Selectable(other.name.c_str(), other.id == value)) {
+                value = other.id;
+                changed = true;
+            }
+            ImGui::PopID();
+        }
+        ImGui::EndCombo();
+    }
+    return changed;
+}
+
+bool script(Editor& e, Script& s)
+{
+    bool changed = ImGui::InputText("Behaviour", &s.behaviour);
+    if (e.scripts.count()) {
+        if (ImGui::BeginCombo("Registered", e.scripts.has(s.behaviour) ? s.behaviour.c_str() : "(choose)")) {
+            for (std::uint32_t i = 0; i < e.scripts.count(); i++) {
+                const char* name = e.scripts.behaviours()[i].name;
+                if (ImGui::Selectable(name, s.behaviour == name)) {
+                    s.behaviour = name;
+                    changed = true;
+                }
+            }
+            ImGui::EndCombo();
+        }
+        if (!s.behaviour.empty() && !e.scripts.has(s.behaviour)) ImGui::TextDisabled("No script registers this name.");
+    } else if (ImGui::Button(e.scripts.building() ? "Compiling..." : "Compile scripts") && !e.scripts.building()) {
+        e.scripts.ready(e.doc.project, [&e](const std::string& line) { e.log(line); });
+    }
+    changed |= ImGui::DragFloat4("Parameters", s.params.data(), 0.1f);
+
+    // One reference at most: choosing one clears the others.
+    if (entityCombo(e, "Entity##ref", "None", s.target)) {
+        if (s.target) s.scene.clear(), s.sound = 0;
+        changed = true;
+    }
+    if (ImGui::BeginCombo("Scene##ref", s.scene.empty() ? "None" : s.scene.c_str())) {
+        if (ImGui::Selectable("None", s.scene.empty())) s.scene.clear(), changed = true;
+        for (const auto& path : e.doc.project.sceneFiles()) {
+            if (ImGui::Selectable(path.c_str(), path == s.scene)) {
+                s.scene = path;
+                s.target = 0;
+                s.sound = 0;
+                changed = true;
+            }
+        }
+        ImGui::EndCombo();
+    }
+    if (assetCombo(e, "Sound##ref", AssetType::Sound, s.sound)) {
+        if (s.sound) s.target = 0, s.scene.clear();
+        changed = true;
+    }
+    return changed;
+}
+
+bool keyframes(KeyframeAnimation& a, bool flat)
+{
+    bool changed = ImGui::Checkbox("Loops", &a.loop);
+    ImGui::SameLine();
+    changed |= ImGui::Checkbox("Starts playing", &a.autoplay);
+    std::size_t remove = a.keys.size();
+    for (std::size_t i = 0; i < a.keys.size(); i++) {
+        Keyframe& k = a.keys[i];
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Separator();
+        ImGui::BeginDisabled(i == 0); // the first key is at time 0
+        const float after = i ? a.keys[i - 1].time : 0.0f;
+        const float before = i + 1 < a.keys.size() ? a.keys[i + 1].time : 3600.0f;
+        changed |= ImGui::DragFloat("Time (s)", &k.time, 0.02f, after, before, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::EndDisabled();
+        if (flat) {
+            changed |= ImGui::DragFloat2("Offset (px)", k.offset.data(), 1.0f);
+            changed |= ImGui::DragFloat("Turn", &k.rotation[2], 1.0f);
+            changed |= ImGui::DragFloat2("Scale##key", k.scale.data(), 0.02f);
+        } else {
+            changed |= ImGui::DragFloat3("Offset (m)", k.offset.data(), 0.05f);
+            changed |= ImGui::DragFloat3("Turn", k.rotation.data(), 1.0f);
+            changed |= ImGui::DragFloat3("Scale##key", k.scale.data(), 0.02f);
+        }
+        if (i && ImGui::SmallButton("Remove key")) remove = i;
+        ImGui::PopID();
+    }
+    if (remove < a.keys.size()) {
+        a.keys.erase(a.keys.begin() + static_cast<std::ptrdiff_t>(remove));
+        changed = true;
+    }
+    if (ImGui::Button("Add key")) {
+        Keyframe next = a.keys.empty() ? Keyframe{} : a.keys.back();
+        next.time = a.keys.empty() ? 0.0f : next.time + 1.0f;
+        a.keys.push_back(next);
+        changed = true;
+    }
+    return changed;
+}
+
 bool entityComponents(Editor& e, Entity& entity)
 {
     bool changed = false;
@@ -228,9 +335,9 @@ bool entityComponents(Editor& e, Entity& entity)
     }
     if (component(e, "Trigger", entity.trigger)) {
         Trigger& t = *entity.trigger;
-        static const char* const kinds[] = {"Collectible", "Hazard", "Level exit", "Switch"};
+        static const char* const kinds[] = {"Collectible", "Hazard", "Level exit", "Switch", "Script only"};
         int kind = static_cast<int>(t.kind) - 1;
-        if (ImGui::Combo("Kind", &kind, kinds, 4)) {
+        if (ImGui::Combo("Kind", &kind, kinds, 5)) {
             t.kind = static_cast<TriggerKind>(kind + 1);
             changed = true;
         }
@@ -276,7 +383,7 @@ bool entityComponents(Editor& e, Entity& entity)
             if (t.text.size() >= P2E_TEXT_CAPACITY) t.text.resize(P2E_TEXT_CAPACITY - 1);
             changed = true;
         }
-        ImGui::TextDisabled("{c} collected, {t} total");
+        ImGui::TextDisabled("{c} collected, {t} total, {v0} variable 0");
         changed |= ImGui::DragFloat("Glyph size", &t.size, 0.5f, 4.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
         changed |= colorEdit("Color##text", t.color);
         changed |= ImGui::DragInt("Layer##text", &t.layer);
@@ -284,6 +391,8 @@ bool entityComponents(Editor& e, Entity& entity)
     }
     if (component(e, "CameraFollow", entity.cameraFollow)) ImGui::TextDisabled("The 2D camera follows this entity.");
     if (component(e, "Spin", entity.spin)) changed |= ImGui::DragFloat3("Degrees/s", entity.spin->degreesPerSecond.data(), 1.0f);
+    if (component(e, "Script", entity.script)) changed |= script(e, *entity.script);
+    if (component(e, "Keyframes", entity.keyframes)) changed |= keyframes(*entity.keyframes, entity.is2D());
     return changed;
 }
 
@@ -325,6 +434,7 @@ void drawInspector(Editor& e)
         changed |= ImGui::InputText("Name", &e.doc.scene.name);
         changed |= colorEdit("Clear color", e.doc.scene.clearColor);
         changed |= assetCombo(e, "Music", AssetType::Sound, e.doc.scene.music);
+        changed |= ImGui::DragFloat("Fade (s)", &e.doc.scene.fade, 0.02f, 0.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
                                        [](const Entity& each) { return each.mesh.has_value(); });
         if (three) {
@@ -350,6 +460,9 @@ void drawInspector(Editor& e)
     } else {
         changed |= ImGui::InputText("Name", &entity->name);
         changed |= ImGui::Checkbox("Enabled", &entity->enabled);
+        changed |= ImGui::InputText("Tag", &entity->tag);
+        if (!entity->prefab.empty()) ImGui::TextDisabled("Instance of %s", entity->prefab.c_str());
+        if (entity->prefabPart) ImGui::TextDisabled("Part of a prefab instance");
         changed |= entityComponents(e, *entity);
 
         ImGui::Separator();
@@ -377,6 +490,12 @@ void drawInspector(Editor& e)
             item("PointLight", entity->light);
             item("FpsPlayer", entity->fpsPlayer);
             item("Collider", entity->collider);
+            item("Script", entity->script);
+            if (ImGui::MenuItem("Keyframes", nullptr, false, !entity->keyframes)) {
+                entity->keyframes.emplace();
+                entity->keyframes->keys = {Keyframe{}, Keyframe{1.0f}};
+                changed = true;
+            }
             ImGui::EndPopup();
         }
     }
