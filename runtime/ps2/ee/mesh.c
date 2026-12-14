@@ -47,7 +47,8 @@ static uint32_t constant_flags, constant_color;
 static int constant_textured; // -1: nothing built yet
 #ifndef P2E_EE_ONLY
 // VIF1 lists that draw every batch of a mesh unclipped, built on first use.
-// Meshes and streams never change, so a list lasts as long as the PAK.
+// A list points into the mesh data, so it lasts as long as the scene: the next
+// scene's group is read over the same memory.
 static qword_t lists[LIST_QW] __attribute__((aligned(64)));
 static struct { uint16_t at, qwc; } built[P2E_MAX_ASSETS][2]; // unlit, lit
 static unsigned lists_used;
@@ -57,6 +58,11 @@ static unsigned lists_used;
 const char *mesh_init(const P2ePak *data)
 {
     pak = data;
+#ifndef P2E_EE_ONLY
+    // Between frames, so VIF1 is not reading them. Rebuilt on first use.
+    memset(built, 0, sizeof built);
+    lists_used = 0;
+#endif
     for (unsigned a = 0; a < data->header->asset_count; ++a) {
         if (data->entries[a].type != P2E_ASSET_MESH) continue;
         const P2eMeshHeader *h = p2e_pak_blob(data, a);
