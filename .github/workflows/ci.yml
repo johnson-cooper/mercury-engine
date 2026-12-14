@@ -1,9 +1,7 @@
-# Builds and tests the desktop tools and the PS2 runtime; on a version tag, attaches
-# the editor packages to a draft release. No emulator runs here: a console program
-# that builds has not been shown to work.
-#
-# Status: written but never run (the repository has not been pushed). Only the Windows
-# desktop build has ever been compiled; see docs/CI.md.
+# Builds and tests the desktop tools and the PS2 runtime, and looks for memory errors
+# and leaks on Linux; on a version tag, attaches the editor packages to a draft release.
+# No emulator runs here: a console program that builds has not been shown to work.
+# See docs/CI.md.
 name: CI
 
 on:
@@ -49,6 +47,40 @@ jobs:
             build/mercury-engine-*.tar.gz
           if-no-files-found: error
 
+  # AddressSanitizer, UBSan and LeakSanitizer over the tests and a long editor session
+  # with a scripted game playing.
+  sanitizers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake ninja-build xvfb libgl1-mesa-dri \
+            libx11-dev libxext-dev libxrandr-dev libxcursor-dev libxfixes-dev libxi-dev libxss-dev \
+            libxtst-dev libxkbcommon-dev libgl1-mesa-dev libegl1-mesa-dev libdbus-1-dev libudev-dev
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DP2E_ASAN=ON
+      - run: cmake --build build
+      - run: ctest --test-dir build --output-on-failure
+      - name: Play for five minutes of game time
+        env:
+          SDL_AUDIODRIVER: dummy
+          ASAN_OPTIONS: detect_leaks=1:fast_unwind_on_malloc=0
+          UBSAN_OPTIONS: halt_on_error=1:print_stacktrace=1
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/lsan.supp
+        run: |
+          build/p2cook new "$RUNNER_TEMP/lantern" Lantern gameplay
+          xvfb-run -a -s "-screen 0 1280x800x24" build/editor/mercury-engine "$RUNNER_TEMP/lantern/project.p2proj" \
+            --scene scenes/garden.p2scene --play --frames 18000 --screenshot "$RUNNER_TEMP/play.png"
+      - name: Edit, undo and save
+        env:
+          SDL_AUDIODRIVER: dummy
+          LSAN_OPTIONS: suppressions=${{ github.workspace }}/tests/lsan.supp
+        run: |
+          xvfb-run -a -s "-screen 0 1280x800x24" build/editor/mercury-engine "$RUNNER_TEMP/lantern/project.p2proj" \
+            --scene scenes/garden.p2scene --tool paint --brush 2 --drag 500,300,700,300 --undo 1 --save \
+            --screenshot "$RUNNER_TEMP/edit.png"
+
   ps2:
     runs-on: windows-latest
     env:
@@ -73,7 +105,7 @@ jobs:
 
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: [desktop, ps2]
+    needs: [desktop, ps2, sanitizers]
     runs-on: ubuntu-latest
     permissions:
       contents: write

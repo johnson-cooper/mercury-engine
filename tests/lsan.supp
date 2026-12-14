@@ -1,0 +1,8 @@
+# Allocations that system libraries keep until exit; nothing of this engine.
+leak:libGLX
+leak:libGL.so
+leak:_dri.so
+leak:libgallium
+leak:libLLVM
+leak:libX11
+leak:libdbus
