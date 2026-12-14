@@ -8,34 +8,60 @@
 #include <kernel.h>
 #include <timer.h>
 
-// The stream gets the device between chunks.
-enum { CHUNK = 32 * 1024 };
+// The stream gets the device between chunks. Positions in the PAK are multiples
+// of 2048 and so is this, so a disc is read in whole sectors.
+enum { CHUNK = 32 * 1024, READ_TRIES = 3 };
 
 static unsigned char data[P2E_MAX_PAK_BYTES] ALIGNED(64);
 static uint32_t group_base, group_offset, group_size, group_scene;
 static char message[160];
 
+// Opens GAME.PAK at `position` and reports its length. The stream stays off.
+static const char *open_at(int *fd, off_t *end, uint32_t position)
+{
+    const char *error = boot_open_pak(fd);
+    if (error) return error;
+    *end = lseek(*fd, 0, SEEK_END);
+    if (*end < 0 || (uint64_t)*end > P2E_MAX_FILE_BYTES ||
+        lseek(*fd, position, SEEK_SET) != (off_t)position) {
+        close(*fd);
+        *fd = -1;
+        return "Unreadable or oversized GAME.PAK";
+    }
+    return NULL;
+}
+
 // Fills `to` with [offset, offset + size) of the file, and reports its length.
+// A failed read reopens the file, a bounded number of times.
 static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t *length)
 {
-    int fd;
+    int fd = -1;
+    off_t end = -1;
     audio_lock(1);
-    const char *error = boot_open_pak(&fd);
-    off_t end = error ? -1 : lseek(fd, 0, SEEK_END);
-    if (!error && (end < 0 || (uint64_t)end > P2E_MAX_FILE_BYTES ||
-                   lseek(fd, offset, SEEK_SET) != (off_t)offset))
-        error = "Unreadable or oversized GAME.PAK";
+    const char *error = open_at(&fd, &end, offset);
     audio_lock(0);
     uint32_t done = 0;
+    unsigned failures = 0;
     while (!error && done < size) {
         uint32_t bytes = size - done > CHUNK ? CHUNK : size - done;
         audio_lock(1);
         ssize_t n = read(fd, (unsigned char *)to + done, bytes);
+        if (n > 0) {
+            done += n;
+            failures = 0;
+        } else if (offset + done >= (uint64_t)end) {
+            error = "Incomplete GAME.PAK read";
+        } else if (++failures == READ_TRIES) {
+            error = "GAME.PAK read failed after 3 attempts";
+        } else {
+            printf("P2E read retry offset=%u\n", (unsigned)(offset + done));
+            close(fd);
+            fd = -1;
+            error = open_at(&fd, &end, offset + done);
+        }
         audio_lock(0);
-        if (n <= 0) error = "Incomplete GAME.PAK read";
-        else done += n;
     }
-    if (end >= 0) {
+    if (fd >= 0) {
         audio_lock(1);
         if (close(fd) < 0 && !error) error = "Incomplete GAME.PAK read";
         audio_lock(0);

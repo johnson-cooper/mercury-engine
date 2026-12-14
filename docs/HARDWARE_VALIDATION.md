@@ -223,9 +223,11 @@ GCC, refuses a build with warnings, cooks the platformer and writes
 | File | Content |
 |---|---|
 | `copy-to-device/P2E/` | `game.elf` and `GAME.PAK`: **copy this folder** to the device |
+| `copy-to-device/P2ESTREAM/` | The platformer with 40 s of streamed music and its level change |
+| `disc/` | `P2E.iso` and `P2ESTREAM.iso` |
 | `BUILD.txt` | Build identifier, source commit, tool versions, sizes, hashes, embedded modules |
 | `CHECKLIST.md` | [The checks](../tools/hardware/CHECKLIST.md) to run and record |
-| `PS2SDK-LICENSE.txt`, `build*.log` | Notice for the embedded modules, build output |
+| `PS2SDK-LICENSE.txt`, `MMCEMAN-LICENSE.txt`, `build*.log` | Notices for the embedded modules, build output |
 
 USB: copy `P2E` to the root of a FAT32 or exFAT stick and start
 `mass:/P2E/game.elf` from a homebrew launcher. Memory card: copy `P2E` to the
@@ -240,19 +242,65 @@ The runtime reads the device from `argv[0]` ([boot.c](../runtime/ps2/ee/boot.c))
 |---|---|---|---|
 | `mass:`, `massN:` | reset | embedded `iomanX`, `bdm`, `bdmfs_fatfs`, `usbd`, `usbmass_bd` | beside the ELF, retried for 10 s |
 | `mc0:`, `mc1:` | reset | `rom0:SIO2MAN`, `rom0:MCMAN` | beside the ELF, retried for 10 s |
+| `mmce0:`, `mmce1:` | reset | embedded `iomanX`, `sio2man`, `mmceman`; later `padman`, `mcman`, `mcserv` | beside the ELF, retried for 10 s |
+| `cdrom0:` | **kept** | none; CDVDFSV must answer within 5 s, the drive within 20 s | `cdrom0:\DIR\GAME.PAK;1` beside the ELF, retried for 10 s |
 | `host:`, anything else | **kept** | none | the SDK's launch directory, one attempt |
 
 `host:` is not reset because under ps2link its driver lives on the IOP. All paths
-then load `rom0:SIO2MAN` (once) and `rom0:PADMAN`, and audio loads its two
-embedded modules when sounds are present. The optional save service loads
-`rom0:MCMAN` once and `rom0:MCSERV` on all three paths. A save service
+except MMCE then load `rom0:SIO2MAN` (once) and `rom0:PADMAN`, and audio loads its
+two embedded modules when sounds are present. The optional save service loads
+`rom0:MCMAN` once and `rom0:MCSERV`. An MMCE boot uses PS2SDK's embedded modules
+in place of all four ROM ones. A save service
 failure leaves gameplay available. A boot failure shows the reason, build
 identifier, device, ELF path and PAK path. A reset has a 5 s limit. A single
-blocked IOP call (module load or file open) has no time limit.
+blocked IOP call (module load or file open) has no time limit. A failed PAK read
+reopens the file and tries again, three times in all, then stops with a reason.
+The music stream gives up after 50 failed reads in a row until the scene asks for
+other music.
 
-Unsupported or unknown: disc boot (`cdrom0:` file names are not handled), HDD,
-MX4SIO, MMCE. With `host:` or an unknown device a launcher that leaves its own
-`libsd` resident can still stop audio from starting.
+Unsupported: HDD and MX4SIO. With `host:`, `cdrom0:` or an unknown device a
+launcher that leaves its own `libsd` resident can still stop audio from starting.
+
+### MMCE (SD2PSX, MemCard PRO2 and similar)
+
+**Nothing of the MMCE file system has run anywhere.** PCSX2 emulates no MMCE
+device (its source mentions MMCE only when converting card images), and no
+console has been used.
+
+`mmceman` is the PS2Build package `world/mmceman` (version 2.1, MIT), embedded
+unmodified. Upstream [ps2-mmce/mmceman](https://github.com/ps2-mmce/mmceman) was
+read at commit `7ce3d72b0488396a90b6048a74ccb49dc100d672`; no code was copied and
+the commit the package was built from is not recorded by PS2Build.
+
+- **Order:** IOP reset, `iomanX`, `sio2man`, `mmceman`, then `padman`, `mcman`
+  and `mcserv`. `fileXio` is not loaded: the module imports only `iomanX`, and
+  the runtime's plain `open` reaches `iomanX` devices as it does for `mass:`.
+- **SIO2:** the port is shared with pads and cards. `mmceman` hooks `sio2man` to
+  take turns, and upstream supports only PS2SDK's or SCE's 2.7 and later. In
+  PCSX2, PS2SDK's `sio2man` alone under the ROM `PADMAN` and `MCMAN` worked, but
+  adding `mmceman` left the pad silent and hung the first save. With PS2SDK's
+  whole set everything passed. Whether the ROM set would work on a console is
+  unknown.
+- **Bus sharing:** one file read holds the SIO2 lock for its whole length (32 KiB
+  in a scene load, 8 KiB for the stream), so pad polling waits for it.
+- **Saves:** they always go to the card in slot 1, port 0. An MMCE device in slot
+  1 is also a memory card, so saves go into the virtual card it presents at that
+  moment, on its SD card. The game sends no game ID and never asks the device to
+  switch cards. With the game in slot 2, saves still go to slot 1; an empty slot
+  1 reports no card. As for a memory card boot, the stream pauses its reads
+  during a save.
+
+### Disc
+
+`p2cook export <project> <file.iso> --elf game.elf` writes the image. The IOP is
+not reset: the CDVD modules that the console or a disc loader set up are what
+reads the disc. The runtime waits for the drive to report a disc and be ready,
+selects CD or DVD mode from the type, and reads `GAME.PAK` through the ROM file
+driver. Scene groups and streamed sounds start on 2,048-byte boundaries in the
+PAK and are loaded in 32 KiB chunks; after a music loop the stream's 8 KiB reads
+are no longer sector aligned, which the file driver buffers. Chunks of 32, 64 and
+128 KiB gave the same load times in PCSX2 (12.1 s for nine groups of about
+1.2 MiB, 0.9 to 2.4 s each). Its drive model is not a measurement of a console's.
 
 ### Boot and memory tests (PCSX2 only, 2026-12-14)
 
@@ -275,6 +323,30 @@ node tests/emulator/memory.mjs $p
 | No USB device | `Cannot open GAME.PAK: USB device not ready after 10 s` |
 | 124 KiB stack frame; 300 KiB allocation | `EE stack budget exceeded`; `EE heap budget exceeded` |
 | `P2E_MEMSTATS=0` | Runs, no `P2E mem` lines |
+
+### Disc and MMCE tests (PCSX2 only, 2026-12-14)
+
+```powershell
+node tests/emulator/disc.mjs $p2cook
+node tests/emulator/mmce.mjs $p2cook
+node tests/emulator/saves.mjs $p2cook mmce
+```
+
+| Case | Observed |
+|---|---|
+| ISO, streaming walk | 18 MB PAK, nine group loads, music looped, four saves, 0 underruns, 0 read errors |
+| ISO, platformer | Disc type 0x12 (PS2 CD), frame 300 with a pad |
+| ISO without `GAME.PAK` | `Cannot open GAME.PAK` |
+| Two, then endless failing reads | Both reread; `GAME.PAK read failed after 3 attempts` |
+| `mmce0:`, `mmce1:` | `no MMCE device answered in slot 1` (or 2) `after 10 s` |
+| `mmceman` not loading | `Cannot load the MMCE driver` |
+| MMCE module stack, files from `host:` | Pad, four saves, streaming walk with 0 underruns, and every `saves.mjs` card case |
+
+The last row redirects `mmce0:` file opens to `host:`
+([mmce_stack.c](../tests/emulator/mmce_stack.c)). It tests the modules sharing
+SIO2, not an MMCE device. PCSX2 shows disc and module paths without the backslash
+in its console log; the strings in EE memory have it. No test makes the stream
+give up.
 
 The emulator cannot establish: real module behaviour and timing on either
 processor, spin-up and mount time of real sticks, exFAT and large sticks (only

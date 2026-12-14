@@ -47,6 +47,7 @@ static int save(void)
 {
     // boot_pak_path is either relative to the SDK's cwd or normalized with '/'.
     const char *pak = boot_pak_path(), *slash = strrchr(pak, '/');
+    if (!slash) slash = strrchr(pak, '\\'); // disc paths
     char path[256];
     int len = snprintf(path, sizeof path, "%.*sP2EPERF.TXT", slash ? (int)(slash + 1 - pak) : 0, pak);
     if (len < 0 || len >= (int)sizeof path) return 0;

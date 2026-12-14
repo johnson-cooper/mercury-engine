@@ -7,7 +7,8 @@
 #include "irx_imports.h"
 #include "stream.h"
 
-enum { CORE = 1, MUSIC = 0, DMA = 1, BLOCKS = STREAM_HALF / 16, SPU_CLOCK = 36864000 };
+enum { CORE = 1, MUSIC = 0, DMA = 1, BLOCKS = STREAM_HALF / 16, SPU_CLOCK = 36864000,
+       READ_TRIES = 50 }; // in a row, 100 ms apart, before the music is given up
 
 static unsigned char slots[STREAM_SLOTS][STREAM_HALF] __attribute__((aligned(64)));
 static unsigned char silence[STREAM_HALF] __attribute__((aligned(64)));
@@ -107,7 +108,7 @@ static void reader_thread(void *arg)
 {
     (void)arg;
     static StreamRequest mine;
-    unsigned serving = 0, position = 0;
+    unsigned serving = 0, position = 0, failures = 0;
     int fd = -1;
     for (;;) {
         WaitSema(state);
@@ -121,6 +122,7 @@ static void reader_thread(void *arg)
         SignalSema(state);
         if (changed) {
             position = 0;
+            failures = 0;
             if (fd >= 0) {
                 WaitSema(device);
                 close(fd);
@@ -128,7 +130,7 @@ static void reader_thread(void *arg)
                 fd = -1;
             }
         }
-        if (!mine.size || full) {
+        if (!mine.size || full || failures == READ_TRIES) {
             DelayThread(10000);
             continue;
         }
@@ -161,12 +163,14 @@ static void reader_thread(void *arg)
         SignalSema(device);
 
         if (filled != STREAM_HALF) {
+            ++failures;
             WaitSema(state);
             ++counters.read_errors;
             SignalSema(state);
             DelayThread(100000);
             continue;
         }
+        failures = 0;
         WaitSema(state);
         if (serving == generation) {
             wraps[slot] = ends;

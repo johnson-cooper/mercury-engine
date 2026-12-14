@@ -70,6 +70,22 @@ On 2026-12-14 in private PCSX2 with `host:` boot the IOP module reported
 and its buffers took about 87 KiB. A USB boot reported 1,089,792 free. The EE
 image grew by about 20 KiB. These are emulator samples, not console results.
 
+## Disc and MMCE boot
+
+Measured 2026-12-14 against the build before them, same staged configuration and
+GCC. The loaded image and IOP figures are PCSX2 samples.
+
+| Quantity | Before | After |
+|---|---:|---:|
+| ELF file with debug info | 1,693,736 | 1,849,116 |
+| ELF file stripped | 408,000 | 552,640 |
+| EE text / data / BSS | 280,944 / 126,060 / 10,377,220 | 285,496 / 266,044 / 10,377,316 |
+| IOP free, `host:` or disc boot | 1,433,600 | 1,433,600 |
+| IOP free, MMCE module stack | none | 1,392,128 |
+
+The data growth is the five modules embedded for MMCE. They are resident on the
+IOP only after an MMCE boot.
+
 ## Runtime memory line
 
 [memory.c](../runtime/ps2/ee/memory.c) prints one line at start-up and with each

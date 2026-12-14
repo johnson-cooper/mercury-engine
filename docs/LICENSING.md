@@ -50,9 +50,20 @@ source was copied.
 | PS2SDK `bdmfs_fatfs.irx` (`e859702353b3d980`) | AFL-2.0; contains ChaN's FatFs R0.16, a one-clause BSD-style license that binds source redistribution only | Embedded, unmodified |
 | PS2SDK `usbd.irx` (`9d7be9d52942cdbb`) | AFL-2.0 | Embedded, unmodified |
 | PS2SDK `usbmass_bd.irx` (`5db82be1da10e4f6`) | AFL-2.0 (no per-file headers) | Embedded, unmodified |
-| `rom0:SIO2MAN`, `rom0:PADMAN`, `rom0:MCMAN` | Console ROM | Loaded from the console, never distributed |
+| `rom0:SIO2MAN`, `rom0:PADMAN`, `rom0:MCMAN`, `rom0:MCSERV` | Console ROM | Loaded from the console, never distributed |
+| PS2SDK `sio2man.irx` (`10be5da0509f3019`) | AFL-2.0 | Embedded, unmodified, for MMCE boots |
+| PS2SDK `padman.irx` (`b37b7da91b58fc01`) | AFL-2.0 | Embedded, unmodified, for MMCE boots |
+| PS2SDK `mcman.irx` (`bfaa659161df3ee3`) | AFL-2.0 | Embedded, unmodified, for MMCE boots |
+| PS2SDK `mcserv.irx` (`9f1b2ee6eb5f7c1f`) | AFL-2.0 | Embedded, unmodified, for MMCE boots |
+| `world/mmceman` `mmceman.irx` (`1675c89c7f245028`) | MIT, Copyright (c) 2024 MMCE Authors | Embedded, unmodified |
+| PS2SDK `libcdvd` | AFL-2.0 | Linked into the ELF |
 
-The hardware test package includes the PS2SDK license text.
+`mmceman` upstream: [ps2-mmce/mmceman](https://github.com/ps2-mmce/mmceman), MIT,
+studied at `7ce3d72b0488396a90b6048a74ccb49dc100d672`. No source was copied.
+Its MIT text must ship with every exported game.
+
+The hardware test package includes the PS2SDK and mmceman license texts, and so
+does `p2cook export`.
 
 The development-only PCSX2 tooling patches a **local copy** of a GPL emulator build. Nothing
 from PCSX2 is stored or distributed by this repository.

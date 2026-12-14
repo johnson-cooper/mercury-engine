@@ -5,6 +5,9 @@
 // cooker is built with CMake (set CMAKE if the one on PATH cannot build native
 // programs, such as an MSYS cmake on Windows). Needs ps2build on PATH. Nothing here runs on a
 // console and nothing here claims the result works on one.
+//
+// The package holds one folder per sample to copy to a device, ISO images of two
+// of them, the checklist and the license texts of what the ELF embeds.
 import { execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import fs from 'node:fs';
@@ -73,12 +76,25 @@ const build = project => {
   return stage;
 };
 
-// One folder per sample: P2E is the platformer (or --project), P2E3D the
-// first-person demo, P2EGAME the scripted sample that saves to the memory card,
+// The platformer's theme is too short to stream. Repeated, it passes the 256 KiB
+// above which the cooker streams a looping sound.
+const lengthen = (file, times) => {
+  const wav = fs.readFileSync(file);
+  let at = 12;
+  while (wav.toString('latin1', at, at + 4) !== 'data') at += 8 + wav.readUInt32LE(at + 4) + (wav.readUInt32LE(at + 4) & 1);
+  const samples = wav.subarray(at + 8, at + 8 + wav.readUInt32LE(at + 4));
+  const out = Buffer.concat([wav.subarray(0, at + 8), ...Array(times).fill(samples)]);
+  out.writeUInt32LE(samples.length * times, at + 4);
+  out.writeUInt32LE(out.length - 8, 4);
+  fs.writeFileSync(file, out);
+};
+
+// One folder per sample: P2E is the platformer (or --project), P2ESTREAM the same
+// with streamed music across its level change, P2E3D the first-person demo, P2EGAME the scripted sample that saves to the memory card,
 // P2EBENCH/<scene> one benchmark each.
 const samples = [['P2E', options.project]];
-if (!options.project) samples.push(['P2E3D', undefined], ['P2EGAME', undefined]);
-const templates = {P2E: ['platformer', 'Platformer'], P2E3D: ['firstperson', 'Relay Station'],
+if (!options.project) samples.push(['P2ESTREAM', undefined], ['P2E3D', undefined], ['P2EGAME', undefined]);
+const templates = {P2E: ['platformer', 'Platformer'], P2ESTREAM: ['platformer', 'Streaming'], P2E3D: ['firstperson', 'Relay Station'],
   P2EGAME: ['gameplay', 'Lantern Keeper']};
 const files = [];
 const pack = (folder, project, ...scene) => {
@@ -88,16 +104,26 @@ const pack = (folder, project, ...scene) => {
   const pak = path.join(card, 'GAME.PAK');
   fs.copyFileSync(path.join(build(project), 'build/bin/game.elf'), elf);
   run(cook, ['cook', path.join(project, 'project.p2proj'), pak, ...scene]);
+  if (folder === 'P2ESTREAM' &&
+      !/, [1-9]\d* KiB of it streamed/.test(run(cook, ['budget', path.join(project, 'project.p2proj')])))
+    throw new Error('The P2ESTREAM music was not streamed');
   files.push([`${folder}/game.elf`, elf], [`${folder}/GAME.PAK`, pak]);
 };
 for (const [folder, given] of samples) {
   let project = given;
   if (!project) {
     const [template, title] = templates[folder];
-    project = path.join(work, template);
+    project = path.join(work, folder.toLowerCase());
     run(cook, ['new', project, title, template]);
+    if (folder === 'P2ESTREAM') lengthen(path.join(project, 'assets/theme.wav'), 5);
   }
   pack(folder, project);
+  if (folder === 'P2E' || folder === 'P2ESTREAM') {
+    const iso = path.join(out, 'disc', `${folder}.iso`);
+    run(cook, ['export', path.join(project, 'project.p2proj'), iso, '--elf',
+      path.join(out, 'copy-to-device', folder, 'game.elf')]);
+    files.push([`disc/${folder}.iso`, iso]);
+  }
 }
 if (!options.project) {
   const bench = path.join(work, 'benchmark');
@@ -106,11 +132,15 @@ if (!options.project) {
     pack(`P2EBENCH/${file.replace('.p2scene', '')}`, bench, `scenes/${file}`);
 }
 
-// Exports embed PS2SDK modules, so the package carries its license text.
-const suite = process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA ?? '', 'ps2build') : null;
-const license = suite && path.join(suite, 'licenses/core/LICENSE');
-if (license && fs.existsSync(license)) fs.copyFileSync(license, path.join(out, 'PS2SDK-LICENSE.txt'));
-else console.warn('PS2SDK license text not found: add it before giving the package to anyone.');
+// The ELF embeds PS2SDK modules and mmceman, so the package carries their texts.
+const onPath = (process.env.PATH ?? '').split(path.delimiter)
+  .find(folder => folder && ['ps2build.exe', 'ps2build'].some(f => fs.existsSync(path.join(folder, f))));
+for (const [from, to] of [['core', 'PS2SDK-LICENSE.txt'], ['world/mmceman', 'MMCEMAN-LICENSE.txt']]) {
+  const license = path.join(onPath ?? '', 'licenses', from, 'LICENSE');
+  if (!onPath || !fs.existsSync(license))
+    throw new Error(`License text not found beside ps2build (licenses/${from}/LICENSE); the package is incomplete`);
+  fs.copyFileSync(license, path.join(out, to));
+}
 fs.copyFileSync(path.join(root, 'tools/hardware/CHECKLIST.md'), path.join(out, 'CHECKLIST.md'));
 
 const modules = fs.readdirSync(path.join([...builds.values()][0], 'build/generated'))
@@ -133,5 +163,7 @@ console.log(`Hardware test package: ${out}
   Copy the folders in ${path.join(out, 'copy-to-device')}
     to the root of a FAT32 or exFAT USB stick, then start mass:/P2E/game.elf
     or to memory card slot 1, then start mc0:/P2E/game.elf
-    (${bytes} bytes for every folder; a memory card may not hold them all).
+    or to the SD card of an MMCE device, then start mmce0:/P2E/game.elf (slot 1)
+    (${bytes} bytes for every folder and image; a memory card may not hold them all).
+  Disc images are in ${path.join(out, 'disc')}.
   Follow CHECKLIST.md and record results with the values in BUILD.txt.`);

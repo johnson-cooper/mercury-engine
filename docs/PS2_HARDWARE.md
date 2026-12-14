@@ -64,8 +64,9 @@ licensed regional game serial. The name is short, contains no user-provided
 path characters and stays stable across a title change when the project ID
 is fixed. Projects sharing an ID share saves.
 
-The PS2Build `mc` library talks to the ROM's MCSERV. The boot code loads
-SIO2MAN once for pads and cards and reuses MCMAN when booting from a card.
+The PS2Build `mc` library talks to the ROM's MCSERV, or to PS2SDK's on an MMCE
+boot, with the same commands. The boot code loads SIO2MAN once for pads and cards
+and reuses MCMAN when booting from a card.
 MCSERV starts after the PAK, pad and audio initialization. A service failure
 disables saves. Card detection happens on demand, with no formatting or
 automatic writes. The driver checks submission, completion, byte counts and
@@ -108,9 +109,9 @@ SPU2 memory).
 
 The EE and the reader share devices through one IOP semaphore. The EE holds it
 around each file call of a scene load, so the reader gets a turn between
-chunks, and around a whole save when the game runs from the memory card. A
-refill that finds no slot plays silence and counts an underrun; a failed read
-is counted and retried. Both appear in the `P2E audio` log line, and
+chunks, and around a whole save when the game runs from a memory card or an MMCE
+device. A refill that finds no slot plays silence and counts an underrun; a failed
+read is counted and retried, 50 times in a row at most. Both appear in the `P2E audio` log line, and
 `stream_underruns` in the profiler line.
 
 Unverified on hardware: USB seek and read latency, ps2link `host:`, MCMAN under
@@ -132,8 +133,8 @@ working directory or the removable device's launch directory. See the
 | USB mass storage | USBD, USB mass BD, BDM, FAT, fileXio | Probe mounted devices by contents, batch reads, tolerate removal |
 | HDD | DEV9, ATA, APA, PFS | Model and adapter, mount, partition, unmount and cold boot |
 | Memory cards | SIO2, MCMAN, MCSERV, mc | Reserve for saves, test full and removed cards, avoid frame writes |
-| MMCE | Compatible SIO2 and mmceman stack | Check pad and card coexistence, path prefixes and boot variants |
-| Optical | CDVD and ISO filesystem | Test sector reads, file naming and actual media separately |
+| MMCE | PS2SDK SIO2MAN, PADMAN, MCMAN, MCSERV and mmceman ([used](HARDWARE_VALIDATION.md#mmce-sd2psx-memcard-pro2-and-similar)) | Console and device untested |
+| Optical | Launcher's CDVD modules and the ROM file driver ([used](HARDWARE_VALIDATION.md#disc)) | Real media untested |
 | Network | DEV9, SMAP, netman and TCP/IP packages | IOP allocation, RPC blocking, disconnect and retry limits |
 | Audio | audsrv or libsd-based IOP service | Reserve SPU2 workspace, use offline ADPCM, count stream underruns |
 
