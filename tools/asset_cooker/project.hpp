@@ -167,6 +167,7 @@ struct Entity {
     std::optional<KeyframeAnimation> keyframes;
     std::string tag;    // scripts find and spawn entities by tag
     std::string prefab; // on the root of a prefab instance: its file
+    bool prefabPart = false; // below such a root, and replaced when it is updated
 
     // 2D entities live on the canvas: they use transform2d, not transform3d.
     bool is2D() const;
@@ -264,6 +265,21 @@ Project createFirstPersonProject(const std::filesystem::path& folder, const std:
 // Still scenes that each stress one part of the runtime, for measuring.
 Project createBenchmarkProject(const std::filesystem::path& folder, const std::string& name);
 Scene starterScene();
+// The gameplay sample: Lantern Keeper, with its scripts and prefabs.
+Project createGameplayProject(const std::filesystem::path& folder, const std::string& name);
+
+// Prefabs (prefab.cpp). A prefab is an entity and its children in the scene
+// format; instances are ordinary entities.
+Scene extractPrefab(const Scene& scene, Id root);
+// Returns the new root. `path` is remembered for later updates.
+Id instantiatePrefab(Scene& scene, const Scene& prefab, const std::string& path, Id parent);
+// Replaces every instance of `path`, keeping each one's name, placement and
+// script settings. Returns how many there were.
+int updateInstances(Scene& scene, const Scene& prefab, const std::string& path);
+// Writes prefabs/<name>.p2prefab and returns that path.
+std::string savePrefab(const Project& project, const Scene& scene, Id root, const std::string& name);
+Scene loadPrefab(const Project& project, const std::string& path);
+std::vector<std::string> prefabFiles(const Project& project);
 
 void writeFileAtomic(const std::filesystem::path& file, const std::string& bytes);
 std::string readFile(const std::filesystem::path& file);

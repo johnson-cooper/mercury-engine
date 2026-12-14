@@ -386,9 +386,16 @@ void step(Editor& e, float dt)
     e.accumulator = std::min(e.accumulator + dt, kStep * 4);
     const P2eWorld* playing = e.preview.world();
     const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput, playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count);
+    const FileStorage saves(e.doc.project.root / ".build" / "saves");
     while (e.accumulator >= kStep) {
         p2e_world_update(world, kStep, &input);
         e.accumulator -= kStep;
+        if (const std::uint32_t request = e.preview.game().request; request != P2E_REQUEST_NONE) {
+            const std::string slot = std::to_string(e.preview.game().slot);
+            p2e_save_service(world, saves.storage());
+            e.log((request == P2E_REQUEST_SAVE ? "Save slot " : "Load slot ") + slot + ": " +
+                  saveStatusName(e.preview.game().status) + ".");
+        }
     }
     e.play.update(*world);
     if (world->next_scene != P2E_NONE) {

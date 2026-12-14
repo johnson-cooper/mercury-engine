@@ -91,6 +91,16 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
     stageSources(runtime / "common" / "src", stage_ / "common" / "src");
     stageSources(runtime / "ps2", stage_ / "ps2");
     stageFile(runtime / "ps2" / "staged.yaml", stage_ / "ps2.yaml");
+    bool scripted = false;
+    if (fs::is_directory(project.root / "scripts"))
+        for (const auto& entry : fs::recursive_directory_iterator(project.root / "scripts"))
+            scripted = scripted || (entry.is_regular_file() && entry.path().extension() == ".c");
+    if (scripted) {
+        stageSources(project.root / "scripts", stage_ / "scripts");
+    } else {
+        fs::remove_all(stage_ / "scripts");
+        stageFile(runtime / "scripts" / "default.c", stage_ / "scripts" / "default.c");
+    }
 
     const char* tool = SDL_getenv("P2E_PS2BUILD");
     build_ = spawn({tool ? tool : "ps2build", "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true);

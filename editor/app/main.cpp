@@ -1,5 +1,7 @@
 // p2e_editor [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
-//            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]]
+//            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]
+//            [--frames N]  capture after N frames (of play, with --play)]
+//            [--scene scenes/name.p2scene]
 // p2e_editor project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
 // UI checks without touching the real mouse, combined with --screenshot:
@@ -61,9 +63,10 @@ int main(int argc, char** argv)
     const char* select = nullptr;
     const char* tab = nullptr;
     const char* reportArg = nullptr;
+    const char* sceneArg = nullptr;
     bool game = false, play = false, buildOnce = false, saveAfter = false;
     const char* tool = nullptr;
-    int brush = 0, undo = 0;
+    int brush = 0, undo = 0, capture = 0;
     std::vector<std::array<float, 4>> drags;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
@@ -77,6 +80,8 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--tool") && i + 1 < argc) tool = argv[++i];
         else if (!std::strcmp(argv[i], "--brush") && i + 1 < argc) brush = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--undo") && i + 1 < argc) undo = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) capture = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--scene") && i + 1 < argc) sceneArg = argv[++i];
         else if (!std::strcmp(argv[i], "--drag") && i + 1 < argc) {
             std::array<float, 4> d{};
             if (std::sscanf(argv[++i], "%f,%f,%f,%f", &d[0], &d[1], &d[2], &d[3]) == 4) drags.push_back(d);
@@ -136,6 +141,7 @@ int main(int argc, char** argv)
         return 1;
     }
     if (projectArg) editor.openProject(projectArg);
+    if (sceneArg && editor.open) editor.openScene(sceneArg);
     editor.gameView = game;
     if (reportArg) editor.openReport(fs::path(std::u8string(reinterpret_cast<const char8_t*>(reportArg))));
     if (tab) editor.budgetTab = tab;
@@ -165,6 +171,7 @@ int main(int argc, char** argv)
     float sinceAutosave = 0;
     int frames = 0, exitCode = 0, gesturesDone = 0;
     Uint64 launched = 0;
+    bool playAsked = false;
     while (!editor.quit) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -193,7 +200,10 @@ int main(int argc, char** argv)
         ImGui::NewFrame();
         ImGuizmo::BeginFrame();
         editor.frame(dt);
-        if (play && frames == 1) editor.setPlaying(true);
+        if (play && frames == 1 && !playAsked) {
+            playAsked = true;
+            editor.setPlaying(true);
+        }
         ImGui::Render();
 
         int w = 0, h = 0;
@@ -210,16 +220,16 @@ int main(int argc, char** argv)
                 launched = now;
             }
         }
-        ++frames;
+        if (!editor.playPending) ++frames; // compiling scripts does not count
         if (screenshot && !drags.empty() && frames == gesturesDone + 1) {
             editor.doc.commit();
             for (int i = 0; i < undo; i++) editor.doc.undo();
             if (saveAfter) editor.save();
         }
-        const int captureAt = std::max(play ? 60 : 12, drags.empty() ? 0 : gesturesDone + 4);
+        const int captureAt = capture > 0 ? capture : std::max(play ? 60 : 12, drags.empty() ? 0 : gesturesDone + 4);
         if (screenshot && (buildOnce ? launched && now - launched > 15'000'000'000ull : frames == captureAt)) {
             // Without a project this captures the welcome window.
-                const bool ready = !projectArg || (editor.open && editor.preview.world());
+                const bool ready = !projectArg || (editor.open && editor.preview.world() && (!play || editor.playing));
                 const bool measured = !buildOnce || !editor.capture.perf.empty();
                 exitCode = ready && saveScreenshot(window, screenshot) && measured ? 0 : 1;
             editor.quit = true;
@@ -228,6 +238,7 @@ int main(int argc, char** argv)
     }
 
     editor.build.shutdown();
+    editor.scripts.shutdown();
     editor.play.shutdown();
     editor.renderer.shutdown();
     ImGui_ImplOpenGL3_Shutdown();

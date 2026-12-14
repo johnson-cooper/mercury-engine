@@ -54,8 +54,8 @@ typedef struct P2eBehaviour {
 #define P2E_REGISTER(...)                                               \
     P2E_EXPORT const P2eBehaviour p2e_behaviours[] = {__VA_ARGS__};     \
     P2E_EXPORT const uint32_t p2e_behaviour_count = (uint32_t)(sizeof p2e_behaviours / sizeof p2e_behaviours[0])
-extern const P2eBehaviour p2e_behaviours[];
-extern const uint32_t p2e_behaviour_count;
+extern P2E_EXPORT const P2eBehaviour p2e_behaviours[];
+extern P2E_EXPORT const uint32_t p2e_behaviour_count;
 
 /* Platform: call after p2e_world_init. Returns how many scripts name a
  * behaviour that is not in the table; those do nothing. */
@@ -102,7 +102,12 @@ void p2e_cancel_timer(P2eWorld *w, uint32_t entity, uint32_t name);
 int32_t p2e_var(const P2eWorld *w, uint32_t index);
 void p2e_set_var(P2eWorld *w, uint32_t index, int32_t value);
 /* Asks the platform to save or load a slot after this step; see p2e/save.h.
- * Saves less than a second apart are ignored: memory cards wear and stall. */
+ * The result arrives as an event to every script, `value` being a P2E_SAVE_*:
+ * after a save, P2E_EVENT_SAVED; after a load that failed, P2E_EVENT_NOT_LOADED
+ * (one that worked leaves the scene). Saves less than a second apart are
+ * ignored, with no event: memory cards wear and stall. */
+#define P2E_EVENT_SAVED p2e_hash("p2e.saved")
+#define P2E_EVENT_NOT_LOADED p2e_hash("p2e.not_loaded")
 void p2e_request_save(P2eWorld *w, uint32_t slot);
 void p2e_request_load(P2eWorld *w, uint32_t slot);
 uint32_t p2e_save_status(const P2eWorld *w);

@@ -49,6 +49,14 @@ if(NOT MSVC)
   target_link_libraries(p2e_runtime PUBLIC m)
 endif()
 
+# The gameplay sample's script is a real source file, embedded so the template can write it out.
+set(sample_script ${CMAKE_CURRENT_SOURCE_DIR}/samples/gameplay/scripts/lantern.c)
+file(READ ${sample_script} sample_hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," sample_bytes "${sample_hex}")
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/sample_scripts.h
+  CONTENT "static const unsigned char kLanternScript[] = {@sample_bytes@};\n" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${sample_script})
+
 add_library(p2e_cooker STATIC
   tools/asset_cooker/audio.cpp
   tools/asset_cooker/benchmark.cpp
@@ -57,12 +65,15 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/cgltf_impl.cpp
   tools/asset_cooker/cook.cpp
   tools/asset_cooker/firstperson.cpp
+  tools/asset_cooker/gameplay.cpp
   tools/asset_cooker/mesh.cpp
   tools/asset_cooker/palette.cpp
   tools/asset_cooker/platformer.cpp
+  tools/asset_cooker/prefab.cpp
   tools/asset_cooker/project.cpp
   tools/asset_cooker/stb_impl.cpp)
 target_include_directories(p2e_cooker PUBLIC tools/asset_cooker)
+target_include_directories(p2e_cooker PRIVATE ${CMAKE_BINARY_DIR}/generated)
 target_include_directories(p2e_cooker SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
 target_link_libraries(p2e_cooker PUBLIC p2e_runtime PRIVATE nlohmann_json::nlohmann_json)
 
@@ -70,7 +81,7 @@ add_executable(p2cook tools/asset_cooker/main.cpp)
 target_link_libraries(p2cook PRIVATE p2e_cooker)
 
 enable_testing()
-add_executable(p2e_tests tests/unit/test_core.cpp)
+add_executable(p2e_tests tests/unit/test_core.cpp samples/gameplay/scripts/lantern.c)
 target_link_libraries(p2e_tests PRIVATE p2e_cooker)
 add_test(NAME core COMMAND p2e_tests)
 

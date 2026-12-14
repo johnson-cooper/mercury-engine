@@ -1,5 +1,5 @@
 // p2cook: command-line front end for the cooker.
-//   p2cook new <folder> <name> [platformer|firstperson|benchmark]
+//   p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]
 //   p2cook cook <project.p2proj> <out/GAME.PAK> [scene]
 //   p2cook budget <project.p2proj> [scene]     exit 1 if something cannot fit
 #include <cstdio>
@@ -37,8 +37,9 @@ int main(int argc, char** argv)
             if (argc == 4) p2e::createProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "platformer")) p2e::createPlatformerProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "firstperson")) p2e::createFirstPersonProject(argv[2], argv[3]);
+            else if (!std::strcmp(argv[4], "gameplay")) p2e::createGameplayProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "benchmark")) p2e::createBenchmarkProject(argv[2], argv[3]);
-            else throw std::runtime_error("Unknown template. Available: platformer, firstperson, benchmark");
+            else throw std::runtime_error("Unknown template. Available: platformer, firstperson, gameplay, benchmark");
             return 0;
         }
         if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "cook")) {
@@ -62,7 +63,7 @@ int main(int argc, char** argv)
             printBudget(report);
             return report.fits() ? 0 : 1;
         }
-        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|benchmark]\n"
+        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]\n"
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
                              "       p2cook budget <project.p2proj> [scene]\n");
         return 2;

@@ -433,6 +433,7 @@ std::string sceneToJson(const Scene& scene)
         if (!e.enabled) o["enabled"] = false;
         if (!e.tag.empty()) o["tag"] = e.tag;
         if (!e.prefab.empty()) o["prefab"] = e.prefab;
+        if (e.prefabPart) o["prefabPart"] = true;
         json c = json::object();
         if (const auto& t = e.transform3d) c["transform3d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
         if (const auto& t = e.transform2d) c["transform2d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
@@ -485,6 +486,7 @@ Scene sceneFromJson(const std::string& text)
             e.enabled = o.value("enabled", true);
             e.tag = o.value("tag", e.tag);
             e.prefab = o.value("prefab", e.prefab);
+            e.prefabPart = o.value("prefabPart", e.prefabPart);
             const json c = o.value("components", json::object());
             for (const char* key : {"transform3d", "transform2d"}) {
                 if (!c.contains(key)) continue;

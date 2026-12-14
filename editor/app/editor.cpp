@@ -508,6 +508,7 @@ std::string Preview::rebuild(const Document& doc, CookCache& cache)
         pak_ = pak;
         world_ = world;
         world_.pak = &pak_;
+        p2e_world_bind(&world_, behaviours_, behaviourCount_, &game_);
         valid_ = true;
         return {};
     } catch (const std::exception& error) {
@@ -521,6 +522,7 @@ bool Preview::load(std::uint32_t entry)
     P2eWorld world{};
     if (p2e_world_init(&world, &pak_, entry, arena_.data(), arena_.size() * 16) != P2E_OK) return false;
     world_ = world;
+    p2e_world_bind(&world_, behaviours_, behaviourCount_, &game_);
     return true;
 }
 
@@ -637,7 +639,22 @@ void Editor::newProject(const fs::path& folder, const std::string& name, Project
 void Editor::setPlaying(bool start)
 {
     ImGuiIO& io = ImGui::GetIO();
+    const auto report = [this](const std::string& line) { log(line); };
+    if (!start) playPending = false;
     if (start && preview.world() && !playing) {
+        if (!scripts.ready(doc.project, report)) {
+            playPending = !scripts.failed();
+            if (!playPending) log("Play needs the scripts to compile. Fix the errors and press Play again.");
+            return;
+        }
+        preview.bind(scripts.behaviours(), scripts.count());
+        preview.game() = {};
+        if (const std::string error = preview.rebuild(doc, cache); !error.empty()) {
+            log(error);
+            return;
+        }
+        for (const auto& name : preview.cooked().behaviours)
+            if (!scripts.has(name)) log("warning: no script registers the behaviour \"" + name + "\".");
         playing = true;
         gameView = true;
         accumulator = 0;
@@ -647,6 +664,7 @@ void Editor::setPlaying(bool start)
         playing = false;
         io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         play.stop();
+        preview.bind(nullptr, 0);
         cookedRevision = 0; // rebuild to the authored state
     }
 }
@@ -852,6 +870,11 @@ void Editor::frame(float dt)
         }
     }
     build.poll([this](const std::string& line) { log(line); });
+    scripts.poll([this](const std::string& line) { log(line); });
+    if (playPending && !scripts.building()) {
+        playPending = false;
+        setPlaying(true);
+    }
 
     menuBar(*this);
     if (!open) {

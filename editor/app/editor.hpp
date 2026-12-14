@@ -16,6 +16,7 @@
 #include "document.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
+#include "scripts.hpp"
 #include "telemetry.hpp"
 
 namespace p2e {
@@ -32,6 +33,9 @@ public:
     P2eWorld* mutableWorld() { return valid_ ? &world_ : nullptr; }
     const P2ePak* pak() const { return valid_ ? &pak_ : nullptr; }
     const CookResult& cooked() const { return cooked_; }
+    // The scripts' behaviours for worlds loaded from now on, and their variables.
+    void bind(const P2eBehaviour* behaviours, std::uint32_t count) { behaviours_ = behaviours, behaviourCount_ = count; }
+    P2eGame& game() { return game_; }
 
 private:
     struct alignas(16) Block { unsigned char bytes[16]; };
@@ -40,6 +44,9 @@ private:
     P2ePak pak_{};
     P2eWorld world_{};
     bool valid_ = false;
+    const P2eBehaviour* behaviours_ = nullptr;
+    std::uint32_t behaviourCount_ = 0;
+    P2eGame game_{};
 };
 
 struct OrbitCamera {
@@ -87,6 +94,8 @@ struct Editor {
     bool showVolumes = true; // 3D: colliders, triggers, lights and the player
 
     PlayDevices play;
+    ScriptLibrary scripts;
+    bool playPending = false; // waiting for the scripts to compile
 
     // Budget window: calculated from the last cook, measured from the running game.
     std::optional<BudgetReport> budget;

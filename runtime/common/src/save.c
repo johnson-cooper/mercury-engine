@@ -1,5 +1,6 @@
 /* Save layout, checksum and two-file recovery (p2e/save.h). */
 #include <string.h>
+#include "p2e/game.h"
 #include "p2e/save.h"
 
 static uint32_t crc32(const uint8_t *data, size_t size)
@@ -121,12 +122,15 @@ void p2e_save_service(P2eWorld *w, const P2eStorage *storage)
     if (game->request == P2E_REQUEST_SAVE) {
         game->status = p2e_save_slot(storage, w, game->slot);
         game->save_cooldown = 1.0f;
+        p2e_send(w, P2E_NONE, P2E_EVENT_SAVED, (int32_t)game->status);
     } else {
         uint32_t scene = P2E_NONE;
         game->status = p2e_load_slot(storage, w->pak, game->slot, game, &scene);
         if (game->status == P2E_SAVE_OK) {
             w->next_scene = scene;
             w->pending_scene = P2E_NONE;
+        } else {
+            p2e_send(w, P2E_NONE, P2E_EVENT_NOT_LOADED, (int32_t)game->status);
         }
     }
     game->request = P2E_REQUEST_NONE;
