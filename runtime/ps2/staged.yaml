@@ -1,11 +1,11 @@
-# Copy to <stage>/ps2.yaml beside common/ and ps2/. See docs/BUILD_SYSTEM.md.
-# This milestone links the shared runtime but still runs the heartbeat probe.
+# Copy beside common/ and ps2/ in a fresh staging directory.
 project: game
 targets:
   - name: game
     type: ee
     sources: [ps2/ee/*.c, common/src/*.c]
     include_dirs: [common/include]
-    libs: [draw, graph, dma, pad, m]
+    libs: [graph, dma, pad, debug, m]
     debug: true
+    ldflags: ["-Wl,--defsym=_heap_size=524288"]
     cflags: [-Wall, -Wextra, -std=c99]
