@@ -8,7 +8,8 @@ other's uncommitted changes.
 | Workspace | Branch | Owner | Purpose |
 |---|---|---|---|
 | `ps2game-engine` | `ps2game-engine` | Claude | Integration, contracts, editor |
-| `codex-ps2-runtime` | (Orca-assigned) | Codex | PS2 research and native runtime |
+| `codex-ps2-runtime` | `codex-ps2-runtime` | Worker | PS2 native runtime |
+| `codex-ps2-audio` | `codex-ps2-audio` | Worker | PS2 audio backend |
 
 ## Tasks
 
@@ -18,6 +19,14 @@ other's uncommitted changes.
 | T-001 | Claude | T-000 | Editor/engine reference research, `docs/{ARCHITECTURE,EDITOR_ARCHITECTURE,ASSET_PIPELINE,INTERFACE_CONTRACTS,LICENSING,ROADMAP,TESTING}.md`, `docs/research/editor-references.md` | — | Stack justified, contracts committed | Done: contracts, editor slice, Build and Run, research and architecture documents |
 | T-002 | Codex | T-000 | PS2 research; `runtime/ps2/`, `docs/{PS2_HARDWARE,MEMORY_BUDGETS,RENDERING_ARCHITECTURE,BUILD_SYSTEM,HARDWARE_VALIDATION}.md`, `docs/research/ps2-references.md` | T-000 | Minimal ELF built by PS2Build and booted in the isolated instance | Done; merged `5f070e4`, rebuilt and booted by Claude |
 | T-003 | Codex | after `5f070e4` | PS2 backend for the cooked scene; `runtime/ps2/`, `tests/emulator/`, its docs | T-002 | Starter scene in PCSX2 matches the desktop Game view | Done; reviewed, merged `91f121a`, rebuilt and compared in PCSX2 by Claude |
+| T-004 | Codex, then Claude | `37a93e6` | PS2 2D renderer; `runtime/ps2/` except audio, `tests/emulator/` | format 2 | Platformer and starter scene correct in PCSX2, level change works, measurements recorded | `0b31d8f`, `6274a25` merged `a837efd`; rest in progress |
+| T-005 | Codex, then Claude | `37a93e6` | PS2 audio; `runtime/ps2/ee/audio.*`, `runtime/ps2/iop/` | format 2 | Music and sounds proven playing in PCSX2; licence recorded | In progress |
+
+## Failing workers
+
+When a Codex worker fails or stalls (usage limit, crash), stop it and start a Claude worker in
+the same worktree with a spec saying what is committed, merged and unfinished (user decision,
+2026-12-14).
 
 ## Integration rules
 

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Cooked format 2: tilemaps, sprite animation, player, triggers, movers, text, sound and
+  several scenes in one PAK.
+- Shared 2D gameplay runtime, WAV to SPU2 ADPCM, and a generated two-level platformer.
+- Editor: 2D view, tilemap painting and collision flags, new component inspectors, new and
+  open scene, Play with keyboard, gamepad, sound and level transitions.
+- PS2 runtime: batched GS sprites, scene changes and frame-time telemetry.
 - Per-worktree PCSX2 instances and port-pinning MCP proxy.
 - Shared C runtime, cooked format v1 and asset cooker.
 - Desktop editor: projects, hierarchy, inspector, assets, viewport with gizmos, undo/redo,
