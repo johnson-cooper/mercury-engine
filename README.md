@@ -80,7 +80,7 @@ and save games. No memory is allocated at run time.
 |---|---|---|
 | Windows 10/11, 64-bit | `mercury-engine-<version>-win64.zip` | Developed and tested here |
 | Linux, x86-64 | `mercury-engine-<version>-Linux.tar.gz` | Builds, tests and plays; Build and Run untried |
-| macOS | `mercury-engine-<version>-Darwin.tar.gz` | Built by CI; not used on a Mac yet |
+| macOS 13.3 or newer, Apple silicon | `mercury-engine-<version>-Darwin.tar.gz` | Built by CI; not used on a Mac yet |
 
 Get them from [Releases](https://github.com/johnson-cooper/mercury-engine/releases/latest),
 unpack anywhere and start `mercury-engine`. On macOS the app is unsigned: run

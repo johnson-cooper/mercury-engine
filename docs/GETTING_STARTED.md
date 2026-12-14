@@ -10,7 +10,7 @@ are in [TUTORIALS.md](TUTORIALS.md); how the desktop, the emulator and a console
 |---|---|
 | Windows 10 or 11, 64-bit | What the project is developed and tested on |
 | Linux (x86-64) | Builds, passes its tests and plays projects; **Build and Run** has not been tried |
-| macOS | Built by continuous integration; nobody has used it on a Mac yet |
+| macOS 13.3 or newer, Apple silicon | Built by continuous integration; nobody has used it on a Mac yet |
 
 ## 1. Install the editor
 
