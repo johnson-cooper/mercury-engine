@@ -1,7 +1,6 @@
 # Continuous integration
 
-`.github/workflows/ci.yml`. **It has never run**: the repository has not been pushed. Treat it
-as untested until a first run passes.
+`.github/workflows/ci.yml`. It runs on every push; see the Actions tab for results.
 
 | Job | Runners | Does |
 |---|---|---|

@@ -4,23 +4,41 @@ From nothing to a game on a PlayStation 2, in ten steps. Tutorials for particula
 are in [TUTORIALS.md](TUTORIALS.md); how the desktop, the emulator and a console differ is in
 [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_TIPS.md).
 
-Everything here has been used on **Windows**. macOS and Linux are intended but not yet built.
 **Nothing has been run on a real console yet**: steps that concern hardware say so.
+
+| Your computer | State of the editor |
+|---|---|
+| Windows 10 or 11, 64-bit | What the project is developed and tested on |
+| Linux (x86-64) | Builds, passes its tests and plays projects; **Build and Run** has not been tried |
+| macOS | Built by continuous integration; nobody has used it on a Mac yet |
 
 ## 1. Install the editor
 
-Either unpack `p2e-editor-<version>-win64.zip` anywhere and run `p2e_editor.exe`, or build it
-from source (Visual Studio 2022 Build Tools and CMake 3.24 or newer):
+Download from the [releases page](https://github.com/johnson-cooper/mercury-engine/releases/latest).
 
-```text
-cmake -S . -B build
-cmake --build build --config Release
-build\editor\Release\p2e_editor.exe
-```
-
-To make the ZIP yourself: `cd build`, then `cpack -C Release`.
+- **Windows:** unpack the ZIP anywhere and run `mercury-engine.exe`.
+- **Linux:** unpack the archive and run `./mercury-engine`. `./install-desktop-entry.sh` adds it to
+  your application menu.
+- **macOS:** unpack and open `mercury-engine.app`. The app is not signed, so macOS will refuse it
+  until you run `xattr -dr com.apple.quarantine mercury-engine.app`.
 
 The editor needs OpenGL 3.3. It is not a PS2 program and contains no PS2 SDK.
+
+To build it from source instead you need CMake 3.24 or newer and a C++20 compiler (on Windows,
+Visual Studio 2022 Build Tools):
+
+```text
+git clone https://github.com/johnson-cooper/mercury-engine
+cd mercury-engine
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
+
+The program is `build/editor/Release/mercury-engine.exe` on Windows, `build/editor/mercury-engine`
+on Linux. `cpack -C Release`, run in `build/`, makes the archive. On Linux, SDL needs the development
+packages listed in its
+[README-linux](https://github.com/libsdl-org/SDL/blob/release-3.4.x/docs/README-linux.md).
 
 ## 2. Set up PS2Build
 
@@ -128,6 +146,9 @@ please record what happens.
 - **View > Theme**: Graphite (default), Midnight, Light, High contrast.
 - **View > Layout**: Default, Outliner right, Large viewport, Profiling, or your own saved ones.
   Drag panel tabs to rearrange them; close and reopen them from the View menu.
+- **Extensions**: your own commands and file importers, in any language. See
+  [EXTENSIONS.md](EXTENSIONS.md).
+- **Help**: documentation, keyboard shortcuts, the log folder and the version.
 
 ## When something goes wrong
 
@@ -138,3 +159,5 @@ please record what happens.
 | "The scene exceeds PS2 limits" | PS2 Budget > Warnings: each line links to the cause |
 | Play does nothing on a scripted project | The Console shows the compiler's errors |
 | The project did not save before a crash | Reopen it: the editor offers the autosave |
+| The editor closed unexpectedly | **Help > Open the log folder**: `editor.previous.log` |
+| A project from an older version | It is upgraded when opened; the old file is kept as `.bak` |

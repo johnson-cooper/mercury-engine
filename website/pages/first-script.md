@@ -1,0 +1,56 @@
+# Your first script
+
+Components cover players, hazards, exits and doors without code. For anything else you write a
+small C behaviour. The same file runs in Play and on the console.
+
+Play mode compiles scripts with your computer's C compiler, so you need one, plus CMake
+(Visual Studio Build Tools on Windows; `gcc` or Xcode's tools elsewhere).
+
+## 1. Write it
+
+In your project folder create `scripts/coin.c`:
+
+```c
+#include "p2e/game.h"
+
+static void coin_contact(P2eWorld *w, P2eScript *self, int entered)
+{
+    if (!entered) return;                       /* only when the player arrives */
+    p2e_set_var(w, 0, p2e_var(w, 0) + (int32_t)self->param[0]);
+    p2e_play_sound(w, self->ref);               /* the sound chosen in the editor */
+    p2e_despawn(w, self->entity);               /* the coin is gone */
+}
+
+P2E_REGISTER({.name = "coin", .contact = coin_contact});
+```
+
+`P2E_REGISTER` appears **once** in the whole project and lists every behaviour.
+
+## 2. Attach it
+
+1. Select a sprite that should be a coin.
+2. **Add component > Trigger**, and set its kind to **Script only**.
+3. **Add component > Script**. Type `coin` as the **Behaviour** (or pick it under
+   **Registered** after the first Play), set the first number to `1`, and choose a sound as its
+   reference.
+
+## 3. Show the score
+
+**Add > Text** and set it to `COINS {v0}`. `{v0}` shows variable 0; there are 64 of them, they
+survive scene changes, and they are what a save game stores. Tick **Fixed on screen (HUD)** so
+it does not scroll.
+
+## 4. Play
+
+Press **Play**. Compiler errors appear in the **Console**. Change the code, stop, and Play again.
+
+![A scripted game playing](img/lantern-play.png)
+
+## Rules worth knowing
+
+- Keep state in `self->state` (64 bytes per object) or in variables, never in C globals.
+- There is no memory allocation: to create things, make disabled copies with a shared tag
+  (**Make a pool of 8**) and `p2e_spawn` them.
+- A bad array index will crash the game, on your computer and on the console.
+
+The whole interface and the sample game's source: [Gameplay programming](gameplay.html).

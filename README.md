@@ -1,32 +1,228 @@
-# PS2 engine (unnamed)
+<p align="center">
+  <img src="branding/icon-256.png" width="140" alt="Mercury Engine">
+</p>
 
-A desktop editor and native PlayStation 2 runtime built on [PS2Build](https://ps2build.dev/).
-Early development. See `DEVELOPMENT_STATUS.md` for what works.
+<h1 align="center">Mercury Engine</h1>
 
-## Try it (Windows)
+<p align="center">
+  Make PlayStation 2 games on your computer: a visual editor, 2D and 3D, gameplay in C,<br>
+  and a native runtime that respects the real console's limits.
+</p>
 
-Requires Visual Studio 2022 Build Tools, CMake 3.24+, PS2Build on `PATH`, and your own PCSX2
-with a BIOS you dumped.
+<p align="center">
+  <a href="https://johnson-cooper.github.io/mercury-engine/"><b>Website</b></a> &middot;
+  <a href="https://github.com/johnson-cooper/mercury-engine/releases/latest"><b>Download</b></a> &middot;
+  <a href="https://johnson-cooper.github.io/mercury-engine/getting-started.html"><b>Get started</b></a> &middot;
+  <a href="https://johnson-cooper.github.io/mercury-engine/first-2d-game.html"><b>Walkthroughs</b></a>
+</p>
 
-```text
-cmake -S . -B build
-cmake --build build --config Debug
-build\editor\Debug\p2e_editor.exe
+![The editor painting a 2D platformer level](website/img/platformer.png)
+
+> [!IMPORTANT]
+> **Project status.** This is an early release. Games are tested in the PCSX2 emulator only:
+> **nothing has run on a physical PlayStation 2 yet**, and no MMCE device has been tried.
+> Emulator results are not hardware results. If you run it on a console, please
+> [tell us what happened](https://github.com/johnson-cooper/mercury-engine/issues).
+
+## Contents
+
+- [What it does](#what-it-does)
+- [Screenshots](#screenshots)
+- [Install](#install)
+- [Your first game](#your-first-game)
+- [Documentation](#documentation)
+- [How it works](#how-it-works)
+- [Building from source](#building-from-source)
+- [Command line](#command-line)
+- [Limits](#limits)
+- [Contributing and licensing](#contributing-and-licensing)
+
+## What it does
+
+**Editor** (desktop, not a PS2 program)
+
+- Hierarchy, inspector, viewport with gizmos, asset browser, console, undo/redo, autosave.
+- **Play** runs your game inside the editor using the same C runtime as the console.
+- **Build and Run** compiles it with [PS2Build](https://ps2build.dev/) and starts it in PCSX2;
+  timings from the running game appear in the editor.
+- **PS2 budget** window: main, graphics and sound memory, warnings that link to their cause.
+- Four themes, saved window layouts, keyboard shortcuts.
+- **Extensions**: your own menu commands, file importers and export steps, in any language.
+
+**2D**: tilemaps with solid, one-way and hazard tiles; sprite sheets; platformer and top-down
+players; moving platforms; collectibles, hazards, exits, switches; HUD text.
+
+**3D**: OBJ and glTF/GLB models; a VU1 renderer with lighting and fog; baked light; levels of
+detail and distance culling; first-person collision, doors and triggers.
+
+**Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables
+and save games. No memory is allocated at run time.
+
+**Audio**: WAV to SPU2 ADPCM, sound effects and streamed music.
+
+**Ship it**: a game folder for USB, memory card or MMCE, or a bootable ISO image.
+
+## Screenshots
+
+| | |
+|---|---|
+| ![3D editing](website/img/dungeon.png) 3D editing with gizmos and collision volumes | ![First person Play](website/img/dungeon-play.png) Play: the first-person sample |
+| ![Scripted game](website/img/lantern-play.png) Lantern Keeper, the scripted sample | ![Budget](website/img/budget.png) PS2 budget: main memory |
+| ![Light theme](website/img/light.png) Light theme | ![Extensions](website/img/extensions.png) Extensions |
+
+## Install
+
+| System | Download | State |
+|---|---|---|
+| Windows 10/11, 64-bit | `mercury-engine-<version>-win64.zip` | Developed and tested here |
+| Linux, x86-64 | `mercury-engine-<version>-Linux.tar.gz` | Builds, tests and plays; Build and Run untried |
+| macOS | `mercury-engine-<version>-Darwin.tar.gz` | Built by CI; not used on a Mac yet |
+
+Get them from [Releases](https://github.com/johnson-cooper/mercury-engine/releases/latest),
+unpack anywhere and start `mercury-engine`. On macOS the app is unsigned: run
+`xattr -dr com.apple.quarantine mercury-engine.app` first. On Linux,
+`./install-desktop-entry.sh` adds it to your application menu.
+
+To make games you also need:
+
+| For | Install |
+|---|---|
+| Editing and Play | nothing else (OpenGL 3.3) |
+| Play on a project with scripts | a C compiler and CMake |
+| Build and Run, export | [PS2Build](https://ps2build.dev/guide/installation) (tested with v2026.11.11) |
+| Running the game on your computer | [PCSX2](https://pcsx2.net/) and a BIOS **dumped from your own console**, with HostFs enabled |
+
+No BIOS, Sony SDK material or commercial game content is included or ever will be.
+
+## Your first game
+
+1. Start the editor. In the welcome window type a name, choose an empty folder, pick
+   **2D platformer (sample game)** and press **Create**.
+2. Press **Play**. Arrows or WASD move, Space jumps, Esc stops. A gamepad works too.
+3. Click **Level** in the Hierarchy, press **B**, pick a tile and paint.
+4. Press **Build and Run** (F5) to try it in PCSX2.
+5. **Build > Export game folder...** to put it on a USB stick.
+
+Full walkthroughs: [2D](https://johnson-cooper.github.io/mercury-engine/first-2d-game.html),
+[3D](https://johnson-cooper.github.io/mercury-engine/first-3d-level.html),
+[scripting](https://johnson-cooper.github.io/mercury-engine/first-script.html),
+[console](https://johnson-cooper.github.io/mercury-engine/play-on-console.html).
+
+A behaviour looks like this:
+
+```c
+#include "p2e/game.h"
+
+static void coin_contact(P2eWorld *w, P2eScript *self, int entered)
+{
+    if (!entered) return;
+    p2e_set_var(w, 0, p2e_var(w, 0) + (int32_t)self->param[0]);
+    p2e_play_sound(w, self->ref);
+    p2e_despawn(w, self->entity);
+}
+
+P2E_REGISTER({.name = "coin", .contact = coin_contact});
 ```
 
-Create a project (the 2D platformer and the 3D first-person templates are playable samples),
-edit the scene, press **Play** (Esc stops; a gamepad works too. 2D: arrows or WASD move, Space
-jumps. First person: WASD walks, arrows look, Space jumps, E uses), then
-**Build and Run**. Set the emulator with
-*Build > Set PCSX2 executable* and enable HostFs in PCSX2.
+## Documentation
 
-The **PS2 Budget** window shows what the project costs (EE, GS and SPU2 memory), lists problems
-with a link to the object or texture, and plots what the running game reports. See
-[budget tools](docs/BUDGET_TOOLS.md).
+| Read | For |
+|---|---|
+| [Getting started](docs/GETTING_STARTED.md) | Setup, projects, assets, scenes, testing, export |
+| [Tutorials](docs/TUTORIALS.md) | Platformer, top-down RPG, 3D, Blender, textures, sound, menus |
+| [Gameplay programming](docs/GAMEPLAY.md) | The C interface, lifecycle, limits |
+| [Asset pipeline](docs/ASSET_PIPELINE.md) | Import formats and cooking |
+| [Audio](docs/AUDIO.md) | Sound and streamed music |
+| [PS2 budget tools](docs/BUDGET_TOOLS.md) | Reading memory figures, warnings, profiler |
+| [Extensions](docs/EXTENSIONS.md) | Adding commands, importers and export steps |
+| [Desktop, emulator, console](docs/PLATFORMS_AND_TIPS.md) | What differs, and advice |
+| [Hardware validation](docs/HARDWARE_VALIDATION.md) | The first run on a console |
 
-New here: [getting started](docs/GETTING_STARTED.md), [tutorials](docs/TUTORIALS.md),
-[desktop, emulator and console differences](docs/PLATFORMS_AND_TIPS.md).
+For people working on the engine: [architecture](docs/ARCHITECTURE.md),
+[interface contracts](docs/INTERFACE_CONTRACTS.md), [rendering](docs/RENDERING_ARCHITECTURE.md),
+[memory budgets](docs/MEMORY_BUDGETS.md), [build system](docs/BUILD_SYSTEM.md),
+[testing](docs/TESTING.md), [benchmarks](docs/BENCHMARKS.md), [roadmap](docs/ROADMAP.md),
+[known issues](KNOWN_ISSUES.md), [status](DEVELOPMENT_STATUS.md), [changelog](CHANGELOG.md).
 
-Docs: [architecture](docs/ARCHITECTURE.md), [contracts](docs/INTERFACE_CONTRACTS.md),
-[build](docs/BUILD_SYSTEM.md), [emulator instances](docs/EMULATOR_INSTANCES.md),
-[roadmap](docs/ROADMAP.md).
+## How it works
+
+```
+ project (JSON + your files)
+        |
+   editor / p2cook  ---->  GAME.PAK  (cooked scenes, textures, meshes, sound)
+        |                      |
+        | Play                 | loaded by
+        v                      v
+ portable C runtime      the same runtime + PS2 renderer, audio, pad, storage  ----> GAME.ELF
+ (runtime/common)        (runtime/ps2, built by PS2Build)
+```
+
+| Folder | Holds |
+|---|---|
+| `runtime/common` | The portable runtime: world, gameplay, cooked format. No allocation |
+| `runtime/ps2` | EE renderer and VU1 program, IOP audio module, storage, pad, profiler |
+| `tools/asset_cooker` | Project files, importers, cooker, budget analysis, export (`p2cook`) |
+| `editor` | The desktop editor (SDL3, Dear ImGui, ImGuizmo, OpenGL) |
+| `samples` | The scripted sample game and example extensions |
+| `tests` | Unit tests and PCSX2 tests |
+| `website` | The project website |
+
+PS2Build is the only PS2 build system; CMake builds only desktop programs.
+
+## Building from source
+
+CMake 3.24 or newer and a C++20 compiler. Dependencies are downloaded at pinned versions.
+
+```text
+git clone https://github.com/johnson-cooper/mercury-engine
+cd mercury-engine
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release
+```
+
+The editor is `build/editor/Release/mercury-engine.exe` on Windows and
+`build/editor/mercury-engine` on Linux. Make an archive with `cpack -C Release` inside `build/`.
+On Linux, install SDL's
+[build dependencies](https://github.com/libsdl-org/SDL/blob/release-3.4.x/docs/README-linux.md)
+first.
+
+Options: `-DP2E_BUILD_EDITOR=OFF` (tools and tests only), `-DP2E_ASAN=ON` (AddressSanitizer).
+
+The PS2 runtime alone, on a machine with PS2Build:
+
+```text
+cd runtime/ps2
+ps2build build --toolchain gcc -o build/gcc
+```
+
+## Command line
+
+```text
+p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]
+p2cook cook <project.p2proj> <GAME.PAK> [scene]
+p2cook budget <project.p2proj> [scene]
+p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>
+
+mercury-engine <project.p2proj> --export <folder or file.iso>
+mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
+```
+
+## Limits
+
+The console has 32 MiB of main memory, 4 MiB of graphics memory and 2 MiB of sound memory, and
+the engine does not pretend otherwise. One scene's textures must fit about 1.27 MiB together;
+resident data plus one scene must fit 9 MiB; one scene is one loading unit. The cooker stops a
+build that does not fit and says why. See [known issues](KNOWN_ISSUES.md) for what is missing.
+
+## Contributing and licensing
+
+Bug reports, console test results and pull requests are welcome on
+[GitHub](https://github.com/johnson-cooper/mercury-engine/issues).
+
+Dependencies keep their own licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Games you
+export include PS2SDK components; ship the `LICENSES.TXT` that comes with them. See
+[licensing](docs/LICENSING.md).
+
+Mercury Engine is an independent homebrew project. It is not affiliated with, endorsed by or
+sponsored by Sony Interactive Entertainment. "PlayStation" is a trademark of its owner.

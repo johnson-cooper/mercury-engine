@@ -1,0 +1,66 @@
+<main class="wrap">
+  <section class="hero">
+    <img class="float" src="img/icon.png" alt="Mercury Engine">
+    <h1>Mercury Engine</h1>
+    <p>Make PlayStation&nbsp;2 games on your computer. A visual editor, 2D and 3D, gameplay in C, and a
+       native runtime that respects the real console's limits.</p>
+    <div class="buttons">
+      <a class="button primary" href="https://github.com/johnson-cooper/mercury-engine/releases/latest">Download</a>
+      <a class="button" href="getting-started.html">Get started</a>
+      <a class="button" href="first-2d-game.html">Make your first game</a>
+    </div>
+    <div class="fine">Early release, free. Games are tested in the PCSX2 emulator; nothing has run on a physical console yet.</div>
+  </section>
+
+  <img class="shot" src="img/platformer.png" alt="The editor painting a 2D platformer level, with the PS2 budget panel">
+
+  <section class="band">
+    <h2>From idea to console</h2>
+    <p>Four steps, one program.</p>
+    <div class="grid steps">
+      <div class="card"><h3>Build a scene</h3><p>Place objects, paint tiles, add components: players, hazards, exits, moving platforms, lights.</p></div>
+      <div class="card"><h3>Press Play</h3><p>The same C runtime that runs on the console runs inside the editor, with your gamepad or keyboard.</p></div>
+      <div class="card"><h3>Run on PS2</h3><p>One button cooks the assets, compiles the game with PS2Build and starts it in PCSX2.</p></div>
+      <div class="card"><h3>Share it</h3><p>Export a folder for USB, memory card or MMCE, or a bootable ISO image.</p></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>See it</h2>
+    <p>Real screenshots of the editor and its sample projects.</p>
+    <div class="grid">
+      <figure><img class="shot" src="img/dungeon.png" alt="3D level editing with a move gizmo and collision volumes"><figcaption>3D editing: gizmos, collision volumes, baked and run-time light</figcaption></figure>
+      <figure><img class="shot" src="img/dungeon-play.png" alt="A first-person level playing inside the editor"><figcaption>Play mode: the first-person sample at 640x448</figcaption></figure>
+      <figure><img class="shot" src="img/lantern-play.png" alt="A top-down scripted game playing inside the editor"><figcaption>Lantern Keeper: a scripted 2D game with menus and saving</figcaption></figure>
+      <figure><img class="shot" src="img/budget.png" alt="The PS2 budget panel showing main memory use"><figcaption>PS2 budget: what your game costs in EE, GS and SPU2 memory</figcaption></figure>
+      <figure><img class="shot" src="img/light.png" alt="The editor in its light theme"><figcaption>Four themes and saved window layouts</figcaption></figure>
+      <figure><img class="shot" src="img/extensions.png" alt="The extensions window"><figcaption>Extensions: your own commands, importers and export steps</figcaption></figure>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>What is in it</h2>
+    <p>Built for a machine with 32&nbsp;MiB of memory, and honest about it.</p>
+    <div class="grid">
+      <div class="card"><h3>2D</h3><p>Tilemaps with solid, one-way and hazard tiles, sprite animation, platformer and top-down players, HUD text.</p></div>
+      <div class="card"><h3>3D</h3><p>OBJ and glTF models, VU1 rendering, levels of detail, fog, baked lighting, first-person collision and play.</p></div>
+      <div class="card"><h3>Gameplay in C</h3><p>Small behaviours with events, timers, spawning, keyframes and save games. No allocation at run time.</p></div>
+      <div class="card"><h3>Audio</h3><p>WAV sounds converted to SPU2 ADPCM, streamed music.</p></div>
+      <div class="card"><h3>Budgets</h3><p>Warnings before you hit a limit, with a link to the object to blame, and live timings from the running game.</p></div>
+      <div class="card"><h3>Open</h3><p>Text project files that suit version control, a command-line cooker, and extensions in any language.</p></div>
+    </div>
+  </section>
+
+  <section class="band">
+    <h2>Learn</h2>
+    <p>Short walkthroughs with the exact clicks, then the reference.</p>
+    <div class="grid">
+      <a class="card" href="editor-tour.html"><h3>Tour of the editor</h3><p>What each window does, and the shortcuts.</p></a>
+      <a class="card" href="first-2d-game.html"><h3>Your first 2D game</h3><p>A level with a player, coins, spikes and an exit.</p></a>
+      <a class="card" href="first-3d-level.html"><h3>Your first 3D level</h3><p>A room to walk around, with a door that opens.</p></a>
+      <a class="card" href="first-script.html"><h3>Your first script</h3><p>A coin that counts and plays a sound.</p></a>
+      <a class="card" href="play-on-console.html"><h3>Play it on a PS2</h3><p>USB, memory card, MMCE and disc images.</p></a>
+      <a class="card" href="extensions.html"><h3>Extend the editor</h3><p>Add commands and file importers.</p></a>
+    </div>
+  </section>
+</main>

@@ -1,0 +1,156 @@
+#!/usr/bin/env python3
+"""Builds the project website: website/ plus the user documents in docs/.
+
+    pip install markdown
+    python tools/website/build.py [output folder, default _site]
+
+Fails on a link or picture that would be broken on the published site.
+"""
+import html
+import pathlib
+import re
+import shutil
+import sys
+
+import markdown
+
+ROOT = pathlib.Path(__file__).resolve().parents[2]
+SITE = ROOT / "website"
+REPOSITORY = "https://github.com/johnson-cooper/mercury-engine"
+
+# Sidebar: heading, then (page name, title, source). Page names are the file names.
+NAVIGATION = [
+    ("Start here", [
+        ("getting-started", "Get started", "docs/GETTING_STARTED.md"),
+        ("editor-tour", "Tour of the editor", "website/pages/editor-tour.md"),
+    ]),
+    ("Walkthroughs", [
+        ("first-2d-game", "Your first 2D game", "website/pages/first-2d-game.md"),
+        ("first-3d-level", "Your first 3D level", "website/pages/first-3d-level.md"),
+        ("first-script", "Your first script", "website/pages/first-script.md"),
+        ("play-on-console", "Play it on a PS2", "website/pages/play-on-console.md"),
+    ]),
+    ("Guides", [
+        ("tutorials", "Tutorials", "docs/TUTORIALS.md"),
+        ("gameplay", "Gameplay programming", "docs/GAMEPLAY.md"),
+        ("assets", "Assets", "docs/ASSET_PIPELINE.md"),
+        ("audio", "Audio", "docs/AUDIO.md"),
+        ("budgets", "PS2 budget tools", "docs/BUDGET_TOOLS.md"),
+        ("extensions", "Extensions", "docs/EXTENSIONS.md"),
+        ("platforms", "Desktop, emulator, console", "docs/PLATFORMS_AND_TIPS.md"),
+    ]),
+    ("Reference", [
+        ("hardware-validation", "Hardware validation", "docs/HARDWARE_VALIDATION.md"),
+        ("architecture", "Architecture", "docs/ARCHITECTURE.md"),
+        ("rendering", "Rendering", "docs/RENDERING_ARCHITECTURE.md"),
+        ("memory", "Memory budgets", "docs/MEMORY_BUDGETS.md"),
+        ("build-system", "Build system", "docs/BUILD_SYSTEM.md"),
+        ("licensing", "Licensing", "docs/LICENSING.md"),
+    ]),
+]
+PAGES = {source: name for _, pages in NAVIGATION for name, _, source in pages}
+
+
+def slug(value, separator="-"):
+    """Heading anchors the way GitHub makes them, so links work in both places."""
+    return re.sub(r"[^\w\- ]", "", value.strip().lower()).replace(" ", separator)
+
+
+def rewrite(target, source):
+    """A link in a source document, as it has to read on the site."""
+    if re.match(r"^(https?:|mailto:|#)", target) or target.startswith("img/"):
+        return target
+    path, _, anchor = target.partition("#")
+    anchor = "#" + anchor if anchor else ""
+    if path.endswith(".html"):
+        return path + anchor
+    resolved = ((ROOT / source).parent / path).resolve()
+    if not resolved.exists():
+        raise SystemExit(f"{source}: broken link {target}")
+    relative = resolved.relative_to(ROOT).as_posix()
+    if relative in PAGES:
+        return PAGES[relative] + ".html" + anchor
+    return f"{REPOSITORY}/blob/main/{relative}{anchor}"  # everything else is read on GitHub
+
+
+def shell(title, body, here):
+    def nav(page, text):
+        current = ' class="here"' if page == here else ""
+        return f'<a href="{page}.html"{current}>{text}</a>'
+
+    top = "".join([nav("index", "Home"), nav("getting-started", "Get started"), nav("first-2d-game", "Walkthroughs"),
+                   nav("tutorials", "Docs"), f'<a href="{REPOSITORY}/releases/latest">Download</a>',
+                   f'<a href="{REPOSITORY}">GitHub</a>'])
+    return f"""<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{html.escape(title)}</title>
+<meta name="description" content="Mercury Engine: a visual editor and native runtime for making PlayStation 2 homebrew games.">
+<link rel="icon" type="image/png" href="img/favicon.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div class="sky" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+<header class="top"><a class="brand" href="index.html"><img src="img/favicon.png" alt=""><span>Mercury Engine</span></a><nav>{top}</nav></header>
+{body}
+<footer>Mercury Engine is an independent homebrew project. It is not affiliated with, endorsed by or sponsored by
+Sony Interactive Entertainment. "PlayStation" is a trademark of its owner. No Sony software or BIOS is included.
+<br><a href="{REPOSITORY}">Source on GitHub</a> &middot; <a href="licensing.html">Licensing</a></footer>
+</body>
+</html>
+"""
+
+
+def sidebar(here):
+    out = []
+    for heading, pages in NAVIGATION:
+        out.append(f"<h4>{heading}</h4>")
+        for name, title, _ in pages:
+            current = ' class="here"' if name == here else ""
+            out.append(f'<a href="{name}.html"{current}>{title}</a>')
+    return "".join(out)
+
+
+def main():
+    out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ROOT / "_site")
+    shutil.rmtree(out, ignore_errors=True)
+    (out / "img").mkdir(parents=True)
+    shutil.copy(SITE / "style.css", out / "style.css")
+    for picture in (SITE / "img").iterdir():
+        shutil.copy(picture, out / "img" / picture.name)
+    shutil.copy(ROOT / "branding" / "icon-512.png", out / "img" / "icon.png")
+    shutil.copy(ROOT / "branding" / "icon-64.png", out / "img" / "favicon.png")
+
+    home = (SITE / "home.html").read_text(encoding="utf-8")
+    (out / "index.html").write_text(shell("Mercury Engine: make PS2 games", home, "index"), encoding="utf-8")
+    for source, name in PAGES.items():
+        converter = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "sane_lists"],
+                                      extension_configs={"toc": {"slugify": slug}})
+        body = converter.convert((ROOT / source).read_text(encoding="utf-8"))
+        body = re.sub(r'(href|src)="([^"]*)"', lambda m: f'{m[1]}="{html.escape(rewrite(html.unescape(m[2]), source))}"', body)
+        title = next(t for _, pages in NAVIGATION for n, t, _ in pages if n == name)
+        page = f'<div class="doc"><aside>{sidebar(name)}</aside><article>{body}</article></div>'
+        (out / f"{name}.html").write_text(shell(f"{title} - Mercury Engine", page, name), encoding="utf-8")
+
+    # Every local link, picture and anchor must exist.
+    written = {p.name: p.read_text(encoding="utf-8") for p in out.glob("*.html")}
+    problems = []
+    for page, text in written.items():
+        for target in re.findall(r'(?:href|src)="([^"]*)"', text):
+            if re.match(r"^(https?:|mailto:)", target):
+                continue
+            path, _, anchor = target.partition("#")
+            path = path or page
+            if not (out / path).is_file():
+                problems.append(f"{page}: missing {target}")
+            elif anchor and f'id="{anchor}"' not in written.get(path, ""):
+                problems.append(f"{page}: no anchor {target}")
+    if problems:
+        raise SystemExit("\n".join(problems))
+    print(f"{len(written)} pages in {out}")
+
+
+if __name__ == "__main__":
+    main()
