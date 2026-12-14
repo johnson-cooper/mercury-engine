@@ -6,6 +6,9 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT p2e)
 include(InstallRequiredSystemLibraries)
 
+if(POLICY CMP0177)
+  cmake_policy(SET CMP0177 NEW) # "./fonts" means "fonts"
+endif()
 if(APPLE)
   set(data mercury-engine.app/Contents/Resources) # the bundle is self-contained
 else()
