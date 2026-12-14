@@ -60,6 +60,7 @@ struct BudgetReport {
     std::vector<MeshUse> meshes;      // most triangles first
     std::vector<SceneUse> scenes;
     std::vector<Diagnostic> diagnostics; // errors first
+    // textureBytes and clutBytes are those of the scene that needs most GS memory.
     std::size_t textureBytes = 0, clutBytes = 0, soundBytes = 0, pakBytes = 0, arenaBytes = 0;
     std::size_t loadedBytes = 0, streamedBytes = 0; // held in memory at once; left in the file
     bool fits() const; // no errors

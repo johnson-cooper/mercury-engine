@@ -13,6 +13,7 @@
 #include <random>
 #include <vector>
 
+#include "art.hpp"
 #include "audio.hpp"
 #include "budget.hpp"
 #include "cook.hpp"
@@ -1541,6 +1542,26 @@ static void streaming(const fs::path& dir)
 
     // Damage anywhere never gets past validation into a crash.
     fuzz(cooked.pak, 5000);
+
+    // GS memory holds one scene's textures: two that would not fit together do.
+    const auto big = [&](const char* name, std::uint8_t shade) {
+        p2e::Canvas canvas(512, 512);
+        canvas.rect(0, 0, 512, 512, {shade, shade, shade, 255});
+        p2e::writeFileAtomic(dir / name, canvas.tga());
+        return project.importAsset(dir / name);
+    };
+    const p2e::Id textures[2] = {big("one.tga", 80), big("two.tga", 160)};
+    const auto use = [](p2e::Scene& s, p2e::Id texture) {
+        for (auto& e : s.entities)
+            if (e.name == "Own") e.mesh->texture = texture;
+    };
+    use(first, textures[0]);
+    use(second, textures[1]);
+    p2e::saveScene(project, second, "scenes/second.p2scene");
+    const p2e::CookResult large = p2e::cook(project, first);
+    CHECK(large.blockers.empty() && large.textureBytes > 1024 * 1024 && large.textureBytes <= P2E_GS_TEXTURE_BYTES);
+    const p2e::BudgetReport two = p2e::analyzeBudget(project, large);
+    CHECK(two.fits() && two.textureBytes + two.clutBytes == large.textureBytes);
 }
 
 } // namespace scale

@@ -134,8 +134,7 @@ SPU2 sample budget. The platform streams it with bounded buffers and without sta
 
 `p2e_pak_scene_textures` lists the textures a scene draws with (the resident ones it uses and
 its group's). The console keeps only those in GS memory and replaces the set when the scene
-changes, so the texture budget is per scene. The cooker enforces that once the console does;
-until then it still counts every texture.
+changes, so the texture budget is per scene, and the cooker enforces it per scene.
 
 ## Meshes: levels of detail and clusters
 
@@ -230,10 +229,13 @@ ignore unknown ones; a missing key means "not available", never zero.
 | `update_us`, `audio_us`, `submit_us`, `gs_wait_us`, `vsync_us` | averages per frame of each part |
 | `tris`, `clipped`, `culled`, `batches`, `binds`, `sprites`, `gif_qw`, `chain_qw`, `tex_upload_bytes` | largest value of any frame (`culled`: batches plus hidden meshes; `tex_upload_bytes`: uploads after start) |
 | `tex_bytes`, `clut_bytes` | GS memory holding textures and CLUTs |
-| `iop_free_bytes` | free IOP memory, sampled once per window when the audio service runs (optional) |
+| `iop_free_bytes` | free IOP memory, sampled twice a second when the audio service runs (optional) |
+| `stream_underruns` | music stream refills that came too late, counted since boot (optional) |
 
 `work_*` is EE-side time, waits for VU1 and GS included; VU1 busy time is not measured.
-The existing `P2E build`, `P2E ready`, `P2E mem`, `P2E scene` and `P2E ERROR` lines stay.
+The existing `P2E build`, `P2E ready`, `P2E mem`, `P2E scene` and `P2E ERROR` lines stay. While
+music streams, `P2E audio frame= scene= starts= played= loops= underruns= read_errors= iop_free=`
+follows each window; `P2E group load|release` and `P2E textures` lines report scene changes.
 
 On hardware there is no console, so pressing SELECT+START writes `P2EPERF.TXT` beside
 `GAME.PAK`: the `P2E build` and `P2E ready` lines, the latest `P2E mem` line and the last (at

@@ -135,9 +135,9 @@ void graphicsMemory(Editor& e, const BudgetReport& r)
 {
     ImGui::SeparatorText("GS memory, 4 MiB");
     bar("Frame and depth buffers (640x448 CT32 twice, Z16S)", 2800.0 * 1024, 4096.0 * 1024);
-    bar("Textures and palettes (every scene, all resident)", static_cast<double>(r.textureBytes + r.clutBytes), P2E_GS_TEXTURE_BYTES);
-    ImGui::TextWrapped("Palettes: %.0f KiB. Uploaded once at start: %.0f KiB; no eviction, no per-frame uploads.", kib(r.clutBytes),
-                kib(r.textureBytes + r.clutBytes));
+    bar("Textures and palettes (largest scene)", static_cast<double>(r.textureBytes + r.clutBytes), P2E_GS_TEXTURE_BYTES);
+    ImGui::TextWrapped("Palettes: %.0f KiB. A scene's textures are uploaded when it loads and stay; nothing is uploaded during play.",
+                       kib(r.clutBytes));
     if (table("textures", {"Texture", "Size", "KiB", "Format"})) {
         for (const TextureUse& t : r.textures) {
             ImGui::TableNextRow();
@@ -173,6 +173,9 @@ void audio(Editor& e, const BudgetReport& r)
     else ImGui::TextDisabled("IOP memory free: not reported.");
     if (const auto v = latest("voices")) ImGui::Text("Most SPU2 voices playing: %llu", static_cast<unsigned long long>(*v));
     else ImGui::TextDisabled("Voices playing: not reported.");
+    if (const auto v = latest("stream_underruns"))
+        ImGui::Text("Music stream underruns since boot: %llu", static_cast<unsigned long long>(*v));
+    else ImGui::TextDisabled("Music stream underruns: not reported.");
     ImGui::TextDisabled("Long looping sounds stream from the game file; the others are uploaded to the SPU2 once.");
 }
 

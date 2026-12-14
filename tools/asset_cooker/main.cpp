@@ -14,7 +14,7 @@ namespace {
 
 void printBudget(const p2e::BudgetReport& r)
 {
-    std::printf("GS textures  %7zu KiB + %zu KiB palettes of %u KiB\n", r.textureBytes / 1024, r.clutBytes / 1024, P2E_GS_TEXTURE_BYTES / 1024);
+    std::printf("GS textures  %7zu KiB + %zu KiB palettes of %u KiB (largest scene)\n", r.textureBytes / 1024, r.clutBytes / 1024, P2E_GS_TEXTURE_BYTES / 1024);
     std::printf("SPU2 samples %7zu KiB of %u KiB\n", r.soundBytes / 1024, P2E_SPU_SAMPLE_BYTES / 1024);
     std::printf("Loaded data  %7zu KiB of %u KiB (resident and the largest scene)\n", r.loadedBytes / 1024, P2E_MAX_PAK_BYTES / 1024);
     std::printf("GAME.PAK     %7zu KiB, %zu KiB of it streamed\n", r.pakBytes / 1024, r.streamedBytes / 1024);

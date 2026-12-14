@@ -104,7 +104,6 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
     report.soundBytes = cooked.soundBytes;
     report.arenaBytes = p2e_pak_world_memory(&pak);
 
-    std::size_t clutBlocks = 0;
     for (std::uint32_t i = 0; i < pak.header->asset_count; i++) {
         const void* blob = p2e_pak_blob(&pak, i);
         const CookedAsset& asset = cooked.assets[i];
@@ -126,8 +125,6 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
                 const std::size_t pages = std::size_t(P2E_TEXTURE_PAGES(psm, t->width, t->height)) * P2E_PAGE_BYTES;
                 if (pages < use.gsBytes) use.losslessBytes = pages + P2E_CLUT_BLOCKS(psm) * 256;
             }
-            clutBlocks += use.clutBlocks;
-            report.textureBytes += use.gsBytes;
             report.textures.push_back(use);
             break;
         }
@@ -143,7 +140,32 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         default: break;
         }
     }
-    report.clutBytes = P2E_CLUT_BYTES(clutBlocks);
+    // Only one scene's textures are in GS memory at a time: report the largest set.
+    std::string textureScene;
+    Id largestTexture = 0;
+    for (const CookedScene& scene : cooked.scenes) {
+        std::uint8_t used[P2E_MAX_ASSETS];
+        p2e_pak_scene_textures(&pak, scene.entry, used);
+        std::size_t bytes = 0, blocks = 0, largest = 0;
+        Id id = 0;
+        for (std::uint32_t i = 0; i < pak.header->asset_count; i++) {
+            if (!used[i]) continue;
+            const auto* t = static_cast<const P2eTextureHeader*>(p2e_pak_blob(&pak, i));
+            const std::size_t own = std::size_t(P2E_TEXTURE_PAGES(t->psm, t->width, t->height)) * P2E_PAGE_BYTES;
+            bytes += own;
+            blocks += P2E_CLUT_BLOCKS(t->psm);
+            if (own > largest) {
+                largest = own;
+                id = cooked.assets[i].id;
+            }
+        }
+        if (bytes + P2E_CLUT_BYTES(blocks) > report.textureBytes + report.clutBytes) {
+            report.textureBytes = bytes;
+            report.clutBytes = P2E_CLUT_BYTES(blocks);
+            textureScene = scene.path;
+            largestTexture = id;
+        }
+    }
     std::stable_sort(report.textures.begin(), report.textures.end(), [](const auto& a, const auto& b) { return a.gsBytes > b.gsBytes; });
     std::stable_sort(report.sounds.begin(), report.sounds.end(), [](const auto& a, const auto& b) { return a.bytes > b.bytes; });
     std::stable_sort(report.meshes.begin(), report.meshes.end(), [](const auto& a, const auto& b) { return a.triangles > b.triangles; });
@@ -158,8 +180,8 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         else if (used > hard / 10 * 9)
             out.push_back({Severity::Warning, std::string(what) + " use " + kib(used) + " of " + kib(hard) + ": nearly full.", {}, 0, asset});
     };
-    limit("Textures and palettes (all scenes stay resident)", report.textureBytes + report.clutBytes, P2E_GS_TEXTURE_BYTES, profile.textureKiB,
-          report.textures.empty() ? 0 : report.textures.front().id);
+    const std::string textures = "Textures and palettes of " + textureScene;
+    limit(textures.c_str(), report.textureBytes + report.clutBytes, P2E_GS_TEXTURE_BYTES, profile.textureKiB, largestTexture);
     limit("Sound samples", report.soundBytes, P2E_SPU_SAMPLE_BYTES, profile.soundKiB, report.sounds.empty() ? 0 : report.sounds.front().id);
     limit("Resident data and the largest scene", report.loadedBytes, P2E_MAX_PAK_BYTES, profile.pakKiB, 0);
 

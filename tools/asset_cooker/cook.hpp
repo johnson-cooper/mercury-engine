@@ -30,7 +30,7 @@ struct CookResult {
     std::vector<std::string> warnings;
     // The desktop preview still works, but the PS2 runtime would refuse to run this.
     std::vector<std::string> blockers;
-    std::size_t textureBytes = 0;    // GS memory, rounded to whole pages
+    std::size_t textureBytes = 0;    // GS memory of the scene that needs most, whole pages
     std::size_t soundBytes = 0;      // SPU2 memory
     std::vector<Id> entities;        // entity ID at each index of the start scene
     std::vector<CookedScene> scenes; // the start scene first

@@ -893,21 +893,26 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
         return *c.users[i].begin();
     };
 
-    std::size_t soundBytes = 0, clutBlocks = 0;
-    for (std::size_t i = 0; i < count; i++) {
-        if (c.types[i] == P2E_ASSET_TEXTURE) {
-            const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
-            result.textureBytes += P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
-            clutBlocks += P2E_CLUT_BLOCKS(t->psm);
-        } else if (c.types[i] == P2E_ASSET_SOUND && !streamed(i)) {
+    std::size_t soundBytes = 0;
+    for (std::size_t i = 0; i < count; i++)
+        if (c.types[i] == P2E_ASSET_SOUND && !streamed(i))
             soundBytes += reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data())->data_size;
-        }
-    }
-    result.textureBytes += P2E_CLUT_BYTES(clutBlocks);
     result.soundBytes = soundBytes;
-    if (result.textureBytes > P2E_GS_TEXTURE_BYTES)
-        result.blockers.push_back("Textures need " + std::to_string(result.textureBytes / 1024) + " KiB, more than the " +
-                                  std::to_string(P2E_GS_TEXTURE_BYTES / 1024) + " KiB of GS memory left beside the frame buffers.");
+    // The console keeps only the current scene's textures in GS memory.
+    for (const CookedScene& used : result.scenes) {
+        std::size_t bytes = 0, clutBlocks = 0;
+        for (std::size_t i = 0; i < count; i++) {
+            if (c.types[i] != P2E_ASSET_TEXTURE || !c.users[i].count(used.entry)) continue;
+            const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
+            bytes += P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
+            clutBlocks += P2E_CLUT_BLOCKS(t->psm);
+        }
+        bytes += P2E_CLUT_BYTES(clutBlocks);
+        result.textureBytes = std::max(result.textureBytes, bytes);
+        if (bytes > P2E_GS_TEXTURE_BYTES)
+            result.blockers.push_back("The textures of " + used.path + " need " + std::to_string(bytes / 1024) + " KiB, more than the " +
+                                      std::to_string(P2E_GS_TEXTURE_BYTES / 1024) + " KiB of GS memory left beside the frame buffers.");
+    }
     if (soundBytes > P2E_SPU_SAMPLE_BYTES)
         result.blockers.push_back("Sounds need " + std::to_string(soundBytes / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_SPU_SAMPLE_BYTES / 1024) + " KiB of SPU2 memory available.");
