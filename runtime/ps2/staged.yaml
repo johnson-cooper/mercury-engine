@@ -15,5 +15,5 @@ targets:
     sources: [ps2/iop/audio.c]
     imports_lst: ps2/iop/imports.inc
     include_dirs: [ps2/iop]
-    headers: [libsd, sifcmd, threadman]
+    headers: [libsd, sifcmd, threadman, sysmem]
     cflags: [-Wall, -Wextra, -std=c99]

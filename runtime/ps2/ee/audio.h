@@ -12,5 +12,8 @@ const char *audio_init(const P2ePak *pak);
 void audio_scene(const P2eWorld *world);
 // After the update steps of a frame: start world->sounds and set sound_count to 0.
 void audio_update(P2eWorld *world);
+// Optional asynchronous query. Unavailable without an active audio service.
+void audio_sample_iop(void);
+int audio_iop_free(unsigned *bytes);
 
 #endif

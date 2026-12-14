@@ -14,5 +14,5 @@ targets:
     sources: [iop/audio.c]
     imports_lst: iop/imports.inc
     include_dirs: [iop]
-    headers: [libsd, sifcmd, threadman]
+    headers: [libsd, sifcmd, threadman, sysmem]
     cflags: [-Wall, -Wextra, -std=c99]

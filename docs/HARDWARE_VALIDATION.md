@@ -279,6 +279,38 @@ processor, spin-up and mount time of real sticks, exFAT and large sticks (only
 FAT16 was generated), real memory cards, `mc1:`, ps2link, what a given launcher
 leaves running or passes as `argv[0]`, and anything about audible output.
 
+## Capturing performance
+
+The EE build enables profiling by default. Set `defines: [P2E_PROFILE=0]`
+on the EE target to remove collection, history, the save chord and the
+overlay. `P2E_MEMSTATS=0` separately removes memory reporting. A capture
+without memory reporting omits the memory line.
+
+Press SELECT+START on port 1 to replace `P2EPERF.TXT` beside `GAME.PAK`.
+The synchronous save can pause play. The result appears for 120 presents.
+Only a fresh press writes again. The file retains up to 120 complete
+60-frame windows in chronological order. Media must be writable. A failed
+write can leave a partial file.
+
+Frame time runs from present to present, including logging. The first
+present sets the baseline. Save frames are excluded and the simulation
+clock skips the write. Work includes VIF/VU and GS waits and excludes
+only the vertical sync wait. Percentiles use nearest rank on 60 sorted
+samples, so p99 equals the maximum. The scene is the last one in the
+window. Batches include submitted mesh batches and 2D quad batches.
+GIF quadwords follow the existing draw counter (PATH3 packets, DIRECT
+payload and XGKICK vertex data, excluding XGKICK tags). If 16-bit VU
+counters may have wrapped, the window omits tris, clipped and gif_qw.
+When the audio service is present and idle the EE requests free IOP
+memory asynchronously once per window. No reply means no measurement.
+Playback commands alone cannot establish the number of active voices.
+
+The emulator test wraps the pad calls and times frames 61 through 360
+outside the renderer, subtracting the measured sync wait. It uses the
+same platformer PAK with profiling on and off. After the measurement it
+holds and releases the chord twice, then compares the file with stdout.
+Real storage latency, pad input and PAL pacing still need a console.
+
 ## Pending physical validation
 
 Record date, operator, Fat or Slim SCPH model, region, display connection,

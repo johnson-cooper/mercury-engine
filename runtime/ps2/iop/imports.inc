@@ -21,3 +21,7 @@ I_DeleteThread
 I_GetThreadId
 I_DelayThread
 thbase_IMPORTS_end
+
+sysmem_IMPORTS_start
+I_QueryTotalFreeMemSize
+sysmem_IMPORTS_end

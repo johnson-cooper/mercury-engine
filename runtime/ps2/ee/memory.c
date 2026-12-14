@@ -1,6 +1,7 @@
 #include "memory.h"
 
 #if P2E_MEMSTATS
+#include "profile.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -52,7 +53,7 @@ const char *memory_report(const MemoryBuffers *buffers)
     size_t free_stack = stack_base ? stack_free() : 0;
     unsigned scan_us = (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK);
     // stack_used=0/0 means the kernel did not describe the stack: unknown.
-    printf("P2E mem image=%u text=%u data=%u bss=%u heap=%u heap_high=%u/%u "
+    profile_log(PROFILE_MEM, "P2E mem image=%u text=%u data=%u bss=%u heap=%u heap_high=%u/%u "
            "stack_used=%u/%u arena=%u/%u pak=%u/%u scan_us=%u\n",
            (unsigned)(&_end - &_ftext), (unsigned)(&_fdata - &_ftext),
            (unsigned)(&_fbss - &_fdata), (unsigned)(&_end - &_fbss),
