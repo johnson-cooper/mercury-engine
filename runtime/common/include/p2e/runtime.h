@@ -69,6 +69,9 @@ void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offs
  * another group replaces it. Validates its assets. No world of the previous
  * group's scene may be used afterwards. */
 P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *bytes);
+/* Sets used[entry] to 1 for every texture the scene draws with and 0 for every
+ * other entry, so a platform can keep only those in video memory. */
+void p2e_pak_scene_textures(const P2ePak *pak, uint32_t scene_entry, uint8_t used[P2E_MAX_ASSETS]);
 
 /* Row vectors are not used: matrices are column-major, v' = M v,
  * translation in m[12..14]. Right-handed, +Y up, -Z forward. */

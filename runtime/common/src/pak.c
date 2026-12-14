@@ -471,6 +471,30 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     return P2E_OK;
 }
 
+static void mark(uint8_t *used, uint32_t entry)
+{
+    if (entry != P2E_NONE) used[entry] = 1;
+}
+
+void p2e_pak_scene_textures(const P2ePak *pak, uint32_t scene_entry, uint8_t used[P2E_MAX_ASSETS])
+{
+    const uint8_t *blob;
+    const P2eSceneHeader *s;
+    uint32_t i;
+    memset(used, 0, P2E_MAX_ASSETS);
+    if (scene_entry >= pak->header->asset_count || pak->entries[scene_entry].type != P2E_ASSET_SCENE) return;
+    blob = (const uint8_t *)p2e_pak_blob(pak, scene_entry);
+    s = (const P2eSceneHeader *)blob;
+    for (i = 0; i < s->section[P2E_SEC_MESH].count; i++)
+        mark(used, ((const P2eMeshInstance *)(blob + s->section[P2E_SEC_MESH].offset) + i)->texture);
+    for (i = 0; i < s->section[P2E_SEC_SPRITE].count; i++)
+        mark(used, ((const P2eSprite *)(blob + s->section[P2E_SEC_SPRITE].offset) + i)->texture);
+    for (i = 0; i < s->section[P2E_SEC_TILEMAP].count; i++)
+        mark(used, ((const P2eTilemap *)(blob + s->section[P2E_SEC_TILEMAP].offset) + i)->texture);
+    for (i = 0; i < s->section[P2E_SEC_TEXT].count; i++)
+        mark(used, ((const P2eText *)(blob + s->section[P2E_SEC_TEXT].offset) + i)->texture);
+}
+
 void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offset, uint32_t *size)
 {
     const P2eSceneHeader *s;

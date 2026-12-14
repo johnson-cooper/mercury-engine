@@ -132,6 +132,11 @@ A sound with `stream_offset` set is scene music over 256 KiB of ADPCM: its blob 
 alone, its samples are `data_size` bytes at that file offset, encoded to loop, and it takes no
 SPU2 sample budget. The platform streams it with bounded buffers and without stalling a frame.
 
+`p2e_pak_scene_textures` lists the textures a scene draws with (the resident ones it uses and
+its group's). The console keeps only those in GS memory and replaces the set when the scene
+changes, so the texture budget is per scene. The cooker enforces that once the console does;
+until then it still counts every texture.
+
 ## Meshes: levels of detail and clusters
 
 A mesh instance may name a `P2eLod`: up to two coarser meshes used from a distance on

@@ -1506,7 +1506,19 @@ static void streaming(const fs::path& dir)
     for (int i : {0, 1, 0}) {
         CHECK(p2e_pak_load_group(&pak, entries[i], group[i].data()) == P2E_OK);
         CHECK(p2e_world_init(&w, &pak, entries[i], arena.data(), arena.size() * 16) == P2E_OK);
-        CHECK(drawAll(w).meshes.size() == 2); // the shared cube and the scene's own
+        const Drawn drawn = drawAll(w);
+        CHECK(drawn.meshes.size() == 2); // the shared cube and the scene's own
+        std::uint8_t used[P2E_MAX_ASSETS];
+        p2e_pak_scene_textures(&pak, entries[i], used);
+        const P2eMeshInstance* mesh = instances(w);
+        for (std::uint32_t m = 0; m < w.scene->section[P2E_SEC_MESH].count; m++) CHECK(mesh[m].texture == P2E_NONE || used[mesh[m].texture]);
+        std::size_t textures = 0;
+        for (std::uint32_t e = 0; e < header->asset_count; e++) {
+            if (!used[e]) continue;
+            textures++;
+            CHECK(pak.entries[e].type == P2E_ASSET_TEXTURE && p2e_pak_blob(&pak, e));
+        }
+        CHECK(textures > 0);
         CHECK(p2e_world_init(&w, &pak, entries[1 - i], arena.data(), arena.size() * 16) == P2E_ERR_NOT_LOADED);
     }
     // A damaged group is refused and leaves nothing loaded.
