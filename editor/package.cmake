@@ -6,11 +6,19 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT p2e)
 include(InstallRequiredSystemLibraries)
 
-install(TARGETS mercury_editor p2cook RUNTIME DESTINATION . COMPONENT p2e)
-install(FILES ${PROJECT_SOURCE_DIR}/branding/icon-256.png DESTINATION . RENAME mercury-engine.png COMPONENT p2e)
-install(FILES ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf DESTINATION fonts COMPONENT p2e)
+if(APPLE)
+  set(data mercury-engine.app/Contents/Resources) # the bundle is self-contained
+else()
+  set(data .)
+endif()
+install(TARGETS mercury_editor p2cook RUNTIME DESTINATION . COMPONENT p2e BUNDLE DESTINATION . COMPONENT p2e)
+install(FILES ${PROJECT_SOURCE_DIR}/branding/icon-256.png DESTINATION ${data} RENAME mercury-engine.png COMPONENT p2e)
+install(FILES ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf DESTINATION ${data}/fonts COMPONENT p2e)
+if(UNIX AND NOT APPLE)
+  install(PROGRAMS ${PROJECT_SOURCE_DIR}/editor/linux/install-desktop-entry.sh DESTINATION . COMPONENT p2e)
+endif()
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/runtime/common ${PROJECT_SOURCE_DIR}/runtime/ps2 ${PROJECT_SOURCE_DIR}/runtime/scripts
-  DESTINATION runtime COMPONENT p2e
+  DESTINATION ${data}/runtime COMPONENT p2e
   PATTERN build EXCLUDE
   PATTERN .ps2build EXCLUDE)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/samples/ DESTINATION samples COMPONENT p2e)

@@ -69,8 +69,22 @@ add_executable(mercury_editor
   viewport/renderer.cpp
   viewport/viewport.cpp)
 set_target_properties(mercury_editor PROPERTIES OUTPUT_NAME mercury-engine WIN32_EXECUTABLE TRUE)
+# The font and icon the program reads: beside it, or in the macOS bundle's Resources
+# (which is what SDL_GetBasePath names there).
+set(MERCURY_DATA_DIR $<TARGET_FILE_DIR:mercury_editor>)
 if(WIN32)
   target_sources(mercury_editor PRIVATE ${PROJECT_SOURCE_DIR}/branding/mercury-engine.rc) # the program's icon
+elseif(APPLE)
+  set(MERCURY_DATA_DIR $<TARGET_BUNDLE_CONTENT_DIR:mercury_editor>/Resources)
+  set(MERCURY_ICNS ${PROJECT_SOURCE_DIR}/branding/mercury-engine.icns)
+  target_sources(mercury_editor PRIVATE ${MERCURY_ICNS})
+  set_source_files_properties(${MERCURY_ICNS} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
+  set_target_properties(mercury_editor PROPERTIES MACOSX_BUNDLE TRUE
+    MACOSX_BUNDLE_ICON_FILE mercury-engine.icns
+    MACOSX_BUNDLE_BUNDLE_NAME "Mercury Engine"
+    MACOSX_BUNDLE_GUI_IDENTIFIER io.github.johnson-cooper.mercury-engine
+    MACOSX_BUNDLE_BUNDLE_VERSION ${PROJECT_VERSION}
+    MACOSX_BUNDLE_SHORT_VERSION_STRING ${PROJECT_VERSION})
 endif()
 target_include_directories(mercury_editor PRIVATE viewport)
 file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" P2E_SOURCE_PATH)
@@ -82,9 +96,9 @@ target_link_libraries(mercury_editor PRIVATE p2e_document p2e_imgui)
 # The interface font (Apache-2.0) ships with Dear ImGui; it sits beside the program.
 add_custom_command(TARGET mercury_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf
-          $<TARGET_FILE_DIR:mercury_editor>/fonts/Roboto-Medium.ttf
+          ${MERCURY_DATA_DIR}/fonts/Roboto-Medium.ttf
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_SOURCE_DIR}/branding/icon-256.png
-          $<TARGET_FILE_DIR:mercury_editor>/mercury-engine.png
+          ${MERCURY_DATA_DIR}/mercury-engine.png
   VERBATIM)
 
 add_executable(p2e_document_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_document.cpp)
