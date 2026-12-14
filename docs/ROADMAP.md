@@ -12,7 +12,7 @@ Status words: done (tested as stated), partial, not started.
 | 5 3D engine | Done in PCSX2 (scripted input): glTF, VU1 lighting, fog, culling, clipping, collision, first-person demo | Playing it with a pad; hardware and VU1 timing |
 | 6 Budget tools | Done in PCSX2: budgets, GS inspector, linked warnings, telemetry, benchmarks | Numbers from a console; VU1 and GS time |
 | 7 Gameplay | Done in PCSX2: native C scripts, events, timers, pools, prefabs, keyframes, fades, memory card saves, sample game | A real card and console; input actions; skeletal animation (later) |
-| 8 Optimisation | Not started | |
+| 8 Optimisation | Done in PCSX2: faster submission, clusters, LODs, cached transforms, scene loading, per-scene textures, streamed music | VU1 program scheduling, judged on console numbers; hardware |
 | 9 Export and distribution | Partial: ELF + PAK; USB and card boot in PCSX2 | Booting the ELF from MMCE (requested by the owner, 2026-12-14), ISO, editor packages, CI |
 | 10 Production | Not started | |
 

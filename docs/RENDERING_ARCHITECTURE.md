@@ -8,18 +8,21 @@ for PCSX2 observations and [memory budgets](MEMORY_BUDGETS.md) for limits.
 
 ## Boot and frame ownership
 
-[main.c](../runtime/ps2/ee/main.c) opens the sibling `GAME.PAK` using the SDK
-working directory. It checks file length before reading in chunks up to 64 KiB
-into a 64-byte aligned, 9 MiB resident buffer. `p2e_pak_open` validates the
-data before `p2e_world_init` populates a separate 256 KiB arena. All asset
-pointers refer to the immutable buffer for the life of the game. There is
+[loader.c](../runtime/ps2/ee/loader.c) reads the header of the sibling `GAME.PAK`,
+then its resident part, into a 64-byte aligned 9 MiB buffer, and `p2e_pak_open`
+validates it. Before each scene, [main.c](../runtime/ps2/ee/main.c) has the loader
+read that scene's group behind the resident part (nothing is read for the same
+scene again), `p2e_world_init` populates a separate 512 KiB arena, and
+`renderer_scene` checks the arrived meshes and replaces the textures in GS
+memory with the ones this scene draws with. Pointers to resident assets last for
+the life of the game; pointers into a group last until the next scene. There is
 one world and one renderer. Startup loads ROM SIO2MAN and PADMAN for port 1.
 
 Each present samples the pad once. Digital bits become active-high and the
 four analog axes use a 12-count dead zone around 128. An unstable or absent
 pad gives neutral input. The code requests analog mode if needed. The shared
 update drives the player, triggers and scene changes from `P2eInput`; a scene
-change reuses the arena and keeps the PAK and uploaded textures.
+change reuses the arena and the group part of the PAK buffer.
 
 A 64-bit SDK bus timer advances the simulation by integer steps of
 `kBUSCLK / 60` ticks. Up to four `p2e_world_update` calls receive 1/60 s

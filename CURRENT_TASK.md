@@ -1,21 +1,11 @@
 # Current task
 
-**Milestone 8 (optimisation) in progress.** Milestone 7 is merged and passes in PCSX2.
+No worker task is open. **Milestone 8 (optimisation) is merged and passes in PCSX2**; T-010 and
+T-011 are closed. Results: `docs/BENCHMARKS.md`; limits: `KNOWN_ISSUES.md`.
 
-Done and committed: format 5 (scene groups, streamed music, mesh LODs, spatial clusters, cached
-transforms), the editor's LOD controls and loaded-data budget, benchmark scenes 10 and 11,
-`p2e_pak_scene_textures`. The full emulator suite passed on format 5.
-
-Running (see `docs/AGENT_COORDINATION.md`): T-010 (PS2 submission, VU1 batching) and T-011 (PS2
-scene loading, texture residency, music streaming).
-
-When they report:
-1. Review, merge T-010 first, then T-011 (they overlap in `mesh_init` only).
-2. With T-011: make the cooker's and budget's GS limit per scene (`p2e_pak_scene_textures`),
-   and relax the 2D and texture benchmarks' expectations if they change.
-3. Rebuild, run the emulator suite and `tools/benchmarks/run.mjs`; record before and after in
-   `docs/BENCHMARKS.md` (Milestone 7 baseline: 09_entities 10.7 ms).
-4. Update `KNOWN_ISSUES.md`, `docs/ROADMAP.md`, `DEVELOPMENT_STATUS.md`.
+Next engineering: Milestone 9, export and distribution: ELF export, packaged archives, ISO
+export where it can be validated, USB deployment, editor packages per platform, CI release
+builds, beginner documentation, and booting from MMCE (below).
 
 Needs the user:
 1. A physical PS2 test: `node tools/hardware/package.mjs`, then its `CHECKLIST.md`. It includes

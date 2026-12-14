@@ -4,15 +4,23 @@
 - PS2 audio has no volume or pan, and was checked in SPU2 memory and registers, never by ear.
 - USB and memory-card boot were only tried in PCSX2. A `host:` or unknown boot device keeps the
   launcher's IOP, where a resident `libsd` could still stop audio from starting.
-- The PS2 runtime keeps every texture of every scene resident (no streaming) and loads one
-  PAK of at most 9 MiB. Each texture takes whole 8 KiB pages, so small ones are not packed.
+- The unit of streaming is a whole scene. A level change stops the game while the scene's data
+  is read (up to about 1 s from PCSX2's emulated USB stick in the streaming test); nothing
+  else streams within a level except music.
+- One scene's textures must fit GS memory together, and the resident data plus one scene must
+  fit 9 MiB. Each texture takes whole 8 KiB pages, so small ones are not packed.
+- Streamed music was checked by SPU2 addresses and counters in PCSX2: nobody has listened to
+  it, and real USB or card seek times are untried.
+- Levels of detail are made by hand and switch abruptly; there is no automatic simplification.
+- Objects that move far make their cluster's culling box loose until the scene restarts.
 - Indexed textures are quantised per image with no dithering; the preview shows the result.
   Built-in textures are always 32-bit.
-- Many entities are expensive on the EE: 1,500 spinning cubes, mostly out of view, take
-  10.7 ms a frame in PCSX2 (no spatial partitioning; each visible mesh is set up alone).
+- Many moving entities are expensive on the EE: 1,500 spinning cubes, mostly out of view,
+  take 5.8 ms a frame in PCSX2, 3.6 of it update. Scripted entity lookups are linear.
 - Performance targets are starting values chosen by us, not limits measured on a console.
 - The budget window's scene figures describe only each scene's first frame.
-- The profiler has no VU1 or GS busy time, and no voice count or audio underruns.
+- The profiler has no VU1 or GS busy time and no voice count; only the music stream counts
+  underruns.
 - `P2EPERF.TXT` was only written through PCSX2's `host:`; writing it to USB or a memory card
   on a console is untried, and the write stalls the game for a moment.
 - The editor follows the log of the emulator it launched itself; your own PCSX2 needs EE
@@ -40,7 +48,9 @@
 - Console fog and vertex colours are interpolated in screen space, so large unsplit triangles
   look different from the desktop preview. The 16-bit depth buffer can z-fight far surfaces
   that nearly touch.
-- VU1 and GS time are unknown: PCSX2 does not time them. The VU1 program is barely interleaved.
+- VU1 and GS time are unknown: PCSX2 does not time them. The VU1 program is barely interleaved,
+  it and its batch size were not changed in Milestone 8, and each instance waits for VU1
+  before its constants are replaced.
   Its triangle counters are 16 bit (telemetry only). The PCSX2 hardware renderer was not tried.
 - The Scene view cannot place entities by clicking on geometry.
 - Scripts read fixed pad buttons: there are no named input actions or remapping.
