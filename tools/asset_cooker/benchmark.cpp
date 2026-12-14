@@ -189,6 +189,26 @@ Project createBenchmarkProject(const std::filesystem::path& folder, const std::s
         }
     });
 
+    // The same receding field with and without coarser meshes.
+    const Id sphereMid = add("sphere_mid.obj", sphereObj(10, 10)); // 180 triangles
+    const Id sphereLow = add("sphere_low.obj", sphereObj(6, 5));   //  48 triangles
+    project.scanAssets();
+    const auto field = [&](bool lod) {
+        return [&, lod](Builder& b) {
+            b.camera({0, 1.5f, 0});
+            for (int i = 0; i < 100; i++) {
+                const int row = i / 5;
+                Entity& e = b.mesh("Sphere " + std::to_string(i + 1), sphere, stone,
+                                   {(i % 5 - 2) * 1.6f * (1 + row * 0.15f), 0, -4.0f - row * 2.5f}, 1, Lighting::Lit);
+                if (lod) e.mesh->lods = {{{sphereMid, 10.0f}, {sphereLow, 22.0f}}};
+            }
+            b.scene.environment.ambient = {80, 80, 90, 255};
+            b.scene.environment.sunColor = {200, 190, 170, 255};
+        };
+    };
+    scene("10_field", "FIELD: 100 SPHERES", field(false));
+    scene("11_field_lod", "FIELD: 100 SPHERES WITH LOD", field(true));
+
     project.startupScene = first;
     saveProject(project);
     return project;

@@ -156,6 +156,7 @@ private:
 void drawViewport(Editor& editor, float dt);
 void drawBudget(Editor& editor);
 void drawInspector(Editor& editor);
-bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value);
+// `optional` offers "None" for meshes too.
+bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value, bool optional = false);
 
 } // namespace p2e

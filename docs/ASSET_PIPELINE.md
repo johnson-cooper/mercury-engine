@@ -33,8 +33,33 @@ a 256x256 image goes from 256 KiB to 64 (T8) or 32 (T4). Built-in textures stay 
 
 The cooker follows level-exit triggers and packs every scene they lead to.
 
+## Levels of detail
+
+A mesh renderer may name up to two coarser meshes, each with the camera distance it takes over
+at, and a distance beyond which nothing is drawn (`lods` and `cullDistance` in the scene file,
+"Detail by distance" in the inspector). The coarser meshes are made by the artist: the cooker
+does not simplify geometry. They use the same texture and material, and `Baked` instances get
+baked copies of every level.
+
+## Draw order and clusters
+
+Mesh instances are sorted into clusters of at most 16 neighbours (median splits), so that the
+runtime can reject or accept a whole cluster at once. Entities that can travel (movers,
+keyframes, scripts, the player, and their children) are clustered apart from static ones.
+Within a cluster, instances are ordered by material, texture and mesh.
+
+## Layout of the PAK
+
+1. The resident part: every scene, assets used by more than one scene, and effects and short
+   music, which live in SPU2 memory.
+2. One 2048-byte aligned group per scene: the meshes, textures, tilemaps and collision only
+   that scene uses.
+3. Looping sounds over 256 KiB of ADPCM, which are streamed rather than loaded.
+
+The resident part and the largest group must fit 9 MiB; the file may be up to 256 MiB.
+
 Properties: output is deterministic; only referenced assets are packed; missing references and
-hierarchy cycles fail the cook; a scene over the GS texture, SPU2 sample or PAK
+hierarchy cycles fail the cook; a project over the GS texture, SPU2 sample or loaded-data
 limit previews in the editor but cannot be exported.
 
 Command line:
@@ -48,5 +73,5 @@ p2cook budget <project.p2proj> [scene]      exit code 1 if something cannot fit
 ## Not implemented
 
 16-bit textures, swizzling, mipmaps, atlases, vertex quantisation,
-skins and animation, LODs, streamed audio, content hashing and incremental cooking on disk,
+skins and animation, automatic LOD generation, content hashing and incremental cooking on disk,
 duplicate detection, thumbnails, import settings other than the texture format.

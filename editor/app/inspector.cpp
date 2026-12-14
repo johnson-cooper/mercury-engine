@@ -265,6 +265,31 @@ bool entityComponents(Editor& e, Entity& entity)
         changed |= ImGui::Checkbox("Both sides", &m.doubleSided);
         ImGui::SameLine();
         changed |= ImGui::Checkbox("Fog", &m.fog);
+
+        ImGui::SeparatorText("Detail by distance");
+        const char* const names[] = {"Coarser mesh", "Coarsest mesh"};
+        // A level follows the one before it, and starts no closer than it does.
+        float previous = 0;
+        for (std::size_t i = 0; i < m.lods.size() && (i == 0 || m.lods[i - 1].mesh); i++) {
+            MeshRenderer::Level& level = m.lods[i];
+            ImGui::PushID(static_cast<int>(i));
+            if (assetCombo(e, names[i], AssetType::Mesh, level.mesh, true)) {
+                changed = true;
+                if (level.mesh && level.distance <= previous) level.distance = previous + 10.0f;
+                // Saved levels have no gaps.
+                if (!level.mesh)
+                    for (std::size_t j = i + 1; j < m.lods.size(); j++) std::swap(m.lods[j - 1], m.lods[j]);
+            }
+            if (level.mesh) {
+                changed |= ImGui::DragFloat("From (m)", &level.distance, 0.25f, previous, 10000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+                if (level.distance < previous) level.distance = previous;
+                previous = level.distance;
+            }
+            ImGui::PopID();
+        }
+        changed |= ImGui::DragFloat("Hide past (m)", &m.cullDistance, 0.25f, 0.0f, 10000.0f,
+                                    m.cullDistance > 0 ? "%.1f" : "Never", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::TextDisabled("Measured camera to object.");
     }
     if (component(e, "PointLight", entity.light)) {
         PointLight& l = *entity.light;
@@ -398,13 +423,13 @@ bool entityComponents(Editor& e, Entity& entity)
 
 } // namespace
 
-bool assetCombo(Editor& e, const char* label, AssetType type, Id& value)
+bool assetCombo(Editor& e, const char* label, AssetType type, Id& value, bool optional)
 {
     const Asset* current = e.doc.project.findAsset(value);
     const std::string preview = current ? current->name : value ? "Missing: " + idToString(value) : "None";
     bool changed = false;
     if (ImGui::BeginCombo(label, preview.c_str())) {
-        if (type != AssetType::Mesh && ImGui::Selectable("None", value == 0)) {
+        if ((optional || type != AssetType::Mesh) && ImGui::Selectable("None", value == 0)) {
             value = 0;
             changed = true;
         }

@@ -100,7 +100,8 @@ void memory(Editor& e, const BudgetReport& r)
         ImGui::EndTable();
     }
     if (!e.elf) ImGui::TextDisabled("Build and Run once to read the program's size from its ELF.");
-    bar("GAME.PAK in its buffer", static_cast<double>(r.pakBytes), P2E_MAX_PAK_BYTES);
+    bar("Resident data and the largest scene", static_cast<double>(r.loadedBytes), P2E_MAX_PAK_BYTES);
+    ImGui::TextDisabled("GAME.PAK is %.0f KiB; %.0f KiB of it is streamed and never held whole.", kib(r.pakBytes), kib(r.streamedBytes));
     bar("Scene state in the arena (largest scene)", static_cast<double>(r.arenaBytes), P2E_ARENA_BYTES);
 
     ImGui::SeparatorText("Reported by the running game");
@@ -159,7 +160,7 @@ void audio(Editor& e, const BudgetReport& r)
     if (table("sounds", {"Sound", "KiB", "Hz", "Seconds"})) {
         for (const SoundUse& s : r.sounds) {
             ImGui::TableNextRow();
-            cell("%s%s", s.name.c_str(), s.loop ? " (loop)" : "");
+            cell("%s%s%s", s.name.c_str(), s.loop ? " (loop)" : "", s.streamed ? " (streamed)" : "");
             cell("%.0f", kib(s.bytes));
             cell("%u", s.rate);
             cell("%.2f", s.seconds);
@@ -172,7 +173,7 @@ void audio(Editor& e, const BudgetReport& r)
     else ImGui::TextDisabled("IOP memory free: not reported.");
     if (const auto v = latest("voices")) ImGui::Text("Most SPU2 voices playing: %llu", static_cast<unsigned long long>(*v));
     else ImGui::TextDisabled("Voices playing: not reported.");
-    ImGui::TextDisabled("Sounds are uploaded once; nothing streams, so there are no stream buffers or underruns.");
+    ImGui::TextDisabled("Long looping sounds stream from the game file; the others are uploaded to the SPU2 once.");
 }
 
 void scenes(const BudgetReport& r)
