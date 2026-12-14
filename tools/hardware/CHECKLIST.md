@@ -5,18 +5,26 @@ happen on real hardware. Write down failures with a photo of the screen.
 
 ## Set up
 
-`P2E` is the 2D platformer, `P2E3D` the first-person demo and `P2EGAME` the scripted sample.
-The first two share one `game.elf`; `P2EGAME` has its own, with its scripts linked in. Copy each
+`P2E` is the 2D platformer, `P2ESTREAM` the same platformer with 40 s of music that streams
+from the device, `P2E3D` the first-person demo and `P2EGAME` the scripted sample.
+The first three share one `game.elf`; `P2EGAME` has its own, with its scripts linked in. Copy each
 whole folder to one of the places below (read the folder's name where the table says `P2E`):
 
 | Device | Where | Start |
 |---|---|---|
 | USB stick, FAT32 or exFAT, MBR | `P2E/` in the root | `mass:/P2E/game.elf` |
 | Memory card in slot 1 or 2 | `P2E/` in the root (copy with the launcher's file browser; keep the upper-case name `GAME.PAK`) | `mc0:/P2E/game.elf` or `mc1:/...` |
+| MMCE (SD2PSX, MemCard PRO2 and similar) | `P2E/` in the root of its SD card | `mmce0:/P2E/game.elf` (slot 1) or `mmce1:/...` (slot 2) |
+| Disc | burn `disc/P2E.iso` or `disc/P2ESTREAM.iso`, or load it as your setup allows | boot the disc |
 | PC through ps2link | both files in the served folder | `host:game.elf` |
 
-The launcher (for example wLaunchELF) is not part of this repository. Booting from
-disc, HDD, MX4SIO or MMCE is not supported.
+The launcher (for example wLaunchELF, in a version that can read MMCE) is not part of this
+repository. A console runs a burned disc only with a modification or a disc-launching
+exploit; write down which. Booting from HDD or MX4SIO is not supported.
+
+**MMCE has never run at all**: PCSX2 emulates no such device. Disc images have only booted
+in PCSX2. An MMCE device is also a memory card. Saves go to whatever card is in slot 1: with
+the MMCE there, to the virtual card it currently presents. Back that card up first.
 
 ## Record
 
@@ -33,6 +41,36 @@ Boot, once per device and per console (Fat and Slim)
 - [ ] `GAME.PAK` removed: a readable "Cannot open GAME.PAK" screen with build, device and paths.
 - [ ] USB stick pulled right after launch: a readable error, no silent hang.
 - [ ] Truncated `GAME.PAK`: a readable error.
+
+MMCE, once per device model and slot
+
+- [ ] `P2E` starts from `mmce0:`, and from `mmce1:` with the device in slot 2.
+- [ ] Device model and firmware version: ____
+- [ ] Pad works, and keeps working for five minutes of `P2ESTREAM` (device and pad share a bus).
+- [ ] `P2ESTREAM`: music has no gaps, also across the level change.
+- [ ] `GAME.PAK` removed: "Cannot open GAME.PAK". Note how long it took: ____
+- [ ] `P2EGAME` from the device in slot 1: save, power off, load. Note which virtual card holds
+      the save and whether the device kept it.
+- [ ] `P2EGAME` from slot 2 with an ordinary card in slot 1: the save lands on the ordinary card.
+- [ ] Switch the device's virtual card during play, then save: the game carries on and says
+      what happened.
+
+Disc, once per burned image and console
+
+- [ ] `P2E.iso` boots to the game. Disc type, brand and boot method: ____
+- [ ] Time from launch to first picture: ____
+- [ ] `P2ESTREAM.iso`: music has no gaps, also while the next level loads. Note how long the
+      level change holds the picture: ____
+- [ ] Open the tray while playing: music stops or the game shows an error, without a freeze
+      of the console. Note what happens: ____
+- [ ] `P2EGAME` burned from your own export (`p2cook export <project> <file.iso> --elf game.elf`):
+      memory card saves work after a disc boot.
+
+Streaming (`P2ESTREAM`), once per device
+
+- [ ] Music plays from the start and loops after 40 s without a click or gap.
+- [ ] Level 1 to level 2 and back: the music carries on.
+- [ ] With the log captured, `underruns=0` and `read_errors=0` in the last `P2E audio` line.
 
 Video and timing
 

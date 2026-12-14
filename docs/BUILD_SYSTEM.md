@@ -114,8 +114,10 @@ Pop-Location
 The EE target builds `common/src/*.c`, `ps2/ee/*.c` and the VU1 program `ps2/ee/draw.vcl`, which
 includes `vu_layout.h` (the addresses C and VU1 share; `tests/emulator/vu_layout.mjs` checks them).
 The template now also builds the `p2audio` IOP module and embeds it with `libsd.irx`,
-`iomanX.irx`, `bdm.irx`, `bdmfs_fatfs.irx`, `usbd.irx` and `usbmass_bd.irx`
-(`embed_irx` takes package names; the file name may differ in case).
+`iomanX.irx`, `bdm.irx`, `bdmfs_fatfs.irx`, `usbd.irx`, `usbmass_bd.irx`,
+`sio2man.irx`, `padman.irx`, `mcman.irx`, `mcserv.irx` and `mmceman.irx` (world tier)
+(`embed_irx` takes package names; the file name may differ in case). It links
+`cdvd` for disc boots.
 Run or export `<stage>/build/gcc/bin/{game.elf,GAME.PAK}` together.
 Recook and replace the PAK separately for content-only changes.
 
@@ -124,7 +126,7 @@ target in a copy of the staged YAML named `ee-only.yaml` and run
 `ps2build build -c ee-only.yaml --toolchain gcc -o build/ee` from the stage.
 Supply the same PAK alongside `build/ee/bin/game.elf`. This still assembles
 the VCL source, but transforms on the EE and sends the triangles to the GS through VIF1 DIRECT.
-Both configurations use `graph`, `dma`, `pad`, `debug`, `patches` and `m` with
+Both configurations use `graph`, `dma`, `pad`, `mc`, `cdvd`, `debug`, `patches` and `m` with
 `-Wl,--defsym=_heap_size=524288` to bound the SDK heap. Add
 `defines: [P2E_MEMSTATS=0]` to the EE target to compile out
 [memory tracking](MEMORY_BUDGETS.md#runtime-memory-line).
