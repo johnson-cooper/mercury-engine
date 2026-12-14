@@ -1,0 +1,110 @@
+#include "loader.h"
+#include "boot.h"
+
+#include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
+#include <kernel.h>
+#include <timer.h>
+
+// Read in bounded chunks.
+enum { CHUNK = 32 * 1024 };
+
+static unsigned char data[P2E_MAX_PAK_BYTES] ALIGNED(64);
+static uint32_t group_base, group_offset, group_size, group_scene;
+static char message[160];
+
+// Fills `to` with [offset, offset + size) of the file, and reports its length.
+static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t *length)
+{
+    int fd;
+    const char *error = boot_open_pak(&fd);
+    off_t end = error ? -1 : lseek(fd, 0, SEEK_END);
+    if (!error && (end < 0 || (uint64_t)end > P2E_MAX_FILE_BYTES ||
+                   lseek(fd, offset, SEEK_SET) != (off_t)offset))
+        error = "Unreadable or oversized GAME.PAK";
+    uint32_t done = 0;
+    while (!error && done < size) {
+        uint32_t bytes = size - done > CHUNK ? CHUNK : size - done;
+        ssize_t n = read(fd, (unsigned char *)to + done, bytes);
+        if (n <= 0) error = "Incomplete GAME.PAK read";
+        else done += n;
+    }
+    if (end >= 0) {
+        if (close(fd) < 0 && !error) error = "Incomplete GAME.PAK read";
+    }
+    if (length) *length = end < 0 ? 0 : (uint32_t)end;
+    return error;
+}
+
+const char *loader_open(P2ePak *pak)
+{
+    const P2ePakHeader *header = (const P2ePakHeader *)data;
+    uint32_t length = 0;
+    const char *error = read_part(0, data, sizeof *header, &length);
+    if (length && length < sizeof *header) return "GAME.PAK is not a game PAK";
+    if (error) return error;
+    if (header->magic != P2E_PAK_MAGIC) return "GAME.PAK is not a game PAK";
+    if (header->version != P2E_FORMAT_VERSION) return "GAME.PAK has an unsupported format version";
+    uint32_t resident = header->resident_size, total = header->total_size;
+    if (resident < sizeof *header || resident > total || total > length)
+        return "GAME.PAK is truncated or its header is damaged";
+    if (resident > sizeof data) {
+        snprintf(message, sizeof message, "GAME.PAK resident data needs %u KiB of %u KiB",
+                 (unsigned)(resident / 1024 + 1), (unsigned)(sizeof data / 1024));
+        return message;
+    }
+    error = read_part(0, data, resident, NULL);
+    if (error) return error;
+    FlushCache(0);
+    P2eResult result = p2e_pak_open(pak, data, resident);
+    if (result != P2E_OK) return p2e_result_string(result);
+    group_base = (resident + 63u) & ~63u;
+    return NULL;
+}
+
+const char *loader_scene(P2ePak *pak, uint32_t scene_entry)
+{
+    uint32_t offset, size;
+    p2e_pak_scene_group(pak, scene_entry, &offset, &size);
+    if (offset == group_offset && size == group_size) return NULL;
+    if (group_size)
+        printf("P2E group release scene=%u offset=%u bytes=%u\n", (unsigned)group_scene,
+               (unsigned)group_offset, (unsigned)group_size);
+    group_offset = group_size = 0;
+    if (size > sizeof data || group_base > sizeof data - size) {
+        snprintf(message, sizeof message,
+                 "Scene %u does not fit: resident %u KiB plus group %u KiB of %u KiB",
+                 (unsigned)scene_entry, (unsigned)(group_base / 1024), (unsigned)(size / 1024),
+                 (unsigned)(sizeof data / 1024));
+        return message;
+    }
+    // Leave no line of the old group in the data cache, before or after.
+    FlushCache(0);
+    u64 start = GetTimerSystemTime();
+    if (size) {
+        const char *error = read_part(offset, data + group_base, size, NULL);
+        if (error) return error;
+        FlushCache(0);
+    }
+    P2eResult result = p2e_pak_load_group(pak, scene_entry, data + group_base);
+    if (result != P2E_OK) return p2e_result_string(result);
+    group_offset = offset;
+    group_size = size;
+    group_scene = scene_entry;
+    if (size)
+        printf("P2E group load scene=%u offset=%u bytes=%u us=%u\n", (unsigned)scene_entry,
+               (unsigned)offset, (unsigned)size,
+               (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK));
+    return NULL;
+}
+
+size_t loader_bytes(void)
+{
+    return group_base + group_size;
+}
+
+size_t loader_capacity(void)
+{
+    return sizeof data;
+}

@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "boot.h"
 #include "card.h"
+#include "loader.h"
 #include "p2e/game.h"
 #include "memory.h"
 #include "profile.h"
@@ -8,8 +9,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include <fcntl.h>
-#include <unistd.h>
 #include <kernel.h>
 #include <timer.h>
 #include <iopheap.h>
@@ -24,7 +23,6 @@
 #endif
 
 enum { STEP_TICKS = kBUSCLK / 60, MAX_STEPS = 4 };
-static unsigned char pak_data[P2E_MAX_PAK_BYTES] ALIGNED(64);
 static unsigned char arena[P2E_ARENA_BYTES] ALIGNED(64);
 static unsigned char pad_area[256] ALIGNED(64);
 static P2eGame game;
@@ -55,35 +53,21 @@ static void fatal(const char *reason)
     for (;;) SleepThread();
 }
 
-static void start_scene(P2eWorld *world, const P2ePak *pak, uint32_t scene)
+// Loads what the scene needs and starts it: group, world, textures.
+static void start_scene(P2eWorld *world, P2ePak *pak, uint32_t scene)
 {
+    const char *error = loader_scene(pak, scene);
+    if (error) fatal(error);
     P2eResult result = p2e_world_init(world, pak, scene, arena, sizeof arena);
     if (result != P2E_OK) fatal(p2e_result_string(result));
     unsigned missing = p2e_world_bind(world, p2e_behaviours, p2e_behaviour_count, &game);
     if (missing) printf("P2E scripts unresolved=%u scene=%u\n", missing, (unsigned)scene);
 }
 
-static size_t load_pak(void)
+static void load_textures(const P2ePak *pak, uint32_t scene)
 {
-    int fd;
-    const char *error = boot_open_pak(&fd);
+    const char *error = renderer_scene(pak, scene);
     if (error) fatal(error);
-    off_t length = lseek(fd, 0, SEEK_END);
-    if (length <= 0 || (uint64_t)length > sizeof pak_data ||
-        lseek(fd, 0, SEEK_SET) != 0) {
-        close(fd);
-        fatal("Empty, unreadable or oversized GAME.PAK");
-    }
-    size_t done = 0;
-    while (done < (size_t)length) {
-        size_t chunk = (size_t)length - done;
-        if (chunk > 65536) chunk = 65536;
-        ssize_t n = read(fd, pak_data + done, chunk);
-        if (n <= 0) break;
-        done += n;
-    }
-    if (close(fd) < 0 || done != (size_t)length) fatal("Incomplete GAME.PAK read");
-    return done;
 }
 
 static float stick(unsigned value)
@@ -125,9 +109,8 @@ int main(int argc, char **argv)
     if (error) fatal(error);
     P2ePak pak;
     P2eWorld world;
-    size_t bytes = load_pak();
-    P2eResult result = p2e_pak_open(&pak, pak_data, bytes);
-    if (result != P2E_OK) fatal(p2e_result_string(result));
+    error = loader_open(&pak);
+    if (error) fatal(error);
     uint32_t scene = pak.header->startup_scene;
     size_t used = p2e_pak_world_memory(&pak); // the largest scene
     if (used > sizeof arena) fatal("A scene needs more memory than the arena holds");
@@ -138,16 +121,18 @@ int main(int argc, char **argv)
     if (padInit(0) != 1 || padPortOpen(0, 0, pad_area) <= 0)
         fatal("Controller service initialization failed");
 
-    error = renderer_init(&pak);
+    error = renderer_init();
     if (error) fatal(error);
+    load_textures(&pak, scene);
     error = audio_init(&pak);
     if (error) fatal(error);
     const P2eStorage *storage = card_init(pak.header);
     audio_scene(&world);
+    size_t bytes = loader_bytes();
     profile_log(PROFILE_READY, "P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
 
-    const MemoryBuffers buffers = {bytes, sizeof pak_data, used, sizeof arena};
+    MemoryBuffers buffers = {bytes, loader_capacity(), used, sizeof arena};
     error = memory_report(&buffers);
     if (error) fatal(error);
     u64 previous = GetTimerSystemTime(), pending = 0;
@@ -192,7 +177,12 @@ int main(int argc, char **argv)
 #endif
         if (world.next_scene != P2E_NONE) {
             scene = world.next_scene;
+            uint32_t loaded = pak.group_offset;
             start_scene(&world, &pak, scene);
+            load_textures(&pak, scene);
+            buffers.pak = loader_bytes();
+            // Loading is not simulation time.
+            if (pak.group_offset != loaded) previous = GetTimerSystemTime();
 #if P2E_PROFILE
             audio_start = GetTimerSystemTime();
 #endif

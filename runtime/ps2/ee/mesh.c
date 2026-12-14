@@ -41,6 +41,7 @@ const char *mesh_init(const P2ePak *data)
     for (unsigned a = 0; a < data->header->asset_count; ++a) {
         if (data->entries[a].type != P2E_ASSET_MESH) continue;
         const P2eMeshHeader *h = p2e_pak_blob(data, a);
+        if (!h) continue; // another scene's group; checked when that one is loaded
         const uint8_t *base = (const uint8_t *)h;
         const float *p = (const float *)(base + h->position_offset);
         const float *s = (const float *)(base + h->batch_bounds_offset);
