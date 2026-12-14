@@ -1,98 +1,143 @@
-// Standalone toolchain probe. No game data or editor contracts required.
+#include "renderer.h"
+
 #include <stdio.h>
+#include <fcntl.h>
+#include <unistd.h>
 #include <kernel.h>
+#include <timer.h>
 #include <sifrpc.h>
 #include <loadfile.h>
 #include <libpad.h>
-#include <dma.h>
-#include <draw.h>
-#include <graph.h>
-#include <gs_psm.h>
-#include <gs_privileged.h>
+#include <debug.h>
 
-enum { WIDTH = 640, HEIGHT = 448, WAIT_LIMIT = 10000000 };
-static unsigned char pad_area[256] __attribute__((aligned(64)));
-// Environment (16), two sprites (3 each) and FINISH (2) in SDK core v2026.11.11.
-static qword_t packet[32] __attribute__((aligned(64)));
+enum { STEP_TICKS = kBUSCLK / 60, MAX_STEPS = 4 };
+static unsigned char pak_data[9 * 1024 * 1024] ALIGNED(64);
+static unsigned char arena[256 * 1024] ALIGNED(64);
+static unsigned char pad_area[256] ALIGNED(64);
+extern char _end;
+extern void *_sbrk(size_t increment);
 
-static int open_pad(void)
+// sdk-core's _sbrk(0) reports the current break. This includes allocator slack.
+static unsigned heap_bytes(void)
 {
-    sceSifInitRpc(0);
-    if (SifLoadModule("rom0:SIO2MAN", 0, NULL) < 0 ||
-        SifLoadModule("rom0:PADMAN", 0, NULL) < 0)
-        return 0;
-    return padInit(0) == 1 && padPortOpen(0, 0, pad_area) > 0;
+    return (uintptr_t)_sbrk(0) - (uintptr_t)&_end;
 }
 
-static int present(int address, int pressed)
+static void fatal(const char *reason)
 {
-    framebuffer_t frame = {
-        .address = address, .width = WIDTH, .height = HEIGHT, .psm = GS_PSM_32
-    };
-    zbuffer_t depth = { .enable = DRAW_DISABLE, .mask = 1 };
-    rect_t background = {
-        .v1 = { WIDTH - 1, HEIGHT - 1, 0 },
-        .color = { .r = 12, .g = 22, .b = 40, .a = 128, .q = 1 }
-    };
-    rect_t box = {
-        .v0 = { 192, 160, 0 }, .v1 = { 447, 287, 0 },
-        .color = { .r = pressed ? 255 : 46, .g = 202,
-                   .b = pressed ? 65 : 205, .a = 128, .q = 1 }
-    };
+    printf("P2E ERROR %s\n", reason);
+    // Terminal only. The SDK debug console takes over GS and DMA state.
+    init_scr();
+    scr_printf("\n\n    PS2 Engine   /   Cannot run scene\n\n");
+    scr_printf("    %s\n\n    Check GAME.PAK beside the ELF and restart.\n", reason);
+    for (;;) SleepThread();
+}
 
-    qword_t *next = draw_setup_environment(packet, 0, &frame, &depth);
-    next = draw_rect_filled(next, 0, &background);
-    next = draw_rect_filled(next, 0, &box);
-    next = draw_finish(next);
-    if (next - packet != 24)
-        return -1;
+static size_t load_pak(void)
+{
+    // sdk-core __init_cwd selects the directory of argv[0] (host: on PCSX2).
+    int fd = open("GAME.PAK", O_RDONLY);
+    if (fd < 0) fatal("Cannot open GAME.PAK");
+    off_t length = lseek(fd, 0, SEEK_END);
+    if (length <= 0 || (uint64_t)length > sizeof pak_data ||
+        lseek(fd, 0, SEEK_SET) != 0) {
+        close(fd);
+        fatal("Empty, unreadable or oversized GAME.PAK");
+    }
+    size_t done = 0;
+    while (done < (size_t)length) {
+        size_t chunk = (size_t)length - done;
+        if (chunk > 65536) chunk = 65536;
+        ssize_t n = read(fd, pak_data + done, chunk);
+        if (n <= 0) break;
+        done += n;
+    }
+    if (close(fd) < 0 || done != (size_t)length) fatal("Incomplete GAME.PAK read");
+    return done;
+}
 
-    // DMA completion releases the packet. GS completion releases the buffer for display.
-    *GS_REG_CSR = 2; // clear any previous FINISH event
-    if (dma_channel_send_normal(DMA_CHANNEL_GIF, packet, next - packet, 0, 0) < 0 ||
-        dma_channel_wait(DMA_CHANNEL_GIF, WAIT_LIMIT) < 0)
-        return -2;
-    int remaining = WAIT_LIMIT;
-    while (!(*GS_REG_CSR & 2))
-        if (--remaining == 0)
-            return -3;
-    graph_wait_vsync();
-    graph_set_framebuffer_filtered(address, WIDTH, GS_PSM_32, 0, 0);
+static float stick(unsigned value)
+{
+    int d = (int)value - 128;
+    if (d > 12) return (d - 12) / 115.0f;
+    if (d < -12) return (d + 12) / 116.0f;
     return 0;
 }
 
-int main(void)
+static int poll_pad(P2eInput *input)
 {
-    int buffers[2];
-    for (int i = 0; i < 2; ++i) {
-        buffers[i] = graph_vram_allocate(WIDTH, HEIGHT, GS_PSM_32, GRAPH_ALIGN_PAGE);
-        if (buffers[i] < 0) {
-            printf("PS2 framebuffer allocation failed\n");
-            return 1;
-        }
+    static int mode_requested;
+    struct padButtonStatus pad = {0};
+    int state = padGetState(0, 0);
+    *input = (P2eInput){0};
+    if (state == PAD_STATE_DISCONN) mode_requested = 0;
+    if (state != PAD_STATE_STABLE) return 0;
+    int bytes = padRead(0, 0, &pad);
+    if (bytes < 4) return 0;
+    input->buttons = (~pad.btns) & 0xffffu;
+    if ((pad.mode >> 4) == 7 && bytes >= 8) {
+        input->left_x = stick(pad.ljoy_h);
+        input->left_y = stick(pad.ljoy_v);
+        input->right_x = stick(pad.rjoy_h);
+        input->right_y = stick(pad.rjoy_v);
+    } else if (!mode_requested) {
+        padSetMainMode(0, 0, PAD_MMODE_DUALSHOCK, PAD_MMODE_LOCK);
+        mode_requested = 1;
     }
-    if (dma_channel_initialize(DMA_CHANNEL_GIF, NULL, 0) < 0 ||
-        graph_initialize(buffers[0], WIDTH, HEIGHT, GS_PSM_32, 0, 0) < 0) {
-        printf("PS2 video initialization failed\n");
-        return 1;
-    }
+    return 1;
+}
 
-    int opened = open_pad();
-    if (!opened)
-        printf("PS2 pad unavailable, continuing without input\n");
-    int previous = 0;
+int main(int argc, char **argv)
+{
+    sceSifInitRpc(0);
+    printf("P2E boot %s\n", argc ? argv[0] : "(no launch path)");
+    P2ePak pak;
+    P2eWorld world;
+    size_t bytes = load_pak();
+    P2eResult result = p2e_pak_open(&pak, pak_data, bytes);
+    if (result != P2E_OK) fatal(p2e_result_string(result));
+    uint32_t scene = pak.header->startup_scene;
+    size_t used = p2e_world_memory(&pak, scene);
+    result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
+    if (result != P2E_OK) fatal(p2e_result_string(result));
+
+    if (SifLoadModule("rom0:SIO2MAN", 0, NULL) < 0 ||
+        SifLoadModule("rom0:PADMAN", 0, NULL) < 0 ||
+        padInit(0) != 1 || padPortOpen(0, 0, pad_area) <= 0)
+        fatal("Controller service initialization failed");
+
+    const char *error = renderer_init(&pak);
+    if (error) fatal(error);
+    printf("P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
+           (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
+
+    u64 previous = GetTimerSystemTime(), pending = 0;
+    unsigned updates = 0, dropped = 0;
     for (unsigned frame = 0; ; ++frame) {
-        struct padButtonStatus pad = {0};
-        int ready = opened && padGetState(0, 0) == PAD_STATE_STABLE &&
-                    padRead(0, 0, &pad) >= 4;
-        int cross = ready && !(pad.btns & PAD_CROSS);
-        int result = present(buffers[(frame + 1) & 1], cross);
-        if (result < 0) {
-            printf("PS2 present failed %d at frame %u\n", result, frame);
-            return 1;
+        u64 start = GetTimerSystemTime();
+        P2eInput input;
+        int ready = poll_pad(&input);
+        pending += start - previous;
+        previous = start;
+        if (pending >= (MAX_STEPS + 1) * STEP_TICKS) {
+            dropped += (unsigned)(pending / STEP_TICKS) - MAX_STEPS;
+            pending = MAX_STEPS * STEP_TICKS + pending % STEP_TICKS;
         }
-        if (frame % 60 == 0 || cross != previous)
-            printf("PS2 heartbeat frame=%u pad=%d cross=%d\n", frame, ready, cross);
-        previous = cross;
+        while (pending >= STEP_TICKS) {
+            p2e_world_update(&world, 1.0f / 60.0f, &input);
+            pending -= STEP_TICKS;
+            ++updates;
+        }
+        RenderStats stats;
+        error = renderer_frame(&world, &stats);
+        if (error) fatal(error);
+        if (frame % 60 == 0) {
+            unsigned us = (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK);
+            printf("P2E heartbeat frame=%u updates=%u dropped=%u pad=%d buttons=%04x "
+                   "arena=%u heap=%u textures=%u triangles=%u clipped=%u vu=%u sprites=%u frame_us=%u\n",
+                   frame, updates, dropped, ready, (unsigned)input.buttons, (unsigned)used,
+                   heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.vu_batches,
+                   stats.sprites, us);
+        }
     }
 }

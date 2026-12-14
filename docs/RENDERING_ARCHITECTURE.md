@@ -1,119 +1,110 @@
-# PS2 rendering decisions
-
-## Implemented in the probe
-
-[main.c](../runtime/ps2/ee/main.c) initializes the GIF DMA channel and
-PS2Build's PS2SDK-derived graph library. Two CT32 framebuffers alternate.
-The draw library emits an environment, a full-screen GS sprite, a centered
-sprite and FINISH. Normal GIF DMA synchronizes the source range. The loop
-waits for channel completion, GS FINISH and then vertical blank before
-changing both filtered display pointers. A readable Cross button changes
-the rectangle color. Only idle input has been observed.
-
-This synchronous PATH3 sequence provides a small correctness reference.
-It deliberately serializes work. The proof has no depth surface, uploaded
-textures, game loop, renderer callbacks or running microprogram.
-
-## Next backend under the agreed v1 contract
+# PS2 rendering and frame loop
 
 [Interface contracts](INTERFACE_CONTRACTS.md) and
-[format.h](../runtime/common/include/p2e/format.h) own the ABI. The following
-is a design for the next backend. It has not been benchmarked.
+[format.h](../runtime/common/include/p2e/format.h) own the ABI.
+[Build instructions](BUILD_SYSTEM.md) cover both the VU1 default and the
+`P2E_EE_ONLY` reference configuration. See [validation](HARDWARE_VALIDATION.md)
+for PCSX2 observations and [memory budgets](MEMORY_BUDGETS.md) for limits.
 
-- Use the existing C callback table once per camera, mesh or sprite.
-  Avoid indirect calls per vertex. Keep 64-bit asset IDs in the table and
-  resolve 32-bit entry indices on the hot path. Keep float transforms on EE
-  initially. Measure matrix rebuilds and per-axis sin, cos and normalization
-  before introducing dirty propagation or a VU0 math path.
-- Load one little-endian `P2PK` with a 16-byte aligned base, entry table
-  and blobs. Use `p2e_pak_open` before any access. The `P2SC` scene has
-  parent-first entities and offset/count arrays. Preserve mesh and sorted
-  sprite order. Use at most 1,024 assets, 2,048 entities and 2,048 entries
-  per component array. These are format ceilings. Apply [memory limits](MEMORY_BUDGETS.md)
-  independently. Latch backend failures in the callback context, stop
-  emission and surface the error at frame end.
-- Right-handed metres, +Y up, camera facing −Z, column-major matrices,
-  `clip = P * V * M * position`. Use the first visible invertible camera,
-  vertical FOV in radians and a 4:3 display aspect. CCW is front facing,
-  v1 draws both sides. Keep coordinates floating point until clipped.
-  Convert to GS 12.4 XY after viewport offset, and use larger integer Z
-  for nearer depths with a matching clear and comparison. Test near/far
-  precision and coplanar surfaces on console.
-- Region-select interlaced field mode. Center the 640×448 canvas for PAL.
-  Double CT32 plus **PSMZ16S** leaves 1,296 KiB before texture overhead.
-  [gsKit initialization](https://github.com/ps2dev/gsKit/blob/19e43bcfb40a1ab76feab170385334122e0fe648/ee/gs/src/gsInit.c#L380-L383)
-  switches plain Z16 to Z16S for CT32. This is compatibility evidence,
-  pending console verification. Z32 improves precision but reduces free
-  space to 736 KiB. CT16 saves memory at a visible color cost.
+## Boot and frame ownership
 
-### VU1 input, scratch and submission
+[main.c](../runtime/ps2/ee/main.c) opens the sibling `GAME.PAK` using the SDK
+working directory. It checks file length before reading in chunks up to 64 KiB
+into a 64-byte aligned, 9 MiB resident buffer. `p2e_pak_open` validates the
+data before `p2e_world_init` populates a separate 256 KiB arena. All asset
+pointers refer to the immutable buffer for the life of the game. There is
+one world and one renderer. Startup loads ROM SIO2MAN and PADMAN for port 1.
 
-The `P2MS` mesh has at most 65,535 expanded triangle-list vertices. Separate
-float4 streams hold position (xyz1), UV (uv10) and normal (xyz0), **48 bytes
-total per vertex**. One V4_32 UNPACK per active stream can consume aligned
-PAK data directly. Skip the normals for unlit rendering. Use the cooked
-batch count, a positive multiple of three no greater than 72, and shorten
-the last batch to the remaining vertices. Empty meshes emit no work.
+Each present samples the pad once. Digital bits become active-high and the
+four analog axes use a 12-count dead zone around 128. An unstable or absent
+pad gives neutral input. The code requests analog mode if needed. The common
+v1 update accepts `P2eInput` but has no input-driven components yet.
 
-Proposed VU1 data map in 16-byte quadwords
+A 64-bit SDK bus timer advances the simulation by integer steps of
+`kBUSCLK / 60` ticks. Up to four `p2e_world_update` calls receive 1/60 s
+each. Excess whole steps increment `dropped` and the fractional remainder
+carries forward. Rendering happens even on a zero-update frame. Heartbeats
+sample every 60 presents. `frame_us` includes pad polling through VSync
+and excludes the subsequent log call.
 
-| Range | Use | Size |
-|---|---|---:|
-| 0–63 | Shared constants stable across both slots | 64 |
-| 64–543 | Slot A | 480 |
-| 544–1023 | Slot B | 480 |
+[renderer.c](../runtime/ps2/ee/renderer.c) clears the back buffer to scene RGB
+and depth zero, then passes a `P2eRenderer` table to `p2e_world_draw`. The
+first visible invertible camera selects the view. Meshes and then sprites
+arrive in stored order. The renderer latches errors and stops packet emission.
+After GS FINISH and vertical blank it switches the filtered display to the
+completed buffer. A returned failure prints the reason and transfers control
+to the SDK debug screen until restart. SDK calls that hang or a failed GS
+may prevent this terminal path from displaying.
 
-Per slot reserve 72 each for positions, UVs and normals at offsets 0,
-72 and 144. Reserve 47 for per-draw matrices, tint, counts and scratch at
-216, one GIF tag at 263 and 216 output quadwords at 264 for PACKED ST,
-RGBAQ and XYZ2. Total `3×72 + 47 + 1 + 3×72 = 480`. The last output ends
-exactly at the slot boundary. Never speculate a read or write into the
-next slot. This allocation has no worst-case triangle expansion space.
+## Projection and the EE reference
 
-1. Upload a checked ≤2,048 instruction-pair program with VIF1 MPG.
-   Configure BASE 64 and OFFSET 480, use TOP-relative UNPACK and XTOP.
-   Keep shared constants immutable until both slots drain. Guard every
-   packet reservation before writing and split before capacity is reached.
-2. Build cache-line isolated DMA chains with aligned REF data. Keep all
-   referenced ranges alive and coherent through consumption. Start with
-   MSCAL. Wait for the relevant VU and GIF work before reusing a slot,
-   changing global state or overwriting texture storage. DMA idle alone
-   cannot prove XGKICK or rasterization is complete.
-3. Transform, classify, compute Q = 1/w and ST = UV × Q, emit packed
-   output and XGKICK. Respect division latency, CLIP flag delays and branch
-   delay slots. Test the EE reference against the microprogram using
-   identical inputs. Route uncertain bounds or crossing triangles to a
-   bounded homogeneous clipping fallback. Reject only fully outside
-   geometry. Do not drop a triangle just because one vertex crosses near.
-4. Start with one ordered material stream and measure before overlapping
-   PATH3 uploads with PATH1 draws. Record channel wait, VU wait, FINISH
-   wait, submitted and clipped triangles, bytes uploaded and state changes.
-   Quantized streams and strips need separate accuracy and timing trials.
+The camera looks down −Z in a right-handed world with +Y up. Matrices are
+column-major. `clip = P × V × M × position` uses a vertical FOV in radians
+and 4:3 display aspect. Both sides render. The viewport is 640×448 with
+a 32-line PAL adjustment, pending PAL verification. The GS XY origin is
+2048,2048. A half-pixel shift compensates for integer GS sample centers.
+The backend rounds to 12.4 XY and reverses depth to 16 bits with strict
+GREATER. A near fragment wins over a farther one. Depth zero fails the test
+at the far endpoint. Double CT32 with PSMZ16S follows the pairing in
+[gsKit initialization](https://github.com/ps2dev/gsKit/blob/19e43bcfb40a1ab76feab170385334122e0fe648/ee/gs/src/gsInit.c#L380-L383).
 
-### Textures and UI
+EE geometry clips triangles before division against all six homogeneous
+planes, starting at the near plane. Sutherland–Hodgman interpolates UVs
+and clip coordinates at crossings. A convex triangle gains at most one
+vertex per plane. Two checked nine-vertex scratch arrays suffice. The
+remaining polygon becomes a triangle fan with Q = 1/w and ST = UV × Q.
+A 4,096-quadword PATH3 buffer reserves full primitives before writing
+A+D commands and flushes before capacity. `clipped` counts partially
+clipped input triangles that survive. `triangles` counts emitted triangles
+including sprites.
 
-`P2TX` v1 contains top-down linear CT32, power-of-two dimensions through
-512, GS alpha 0–128. A normal GS host-to-local image transfer handles the
-destination layout. Do not preswizzle this stream. Respect TBW and
-TEX0 dimensions independently. Zero-pad partial quadwords in staging
-without reading past the pixel payload. Synchronize texture uploads and
-flush the GS texture cache before sampling. Pin the working set through
-its last draw. Track upload and eviction counts by asset. Add CT16 and
-indexed T8/T4 only with a versioned CLUT format and preview tests.
+## VU1 dispatch
 
-Use bilinear repeat. Convert white tint 255 to GS modulation unity 128
-and map tint opacity consistently with native texture alpha. Draw sprites
-after depth-tested geometry with depth writes masked, always-pass Z and
-alpha blending. Use GS sprites for axis-aligned quads and triangles for
-rotation. Screen origin is top left, +Y and +V down. GS fixed UV uses
-10.4 texel coordinates. Use STQ or split when fixed UV would overflow.
+The v1 unlit path reads positions and UVs, skipping normals. The three
+float4 streams cost 48 bytes per expanded vertex in the PAK. During load
+[vu.c](../runtime/ps2/ee/vu.c) computes an axis-aligned box directly from
+validated vertices and checks UV.z = 1. A supplied radius cannot bypass
+clipping. The EE tests all eight box corners in homogeneous space against
+the six planes with a small inward margin and positive w. Only a fully
+interior box qualifies. Any uncertain or intersecting mesh uses the EE
+path in full. Empty meshes emit no triangles.
 
-### Why this path
+[inside.vcl](../runtime/ps2/ee/inside.vcl) compiled to 384 bytes including
+padding, or 48 instruction pairs. A checked VIF1 MPG transfer uploads it at
+boot. The uploader accepts one MPG of at most 256 pairs. The program
+transforms vertices, computes reciprocal w, converts to viewport coordinates
+and emits one PACKED GIF packet using XGKICK. The cooked batch count is a
+multiple of three through 72 vertices. The last batch may be shorter.
 
-SDK graph/draw/dma keeps the probe small and leaves PATH1 under explicit
-backend control. gsKit is a useful queue and texture-management reference,
-but combining independent GS allocators would risk overlap. ps2gl adds
-state translation and LGPL review. Tyra and tyraX show useful batching and
-residency patterns, with larger C++ and build dependencies. See the
-[source and license audit](research/ps2-references.md). No third-party
-engine or port code was imported.
+| VU1 data quadwords | Contents |
+|---|---|
+| 0–3 | MVP columns |
+| 4–5 | Viewport scale and offset |
+| 6–8 | Tint, vertex count N, GIF tag |
+| 9 to 9+N−1 | Position float4 |
+| 9+N to 9+2N−1 | UV float4, last possible address 152 |
+| 160 | Output GIF tag |
+| 161 to 161+3N−1 | ST, RGBAQ, XYZ2 per vertex, last possible address 376 |
+
+The EE completes PATH3 state with FINISH before PATH1. One aligned 155-QW
+staging buffer holds a V4_32 UNPACK command, up to 153 payload QWs and a
+command tail. Normal DMA sends the copied streams. MSCAL starts the program.
+FLUSHA precedes a changing MARK token. Bounded DMA and MARK waits guard
+buffer reuse and the next PATH3 submission. This serial approach leaves
+headroom in VU1 data memory. Direct REF chains, overlapping slots and
+material sorting require separate correctness and timing trials.
+
+## Textures and sprites
+
+Upload all `P2TX` entries once. Linear top-down CT32 pixels go through
+BITBLTBUF and IMAGE transfers with TBW padded to 64-pixel units. A partial
+final quadword is zero-padded in staging. TEXFLUSH and FINISH precede
+sampling. The allocator reserves whole pages within the remaining 1,296 KiB
+and fails visibly on overflow. There is no eviction, CLUT or mip chain.
+
+Bilinear repeat uses straight alpha, GS alpha 0–128 and textured tint unity
+128. Zero alpha fails before depth writes. Each sprite is a rotated pair
+of triangles with +Y and +V down from the top left, always-pass depth,
+masked Z writes and source-over blending. The GS also supports untextured
+draws here. See the [source audit](research/ps2-references.md) for SDK
+dependencies and alternative renderer designs.

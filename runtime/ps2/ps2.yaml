@@ -1,8 +1,10 @@
-project: ps2-runtime
+project: game
 targets:
-  - name: heartbeat
+  - name: game
     type: ee
-    sources: [ee/main.c]
-    libs: [draw, graph, dma, pad, m]
+    sources: [ee/*.c, ee/*.vcl, ../common/src/*.c]
+    include_dirs: [../common/include]
+    libs: [graph, dma, pad, debug, m]
     debug: true
-    cflags: [-Wall, -Wextra]
+    ldflags: ["-Wl,--defsym=_heap_size=524288"]
+    cflags: [-Wall, -Wextra, -std=c99]

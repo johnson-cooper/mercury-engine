@@ -51,15 +51,16 @@ SDK implementation checks. Model-specific oscillator variation is unverified.
   59.94 and 50 Hz give roughly 16.7 and 20 ms per field or 33.4 and 40 ms
   every other field. Field cadence and completed game frames are distinct.
   Use measured elapsed time, a 1/60 simulation step and the contract's
-  four-step cap. Test counter wrap explicitly. The probe only counts presents.
+  four-step cap. Test counter wrap explicitly. The game counts updates,
+  discarded steps and presents using the SDK's 64-bit system timer.
 
 ## I/O choices for subsequent milestones
 
 [SIF and IOP](https://ps2build.dev/guide/architecture/ee-iop-sif) connect EE
 clients to resident services. Load only the selected device stack. Keep
 argument and data buffers alive through async completion and test boot-path
-restoration after reset. None of these storage paths is proven by booting a
-self-contained ELF.
+restoration after reset. The runtime opens a sibling `GAME.PAK` using the SDK
+working directory. Only `host:` in PCSX2 has been exercised.
 
 | Use | Candidate stack | Required checks |
 |---|---|---|
