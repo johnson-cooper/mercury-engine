@@ -1,0 +1,38 @@
+# Architecture
+
+```text
+editor (C++20, host)            tools/asset_cooker (C++20, host)
+  document, panels, viewport  ->  project/scene JSON -> GAME.PAK
+        |                                   |
+        |          runtime/common (C99): validate PAK, world, update, draw
+        |                 |                                |
+   GlRenderer  <----------+                                +--> runtime/ps2 (PS2Build)
+   (desktop preview)          P2eRenderer table                 GS / VIF / VU1 backend
+```
+
+The central decision: **the editor viewport renders cooked data through the same C runtime the
+console runs.** Editing recooks in memory; scene loading, hierarchy, transforms, update and
+draw order cannot diverge between desktop and PS2. Only the renderer backend differs.
+Cost: every edit recooks (decoded assets are cached) and the preview can only show what the
+cooked format can express, which is intended.
+
+Related: [contracts](INTERFACE_CONTRACTS.md), [editor](EDITOR_ARCHITECTURE.md),
+[assets](ASSET_PIPELINE.md), [rendering](RENDERING_ARCHITECTURE.md), [build](BUILD_SYSTEM.md).
+
+## Decisions
+
+| Decision | Chosen | Alternatives and why not | Consequences |
+|---|---|---|---|
+| Editor UI | Dear ImGui (docking) + SDL3 | Qt: heavy, licensing and packaging cost. Web/Electron: not a native viewport. GLFW: no native file dialogs or process API | Small static binary, MIT/Zlib. Accessibility is weaker than native toolkits |
+| Editor graphics | OpenGL 3.3 core | bgfx: second shader toolchain for a tiny feature set. Vulkan/Metal: far more code | Runs on Windows, Linux, macOS (deprecated there but supported). Isolated in `GlRenderer`, replaceable |
+| Runtime language | C99 common code; PS2 side C/C++ as measured | C++ everywhere: toolchain and size risk without evidence of need | Compiles with MSVC, PS2Build GCC and LLVM (verified by T-002) |
+| Scene model in runtime | Flat arrays per component, parents before children | Object per component: allocation and cache cost. Full ECS: no need yet | Fixed capacity, one arena, linear passes. No runtime spawning in v1 |
+| Project format | JSON, sidecar `.meta` per asset | Binary project: not mergeable. Central asset table: merge conflicts | One scene file per project in v1 |
+| Cooked format | One PAK, offset based, validated once at load | Loose files: more seeks. Raw struct dumps with pointers: unsafe, not portable | Whole PAK resides in EE RAM for now; streaming needs format work |
+| Preview equivalence | Cook then load | Separate editor renderer of the document: two code paths to keep equal | See above |
+| PS2 framework | PS2Build SDK libraries, own backend | Fork Tyra/tyraX: PS2DEV toolchain, large coupled codebases. ps2gl: LGPL, GL emulation layer | More backend work; see [research](REFERENCE_RESEARCH.md) |
+| Desktop build | CMake with pinned FetchContent | vcpkg/Conan: extra tool to install | First configure needs network |
+
+## Not yet designed
+
+Gameplay scripting, physics, audio, tilemaps, streaming, multiple scenes, telemetry.
