@@ -57,6 +57,8 @@ enum class Tool { Select, Paint, Erase, Rect };
 
 enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2 };
 
+enum class ProjectTemplate { Empty, Platformer, FirstPerson };
+
 struct Editor {
     SDL_Window* window = nullptr;
     Document doc;
@@ -97,7 +99,7 @@ struct Editor {
 
     void log(const std::string& line);
     void openProject(const std::filesystem::path& file);
-    void newProject(const std::filesystem::path& folder, const std::string& name, bool platformer);
+    void newProject(const std::filesystem::path& folder, const std::string& name, ProjectTemplate kind);
     void openScene(const std::string& path);
     void newScene(const std::string& name, bool twoD);
     // Runs `action` now, or after asking about unsaved changes.

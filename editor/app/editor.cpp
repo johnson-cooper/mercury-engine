@@ -226,11 +226,11 @@ void projectManager(Editor& e)
         }
     }
     static int kind = 1;
-    ImGui::RadioButton("2D platformer (sample game)", &kind, 1);
-    ImGui::SameLine();
+    ImGui::RadioButton("2D platformer (sample game)", &kind, 1); // one per line: the window is narrow
+    ImGui::RadioButton("3D first-person (sample game)", &kind, 2);
     ImGui::RadioButton("Empty 3D scene", &kind, 0);
     ImGui::BeginDisabled(name.empty() || folder.empty());
-    if (ImGui::Button("Create")) e.newProject(fromUtf8(folder), name, kind == 1);
+    if (ImGui::Button("Create")) e.newProject(fromUtf8(folder), name, static_cast<ProjectTemplate>(kind));
     ImGui::EndDisabled();
     ImGui::SeparatorText("Open");
     if (ImGui::Button("Open project file...")) showDialog(e, DialogKind::OpenProject);
@@ -649,10 +649,11 @@ void Editor::newScene(const std::string& name, bool twoD)
     }
 }
 
-void Editor::newProject(const fs::path& folder, const std::string& name, bool platformer)
+void Editor::newProject(const fs::path& folder, const std::string& name, ProjectTemplate kind)
 {
     try {
-        if (platformer) createPlatformerProject(folder, name);
+        if (kind == ProjectTemplate::Platformer) createPlatformerProject(folder, name);
+        else if (kind == ProjectTemplate::FirstPerson) createFirstPersonProject(folder, name);
         else createProject(folder, name);
         openProject(folder / "project.p2proj");
     } catch (const std::exception& error) {

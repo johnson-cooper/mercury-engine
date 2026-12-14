@@ -205,7 +205,9 @@ int main(int argc, char** argv)
         }
         const int captureAt = std::max(play ? 60 : 12, drags.empty() ? 0 : gesturesDone + 4);
         if (screenshot && frames == captureAt) {
-            exitCode = editor.open && editor.preview.world() && saveScreenshot(window, screenshot) ? 0 : 1;
+            // Without a project this captures the welcome window.
+                const bool ready = !projectArg || (editor.open && editor.preview.world());
+                exitCode = ready && saveScreenshot(window, screenshot) ? 0 : 1;
             editor.quit = true;
         }
         SDL_GL_SwapWindow(window);
