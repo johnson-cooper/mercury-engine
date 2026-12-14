@@ -9,6 +9,7 @@
 #include <SDL3/SDL.h>
 
 #include "cook.hpp"
+#include "process.hpp"
 
 namespace p2e {
 
@@ -29,7 +30,7 @@ public:
     void cancel(const Log& log);
     void shutdown(); // stops a running build; leaves the emulator alone
 
-    bool busy() const { return build_ != nullptr; }
+    bool busy() const { return build_.running(); }
     bool succeeded() const { return succeeded_; }
     // How often this object has started the emulator, and the log that run writes.
     unsigned launches() const { return launches_; }
@@ -45,8 +46,8 @@ private:
     void launch(const Log& log);
     bool package(const Log& log);
 
-    SDL_Process* build_ = nullptr;
-    SDL_Process* emulator_ = nullptr; // only ever a process this object started
+    Process build_;
+    Process emulator_; // only ever a process this object started
     std::filesystem::path stage_, out_, pcsx2_;
     std::string pending_, title_;
     Export export_;

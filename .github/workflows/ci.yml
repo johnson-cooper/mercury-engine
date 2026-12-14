@@ -45,8 +45,8 @@ jobs:
         with:
           name: editor-${{ runner.os }}
           path: |
-            build/p2e-editor-*.zip
-            build/p2e-editor-*.tar.gz
+            build/mercury-engine-*.zip
+            build/mercury-engine-*.tar.gz
           if-no-files-found: error
 
   ps2:
@@ -83,6 +83,6 @@ jobs:
           pattern: editor-*
           merge-multiple: true
       # A draft: a person checks it, and the engine license, before publishing.
-      - run: gh release create "$GITHUB_REF_NAME" p2e-editor-* --draft --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+      - run: gh release create "$GITHUB_REF_NAME" mercury-engine-* --draft --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
         env:
           GH_TOKEN: ${{ github.token }}

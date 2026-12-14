@@ -43,7 +43,14 @@ add_library(p2e_document STATIC app/document.cpp)
 target_include_directories(p2e_document PUBLIC app)
 target_link_libraries(p2e_document PUBLIC p2e_cooker)
 
-add_executable(p2e_editor
+# The commit, shown in About and the log so a report can name the build.
+execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
+  OUTPUT_VARIABLE MERCURY_COMMIT OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+if(NOT MERCURY_COMMIT)
+  set(MERCURY_COMMIT unknown)
+endif()
+
+add_executable(mercury_editor
   app/main.cpp
   app/budget_panel.cpp
   app/build.cpp
@@ -52,21 +59,29 @@ add_executable(p2e_editor
   app/inspector.cpp
   app/layout.cpp
   app/play.cpp
+  app/process.cpp
   app/scripts.cpp
   app/stb_write.cpp
   app/theme.cpp
   viewport/renderer.cpp
   viewport/viewport.cpp)
-target_include_directories(p2e_editor PRIVATE viewport)
+set_target_properties(mercury_editor PROPERTIES OUTPUT_NAME mercury-engine WIN32_EXECUTABLE TRUE)
+if(WIN32)
+  target_sources(mercury_editor PRIVATE ${PROJECT_SOURCE_DIR}/branding/mercury-engine.rc) # the program's icon
+endif()
+target_include_directories(mercury_editor PRIVATE viewport)
 file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" P2E_SOURCE_PATH)
 # Project scripts are compiled for Play mode with the CMake that built the editor (P2E_CMAKE overrides).
-target_compile_definitions(p2e_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}" P2E_CMAKE_COMMAND="${CMAKE_COMMAND}")
-target_include_directories(p2e_editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
-target_link_libraries(p2e_editor PRIVATE p2e_document p2e_imgui)
+target_compile_definitions(mercury_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}" P2E_CMAKE_COMMAND="${CMAKE_COMMAND}"
+  MERCURY_VERSION="${PROJECT_VERSION}" MERCURY_COMMIT="${MERCURY_COMMIT}")
+target_include_directories(mercury_editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
+target_link_libraries(mercury_editor PRIVATE p2e_document p2e_imgui)
 # The interface font (Apache-2.0) ships with Dear ImGui; it sits beside the program.
-add_custom_command(TARGET p2e_editor POST_BUILD
+add_custom_command(TARGET mercury_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf
-          $<TARGET_FILE_DIR:p2e_editor>/fonts/Roboto-Medium.ttf
+          $<TARGET_FILE_DIR:mercury_editor>/fonts/Roboto-Medium.ttf
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${PROJECT_SOURCE_DIR}/branding/icon-256.png
+          $<TARGET_FILE_DIR:mercury_editor>/mercury-engine.png
   VERBATIM)
 
 add_executable(p2e_document_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_document.cpp)

@@ -111,7 +111,7 @@ bool ScriptLibrary::has(const std::string& name) const
 
 bool ScriptLibrary::ready(const Project& project, const Log& log)
 {
-    if (process_) return false;
+    if (process_.running()) return false;
     if (sources(project.root / "scripts", false).empty()) {
         unload();
         return true;
@@ -131,32 +131,18 @@ bool ScriptLibrary::ready(const Project& project, const Log& log)
 
 bool ScriptLibrary::run(const std::vector<std::string>& args, const Log& log)
 {
-    std::vector<const char*> argv;
-    for (const auto& a : args) argv.push_back(a.c_str());
-    argv.push_back(nullptr);
-    const SDL_PropertiesID props = SDL_CreateProperties();
-    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, SDL_PROCESS_STDIO_APP);
-    SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
-    process_ = SDL_CreateProcessWithProperties(props);
-    SDL_DestroyProperties(props);
     output_.clear();
-    if (!process_) log(std::string("Cannot run CMake (set P2E_CMAKE): ") + SDL_GetError());
-    return process_ != nullptr;
+    std::string error;
+    if (process_.start(args, {}, true, error)) return true;
+    log("Cannot run CMake (set P2E_CMAKE): " + error);
+    return false;
 }
 
 void ScriptLibrary::poll(const Log& log)
 {
-    if (!process_) return;
+    if (!process_.running()) return;
     int code = 0;
-    const bool finished = SDL_WaitProcess(process_, false, &code);
-    SDL_IOStream* stream = SDL_GetProcessOutput(process_);
-    char buffer[4096];
-    for (std::size_t n; stream && (n = SDL_ReadIO(stream, buffer, sizeof buffer)) > 0;) output_.append(buffer, n);
-    if (!finished) return;
-    SDL_DestroyProcess(process_);
-    process_ = nullptr;
+    if (!process_.poll(output_, code)) return;
 
     // Show what the compiler said about the code, not the build system's chatter.
     for (std::size_t at = 0; at < output_.size();) {
@@ -224,11 +210,7 @@ void ScriptLibrary::unload()
 
 void ScriptLibrary::shutdown()
 {
-    if (process_) {
-        SDL_KillProcess(process_, true);
-        SDL_DestroyProcess(process_);
-        process_ = nullptr;
-    }
+    process_.kill();
     unload();
 }
 

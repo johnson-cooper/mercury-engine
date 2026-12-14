@@ -1,10 +1,10 @@
-// p2e_editor [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
+// mercury-engine [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
 //            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]
 //            [--frames N]  capture after N frames (of play, with --play)]
 //            [--scene scenes/name.p2scene]
-// p2e_editor project.p2proj --build      build and run once, then exit
+// mercury-engine project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
-// p2e_editor project.p2proj --export folder-or-file.iso   build, write the game, exit
+// mercury-engine project.p2proj --export folder-or-file.iso   build, write the game, exit
 // [--theme graphite|midnight|light|contrast] [--layout default|outliner|viewport|profiling]
 // UI checks without touching the real mouse, combined with --screenshot:
 //   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
@@ -38,6 +38,17 @@ static bool saveScreenshot(SDL_Window* window, const char* file)
     glReadPixels(0, 0, w, h, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
     stbi_flip_vertically_on_write(1);
     return stbi_write_png(file, w, h, 3, pixels.data(), w * 3) != 0;
+}
+
+// The window's icon, from the image beside the program.
+static void setIcon(SDL_Window* window)
+{
+    const char* base = SDL_GetBasePath();
+    if (!base) return;
+    if (SDL_Surface* icon = SDL_LoadPNG((std::string(base) + "mercury-engine.png").c_str())) {
+        SDL_SetWindowIcon(window, icon);
+        SDL_DestroySurface(icon);
+    }
 }
 
 // Feeds scripted left-button drags to the UI, one after another from frame 8.
@@ -97,6 +108,7 @@ int main(int argc, char** argv)
         else projectArg = argv[i];
     }
 
+    SDL_SetAppMetadata("Mercury Engine", MERCURY_VERSION, "io.github.johnson-cooper.mercury-engine");
     if (!SDL_Init(SDL_INIT_VIDEO)) {
         SDL_Log("SDL_Init: %s", SDL_GetError());
         return 1;
@@ -112,14 +124,15 @@ int main(int argc, char** argv)
 #endif
     const float display = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     const float dpi = display > 0 ? display : 1.0f;
-    SDL_Window* window = SDL_CreateWindow("PS2 Engine Editor", static_cast<int>(1280 * dpi), static_cast<int>(800 * dpi),
+    SDL_Window* window = SDL_CreateWindow("Mercury Engine", static_cast<int>(1280 * dpi), static_cast<int>(800 * dpi),
                                           SDL_WINDOW_OPENGL | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     SDL_GLContext context = window ? SDL_GL_CreateContext(window) : nullptr;
     if (!context) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Editor", "OpenGL 3.3 is required.", window);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Mercury Engine", "OpenGL 3.3 is required.", window);
         return 1;
     }
     SDL_GL_SetSwapInterval(1);
+    setIcon(window);
 
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
@@ -135,7 +148,7 @@ int main(int argc, char** argv)
     if (exportArg) buildOnce = true;
     if (screenshot || buildOnce) {
         io.IniFilename = nullptr; // reproducible layout
-    } else if (char* pref = SDL_GetPrefPath("p2e", "editor")) {
+    } else if (char* pref = SDL_GetPrefPath("MercuryEngine", "editor")) {
         editor.prefDir = fs::path(std::u8string(reinterpret_cast<const char8_t*>(pref)));
         SDL_free(pref);
         const auto ini = (editor.prefDir / "layout.ini").u8string();
@@ -149,7 +162,7 @@ int main(int argc, char** argv)
     if (p2e::LayoutPreset preset{}; layoutArg && p2e::presetFromKey(layoutArg, preset)) editor.applyPreset = preset;
     p2e::applyTheme(editor.ui.theme, dpi);
     if (!editor.renderer.init()) {
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Editor", "Could not initialise the renderer.", window);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Mercury Engine", "Could not initialise the renderer.", window);
         return 1;
     }
     if (projectArg) editor.openProject(projectArg);

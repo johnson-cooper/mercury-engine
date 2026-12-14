@@ -11,6 +11,7 @@
 
 #include "p2e/game.h"
 #include "p2e/save.h"
+#include "process.hpp"
 #include "project.hpp"
 
 namespace p2e {
@@ -24,7 +25,7 @@ public:
     // and returns false; poll() until building() is false, then ask again.
     bool ready(const Project& project, const Log& log);
     void poll(const Log& log);
-    bool building() const { return process_ != nullptr; }
+    bool building() const { return process_.running(); }
     // The sources as they are now did not build.
     bool failed() const { return !failed_.empty() && failed_ == wanted_; }
 
@@ -39,7 +40,7 @@ private:
     bool run(const std::vector<std::string>& args, const Log& log);
     void finish(const Log& log);
 
-    SDL_Process* process_ = nullptr;
+    Process process_;
     SDL_SharedObject* object_ = nullptr;
     const P2eBehaviour* behaviours_ = nullptr;
     std::uint32_t count_ = 0;

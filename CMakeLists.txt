@@ -1,6 +1,6 @@
 # Desktop editor and host tools. The PS2 runtime is built by PS2Build, never by this.
 cmake_minimum_required(VERSION 3.24)
-project(p2e VERSION 0.1.0 LANGUAGES C CXX)
+project(mercury_engine VERSION 0.1.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 20)

@@ -6,7 +6,8 @@ set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT p2e)
 include(InstallRequiredSystemLibraries)
 
-install(TARGETS p2e_editor p2cook RUNTIME DESTINATION . COMPONENT p2e)
+install(TARGETS mercury_editor p2cook RUNTIME DESTINATION . COMPONENT p2e)
+install(FILES ${PROJECT_SOURCE_DIR}/branding/icon-256.png DESTINATION . RENAME mercury-engine.png COMPONENT p2e)
 install(FILES ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf DESTINATION fonts COMPONENT p2e)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/runtime/common ${PROJECT_SOURCE_DIR}/runtime/ps2 ${PROJECT_SOURCE_DIR}/runtime/scripts
   DESTINATION runtime COMPONENT p2e
@@ -36,7 +37,7 @@ if(WIN32)
 else()
   set(CPACK_GENERATOR TGZ)
 endif()
-set(CPACK_PACKAGE_NAME p2e-editor)
+set(CPACK_PACKAGE_NAME mercury-engine)
 set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
 set(CPACK_INSTALL_CMAKE_PROJECTS "${PROJECT_BINARY_DIR};p2e;p2e;/")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)

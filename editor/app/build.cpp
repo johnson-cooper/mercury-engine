@@ -39,23 +39,6 @@ void stageSources(const fs::path& from, const fs::path& to)
     }
 }
 
-SDL_Process* spawn(const std::vector<std::string>& args, const fs::path& cwd, bool capture)
-{
-    std::vector<const char*> argv;
-    for (const auto& a : args) argv.push_back(a.c_str());
-    argv.push_back(nullptr);
-    const SDL_PropertiesID props = SDL_CreateProperties();
-    const std::string dir = utf8(cwd);
-    SDL_SetPointerProperty(props, SDL_PROP_PROCESS_CREATE_ARGS_POINTER, argv.data());
-    SDL_SetStringProperty(props, SDL_PROP_PROCESS_CREATE_WORKING_DIRECTORY_STRING, dir.c_str());
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDIN_NUMBER, SDL_PROCESS_STDIO_NULL);
-    SDL_SetNumberProperty(props, SDL_PROP_PROCESS_CREATE_STDOUT_NUMBER, capture ? SDL_PROCESS_STDIO_APP : SDL_PROCESS_STDIO_NULL);
-    if (capture) SDL_SetBooleanProperty(props, SDL_PROP_PROCESS_CREATE_STDERR_TO_STDOUT_BOOLEAN, true);
-    SDL_Process* process = SDL_CreateProcessWithProperties(props);
-    SDL_DestroyProperties(props);
-    return process;
-}
-
 } // namespace
 
 fs::path BuildManager::engineRoot()
@@ -113,27 +96,22 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
     }
 
     const char* tool = SDL_getenv("P2E_PS2BUILD");
-    build_ = spawn({tool ? tool : "ps2build", "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true);
-    if (!build_) throw std::runtime_error(std::string("Cannot run PS2Build (is it on PATH?): ") + SDL_GetError());
+    std::string error;
+    if (!build_.start({tool ? tool : "ps2build", "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true, error))
+        throw std::runtime_error("Cannot run PS2Build (is it on PATH?): " + error);
     log("Building with PS2Build in " + utf8(stage_));
 }
 
 void BuildManager::poll(const Log& log)
 {
-    if (!build_) return;
+    if (!build_.running()) return;
     int code = 0;
-    // Check for exit first, so output written before exiting is still drained below.
-    const bool finished = SDL_WaitProcess(build_, false, &code);
-    SDL_IOStream* output = SDL_GetProcessOutput(build_);
-    char buffer[4096];
-    for (std::size_t n; output && (n = SDL_ReadIO(output, buffer, sizeof buffer)) > 0;) pending_.append(buffer, n);
+    const bool finished = build_.poll(pending_, code);
     for (std::size_t end; (end = pending_.find('\n')) != std::string::npos; pending_.erase(0, end + 1))
         log(pending_.substr(0, end > 0 && pending_[end - 1] == '\r' ? end - 1 : end));
     if (!finished) return;
     if (!pending_.empty()) log(pending_);
     pending_.clear();
-    SDL_DestroyProcess(build_);
-    build_ = nullptr;
 
     const fs::path elf = stage_ / "build" / "gcc" / "bin" / "game.elf";
     if (code != 0 || !fs::exists(elf)) {
@@ -186,31 +164,26 @@ void BuildManager::launch(const Log& log)
         log("PCSX2 not set. Choose it with Build > Set PCSX2 executable.");
         return;
     }
-    if (emulator_) {
-        SDL_KillProcess(emulator_, true);
-        SDL_WaitProcess(emulator_, true, nullptr);
-        SDL_DestroyProcess(emulator_);
-    }
-    emulator_ = spawn({utf8(pcsx2_), "-batch", "-fastboot", "-elf", utf8(out_ / "game.elf")}, pcsx2_.parent_path(), false);
-    if (emulator_) ++launches_;
-    log(emulator_ ? "Launched PCSX2. The game loads GAME.PAK over host:, which needs HostFs enabled."
-                  : std::string("Cannot launch PCSX2: ") + SDL_GetError());
+    emulator_.kill();
+    std::string error;
+    const bool started =
+        emulator_.start({utf8(pcsx2_), "-batch", "-fastboot", "-elf", utf8(out_ / "game.elf")}, pcsx2_.parent_path(), false, error);
+    if (started) ++launches_;
+    log(started ? "Launched PCSX2. The game loads GAME.PAK over host:, which needs HostFs enabled."
+                : "Cannot launch PCSX2: " + error);
 }
 
 void BuildManager::cancel(const Log& log)
 {
-    if (!build_) return;
-    SDL_KillProcess(build_, true);
-    SDL_DestroyProcess(build_);
-    build_ = nullptr;
+    if (!build_.running()) return;
+    build_.kill();
     log("Build cancelled.");
 }
 
 void BuildManager::shutdown()
 {
     cancel([](const std::string&) {});
-    if (emulator_) SDL_DestroyProcess(emulator_); // releases the handle, process keeps running
-    emulator_ = nullptr;
+    emulator_.release(); // the game keeps running
 }
 
 } // namespace p2e
