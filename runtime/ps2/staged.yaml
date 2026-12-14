@@ -5,8 +5,8 @@ targets:
     type: ee
     sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c, scripts/*.c]
     include_dirs: [common/include]
-    libs: [graph, dma, pad, mc, debug, patches, m]
-    embed_irx: [libsd, p2audio, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd]
+    libs: [graph, dma, pad, mc, cdvd, debug, patches, m]
+    embed_irx: [libsd, p2audio, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd, sio2man, padman, mcman, mcserv, mmceman]
     debug: true
     ldflags: ["-Wl,--defsym=_heap_size=524288"]
     cflags: [-Wall, -Wextra, -std=c99]

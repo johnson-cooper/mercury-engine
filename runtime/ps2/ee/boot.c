@@ -2,6 +2,7 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <ctype.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <kernel.h>
@@ -12,28 +13,60 @@
 #include <iopcontrol.h>
 #include <iopheap.h>
 #include <sbv_patches.h>
+#include <libcdvd.h>
 #include "iomanx_irx.h"
 #include "bdm_irx.h"
 #include "bdmfs_fatfs_irx.h"
 #include "usbd_irx.h"
 #include "usbmass_bd_irx.h"
+#include "sio2man_irx.h"
+#include "padman_irx.h"
+#include "mcman_irx.h"
+#include "mcserv_irx.h"
+#include "mmceman_irx.h"
 
-enum { RESET_SECONDS = 5, DEVICE_SECONDS = 10, RETRY_US = 100000, PATH_BYTES = 256 };
-typedef enum { RESIDENT, USB, CARD } Device;
+enum { RESET_SECONDS = 5, DEVICE_SECONDS = 10, DISC_SECONDS = 20, RETRY_US = 100000,
+       PATH_BYTES = 256,
+       CDVD_INIT_SERVER = 0x80000592 }; // CDVDFSV's RPC number for sceCdInit
+typedef enum { RESIDENT, USB, CARD, MMCE, DISC } Device;
 
 static Device device;
 static const char *elf_argument = "(no launch path)";
 static char elf_path[PATH_BYTES], pak_path[PATH_BYTES] = "GAME.PAK";
 static int sio2_loaded, mcman_loaded;
 
+// "name:" or "nameN:".
+static int on_device(const char *path, const char *name)
+{
+    size_t n = strlen(name);
+    if (strncmp(path, name, n)) return 0;
+    return path[n] == ':' || (path[n] >= '0' && path[n] <= '9' && path[n + 1] == ':');
+}
+
 static Device classify(const char *path)
 {
-    if (!strncmp(path, "mass", 4) &&
-        (path[4] == ':' || (path[4] >= '0' && path[4] <= '9' && path[5] == ':')))
-        return USB;
+    if (on_device(path, "mass")) return USB;
     if (!strncmp(path, "mc", 2) && (path[2] == '0' || path[2] == '1') && path[3] == ':')
         return CARD;
+    if (on_device(path, "mmce")) return MMCE;
+    if (on_device(path, "cdrom")) return DISC;
     return RESIDENT;
+}
+
+// ISO 9660 names as the console's driver wants them: "cdrom0:\DIR\NAME;1".
+static int build_disc_paths(const char *rest)
+{
+    int length = snprintf(elf_path, sizeof elf_path, "cdrom0:\\%s", rest);
+    if (length < 0 || length >= (int)sizeof elf_path) return 0;
+    for (char *p = elf_path + 7; *p; ++p)
+        *p = *p == '/' ? '\\' : toupper((unsigned char)*p);
+    if (!strchr(elf_path, ';')) {
+        if (length + 3 > (int)sizeof elf_path) return 0;
+        strcpy(elf_path + length, ";1");
+    }
+    int directory = strrchr(elf_path, '\\') - elf_path + 1;
+    length = snprintf(pak_path, sizeof pak_path, "%.*sGAME.PAK;1", directory, elf_path);
+    return length >= 0 && length < (int)sizeof pak_path;
 }
 
 // "mass:DIR\game.elf" -> elf_path "mass:/DIR/game.elf", pak_path "mass:/DIR/GAME.PAK".
@@ -43,6 +76,7 @@ static int build_paths(const char *argument)
     int prefix = colon - argument + 1;
     const char *rest = colon + 1;
     while (*rest == '/' || *rest == '\\') ++rest;
+    if (device == DISC) return build_disc_paths(rest);
     int length = snprintf(elf_path, sizeof elf_path, "%.*s/%s", prefix, argument, rest);
     if (length < 0 || length >= (int)sizeof elf_path) return 0;
     for (char *p = elf_path; *p; ++p)
@@ -86,22 +120,33 @@ static int load_embedded(void *irx, unsigned bytes)
     return SifExecModuleBuffer(irx, bytes, 0, NULL, &status) >= 0 && status != 1;
 }
 
+// The SIO2 port is shared by pads, memory cards and MMCE devices. MMCEMAN hooks
+// SIO2MAN for its turn and does not support the version 1 module in most ROMs,
+// so an MMCE boot loads PS2SDK's whole set, as MMCEMAN's usual loaders do. With
+// the ROM PADMAN and MCMAN the pad stayed silent and a save hung in PCSX2.
+static int load_sio2_module(const char *rom, void *irx, unsigned bytes)
+{
+    return device == MMCE ? load_embedded(irx, bytes) : SifLoadModule(rom, 0, NULL) >= 0;
+}
+
 static int load_sio2(void)
 {
-    if (!sio2_loaded && SifLoadModule("rom0:SIO2MAN", 0, NULL) >= 0) sio2_loaded = 1;
+    if (!sio2_loaded && load_sio2_module("rom0:SIO2MAN", sio2man_irx, size_sio2man_irx))
+        sio2_loaded = 1;
     return sio2_loaded;
 }
 
 static int load_mcman(void)
 {
-    if (!mcman_loaded && load_sio2() && SifLoadModule("rom0:MCMAN", 0, NULL) >= 0)
+    if (!mcman_loaded && load_sio2() &&
+        load_sio2_module("rom0:MCMAN", mcman_irx, size_mcman_irx))
         mcman_loaded = 1;
     return mcman_loaded;
 }
 
 int boot_load_card_modules(void)
 {
-    return load_mcman() && SifLoadModule("rom0:MCSERV", 0, NULL) >= 0;
+    return load_mcman() && load_sio2_module("rom0:MCSERV", mcserv_irx, size_mcserv_irx);
 }
 
 static const char *load_storage(void)
@@ -112,12 +157,55 @@ static const char *load_storage(void)
     }
     // The ROM loader rejects loading from EE memory without this IOP RAM patch.
     if (sbv_patch_enable_lmb() < 0) return "Cannot enable IOP module loading";
-    if (!load_embedded(iomanx_irx, size_iomanx_irx) ||
-        !load_embedded(bdm_irx, size_bdm_irx) ||
+    if (!load_embedded(iomanx_irx, size_iomanx_irx))
+        return "Cannot load the IOP file manager";
+    if (device == MMCE) {
+        if (!load_sio2()) return "Cannot load the SIO2 driver for MMCE";
+        if (!load_embedded(mmceman_irx, size_mmceman_irx)) return "Cannot load the MMCE driver";
+        return NULL;
+    }
+    if (!load_embedded(bdm_irx, size_bdm_irx) ||
         !load_embedded(bdmfs_fatfs_irx, size_bdmfs_fatfs_irx) ||
         !load_embedded(usbd_irx, size_usbd_irx) ||
         !load_embedded(usbmass_bd_irx, size_usbmass_bd_irx))
         return "Cannot load the USB storage drivers";
+    return NULL;
+}
+
+// libcdvd binds its server in an endless loop: look for it first.
+static int server_present(int number)
+{
+    static SifRpcClientData_t client ALIGNED(64);
+    u64 deadline = deadline_in(RESET_SECONDS);
+    do {
+        if (sceSifBindRpc(&client, number, 0) < 0) return 0;
+        if (client.server) return 1;
+        DelayThread(RETRY_US);
+    } while (!expired(deadline));
+    return 0;
+}
+
+// The IOP is left as the console or the disc loader set it up: its CDVD modules
+// are what reads this disc. Wait for the drive and set the media mode.
+static const char *start_disc(void)
+{
+    if (!server_present(CDVD_INIT_SERVER)) return "The CD/DVD service is not running";
+    if (!sceCdInit(SCECdINoD)) return "Cannot start the CD/DVD drive";
+    u64 deadline = deadline_in(DISC_SECONDS);
+    int type, known;
+    for (;;) {
+        type = sceCdGetDiskType();
+        known = type != SCECdNODISC && !(type >= SCECdDETCT && type <= SCECdDETCTDVDD);
+        if (known && sceCdDiskReady(1) == SCECdComplete) break;
+        if (expired(deadline))
+            return type == SCECdNODISC ? "No disc in the drive"
+                                       : "The disc drive is not ready after 20 s";
+        DelayThread(RETRY_US);
+    }
+    // Loaders may report other types for a disc that reads fine, so the file
+    // open decides. The type is here for the log.
+    printf("P2E disc type=0x%02x\n", (unsigned)type);
+    sceCdMmode(type == SCECdPS2DVD || type == SCECdDVDV ? SCECdMmodeDvd : SCECdMmodeCd);
     return NULL;
 }
 
@@ -131,6 +219,7 @@ const char *boot_start(int argc, char **argv)
     // Resident devices open GAME.PAK relative to the SDK's argv[0] directory.
     if (device == RESIDENT) return NULL;
     if (!build_paths(argv[0])) return "Launch path is too long";
+    if (device == DISC) return start_disc();
     if (!reset_iop()) return "IOP reset timed out";
     return load_storage();
 }
@@ -143,6 +232,18 @@ static int readable(const char *path)
     return 1;
 }
 
+static const char *not_ready(void)
+{
+    switch (device) {
+    case USB: return "Cannot open GAME.PAK: USB device not ready after 10 s";
+    case CARD: return "Cannot open GAME.PAK: memory card not ready after 10 s";
+    case MMCE:
+        return pak_path[4] == '1' ? "Cannot open GAME.PAK: no MMCE device answered in slot 2 after 10 s"
+                                  : "Cannot open GAME.PAK: no MMCE device answered in slot 1 after 10 s";
+    default: return "Cannot open GAME.PAK: disc not readable after 10 s";
+    }
+}
+
 const char *boot_open_pak(int *fd)
 {
     u64 deadline = deadline_in(DEVICE_SECONDS);
@@ -153,9 +254,7 @@ const char *boot_open_pak(int *fd)
         if (device == RESIDENT) break;
         // The ELF opens: the device is up and the PAK is simply not there.
         if (readable(elf_path) && ++mounted == 5) break;
-        if (expired(deadline))
-            return device == USB ? "Cannot open GAME.PAK: USB device not ready after 10 s"
-                                 : "Cannot open GAME.PAK: memory card not ready after 10 s";
+        if (expired(deadline)) return not_ready();
         DelayThread(RETRY_US);
     }
     return "Cannot open GAME.PAK";
@@ -163,7 +262,7 @@ const char *boot_open_pak(int *fd)
 
 const char *boot_load_pad_modules(void)
 {
-    if (!load_sio2() || SifLoadModule("rom0:PADMAN", 0, NULL) < 0)
+    if (!load_sio2() || !load_sio2_module("rom0:PADMAN", padman_irx, size_padman_irx))
         return "Controller service initialization failed";
     return NULL;
 }
@@ -191,10 +290,12 @@ const char *boot_pak_full_path(void)
 
 int boot_on_card(void)
 {
-    return device == CARD;
+    return device == CARD || device == MMCE;
 }
+
 
 const char *boot_device_name(void)
 {
-    return device == USB ? "usb" : device == CARD ? "memory card" : "launcher";
+    static const char *const names[] = {"launcher", "usb", "memory card", "mmce", "disc"};
+    return names[device];
 }
