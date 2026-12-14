@@ -12,7 +12,7 @@
 #include <gif_tags.h>
 
 enum {
-    WIDTH = 640, HEIGHT = 448, TIMEOUT = 10000000,
+    WIDTH = P2E_CANVAS_WIDTH, HEIGHT = P2E_CANVAS_HEIGHT, TIMEOUT = 10000000,
     PACKET_QW = 4096, OFFSET = 2048 * 16,
     COLOR_PAGES = WIDTH / 64 * (HEIGHT / 32),
     Z_PAGE = 2 * COLOR_PAGES, TEX_PAGE = Z_PAGE + WIDTH / 64 * (HEIGHT / 64)
@@ -23,13 +23,14 @@ typedef struct {
 } Vertex;
 
 static qword_t packet[PACKET_QW] __attribute__((aligned(64)));
-static unsigned count;
+static unsigned count, ad_count;
 static u64 tex0[P2E_MAX_ASSETS];
 static unsigned texture_bytes, back;
 static const char *error;
 static const P2ePak *pak;
 static P2eMat4 vp;
 static RenderStats *stats;
+static uint32_t bound_texture, overlay_prim, quad_tint;
 
 static void send_packet(unsigned size)
 {
@@ -39,27 +40,37 @@ static void send_packet(unsigned size)
         error = "GIF DMA timeout";
 }
 
-// The first quadword is the A+D tag. Never split a triangle across transfers.
+// Mix packed A+D runs and sprite REGLISTs in a single PATH3 transfer.
+static void end_ad(void)
+{
+    if (!ad_count) return;
+    qword_t *tag = packet + count - ad_count - 1;
+    tag->dw[0] = GIF_SET_TAG(ad_count, 1, 0, 0, GIF_FLG_PACKED, 1);
+    tag->dw[1] = GIF_REG_AD;
+    ad_count = 0;
+}
+
 static void flush(void)
 {
     if (!count || error) return;
-    packet[0].dw[0] = GIF_SET_TAG(count, 1, 0, 0, GIF_FLG_PACKED, 1);
-    packet[0].dw[1] = GIF_REG_AD;
-    send_packet(count + 1);
+    end_ad();
+    send_packet(count);
     count = 0;
 }
 
 static int reserve(unsigned n)
 {
     if (n >= PACKET_QW) error = "GIF packet too large";
-    if (count + n >= PACKET_QW) flush();
+    if (count + n >= PACKET_QW) flush(); // one extra QW for a new A+D tag
     return !error;
 }
 
 static void reg(unsigned address, u64 value)
 {
-    packet[++count].dw[0] = value;
-    packet[count].dw[1] = address;
+    if (!ad_count) ++count;
+    ++ad_count;
+    packet[count].dw[0] = value;
+    packet[count++].dw[1] = address;
 }
 
 static int wait_event(u64 mask)
@@ -147,6 +158,8 @@ const char *renderer_init(const P2ePak *data)
 
 static void clear(const uint8_t *color)
 {
+    bound_texture = P2E_NONE;
+    overlay_prim = 0;
     if (!reserve(20)) return;
     reg(GS_REG_FRAME, GS_SET_FRAME(back * COLOR_PAGES, WIDTH / 64, GS_PSM_32, 0));
     reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0));
@@ -173,24 +186,37 @@ static unsigned unity(unsigned c)
     return (c * 128 + 127) / 255;
 }
 
-static u32 material(uint32_t texture, const uint8_t *color, int sprite)
+enum { MESH, ROTATED, QUADS };
+
+static u32 material(uint32_t texture, const uint8_t *color, int kind)
 {
     int textured = texture != P2E_NONE;
-    // Reject alpha zero before depth writes. Reversed depth, clear=0, nearer wins.
-    reg(GS_REG_TEST, GS_SET_TEST(1, 6, 0, 0, 0, 0, 1, sprite ? 1 : 3));
-    reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, sprite));
-    if (textured) {
+    // Meshes precede all 2D calls. Enter always-pass, masked depth only once.
+    if (!overlay_prim) {
+        reg(GS_REG_TEST, GS_SET_TEST(1, 6, 0, 0, 0, 0, 1, kind == MESH ? 3 : 1));
+        reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, kind != MESH));
+    }
+    if (textured && texture != bound_texture) {
         reg(GS_REG_TEX0, tex0[texture]);
+        bound_texture = texture;
         ++stats->tex_binds;
     }
-    reg(GS_REG_PRIM, GS_SET_PRIM(GIF_PRIM_TRIANGLE, 0, textured, 0, 1, 0, 0, 0, 0));
+    unsigned type = kind == QUADS ? GIF_PRIM_SPRITE : GIF_PRIM_TRIANGLE;
+    unsigned prim = GS_SET_PRIM(type, 0, textured, 0, 1, 0, 0, 0, 0);
+    if (prim != overlay_prim) reg(GS_REG_PRIM, prim);
     unsigned r = color[0], g = color[1], b = color[2];
     if (textured) {
         r = unity(r);
         g = unity(g);
         b = unity(b);
     }
-    return r | (g << 8) | (b << 16) | (unity(color[3]) << 24);
+    u32 tint = r | (g << 8) | (b << 16) | (unity(color[3]) << 24);
+    if (kind == QUADS && (prim != overlay_prim || tint != quad_tint)) {
+        reg(GS_REG_RGBAQ, tint | ((u64)0x3f800000 << 32)); // Q = 1
+        quad_tint = tint;
+    }
+    if (kind != MESH) overlay_prim = prim;
+    return tint;
 }
 
 static u32 bits(float f)
@@ -233,17 +259,16 @@ static Vertex intersect(Vertex a, Vertex b, float t)
 }
 
 // Homogeneous Sutherland-Hodgman, including the near plane before division.
-// Clipping a convex triangle against six planes can add at most six vertices.
-static void triangle(Vertex a, Vertex b, Vertex c, u32 color)
+// A mesh triangle gains at most six vertices. A rotated quad only needs
+// the four XY planes. Clip the outline once, without a shared diagonal.
+static void polygon(const Vertex *vertices, int n, u32 color)
 {
     enum { CAP = 9 };
     Vertex scratch[2][CAP];
     Vertex *in = scratch[0], *out = scratch[1];
-    in[0] = a;
-    in[1] = b;
-    in[2] = c;
-    int n = 3, clipped = 0;
-    for (int plane = 0; plane < 6; ++plane) {
+    memcpy(in, vertices, n * sizeof *in);
+    int clipped = 0;
+    for (int plane = n == 4 ? 2 : 0; plane < 6; ++plane) {
         int m = 0;
         Vertex prev = in[n - 1];
         float d0 = distance_to_plane(&prev, plane);
@@ -300,7 +325,7 @@ static void mesh(void *ctx, uint32_t index, uint32_t texture, const P2eMat4 *wor
     const float *pos = (const float *)(base + h->position_offset);
     const float *uv = (const float *)(base + h->uv_offset);
     if (!reserve(4)) return;
-    u32 tint = material(texture, color, 0);
+    u32 tint = material(texture, color, MESH);
     P2eMat4 mvp;
     p2e_mat4_mul(&mvp, &vp, world);
     if (vu_inside(index, &mvp)) {
@@ -325,36 +350,55 @@ static void mesh(void *ctx, uint32_t index, uint32_t texture, const P2eMat4 *wor
                 p[k] = m[k] * pos[0] + m[4+k] * pos[1] + m[8+k] * pos[2] + m[12+k];
             v[j] = (Vertex){p[0], p[1], p[2], p[3], uv[0], uv[1]};
         }
-        triangle(v[0], v[1], v[2], tint);
+        polygon(v, 3, tint);
     }
 }
 
-// Axis-aligned quads through the triangle path; already clipped to the canvas.
+// Same half-pixel origin as emit(). Adjacent edges round identically.
+static u64 corner(float x, float y)
+{
+    unsigned sx = OFFSET - 8 + (unsigned)(x * 16 + 0.5f);
+    unsigned sy = OFFSET - 8 + (unsigned)(y * 16 + 0.5f);
+    return GS_SET_XYZ(sx, sy, 0);
+}
+
+// Common code clips the quad and insets atlas UVs. With Q=1, floating ST
+// preserves repeat, mirrored U and fractional endpoints without UV overflow.
 static void quads(void *ctx, uint32_t texture, const P2eQuad *q, uint32_t n,
                   const uint8_t color[4])
 {
     (void)ctx;
-    if (!reserve(4)) return;
-    u32 tint = material(texture, color, 1);
-    ++stats->batches;
-    for (uint32_t i = 0; i < n && !error; ++i, ++q) {
-        float x0 = q->x0 * (2.0f / WIDTH) - 1, x1 = q->x1 * (2.0f / WIDTH) - 1;
-        float y0 = 1 - q->y0 * (2.0f / HEIGHT), y1 = 1 - q->y1 * (2.0f / HEIGHT);
-        Vertex v[4] = {
-            {x0, y0, 0, 1, q->u0, q->v0}, {x1, y0, 0, 1, q->u1, q->v0},
-            {x1, y1, 0, 1, q->u1, q->v1}, {x0, y1, 0, 1, q->u0, q->v1}
-        };
-        triangle(v[0], v[1], v[2], tint);
-        triangle(v[0], v[2], v[3], tint);
-        ++stats->sprites;
+    if (!n || n > P2E_MAX_QUADS_PER_DRAW) { error = "Invalid quad batch"; return; }
+    int textured = texture != P2E_NONE;
+    // Five state writes at most, then a tag and one or two QWs per sprite.
+    if (!reserve(6 + n * (textured ? 2 : 1))) return;
+    material(texture, color, QUADS);
+    end_ad();
+    qword_t *tag = packet + count++;
+    tag->dw[0] = GIF_SET_TAG(2 * n, 1, 0, 0, GIF_FLG_REGLIST, textured ? 2 : 1);
+    tag->dw[1] = textured ? GIF_REG_ST | (GIF_REG_XYZ2 << 4) : GIF_REG_XYZ2;
+    if (textured) {
+        for (unsigned i = 0; i < n; ++i, ++q) {
+            packet[count].dw[0] = GS_SET_ST(bits(q->u0), bits(q->v0));
+            packet[count++].dw[1] = corner(q->x0, q->y0);
+            packet[count].dw[0] = GS_SET_ST(bits(q->u1), bits(q->v1));
+            packet[count++].dw[1] = corner(q->x1, q->y1);
+        }
+    } else {
+        for (unsigned i = 0; i < n; ++i, ++q) {
+            packet[count].dw[0] = corner(q->x0, q->y0);
+            packet[count++].dw[1] = corner(q->x1, q->y1);
+        }
     }
+    stats->sprites += n;
+    ++stats->batches;
 }
 
 static void sprite(void *ctx, const P2eSpriteDraw *s)
 {
     (void)ctx;
     if (!reserve(4)) return;
-    u32 tint = material(s->texture, s->color, 1);
+    u32 tint = material(s->texture, s->color, ROTATED);
     float c = cosf(s->rotation), n = sinf(s->rotation);
     Vertex v[4];
     for (int i = 0; i < 4; ++i) {
@@ -366,8 +410,7 @@ static void sprite(void *ctx, const P2eSpriteDraw *s)
             0, 1, s->uv[2*right], s->uv[2*bottom + 1]
         };
     }
-    triangle(v[0], v[1], v[2], tint);
-    triangle(v[0], v[2], v[3], tint);
+    polygon(v, 4, tint);
     ++stats->sprites;
 }
 
