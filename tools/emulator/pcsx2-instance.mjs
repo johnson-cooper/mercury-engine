@@ -9,7 +9,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import {
   EMU_DIR, INSTANCE_FILE, RESERVED_PORTS, ROOT, RUN_FILE,
-  findMcpServer, isOurEmulator, listeners, readJson, writeJson,
+  findMcpServer, isOurEmulator, listeners, ourProcesses, readJson, writeJson,
 } from './lib.mjs';
 
 const DEBUG_BASE = 21520;
@@ -97,9 +97,8 @@ function setup(force) {
     console.log('Instance already exists (use --force to rebuild):');
     return status();
   }
-  const run = readJson(RUN_FILE);
   const old = readJson(INSTANCE_FILE);
-  if (run && old && isOurEmulator(run.pid, old)) throw new Error('Stop the running instance first.');
+  if (old && ourProcesses(old).length) throw new Error('Stop the running instance first.');
 
   const src = sourceDir();
   const slot = claimSlot();
@@ -151,8 +150,8 @@ function setup(force) {
 async function launch(args) {
   const inst = readJson(INSTANCE_FILE);
   if (!inst) throw new Error('No instance. Run setup first.');
-  const prior = readJson(RUN_FILE);
-  if (prior && isOurEmulator(prior.pid, inst)) throw new Error(`Already running (pid ${prior.pid}). Run stop first.`);
+  const prior = ourProcesses(inst);
+  if (prior.length) throw new Error(`Already running (pid ${prior.join(', ')}). Run stop first.`);
   // PCSX2 sets SO_REUSEADDR, so a taken port would be shared silently. Check first.
   for (const p of [inst.debugPort, inst.pinePort]) {
     if (listeners(p).length) throw new Error(`Port ${p} is already in use by pid ${listeners(p)}.`);
@@ -190,26 +189,25 @@ async function launch(args) {
 
 async function stop() {
   const inst = readJson(INSTANCE_FILE);
-  const run = readJson(RUN_FILE);
-  if (!inst || !run) return console.log('Nothing recorded as running.');
-  // Only ever terminate a process that is running our own copy of the emulator.
-  if (isOurEmulator(run.pid, inst)) {
-    process.kill(run.pid);
-    for (let i = 0; i < 20 && isOurEmulator(run.pid, inst); i++) await new Promise((r) => setTimeout(r, 250));
-    console.log(`Stopped pid ${run.pid}.`);
-  } else {
-    console.log(`pid ${run.pid} is no longer our emulator; left alone.`);
+  if (!inst) return console.log('No instance. Run setup.');
+  // Only ever terminate processes that run our own copy of the emulator.
+  const pids = ourProcesses(inst);
+  for (const pid of pids) {
+    process.kill(pid);
+    for (let i = 0; i < 20 && isOurEmulator(pid, inst); i++) await new Promise((r) => setTimeout(r, 250));
+    console.log(`Stopped pid ${pid}.`);
   }
+  if (!pids.length) console.log('Nothing is running from this worktree.');
   fs.rmSync(RUN_FILE, { force: true });
 }
 
 function status() {
   const inst = readJson(INSTANCE_FILE);
   if (!inst) return console.log('No instance. Run setup.');
-  const run = readJson(RUN_FILE);
+  const pids = ourProcesses(inst);
   console.log(JSON.stringify({
     slot: inst.slot, debugPort: inst.debugPort, pinePort: inst.pinePort, exe: inst.exe,
-    running: run && isOurEmulator(run.pid, inst) ? run.pid : false,
+    running: pids.length ? pids : false,
     debugListeners: listeners(inst.debugPort), pineListeners: listeners(inst.pinePort),
   }, null, 2));
 }

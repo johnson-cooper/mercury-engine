@@ -1,7 +1,9 @@
 // Editor document operations: hierarchy, undo/redo, save and autosave recovery.
 #include <cstdio>
 #include <filesystem>
+#include <string>
 
+#include "cook.hpp"
 #include "document.hpp"
 
 namespace fs = std::filesystem;
@@ -14,6 +16,33 @@ static int failures = 0;
             failures++;                                              \
         }                                                            \
     } while (0)
+
+// Textures that fit on the desktop but not in GS memory must block a PS2 build.
+static void gsBudget(const fs::path& dir)
+{
+    p2e::Project project = p2e::createProject(dir, "Budget");
+    p2e::Scene scene = p2e::loadScene(project);
+    std::string tga(18 + 512 * 512 * 4, '\xff'); // uncompressed 32-bit, top-left origin
+    const unsigned char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 2, 32, 0x28};
+    tga.replace(0, sizeof header, reinterpret_cast<const char*>(header), sizeof header);
+    const auto source = dir / "big.tga";
+    p2e::writeFileAtomic(source, tga);
+
+    const auto useImport = [&](std::size_t entity) {
+        const p2e::Id id = project.importAsset(source);
+        scene.entities.at(entity).mesh.reset();
+        scene.entities.at(entity).sprite = p2e::SpriteRenderer{};
+        scene.entities.at(entity).sprite->texture = id;
+        scene.entities.at(entity).transform2d = p2e::Transform2D{};
+        scene.entities.at(entity).transform3d.reset();
+    };
+    useImport(1);
+    p2e::CookResult r = p2e::cook(project, scene);
+    CHECK(r.blockers.empty() && r.textureBytes == 1024 * 1024 + 8192); // 512x512 plus the 64x64 badge
+    useImport(2);
+    r = p2e::cook(project, scene);
+    CHECK(r.textureBytes == 2 * 1024 * 1024 && r.blockers.size() == 1 && !r.pak.empty());
+}
 
 int main()
 {
@@ -58,6 +87,8 @@ int main()
     d.open(dir / "project.p2proj");
     CHECK(d.scene.name == "Renamed" && d.scene.entities.size() == 5);
 
+    fs::remove_all(dir);
+    gsBudget(dir);
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

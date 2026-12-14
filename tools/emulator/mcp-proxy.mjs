@@ -4,7 +4,7 @@
 // them to this worktree's instance and fails closed otherwise.
 import { spawn } from 'node:child_process';
 import { createInterface } from 'node:readline';
-import { INSTANCE_FILE, RUN_FILE, findMcpServer, isOurEmulator, listeners, readJson } from './lib.mjs';
+import { INSTANCE_FILE, findMcpServer, listeners, ourProcesses, readJson } from './lib.mjs';
 
 const server = spawn(process.execPath, [findMcpServer()], { stdio: ['pipe', 'pipe', 'inherit'] });
 server.stdout.pipe(process.stdout);
@@ -14,14 +14,15 @@ process.stdin.on('end', () => server.stdin.end());
 /** Returns the ports to use, or throws with the reason connecting would be unsafe. */
 function safePorts() {
   const inst = readJson(INSTANCE_FILE);
-  const run = readJson(RUN_FILE);
   if (!inst) throw new Error('No emulator instance. Run: node tools/emulator/pcsx2-instance.mjs setup');
-  if (!run || !isOurEmulator(run.pid, inst)) {
+  const pids = ourProcesses(inst);
+  if (!pids.length) {
     throw new Error('This worktree\'s emulator is not running. Run: node tools/emulator/pcsx2-instance.mjs launch --elf <file>');
   }
+  if (pids.length > 1) throw new Error(`Several copies of this worktree's emulator share its ports (pids ${pids}). Run stop.`);
   for (const port of [inst.debugPort, inst.pinePort]) {
     const owners = listeners(port);
-    if (owners.some((pid) => pid !== run.pid)) throw new Error(`Port ${port} is shared with another process (pids ${owners}).`);
+    if (owners.some((pid) => pid !== pids[0])) throw new Error(`Port ${port} is shared with another process (pids ${owners}).`);
   }
   return { debug_port: inst.debugPort, pine_port: inst.pinePort };
 }

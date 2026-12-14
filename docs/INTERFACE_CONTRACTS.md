@@ -63,6 +63,9 @@ template once T-002 settles how PS2Build references sources.
 - Textures: linear, power of two, PSMCT32, at most 512x512, GS alpha. The backend pads
   sub-quadword transfers in staging.
 - Output: interlaced field mode, 640x448, two CT32 buffers plus a PSMZ16S depth buffer,
-  4:3 framing, PAL centred. That leaves 1296 KiB for textures before page overhead.
+  4:3 framing, PAL centred. That leaves 1296 KiB for textures, counted in whole 8 KiB pages
+  (`P2E_CT32_TEXTURE_BYTES`).
+- `GAME.PAK` is at most 9 MiB (`P2E_MAX_PAK_BYTES`). `CookResult::blockers` lists a broken
+  limit: the desktop preview still draws, but export and `p2cook cook` refuse.
 - PS2Build writes objects outside `-o` for sources reached through several `..`, so an
   export stages runtime sources beneath the build directory.

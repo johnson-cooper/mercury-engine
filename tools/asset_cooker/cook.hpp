@@ -20,6 +20,9 @@ struct CookResult {
     std::vector<std::uint8_t> pak;
     std::vector<CookedAsset> assets; // in PAK entry order, scene first
     std::vector<std::string> warnings;
+    // The desktop preview still works, but the PS2 runtime would refuse to run this.
+    std::vector<std::string> blockers;
+    std::size_t textureBytes = 0;    // GS memory, rounded to whole pages
     std::vector<Id> entities;        // entity ID at each cooked entity index
 };
 

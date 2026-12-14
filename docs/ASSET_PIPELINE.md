@@ -10,7 +10,8 @@
 | Scene | Entities ordered parents first, per-component arrays, sprites sorted by layer |
 
 Properties: output is deterministic; only referenced assets are packed; missing references and
-hierarchy cycles fail the cook; textures beyond the GS budget warn.
+hierarchy cycles fail the cook; a scene over the GS texture or PAK
+limit previews in the editor but cannot be exported.
 
 Command line: `p2cook new <folder> <name>`, `p2cook cook <project.p2proj> <GAME.PAK>`.
 

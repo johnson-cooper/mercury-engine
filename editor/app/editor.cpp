@@ -460,10 +460,10 @@ void budget(Editor& e)
         ImGui::End();
         return;
     }
-    std::size_t textures = 0, meshes = 0, vertices = 0, triangles = 0;
+    const std::size_t textures = e.preview.cooked().textureBytes;
+    std::size_t meshes = 0, vertices = 0, triangles = 0;
     for (std::uint32_t i = 0; i < pak->header->asset_count; i++) {
         const void* blob = p2e_pak_blob(pak, i);
-        if (pak->entries[i].type == P2E_ASSET_TEXTURE) textures += static_cast<const P2eTextureHeader*>(blob)->pixel_size;
         if (pak->entries[i].type == P2E_ASSET_MESH) {
             meshes += pak->entries[i].size;
             vertices += static_cast<const P2eMeshHeader*>(blob)->vertex_count;
@@ -486,7 +486,8 @@ void budget(Editor& e)
     bar("Scene textures, if all resident", static_cast<double>(textures), static_cast<double>(P2E_GS_TEXTURE_BYTES));
     if (textures > P2E_GS_TEXTURE_BYTES) ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "Textures cannot all stay resident.");
     ImGui::SeparatorText("EE memory (32 MiB, shared with code and everything else)");
-    bar("Cooked PAK", static_cast<double>(pak->header->total_size), 32.0 * 1024 * 1024);
+    bar("Cooked PAK", static_cast<double>(pak->header->total_size), static_cast<double>(P2E_MAX_PAK_BYTES));
+    if (pak->header->total_size > P2E_MAX_PAK_BYTES) ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "Too large for the PS2 runtime.");
     bar("Runtime scene arena", static_cast<double>(p2e_world_memory(pak, pak->header->startup_scene)), 32.0 * 1024 * 1024);
     ImGui::SeparatorText("Geometry");
     ImGui::Text("Mesh data: %.1f KiB (%zu vertices)", meshes / 1024.0, vertices);
@@ -686,6 +687,8 @@ void Editor::exportPak()
 {
     try {
         const CookResult r = cook(doc.project, doc.scene);
+        for (const auto& b : r.blockers) log("error: " + b);
+        if (!r.blockers.empty()) throw std::runtime_error("The scene exceeds PS2 limits.");
         const fs::path dir = doc.project.root / ".build" / "export";
         fs::create_directories(dir);
         writeFileAtomic(dir / "GAME.PAK", std::string(r.pak.begin(), r.pak.end()));
@@ -774,9 +777,13 @@ void Editor::frame(float dt)
         static std::string lastError;
         const std::string error = preview.rebuild(doc, cache);
         if (!error.empty() && error != lastError) log(error);
-        if (error.empty())
-            for (const auto& w : preview.cooked().warnings)
-                if (std::find(console.begin(), console.end(), "warning: " + w) == console.end()) log("warning: " + w);
+        if (error.empty()) {
+            const auto logOnce = [&](const std::string& line) {
+                if (std::find(console.begin(), console.end(), line) == console.end()) log(line);
+            };
+            for (const auto& w : preview.cooked().warnings) logOnce("warning: " + w);
+            for (const auto& b : preview.cooked().blockers) logOnce("error: " + b);
+        }
         lastError = error;
     }
     drawViewport(*this, dt);

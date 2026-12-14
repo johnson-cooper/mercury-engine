@@ -19,8 +19,12 @@
 #define P2E_MAX_MESH_VERTICES 65535u
 #define P2E_MAX_TEXTURE_SIZE 512u
 #define P2E_MAX_BATCH_VERTICES 72u  /* one VU1 batch: 3 streams of 16 bytes per vertex */
-/* GS memory left for textures with 640x448 double CT32 + Z16S, before page overhead. */
+/* GS memory left for textures with 640x448 double CT32 + Z16S. */
 #define P2E_GS_TEXTURE_BYTES (1296u * 1024u)
+/* GS memory one PSMCT32 texture occupies: whole 64x32 pages of 8 KiB. */
+#define P2E_CT32_TEXTURE_BYTES(w, h) ((((w) + 63u) / 64u) * (((h) + 31u) / 32u) * 8192u)
+/* Largest GAME.PAK the PS2 runtime can hold. */
+#define P2E_MAX_PAK_BYTES (9u * 1024u * 1024u)
 
 typedef enum P2eAssetType { P2E_ASSET_SCENE = 1, P2E_ASSET_MESH = 2, P2E_ASSET_TEXTURE = 3 } P2eAssetType;
 

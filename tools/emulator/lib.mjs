@@ -50,6 +50,18 @@ export function exePath(pid) {
   }
 }
 
+/**
+ * Every live process running this worktree's own emulator copy, however it was
+ * started (this tool or the editor's Build and Run).
+ */
+export function ourProcesses(instance) {
+  const exe = path.resolve(instance.exe).replaceAll("'", "''");
+  const out = execFileSync('powershell', ['-NoProfile', '-Command',
+    `Get-Process pcsx2-qt -ErrorAction SilentlyContinue | Where-Object Path -eq '${exe}' | ForEach-Object Id; exit 0`],
+  { encoding: 'utf8' });
+  return out.split(/\s+/).filter(Boolean).map(Number);
+}
+
 /** True only if `pid` is a live process running this worktree's own emulator copy. */
 export function isOurEmulator(pid, instance) {
   const p = exePath(pid);

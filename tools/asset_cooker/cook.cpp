@@ -385,11 +385,13 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache)
             spins.push_back(sp);
         }
     }
-    std::size_t textureBytes = 0;
     for (std::size_t i = 0; i < blobs.size(); i++)
-        if (types[i] == P2E_ASSET_TEXTURE) textureBytes += reinterpret_cast<const P2eTextureHeader*>(blobs[i].data())->pixel_size;
-    if (textureBytes > P2E_GS_TEXTURE_BYTES)
-        result.warnings.push_back("Textures total " + std::to_string(textureBytes / 1024) + " KiB, more than the " +
+        if (types[i] == P2E_ASSET_TEXTURE) {
+            const auto* t = reinterpret_cast<const P2eTextureHeader*>(blobs[i].data());
+            result.textureBytes += P2E_CT32_TEXTURE_BYTES(t->width, t->height);
+        }
+    if (result.textureBytes > P2E_GS_TEXTURE_BYTES)
+        result.blockers.push_back("Textures need " + std::to_string(result.textureBytes / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_GS_TEXTURE_BYTES / 1024) + " KiB of GS memory left beside the frame buffers.");
     if (!meshes.empty() && cameras.empty()) result.warnings.push_back("No camera: meshes will not be drawn.");
     std::stable_sort(sprites.begin(), sprites.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
@@ -434,6 +436,9 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache)
     ph.entry_offset = entryOffset;
     ph.startup_scene = 0;
     put(pak, 0, ph);
+    if (pak.size() > P2E_MAX_PAK_BYTES)
+        result.blockers.push_back("GAME.PAK is " + std::to_string((pak.size() + 1023) / 1024) + " KiB, more than the " +
+                                  std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime can load.");
     result.pak = std::move(pak);
     return result;
 }

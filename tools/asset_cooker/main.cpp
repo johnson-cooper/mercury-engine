@@ -17,8 +17,10 @@ int main(int argc, char** argv)
         if (argc == 4 && !std::strcmp(argv[1], "cook")) {
             const p2e::Project project = p2e::loadProject(argv[2]);
             const p2e::CookResult r = p2e::cook(project, p2e::loadScene(project));
-            p2e::writeFileAtomic(argv[3], std::string(r.pak.begin(), r.pak.end()));
             for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
+            for (const auto& b : r.blockers) std::fprintf(stderr, "error: %s\n", b.c_str());
+            if (!r.blockers.empty()) return 1;
+            p2e::writeFileAtomic(argv[3], std::string(r.pak.begin(), r.pak.end()));
             for (const auto& a : r.assets) std::printf("%8zu  %s\n", a.bytes, a.name.c_str());
             std::printf("%8zu  total\n", r.pak.size());
             return 0;

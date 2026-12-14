@@ -1,11 +1,12 @@
 # Current task
 
-T-003 (Codex, worktree `codex-ps2-runtime`, Run `run_c2d29cad9dc7`): PS2 backend for the cooked
-scene. See `docs/AGENT_COORDINATION.md`.
+No worker task is open. T-003 is merged (`91f121a`) and checked in PCSX2.
 
-When it reports (Claude):
-1. Review `git diff ps2game-engine...codex-ps2-runtime`, merge.
-2. `cmake --build build --config Debug && ctest --test-dir build -C Debug`.
-3. Create a project, `p2e_editor <proj> --build`, compare the PCSX2 picture with
-   `p2e_editor <proj> --screenshot ref.png --game`, stop only this worktree's emulator.
-4. Update status files and the roadmap.
+Next, in order:
+1. Hardware test build: a folder with the ELF, `GAME.PAK` and the checklist in
+   `docs/HARDWARE_VALIDATION.md`, launched from USB. Loading from `mass:` is untested.
+   Running it needs the user's console.
+2. 8/4-bit palettised textures (GS memory is the tightest budget).
+3. Native gameplay API, then the Milestone 4 2D engine.
+
+Waiting on the user: engine license choice (`docs/LICENSING.md`), physical PS2 test.

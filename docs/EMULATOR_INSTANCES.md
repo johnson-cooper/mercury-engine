@@ -31,7 +31,7 @@ node tools/emulator/pcsx2-instance.mjs setup            # once per worktree; --f
 node tools/emulator/pcsx2-instance.mjs launch --elf path\to\game.elf
 node tools/emulator/pcsx2-instance.mjs launch --bios    # smoke test
 node tools/emulator/pcsx2-instance.mjs status
-node tools/emulator/pcsx2-instance.mjs stop             # only kills our own copy
+node tools/emulator/pcsx2-instance.mjs stop             # only kills our own copy, however it was launched
 node tests/emulator/proxy_smoke.mjs                     # while launched
 ```
 

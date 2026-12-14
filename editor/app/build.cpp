@@ -77,6 +77,8 @@ void BuildManager::start(const Project& project, const Scene& scene, const fs::p
 
     const CookResult cooked = cook(project, scene);
     for (const auto& w : cooked.warnings) log("warning: " + w);
+    for (const auto& b : cooked.blockers) log("error: " + b);
+    if (!cooked.blockers.empty()) throw std::runtime_error("The scene exceeds PS2 limits; nothing was built.");
 
     const fs::path runtime = engineRoot() / "runtime";
     stage_ = project.root / ".build" / "ps2";
