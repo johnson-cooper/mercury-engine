@@ -1,0 +1,63 @@
+# Desktop editor and host tools. The PS2 runtime is built by PS2Build, never by this.
+cmake_minimum_required(VERSION 3.24)
+project(p2e VERSION 0.1.0 LANGUAGES C CXX)
+
+set(CMAKE_C_STANDARD 99)
+set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+option(P2E_BUILD_EDITOR "Build the desktop editor" ON)
+option(P2E_ASAN "Build with AddressSanitizer" OFF)
+
+if(MSVC)
+  add_compile_options(/W4 /utf-8 /permissive-)
+  add_compile_definitions(_CRT_SECURE_NO_WARNINGS NOMINMAX)
+  if(P2E_ASAN)
+    add_compile_options(/fsanitize=address)
+  endif()
+else()
+  add_compile_options(-Wall -Wextra)
+  if(P2E_ASAN)
+    add_compile_options(-fsanitize=address,undefined)
+    add_link_options(-fsanitize=address,undefined)
+  endif()
+endif()
+
+include(FetchContent)
+# Pinned versions; record changes in THIRD_PARTY_NOTICES.md.
+FetchContent_Declare(json
+  URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+  URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa)
+FetchContent_Declare(stb
+  GIT_REPOSITORY https://github.com/nothings/stb.git
+  GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
+FetchContent_MakeAvailable(json stb)
+
+add_library(p2e_runtime STATIC
+  runtime/common/src/math.c
+  runtime/common/src/pak.c
+  runtime/common/src/world.c)
+target_include_directories(p2e_runtime PUBLIC runtime/common/include)
+if(NOT MSVC)
+  target_link_libraries(p2e_runtime PUBLIC m)
+endif()
+
+add_library(p2e_cooker STATIC
+  tools/asset_cooker/cook.cpp
+  tools/asset_cooker/project.cpp
+  tools/asset_cooker/stb_impl.cpp)
+target_include_directories(p2e_cooker PUBLIC tools/asset_cooker)
+target_include_directories(p2e_cooker SYSTEM PRIVATE ${stb_SOURCE_DIR})
+target_link_libraries(p2e_cooker PUBLIC p2e_runtime PRIVATE nlohmann_json::nlohmann_json)
+
+add_executable(p2cook tools/asset_cooker/main.cpp)
+target_link_libraries(p2cook PRIVATE p2e_cooker)
+
+enable_testing()
+add_executable(p2e_tests tests/unit/test_core.cpp)
+target_link_libraries(p2e_tests PRIVATE p2e_cooker)
+add_test(NAME core COMMAND p2e_tests)
+
+if(P2E_BUILD_EDITOR)
+  add_subdirectory(editor)
+endif()
