@@ -49,37 +49,53 @@ if (!cook) {
   if (!cook) throw new Error(`p2cook was not found under ${host}`);
 }
 
-const stage = path.join(work, 'stage');
+// A project's gameplay scripts are linked into its ELF, so each set of scripts is
+// built once; projects without any share the build with the empty table.
 const runtime = path.join(root, 'runtime');
-for (const [from, to] of [['common/include', 'common/include'], ['common/src', 'common/src'],
-  ['ps2/ee', 'ps2/ee'], ['ps2/iop', 'ps2/iop'], ['ps2/staged.yaml', 'ps2.yaml']])
-  fs.cpSync(path.join(runtime, from), path.join(stage, to), {recursive: true});
-fs.writeFileSync(path.join(stage, 'ps2/ee/build_id.h'), `#define P2E_BUILD_ID "${id}"\n`);
-const buildLog = run('ps2build', ['build', '--toolchain', 'gcc'], stage);
-fs.writeFileSync(path.join(out, 'build.log'), buildLog);
-if (/\bwarning:/i.test(buildLog)) throw new Error(`The build has warnings; see ${path.join(out, 'build.log')}`);
-run('ps2build', ['validate', 'build/compile_commands.json'], stage);
+const builds = new Map();
+const build = project => {
+  const own = path.join(project, 'scripts');
+  const scripted = fs.existsSync(own) && fs.readdirSync(own, {recursive: true}).some(f => f.endsWith('.c'));
+  const key = scripted ? path.resolve(own) : '';
+  if (builds.has(key)) return builds.get(key);
+  const stage = path.join(work, `stage${builds.size}`);
+  for (const [from, to] of [['common/include', 'common/include'], ['common/src', 'common/src'],
+    ['ps2/ee', 'ps2/ee'], ['ps2/iop', 'ps2/iop'], ['ps2/staged.yaml', 'ps2.yaml']])
+    fs.cpSync(path.join(runtime, from), path.join(stage, to), {recursive: true});
+  fs.cpSync(scripted ? own : path.join(runtime, 'scripts'), path.join(stage, 'scripts'), {recursive: true});
+  fs.writeFileSync(path.join(stage, 'ps2/ee/build_id.h'), `#define P2E_BUILD_ID "${id}"\n`);
+  const log = path.join(out, `build${builds.size}.log`);
+  const text = run('ps2build', ['build', '--toolchain', 'gcc'], stage);
+  fs.writeFileSync(log, text);
+  if (/\bwarning:/i.test(text)) throw new Error(`The build has warnings; see ${log}`);
+  run('ps2build', ['validate', 'build/compile_commands.json'], stage);
+  builds.set(key, stage);
+  return stage;
+};
 
-// One folder per sample, each with the same ELF: P2E is the platformer (or
-// --project), P2E3D the first-person demo, P2EBENCH/<scene> one benchmark each.
+// One folder per sample: P2E is the platformer (or --project), P2E3D the
+// first-person demo, P2EGAME the scripted sample that saves to the memory card,
+// P2EBENCH/<scene> one benchmark each.
 const samples = [['P2E', options.project]];
-if (!options.project) samples.push(['P2E3D', undefined]);
+if (!options.project) samples.push(['P2E3D', undefined], ['P2EGAME', undefined]);
+const templates = {P2E: ['platformer', 'Platformer'], P2E3D: ['firstperson', 'Relay Station'],
+  P2EGAME: ['gameplay', 'Lantern Keeper']};
 const files = [];
 const pack = (folder, project, ...scene) => {
   const card = path.join(out, 'copy-to-device', folder);
   fs.mkdirSync(card, {recursive: true});
   const elf = path.join(card, 'game.elf');
   const pak = path.join(card, 'GAME.PAK');
-  fs.copyFileSync(path.join(stage, 'build/bin/game.elf'), elf);
+  fs.copyFileSync(path.join(build(project), 'build/bin/game.elf'), elf);
   run(cook, ['cook', path.join(project, 'project.p2proj'), pak, ...scene]);
   files.push([`${folder}/game.elf`, elf], [`${folder}/GAME.PAK`, pak]);
 };
 for (const [folder, given] of samples) {
   let project = given;
   if (!project) {
-    const template = folder === 'P2E3D' ? 'firstperson' : 'platformer';
+    const [template, title] = templates[folder];
     project = path.join(work, template);
-    run(cook, ['new', project, template === 'firstperson' ? 'Relay Station' : 'Platformer', template]);
+    run(cook, ['new', project, title, template]);
   }
   pack(folder, project);
 }
@@ -97,7 +113,7 @@ if (license && fs.existsSync(license)) fs.copyFileSync(license, path.join(out, '
 else console.warn('PS2SDK license text not found: add it before giving the package to anyone.');
 fs.copyFileSync(path.join(root, 'tools/hardware/CHECKLIST.md'), path.join(out, 'CHECKLIST.md'));
 
-const modules = fs.readdirSync(path.join(stage, 'build/generated'))
+const modules = fs.readdirSync(path.join([...builds.values()][0], 'build/generated'))
   .filter(f => f.endsWith('_irx.c')).map(f => f.slice(0, -'_irx.c'.length));
 fs.writeFileSync(path.join(out, 'BUILD.txt'), [
   `Build identifier: ${id} (shown in the log and on the error screen)`,

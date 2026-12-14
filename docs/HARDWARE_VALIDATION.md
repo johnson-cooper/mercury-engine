@@ -225,7 +225,7 @@ GCC, refuses a build with warnings, cooks the platformer and writes
 | `copy-to-device/P2E/` | `game.elf` and `GAME.PAK`: **copy this folder** to the device |
 | `BUILD.txt` | Build identifier, source commit, tool versions, sizes, hashes, embedded modules |
 | `CHECKLIST.md` | [The checks](../tools/hardware/CHECKLIST.md) to run and record |
-| `PS2SDK-LICENSE.txt`, `build.log` | Notice for the embedded modules, build output |
+| `PS2SDK-LICENSE.txt`, `build*.log` | Notice for the embedded modules, build output |
 
 USB: copy `P2E` to the root of a FAT32 or exFAT stick and start
 `mass:/P2E/game.elf` from a homebrew launcher. Memory card: copy `P2E` to the
