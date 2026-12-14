@@ -13,7 +13,7 @@ Status words: done (tested as stated), partial, not started.
 | 6 Budget tools | Done in PCSX2: budgets, GS inspector, linked warnings, telemetry, benchmarks | Numbers from a console; VU1 and GS time |
 | 7 Gameplay | Done in PCSX2: native C scripts, events, timers, pools, prefabs, keyframes, fades, memory card saves, sample game | A real card and console; input actions; skeletal animation (later) |
 | 8 Optimisation | Not started | |
-| 9 Export and distribution | Partial: ELF + PAK; USB and card boot in PCSX2 | ISO, editor packages, CI |
+| 9 Export and distribution | Partial: ELF + PAK; USB and card boot in PCSX2 | Booting the ELF from MMCE (requested by the owner, 2026-12-14), ISO, editor packages, CI |
 | 10 Production | Not started | |
 
 Built-in components cover common cases; project code uses the [gameplay API](GAMEPLAY.md).

@@ -19,4 +19,9 @@ shows it matters. Measure before and after with the benchmark suite; scripted en
 
 Also open: named input actions (specification, shared input definitions).
 
+Milestone 9 must include booting the ELF from MMCE (owner's request, 2026-12-14): `mmce0:` and
+`mmce1:` in `runtime/ps2/ee/boot.c`, the `mmceman` IOP module (a PS2Build `world` package; record
+its licence), and no clash with the pad and memory card drivers. PCSX2 is not known to emulate
+MMCE, so expect to need the owner's hardware to verify it.
+
 Next task ID: T-010.
