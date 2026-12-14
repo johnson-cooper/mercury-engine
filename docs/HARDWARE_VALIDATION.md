@@ -16,8 +16,8 @@ The test expects file logging, retail memory and a controller on port 1.
 
 ```powershell
 cmake -S . -B $b -DP2E_BUILD_EDITOR=ON
-cmake --build $b --config Release --target p2e_editor --parallel 8
-& "$b/editor/Release/p2e_editor.exe" "$demo/project.p2proj" --screenshot "$demo/ref.png" --game
+cmake --build $b --config Release --target mercury_editor --parallel 8
+& "$b/editor/Release/mercury-engine.exe" "$demo/project.p2proj" --screenshot "$demo/ref.png" --game
 $cases = node tests/emulator/cases.mjs $app $demo runtime/ps2/build/bin/game.elf
 Copy-Item -Force "$cases/still/GAME.PAK" "$stage/build/ee/bin/"
 
@@ -84,7 +84,7 @@ and restart instructions instead of entering the update loop.
 
 ## 3D renderer (PCSX2 only, 2026-12-14)
 
-`node tests/emulator/compare.mjs <p2cook> <p2e_editor> <first-person demo> <game.elf> <EE-only game.elf>`
+`node tests/emulator/compare.mjs <p2cook> <editor> <first-person demo> <game.elf> <EE-only game.elf>`
 compares the console picture with the desktop preview, and VU1 with the EE reference, from fixed
 viewpoints. Results are in [BENCHMARK_RESULTS.md](../BENCHMARK_RESULTS.md).
 
@@ -177,7 +177,7 @@ scene.
 ### Desktop comparison
 
 PCSX2 window captures were resampled to 640x448 and compared with
-`p2e_editor <project> --screenshot out.png --game [--play]`.
+`mercury-engine <project> --screenshot out.png --game [--play]`.
 
 | Scene | Mean absolute channel difference (of 255) | Pixels differing by more than 30 |
 |---|---|---|

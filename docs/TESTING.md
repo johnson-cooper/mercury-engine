@@ -4,10 +4,10 @@
 |---|---|---|
 | Unit | `ctest --test-dir build -C Debug` | Cook/load round trip, determinism, OBJ and glTF/GLB import, math, ADPCM, corrupt and fuzzed PAKs, playing both platformer levels, a scripted walk through the first-person demo (collision, stairs, switch, door, hazard, goal, culling), document hierarchy, undo, autosave, scenes, GS texture limit |
 | Memory safety | configure with `-DP2E_ASAN=ON`, run `p2e_tests` | Out-of-bounds in validation and loading |
-| Editor visual | `p2e_editor <proj> --screenshot out.png [--select <entity name>] [--game] [--play] [--tool paint --drag x0,y0,x1,y1] [--save]` | Manual inspection of views and painting; no pixel comparison yet |
-| Export | `p2e_editor <proj> --build` | Stage, PS2Build, launch |
+| Editor visual | `mercury-engine <proj> --screenshot out.png [--select <entity name>] [--game] [--play] [--tool paint --drag x0,y0,x1,y1] [--save]` | Manual inspection of views and painting; no pixel comparison yet |
+| Export | `mercury-engine <proj> --build` | Stage, PS2Build, launch |
 | Emulator | `tests/emulator/*.mjs` with the private instance | Proxy isolation, scene heartbeat, VU/EE/clipping/bad-PAK cases (`cases.mjs`), 2D transforms, dense batches and replayed level changes (`platformer.mjs`); see `docs/HARDWARE_VALIDATION.md` |
-| 3D picture | `node tests/emulator/compare.mjs <p2cook> <p2e_editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 13 viewpoints; VU1 against the EE path |
+| 3D picture | `node tests/emulator/compare.mjs <p2cook> <editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 13 viewpoints; VU1 against the EE path |
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
 | Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |

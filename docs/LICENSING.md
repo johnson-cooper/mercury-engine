@@ -1,9 +1,26 @@
 # Licensing
 
-## Engine license: undecided (needs the owner's decision)
+## Engine license: Mozilla Public License 2.0
 
-No `LICENSE` file yet. Recommendation: **MIT** or **Apache-2.0**, so that exported games carry
-no copyleft obligations. Apache-2.0 adds a patent grant and requires keeping notices.
+Mercury Engine is under the [MPL 2.0](../LICENSE) (chosen by the owner, 2026-12-14). In short,
+and the license text is what counts:
+
+- **Your game is yours.** Your scripts, art, sound and scenes may stay closed and be sold.
+- **Exports are already covered.** A game contains the engine's runtime, and MPL asks that
+  players be told where its source is. Every export writes that into `LICENSES.TXT`: ship the
+  file with the game and there is nothing else to do.
+- **Changes to engine files are shared.** If you change a file of the engine and give it to
+  others, as source or inside a game, that file stays under MPL and its source must be
+  available to them. Files you add are your own.
+
+**Samples and template content are CC0** ([samples/LICENSE](../samples/LICENSE)): the sample
+scripts and extensions, and the scenes, scripts, art and sound that a project template writes
+into your project. Use them without any condition.
+
+This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy
+of the MPL was not distributed with a file, You can obtain one at https://mozilla.org/MPL/2.0/.
+That notice applies to every file in this repository except `samples/` (CC0, above) and
+third-party material listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md).
 
 ## Policy
 

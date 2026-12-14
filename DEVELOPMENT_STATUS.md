@@ -1,10 +1,9 @@
 # Development status (2026-12-14)
 
-Milestones 0 and 3 to 9 pass **in PCSX2 only** (Milestone 9 with the gaps listed in `docs/ROADMAP.md`). The 2D platformer, the 3D first-person demo and
-the scripted sample play in the editor and on the emulated PS2, and the editor reports what a
-project costs and what the running game measures. **Nothing has run on a console, and no one has
-yet listened to the PS2 audio or played with a real pad.** Emulator results are not hardware
-results.
+Milestones 0 and 3 to 10 pass **in PCSX2 and on the desktop only** (with the gaps listed in
+`docs/ROADMAP.md`). Release 0.1.0 is being published as Mercury Engine under MPL 2.0.
+**Nothing has run on a console, and no one has yet listened to the PS2 audio or played with a
+real pad.** Emulator results are not hardware results.
 
 | Area | State |
 |---|---|
@@ -33,8 +32,11 @@ results.
 | Export (game folder, ISO) from editor and `p2cook` | Tested on desktop; exported ISO boots in PCSX2 |
 | Editor themes, window layouts, toolbar, status bar | Tested by unit tests and screenshots, Windows |
 | Portable editor ZIP (`cpack`) | Run from an unpacked folder on the build machine |
-| CI workflow | Written, never run |
-| macOS, Linux | Not built |
+| Extensions, project migration, editor log and recovery | Tested on desktop by unit tests and scripted editor runs |
+| PS2 crash screen, soak, recovery, benchmark gate | Tested in PCSX2 |
+| Linux | Builds, unit tests, packaged editor played a scripted project under Xvfb (WSL) |
+| macOS | Built by CI only |
+| Website | 20 pages, links checked at build, measured at 320 to 768 px |
 | Physical hardware | Not tested |
 
 ## Latest check (2026-12-14, Milestone 9)

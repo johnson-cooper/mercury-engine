@@ -36,10 +36,16 @@
   so two copies would share the ports. `pcsx2-instance.mjs stop` closes both.
 - The automated desktop/PS2 picture comparison covers the first-person demo only, not 2D.
   There is no automated editor UI test.
-- Editor verified on Windows with MSVC only.
+- Developed and tested on Windows. The Linux build has passed tests and played a project under a
+  virtual display, not on a desktop session; Build and Run has not been tried outside Windows.
+  The macOS app is built by CI only, is unsigned, and has not been used on a Mac.
+- The crash screen has been exercised with a test BREAK only; faults that break the graphics
+  path, or happen very early, may show nothing.
+- An extension approval covers its own folder, not programs or project files its command lines
+  point to. Extension programs cannot be given environment variables, and only one runs at a
+  time. Importing through an extension is not repeated when the source file changes.
 - The packaged editor has run from an unpacked folder on the build machine only, never on a
   clean computer. It still needs PS2Build, and a C compiler and CMake for Play with scripts.
-- The CI workflow has never run.
 - Saved editor layouts are tested without a window; the menus that use them are not.
 - Gizmo edits of rotated children under non-uniform parent scale are approximate (shear).
 - Tilemaps ignore the rotation and scale of their entity.

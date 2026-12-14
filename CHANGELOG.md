@@ -1,7 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.1.0
 
+First public release, under the Mozilla Public License 2.0 (samples CC0).
+
+- The editor is Mercury Engine, with its icon.
+- Extensions: menu commands, asset importers and after-export steps, off until approved.
+- Project format 2; older projects are upgraded when opened, keeping a backup.
+- Editor log, notice after an unclean exit, autosave before Play, survival of an error in a
+  frame, Help menu.
+- PS2: a crash screen with registers and build id; visible recovery from audio start and card
+  errors; `P2E_MMCE=0` to drop the MMCE modules.
+- Soak, recovery and crash tests in PCSX2, and a benchmark gate against a recorded baseline.
+- Linux package and macOS app bundle; continuous integration with leak and memory checks.
+- Website with walkthroughs.
 - Budget window: memory, GS, audio and scene tables, warnings that lead to their object,
   performance targets saved with the project, and a profiler for measurements from the game.
 - `p2cook budget`, and a generated benchmark project with a PCSX2 runner.

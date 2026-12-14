@@ -68,7 +68,12 @@ with the game.
 
 std::string licenses(const GamePackage& game)
 {
-    std::string out = "Licenses of software linked into GAME.ELF\n";
+    std::string out = "Licenses of software linked into GAME.ELF\n"
+                      "\n==== Mercury Engine runtime (MPL 2.0) ====\n\n"
+                      "GAME.ELF includes the Mercury Engine runtime, which is subject to the terms of the\n"
+                      "Mozilla Public License, v. 2.0. A copy of the license is at https://mozilla.org/MPL/2.0/\n"
+                      "and the source code at https://github.com/johnson-cooper/mercury-engine. If the makers\n"
+                      "of this game changed engine files, those files are available from them.\n";
     if (game.notices.empty())
         out += "\nThe PS2SDK license text was not found on the machine that exported this game.\n"
                "Add it before giving the game to anyone: it is in the licenses folder of PS2Build.\n";

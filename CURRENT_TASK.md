@@ -1,23 +1,23 @@
 # Current task
 
-No worker task is open. **Milestone 9 (export and distribution) is merged**, tested on Windows
-and in PCSX2 only; T-012 is closed. What it does not cover is in `docs/ROADMAP.md` and
-`KNOWN_ISSUES.md`.
+**Release 0.1.0 (Milestone 10).** No worker task is open; T-013 is merged.
 
-Next engineering: Milestone 10, production readiness: long-duration stability, leaks, hardware
-compatibility, documentation, editor polish, error recovery, **plugin or extension APIs** (asked
-about by the owner, 2026-12-14; kept in this milestone), project migration and performance
-regression checks.
+In order:
+1. Combined emulator suite on the merged tree (includes crash, recovery and a short soak).
+2. Rebuild, unit tests and a commit of the license changes.
+3. Push `ps2game-engine` to `main` of github.com/johnson-cooper/mercury-engine (authorized by
+   the owner), enable GitHub Pages from Actions, fix what CI reports.
+4. Tag `v0.1.0`; check the draft release the workflow makes, write its notes, publish it.
 
 Needs the user:
 1. A physical PS2 test: `node tools/hardware/package.mjs`, then its `CHECKLIST.md` (USB, card,
    MMCE, disc, saves, music, benchmarks). It produces the first console numbers.
-2. Permission to push, so the CI workflow can run for the first time.
-3. Permission to install build tools in WSL, to check a Linux build. macOS needs a Mac.
-4. Engine license choice (`docs/LICENSING.md`), before any release.
-5. Play in PCSX2 with a pad and sound.
+2. Play in PCSX2 with a pad and sound.
+3. Try the macOS and Linux downloads on real desktops.
+4. Repair the WSL Ubuntu distro: a full C: drive during a build left it mounted read-only
+   (free space, `wsl --shutdown`, or a filesystem check: https://aka.ms/wsldiskmountrecovery).
 
-Scripted entity lookups (`p2e_find`, `p2e_has_tag`, trigger lookup) are still linear and not
-yet measured. Also open: named input actions (specification, shared input definitions).
+Open engineering: scripted entity lookups (`p2e_find`, `p2e_has_tag`, trigger lookup) are linear
+and not measured; named input actions (specification, shared input definitions).
 
-Next task ID: T-013.
+Next task ID: T-014.

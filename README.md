@@ -220,9 +220,12 @@ build that does not fit and says why. See [known issues](KNOWN_ISSUES.md) for wh
 Bug reports, console test results and pull requests are welcome on
 [GitHub](https://github.com/johnson-cooper/mercury-engine/issues).
 
-Dependencies keep their own licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Games you
-export include PS2SDK components; ship the `LICENSES.TXT` that comes with them. See
-[licensing](docs/LICENSING.md).
+Mercury Engine is under the [Mozilla Public License 2.0](LICENSE); the samples and template
+content are [CC0](samples/LICENSE). **Games you make are yours**, closed source and commercial if
+you like. Ship the `LICENSES.TXT` that export writes: it carries the notices for the engine's
+runtime and the PS2SDK components inside your game. Changes you make to engine files are shared
+under the same license. Details: [licensing](docs/LICENSING.md). Dependencies keep their own
+licenses: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 Mercury Engine is an independent homebrew project. It is not affiliated with, endorsed by or
 sponsored by Sony Interactive Entertainment. "PlayStation" is a trademark of its owner.

@@ -248,7 +248,7 @@ ignore unknown ones; a missing key means "not available", never zero.
 
 `work_*` is EE-side time, waits for VU1 and GS included; VU1 busy time is not measured.
 The existing `P2E build`, `P2E ready`, `P2E mem`, `P2E scene` and `P2E ERROR` lines stay. While
-music streams, `P2E audio frame= scene= starts= played= loops= underruns= read_errors= iop_free=`
+music streams, `P2E audio frame= scene= starts= played= loops= underruns= read_errors= iop_free= opens= closes=`
 follows each window; `P2E group load|release` and `P2E textures` lines report scene changes.
 
 On hardware there is no console, so pressing SELECT+START writes `P2EPERF.TXT` beside

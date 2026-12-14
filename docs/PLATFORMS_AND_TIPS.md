@@ -51,4 +51,4 @@ emulator.
 - Keep per-frame work small; use events and timers.
 - Saving stalls the game (about 0.6 s for the first write in PCSX2): save at doors, not mid-jump.
 - Your PC's compiler and the PS2's differ. Treat warnings as errors and build for PS2 often.
-- A script fault crashes the console with no message: keep indices in range.
+- A script fault stops the console on a [crash screen](CRASH_DIAGNOSTICS.md): keep indices in range.

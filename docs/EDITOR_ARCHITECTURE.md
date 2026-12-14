@@ -19,9 +19,9 @@
   preview and logs the reason.
 - **Settings** (recent projects, theme, panels, layouts, PCSX2 path) live in the SDL preference
   folder, never in the project.
-- **Automation:** `p2e_editor <proj> --screenshot out.png [--game] [--select name]
-  [--theme name] [--layout name]`, `p2e_editor <proj> --build`,
-  `p2e_editor <proj> --export <folder or file.iso>`.
+- **Automation:** `mercury-engine <proj> --screenshot out.png [--game] [--select name]
+  [--theme name] [--layout name]`, `mercury-engine <proj> --build`,
+  `mercury-engine <proj> --export <folder or file.iso>`.
 
 ## Themes and layouts
 

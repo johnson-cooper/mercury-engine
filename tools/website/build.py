@@ -41,6 +41,7 @@ NAVIGATION = [
     ]),
     ("Reference", [
         ("hardware-validation", "Hardware validation", "docs/HARDWARE_VALIDATION.md"),
+        ("crashes", "Crash reports", "docs/CRASH_DIAGNOSTICS.md"),
         ("architecture", "Architecture", "docs/ARCHITECTURE.md"),
         ("rendering", "Rendering", "docs/RENDERING_ARCHITECTURE.md"),
         ("memory", "Memory budgets", "docs/MEMORY_BUDGETS.md"),

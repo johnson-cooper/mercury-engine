@@ -83,6 +83,7 @@ static void packaging(const fs::path& dir)
     CHECK(p2e::readFile(dir / "folder" / "GAME.ELF") == elf && p2e::readFile(dir / "folder" / "GAME.PAK") == pak);
     CHECK(p2e::readFile(dir / "folder" / "README.TXT").starts_with("My Game\r\n"));
     CHECK(p2e::readFile(dir / "folder" / "LICENSES.TXT").find("the license") != std::string::npos);
+    CHECK(p2e::readFile(dir / "folder" / "LICENSES.TXT").find("Mozilla Public License") != std::string::npos);
 
     p2e::exportIso(game, dir / "game.iso");
     auto files = readIso(p2e::readFile(dir / "game.iso"));
