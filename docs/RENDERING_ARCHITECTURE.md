@@ -31,69 +31,94 @@ and excludes the subsequent log call.
 [renderer.c](../runtime/ps2/ee/renderer.c) clears the back buffer to scene RGB
 and depth zero, then passes a `P2eRenderer` table to `p2e_world_draw`. The
 first visible invertible camera selects the view. Meshes are drawn first, then
-the 2D items in cooked draw order. The renderer latches errors and stops packet emission.
-After GS FINISH and vertical blank it switches the filtered display to the
-completed buffer. A returned failure prints the reason and transfers control
-to the SDK debug screen until restart. SDK calls that hang or a failed GS
-may prevent this terminal path from displaying.
+the 2D items in cooked draw order. The first mesh of a frame waits for the GIF
+DMA channel and opens a VIF1 chain; the first 2D item, or the end of the frame,
+closes it and waits for VIF1, VU1 and every GIF path. The renderer latches
+errors and stops packet emission. After GS FINISH and vertical blank it
+switches the filtered display to the completed buffer. A returned failure
+prints the reason and transfers control to the SDK debug screen until restart.
+SDK calls that hang or a failed GS may prevent this terminal path from
+displaying.
 
-## Projection and the EE reference
+## Projection and output
 
 The camera looks down −Z in a right-handed world with +Y up. Matrices are
 column-major. `clip = P × V × M × position` uses a vertical FOV in radians
-and 4:3 display aspect. Both sides render. The viewport is 640×448 with
-a 32-line PAL adjustment, pending PAL verification. The GS XY origin is
-2048,2048. A half-pixel shift compensates for integer GS sample centers.
-The backend rounds to 12.4 XY and reverses depth to 16 bits with strict
-GREATER. A near fragment wins over a farther one. Depth zero fails the test
-at the far endpoint. Double CT32 with PSMZ16S follows the pairing in
+and 4:3 display aspect. The viewport is 640×448 with a 32-line PAL adjustment,
+pending PAL verification. The canvas is centred on GS coordinate 2048, so its
+origin is (1728, 1824) and the guard band reaches equally far on every side.
+A half-pixel shift compensates for integer GS sample centres. XY rounds to
+12.4 and depth is reversed to 16 bits with strict GREATER. Double CT32 with
+PSMZ16S follows the pairing in
 [gsKit initialization](https://github.com/ps2dev/gsKit/blob/19e43bcfb40a1ab76feab170385334122e0fe648/ee/gs/src/gsInit.c#L380-L383).
 
-EE geometry clips triangles before division against all six homogeneous
-planes, starting at the near plane. Sutherland–Hodgman interpolates UVs
-and clip coordinates at crossings. A convex triangle gains at most one
-vertex per plane. Two checked nine-vertex scratch arrays suffice. The
-remaining polygon becomes a triangle fan with Q = 1/w and ST = UV × Q.
-A 4,096-quadword PATH3 buffer reserves full primitives before writing
-A+D commands and flushes before capacity. `clipped` counts partially
-clipped input triangles that survive. `triangles` counts emitted triangles
-including sprites.
+## 3D pipeline
 
-## VU1 dispatch
+[mesh.c](../runtime/ps2/ee/mesh.c) does per-instance and per-batch work only.
+[draw.vcl](../runtime/ps2/ee/draw.vcl) does all per-vertex work.
 
-The v1 unlit path reads positions and UVs, skipping normals. The three
-float4 streams cost 48 bytes per expanded vertex in the PAK. During load
-[vu.c](../runtime/ps2/ee/vu.c) computes an axis-aligned box directly from
-validated vertices and checks UV.z = 1. A supplied radius cannot bypass
-clipping. The EE tests all eight box corners in homogeneous space against
-the six planes with a small inward margin and positive w. Only a fully
-interior box qualifies. Any uncertain or intersecting mesh uses the EE
-path in full. Empty meshes emit no triangles.
+**Batch classification.** The frustum and guard-band planes are brought into
+object space once per instance and each batch sphere is tested against them.
+A batch wholly outside a frustum plane is skipped. A batch that keeps clear of
+the near plane, the far plane and the guard band runs without outcodes or
+clipping. Any other batch takes the clipping path. `mesh_init` checks that
+every sphere contains its vertices and refuses the PAK otherwise, because a
+wrong sphere would skip the clipper.
 
-[inside.vcl](../runtime/ps2/ee/inside.vcl) compiled to 384 bytes including
-padding, or 48 instruction pairs. A checked VIF1 MPG transfer uploads it at
-boot. The uploader accepts one MPG of at most 256 pairs. The program
-transforms vertices, computes reciprocal w, converts to viewport coordinates
-and emits one PACKED GIF packet using XGKICK. The cooked batch count is a
-multiple of three through 72 vertices. The last batch may be shorter.
+**Per triangle on VU1.** Transform three corners. On the clipping path, reject
+a triangle wholly outside one frustum plane. Cull back faces with the
+determinant of (x, y, w), which is valid for corners behind the eye, unless
+the instance is double sided. Then colour: stream (or white) × instance colour,
+for `P2E_MAT_LIT` × ambient plus sun from the world normal, clamped. Fog is
+computed per corner from view depth. A triangle with a corner outside the near,
+far or guard planes goes through Sutherland–Hodgman against all six (at most
+nine corners). Intersections are always computed from the inside end, so two
+triangles sharing an edge get the same point. The result is projected and
+written as PACKED `ST`, `RGBAQ`, `XYZF2`. The guard band is ±6 NDC
+horizontally and ±8 vertically; GS scissoring handles everything inside it.
+
+**Materials.** One A+D packet per change, sent by VIF1 DIRECT after FLUSH:
+`TEX0`, `TEST` (alpha test keeps texels at or above half alpha, scaled by the
+instance alpha), `ZBUF` (masked for blend and additive), `ALPHA` (source over
+or additive), `FOGCOL` (black for additive) and `PRIM` (Gouraud, FGE unless
+`NO_FOG` or the scene has no fog). The shared code already orders blended
+instances back to front.
+
+**Chain.** [vu.c](../runtime/ps2/ee/vu.c) builds a source chain in two 64 KiB
+segments, one filling while the other is sent. Vertex streams are REF tags into
+the PAK, so the EE copies no vertices. Input batches are double buffered
+through TOPS and the output through two XGKICK packets. Per-instance constants
+follow FLUSHE. A FLUSHA and a changing MARK token end the frame. DMA and MARK
+waits are bounded and report failure.
 
 | VU1 data quadwords | Contents |
 |---|---|
-| 0–3 | MVP columns |
-| 4–5 | Viewport scale and offset |
-| 6–8 | Tint, vertex count N, GIF tag |
-| 9 to 9+N−1 | Position float4 |
-| 9+N to 9+2N−1 | UV float4, last possible address 152 |
-| 160 | Output GIF tag |
-| 161 to 161+3N−1 | ST, RGBAQ, XYZ2 per vertex, last possible address 376 |
+| 0–15 | Instance: MVP, viewport, flags, tint, normal matrix, light, fog |
+| 16–28 | Frame: clip planes, GIF tag, constants |
+| 29–30 | Triangle counters, output buffer, saved registers |
+| 64–641 | Two input batches: header, 72 positions, UVs, normals, colours |
+| 642–701 | Two clipper polygons of ten vertices |
+| 702–1023 | Two output packets of up to 51 vertices |
 
-The EE completes PATH3 state with FINISH before PATH1. One aligned 155-QW
-staging buffer holds a V4_32 UNPACK command, up to 153 payload QWs and a
-command tail. Normal DMA sends the copied streams. MSCAL starts the program.
-FLUSHA precedes a changing MARK token. Bounded DMA and MARK waits guard
-buffer reuse and the next PATH3 submission. This serial approach leaves
-headroom in VU1 data memory. Direct REF chains, overlapping slots and
-material sorting require separate correctness and timing trials.
+[vu_layout.h](../runtime/ps2/ee/vu_layout.h) is the source of these addresses.
+The microprogram is about 580 instruction pairs of the 2,048 available, loaded
+by MPG blocks of 256. The VU counters are 16 bit, so the `P2E render` triangle
+figures wrap above 65,535 in a frame.
+
+**EE reference.** `P2E_EE_ONLY` performs the same steps in the same order on
+the EE and sends the same vertex layout through DIRECT. It keeps the
+classification, so only the per-vertex processor differs. In PCSX2 the two
+produced identical pictures at every tested viewpoint. It is a reference and a
+fallback for debugging, not fast enough for 60 FPS at the demo's start view.
+
+**Differences from the desktop preview.** GS interpolates colour and fog
+linearly in screen space, depth has 16 bits against 24, and filtering and
+rounding differ. Decals 2 cm above a floor can z-fight far away: with near 0.1
+a Z16 step at 15 m is about 3.4 cm.
+
+One `P2E render` line a second reports meshes (and `hidden` ones skipped by the
+shared code), batches culled, inside and clipping, triangles in, out and
+clipped, chain size, EE build time and the time spent waiting for the chain.
 
 ## Textures and sprites
 
@@ -118,7 +143,7 @@ colour registers are written only when they change. Corners use the same
 half-pixel origin as the triangle path, so shared tile edges round identically.
 Mirroring is `u0 > u1`, or `v0 > v1` for a negative Y scale.
 
-A rotated sprite is one four-vertex outline clipped against the four XY planes
-and drawn as a triangle fan, so no diagonal is clipped twice. `sprites` counts
+A rotated sprite is one four-vertex outline clipped on the EE against the four
+XY planes and drawn as a triangle fan, so no diagonal is clipped twice. `sprites` counts
 quads and rotated sprites, `batches` counts `draw_quads` calls, and `triangles`
 includes the rotated sprites' triangles.

@@ -15,8 +15,8 @@ are for the in-tree GCC build. Runtime samples are from the staged demo.
 | PT_LOAD at 0x00100000 | 0x991f44 in memory | EE readelf including padding |
 | Text / data / BSS | 189,096 / 6,124 / 9,839,428 | EE size |
 | PAK / world arena | 9,437,184 / 262,144 | Fixed BSS, used 22,752 / 352 |
-| GIF / VIF1 / pad DMA | 65,536 / 2,480 / 256 | Aligned BSS arrays |
-| Bounds / TEX0 table | 28,672 / 8,192 | Per asset, included in BSS |
+| GIF / VIF1 chain / pad DMA | 65,536 / 131,072 / 256 | Aligned BSS arrays |
+| TEX0 table | 8,192 | Per asset, included in BSS |
 | SDK heap limit / sampled break | 524,288 / 4,284 | Link flag, EndOfHeap and _sbrk(0) relative to _end |
 | GS color / depth | 2,293,760 / 573,440 | 280 CT32 pages + 70 Z16S pages |
 | GS textures | 24,576 | 64×64 and 32×32 maps, 20,480 raw bytes |
@@ -27,6 +27,20 @@ to a 128 KiB stack. Heap break includes allocator slack and does not give
 live bytes or a high-water mark. Project code uses no dynamic allocation
 per frame. Stack peaks, SDK/RPC peaks, free EE and IOP RAM and SPU2 use
 remain unmeasured.
+
+## 3D renderer
+
+Sizes from the sources; PCSX2 runs of Relay Station on 2026-12-14.
+
+| Quantity | Capacity | Use and failure |
+|---|---:|---|
+| VIF1 chain | 2 × 4,096 quadwords | VU1: 2,440 quadwords at the start view, one send. EE only: 19,934, five sends. A full segment is sent early; an item larger than a segment or a DMA timeout stops with an error |
+| Vertex data | none | DMA reads the PAK through REF tags |
+| EE staging (EE only) | 2,464 bytes | One output packet of 51 vertices |
+| EE clip scratch (EE only) | 960 bytes on the stack | Two polygons of ten vertices |
+| VU1 data | 1,024 quadwords | Fixed layout, see the rendering document |
+| VU1 micro | about 580 of 2,048 pairs | Checked at load |
+| GS textures, demo | 270,336 bytes of 1,327,104 | Whole pages per texture |
 
 ## Runtime memory line
 
