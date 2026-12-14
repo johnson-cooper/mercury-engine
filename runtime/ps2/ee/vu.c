@@ -6,7 +6,7 @@
 #include <timer.h>
 #include <vif_registers.h>
 
-enum { TIMEOUT = 10000000, TAG_CNT = 1, TAG_REF = 3, TAG_END = 7, MPG_MAX = 256 };
+enum { TIMEOUT = 10000000, MPG_MAX = 256 };
 
 static qword_t chain[2][VU_CHAIN_QW] __attribute__((aligned(64)));
 static unsigned segment, used, total, kicks;
@@ -14,14 +14,6 @@ static uint64_t waited;
 static const char *error;
 
 extern unsigned char draw_CodeStart[], draw_CodeEnd[];
-
-static void tag(qword_t *q, unsigned qwc, unsigned id, const void *address,
-                uint32_t code0, uint32_t code1)
-{
-    q->dw[0] = (u64)qwc | ((u64)id << 28) | ((u64)((uintptr_t)address & 0x7fffffff) << 32);
-    q->sw[2] = code0;
-    q->sw[3] = code1;
-}
 
 static void wait_dma(void)
 {
@@ -34,7 +26,7 @@ static void wait_dma(void)
 // Terminates the filling segment, sends it and switches to the other one.
 static void kick(uint32_t code0, uint32_t code1)
 {
-    tag(&chain[segment][used++], 0, TAG_END, 0, code0, code1);
+    vu_tag(&chain[segment][used++], 0, VU_TAG_END, 0, code0, code1);
     wait_dma();
     total += used;
     ++kicks;
@@ -48,9 +40,9 @@ static void kick(uint32_t code0, uint32_t code1)
     used = 0;
 }
 
-void vu_reserve(unsigned qwc)
+// Kicks the segment if `qwc` quadwords and the END tag do not fit in it.
+static void reserve(unsigned qwc)
 {
-    // One quadword stays free for the END tag.
     if (qwc >= VU_CHAIN_QW) {
         error = "VIF1 chain item too large";
         return;
@@ -58,21 +50,31 @@ void vu_reserve(unsigned qwc)
     if (used + qwc >= VU_CHAIN_QW) kick(VIF_NOP, VIF_NOP);
 }
 
+qword_t *vu_space(unsigned qwc)
+{
+    reserve(qwc);
+    if (error) used = 0; // keep writes inside the segment; vu_end reports it
+    return &chain[segment][used];
+}
+
+void vu_commit(const qword_t *end)
+{
+    used = end - chain[segment];
+}
+
 qword_t *vu_data(unsigned qwc, uint32_t code0, uint32_t code1)
 {
-    vu_reserve(qwc + 1);
-    if (error) used = 0; // keep writes inside the segment; vu_end reports it
-    qword_t *q = &chain[segment][used];
-    tag(q, qwc, TAG_CNT, 0, code0, code1);
+    qword_t *q = vu_space(qwc + 1);
+    vu_tag(q, qwc, VU_TAG_CNT, 0, code0, code1);
     used += qwc + 1;
     return q + 1;
 }
 
-void vu_ref(const void *data, unsigned qwc, uint32_t code0, uint32_t code1)
+void vu_call(const qword_t *list, unsigned qwc)
 {
-    vu_reserve(1);
-    if (error) used = 0;
-    tag(&chain[segment][used++], qwc, TAG_REF, data, code0, code1);
+    vu_tag(vu_space(1), 0, VU_TAG_CALL, list, VIF_NOP, VIF_NOP);
+    ++used;
+    total += qwc;
 }
 
 void vu_begin(void)

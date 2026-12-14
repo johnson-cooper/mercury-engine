@@ -7,6 +7,8 @@
 #include <stdint.h>
 #include <packet2_types.h>
 
+enum { VU_TAG_CNT = 1, VU_TAG_REF = 3, VU_TAG_CALL = 5, VU_TAG_RET = 6, VU_TAG_END = 7 };
+
 #define VIF_NOP 0u
 #define VIF_STCYCL_1_1 0x01000101u
 #define VIF_FLUSHE 0x10000000u
@@ -38,11 +40,22 @@ void vu_begin(void);
 uint64_t vu_waited(void);
 // A CNT tag carrying two VIF codes, followed by `qwc` quadwords to fill.
 qword_t *vu_data(unsigned qwc, uint32_t code0, uint32_t code1);
-// A REF tag: `qwc` quadwords sent from `data`, which must stay unchanged until
-// vu_end and be 16-byte aligned.
-void vu_ref(const void *data, unsigned qwc, uint32_t code0, uint32_t code1);
-// Space for a group of tags that must not be split between segments.
-void vu_reserve(unsigned qwc);
+// Writes one source chain tag and its two VIF codes. A REF tag sends `qwc`
+// quadwords from `address`, which must stay unchanged until vu_end and be
+// 16-byte aligned.
+static inline void vu_tag(qword_t *q, unsigned qwc, unsigned id, const void *address,
+                          uint32_t code0, uint32_t code1)
+{
+    q->dw[0] = (u64)qwc | ((u64)id << 28) | ((u64)((uintptr_t)address & 0x7fffffff) << 32);
+    q->sw[2] = code0;
+    q->sw[3] = code1;
+}
+// Room for up to `qwc` quadwords of tags in the current segment, never split
+// between segments. vu_commit appends those that were written.
+qword_t *vu_space(unsigned qwc);
+void vu_commit(const qword_t *end);
+// Calls a prebuilt list of `qwc` quadwords ending in a RET tag.
+void vu_call(const qword_t *list, unsigned qwc);
 // Sends what remains and waits until VIF1, VU1 and the GIF paths are idle.
 const char *vu_end(VuChainStats *stats);
 

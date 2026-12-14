@@ -10,7 +10,8 @@
 enum {
     MAX_BATCH = P2E_MAX_BATCH_VERTICES,
     HEADER_QW = 2, // batch header, then MSCAL
-    BATCH_QW = 4 + 1 + HEADER_QW // REF tags, CNT tag and its data
+    BATCH_QW = 4 + 1 + HEADER_QW, // REF tags, CNT tag and its data
+    LIST_QW = 4096 // prebuilt batch lists
 };
 P2E_STATIC_ASSERT(batch_fits, MAX_BATCH == VU_IN_UV - VU_IN_POSITION &&
                                   VU_BASE + 2 * VU_IN_QW <= VU_POLY_A &&
@@ -44,6 +45,13 @@ static Quad constants[VU_INSTANCE_QW] __attribute__((aligned(16)));
 // What `constants`, apart from the matrices, were built from this frame.
 static uint32_t constant_flags, constant_color;
 static int constant_textured; // -1: nothing built yet
+#ifndef P2E_EE_ONLY
+// VIF1 lists that draw every batch of a mesh unclipped, built on first use.
+// Meshes and streams never change, so a list lasts as long as the PAK.
+static qword_t lists[LIST_QW] __attribute__((aligned(64)));
+static struct { uint16_t at, qwc; } built[P2E_MAX_ASSETS][2]; // unlit, lit
+static unsigned lists_used;
+#endif
 
 // The batch spheres decide what is culled or clipped, so they must be true.
 const char *mesh_init(const P2ePak *data)
@@ -473,27 +481,58 @@ static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int fu
 
 #else
 
-static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
+// The tags that unpack one batch and run it. `last` is the tag that carries the
+// header: CNT to continue, RET to end a list.
+static qword_t *batch_tags(qword_t *q, const P2eMeshHeader *h, unsigned first, unsigned count,
+                           int full, int lit, unsigned last)
 {
     const uint8_t *base = (const uint8_t *)h;
-    int lit = constants[VU_FLAGS].i[1];
-    vu_reserve(BATCH_QW);
-    vu_ref(base + h->position_offset + 16*first, count, VIF_NOP,
+    vu_tag(q++, count, VU_TAG_REF, base + h->position_offset + 16*first, VIF_NOP,
            VIF_UNPACK_V4_32(VU_IN_POSITION, count, VIF_TOPS));
-    vu_ref(base + h->uv_offset + 16*first, count, VIF_NOP,
+    vu_tag(q++, count, VU_TAG_REF, base + h->uv_offset + 16*first, VIF_NOP,
            VIF_UNPACK_V4_32(VU_IN_UV, count, VIF_TOPS));
     if (lit)
-        vu_ref(base + h->normal_offset + 16*first, count, VIF_NOP,
+        vu_tag(q++, count, VU_TAG_REF, base + h->normal_offset + 16*first, VIF_NOP,
                VIF_UNPACK_V4_32(VU_IN_NORMAL, count, VIF_TOPS));
     if (h->color_offset) {
         // Whole quadwords: up to three unused colours may follow the last one.
         unsigned rounded = (count + 3) & ~3u;
-        vu_ref(base + h->color_offset + 4*first, rounded / 4, VIF_NOP,
+        vu_tag(q++, rounded / 4, VU_TAG_REF, base + h->color_offset + 4*first, VIF_NOP,
                VIF_UNPACK_V4_8(VU_IN_COLOR, rounded, VIF_TOPS));
     }
-    Quad *q = (Quad *)vu_data(HEADER_QW, VIF_NOP, VIF_UNPACK_V4_32(VU_IN_HEADER, 1, VIF_TOPS));
-    q[0] = (Quad){.i = {count, full, h->color_offset != 0, 0}};
-    q[1] = (Quad){.i = {VIF_MSCAL_0, VIF_NOP, VIF_NOP, VIF_NOP}};
+    vu_tag(q++, HEADER_QW, last, 0, VIF_NOP, VIF_UNPACK_V4_32(VU_IN_HEADER, 1, VIF_TOPS));
+    Quad *data = (Quad *)q;
+    data[0] = (Quad){.i = {count, full, h->color_offset != 0, 0}};
+    data[1] = (Quad){.i = {VIF_MSCAL_0, VIF_NOP, VIF_NOP, VIF_NOP}};
+    return q + HEADER_QW;
+}
+
+static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
+{
+    qword_t *q = vu_space(BATCH_QW);
+    vu_commit(batch_tags(q, h, first, count, full, constants[VU_FLAGS].i[1], VU_TAG_CNT));
+}
+
+// Draws every batch of a mesh unclipped with one CALL. Returns 0 if the mesh
+// has no list and there is no room for one.
+static int call_list(uint32_t asset, const P2eMeshHeader *h, unsigned batches)
+{
+    int lit = constants[VU_FLAGS].i[1];
+    if (!built[asset][lit].qwc) {
+        if (!batches || batches > (LIST_QW - lists_used) / BATCH_QW) return 0;
+        qword_t *start = lists + lists_used, *q = start;
+        for (unsigned b = 0, first = 0; b < batches; ++b, first += h->batch_vertex_count) {
+            unsigned count = h->vertex_count - first;
+            if (count > h->batch_vertex_count) count = h->batch_vertex_count;
+            q = batch_tags(q, h, first, count, 0, lit,
+                           b + 1 == batches ? VU_TAG_RET : VU_TAG_CNT);
+        }
+        built[asset][lit].at = lists_used;
+        built[asset][lit].qwc = q - start;
+        lists_used = q - lists; // the next kick writes it back from the cache
+    }
+    vu_call(lists + built[asset][lit].at, built[asset][lit].qwc);
+    return 1;
 }
 
 #endif
@@ -530,6 +569,17 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
     Plane object[10];
     if (!inside) object_planes(object, &mvp);
     int ready = 0;
+#ifndef P2E_EE_ONLY
+    if (inside && batches) {
+        prepare(targets, draw, &mvp);
+        ready = 1;
+        if (call_list(draw->mesh, h, batches)) {
+            frame.inside += batches;
+            frame.input_triangles += h->vertex_count / 3;
+            batches = 0;
+        }
+    }
+#endif
     for (unsigned first = 0, b = 0; b < batches; first += h->batch_vertex_count, ++b) {
         unsigned count = h->vertex_count - first;
         if (count > h->batch_vertex_count) count = h->batch_vertex_count;
