@@ -81,7 +81,7 @@ const columns = [
   ['Scene', r => r.scene], ['FPS', r => (1e6 / r.frame_avg_us).toFixed(1)], ['Late', r => r.late],
   ['Work avg ms', r => (r.work_avg_us / 1000).toFixed(2)], ['Work max ms', r => (r.work_max_us / 1000).toFixed(2)],
   ['Update ms', r => (r.update_us / 1000).toFixed(2)], ['Submit ms', r => (r.submit_us / 1000).toFixed(2)],
-  ['GS wait ms', r => (r.gs_wait_us / 1000).toFixed(2)], ['Triangles', r => r.tris], ['Binds', r => r.binds],
+  ['GS wait ms', r => (r.gs_wait_us / 1000).toFixed(2)], ['Triangles drawn', r => r.tris], ['Binds', r => r.binds],
   ['Texture KiB', r => Math.round((r.tex_bytes + (r.clut_bytes ?? 0)) / 1024)],
 ];
 console.log(`| ${columns.map(c => c[0]).join(' | ')} |`);

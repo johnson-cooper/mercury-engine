@@ -267,7 +267,7 @@ void profiler(Editor& e)
         for (const Row& row : {Row{"Gameplay update", "update_us", true}, Row{"Audio", "audio_us", true}, Row{"Render submission", "submit_us", true},
                                Row{"Waiting for the GS", "gs_wait_us", true}, Row{"Waiting for vertical sync", "vsync_us", true},
                                Row{"EE work, median frame", "work_p50_us", true}, Row{"EE work, 95th percentile", "work_p95_us", true},
-                               Row{"EE work, 99th percentile", "work_p99_us", true}, Row{"Triangles", "tris", false}, Row{"Clipped triangles", "clipped", false},
+                               Row{"EE work, 99th percentile", "work_p99_us", true}, Row{"Triangles drawn", "tris", false}, Row{"Clipped triangles", "clipped", false},
                                Row{"Culled batches and meshes", "culled", false}, Row{"Render batches", "batches", false}, Row{"Texture switches", "binds", false},
                                Row{"2D sprites", "sprites", false}, Row{"GIF data, quadwords", "gif_qw", false}, Row{"VIF1 chain, quadwords", "chain_qw", false},
                                Row{"Texture uploads, bytes", "tex_upload_bytes", false}, Row{"Texture memory, bytes", "tex_bytes", false},

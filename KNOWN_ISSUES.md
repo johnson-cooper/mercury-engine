@@ -8,6 +8,8 @@
   PAK of at most 9 MiB. Each texture takes whole 8 KiB pages, so small ones are not packed.
 - Indexed textures are quantised per image with no dithering; the preview shows the result.
   Built-in textures are always 32-bit.
+- Many entities are expensive on the EE: 1,500 spinning cubes, mostly out of view, take
+  10.7 ms a frame in PCSX2 (no spatial partitioning; each visible mesh is set up alone).
 - Performance targets are starting values chosen by us, not limits measured on a console.
 - The budget window's scene figures describe only each scene's first frame.
 - The profiler has no VU1 or GS busy time, and no voice count or audio underruns.
