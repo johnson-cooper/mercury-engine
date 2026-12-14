@@ -15,14 +15,22 @@ enum {
 P2E_STATIC_ASSERT(batch_fits, MAX_BATCH == VU_IN_UV - VU_IN_POSITION &&
                                   VU_BASE + 2 * VU_IN_QW <= VU_POLY_A &&
                                   VU_OUT_B + 1 + 3 * VU_OUT_VERTICES <= 1024);
+// World matrices come from the arena and are copied as quadwords.
+P2E_STATIC_ASSERT(matrix_alignment, P2E_ALIGN % 16 == 0);
+typedef unsigned Qword __attribute__((mode(TI), may_alias));
 
 typedef union {
     float f[4];
     uint32_t i[4];
 } Quad;
 
+// A plane in object space, its normal unscaled: a sphere test compares squares.
+typedef struct {
+    float p[4], n2;
+} Plane;
+
 static const P2ePak *pak;
-static P2eMat4 view_projection;
+static P2eMat4 view_projection __attribute__((aligned(16)));
 static const P2eEnvironment *environment;
 static const Quad planes[6] = {
     {{0, 0, 1, 1}}, {{0, 0, -1, 1}},
@@ -32,7 +40,10 @@ static const Quad planes[6] = {
 static int open;
 static MeshStats frame;
 static uint64_t state_key, state_tex0;
-static Quad constants[VU_INSTANCE_QW];
+static Quad constants[VU_INSTANCE_QW] __attribute__((aligned(16)));
+// What `constants`, apart from the matrices, were built from this frame.
+static uint32_t constant_flags, constant_color;
+static int constant_textured; // -1: nothing built yet
 
 // The batch spheres decide what is culled or clipped, so they must be true.
 const char *mesh_init(const P2ePak *data)
@@ -50,6 +61,13 @@ const char *mesh_init(const P2ePak *data)
             float r = b[3] * 1.001f + 0.001f;
             if (!(x * x + y * y + z * z <= r * r) || p[3] != 1.0f)
                 return "Mesh batch bounds do not contain the vertices";
+            // Testing the whole mesh at once relies on its sphere as well.
+            x = p[0] - h->bounds_center[0];
+            y = p[1] - h->bounds_center[1];
+            z = p[2] - h->bounds_center[2];
+            r = h->bounds_radius * 1.001f + 0.001f;
+            if (!(x * x + y * y + z * z <= r * r))
+                return "Mesh bounds do not contain the vertices";
         }
     }
     return NULL;
@@ -72,6 +90,7 @@ static void begin(void)
     open = 1;
     frame = (MeshStats){0};
     state_key = ~0ull;
+    constant_textured = -1;
     vu_begin();
     vu_data(0, VIF_FLUSHA, VIF_STCYCL_1_1);
 #ifndef P2E_EE_ONLY
@@ -140,66 +159,147 @@ static void material(const MeshTargets *targets, const P2eMeshDraw *draw, int fo
     direct(packet, n);
 }
 
-static void instance_constants(const P2eMeshDraw *draw, const P2eMat4 *mvp, int fog)
+// out = a * b with the operations of p2e_mat4_mul, so the same bits come out,
+// but unrolled and without its temporary copy. VU0 would be quicker still and
+// rounds differently, which moved edge pixels.
+static void multiply(P2eMat4 *restrict out, const P2eMat4 *a, const P2eMat4 *b)
+{
+#pragma GCC unroll 4
+    for (int c = 0; c < 4; ++c) {
+        float x = b->m[4*c], y = b->m[4*c+1], z = b->m[4*c+2], w = b->m[4*c+3];
+#pragma GCC unroll 4
+        for (int row = 0; row < 4; ++row)
+            out->m[4*c+row] = a->m[row] * x + a->m[4+row] * y + a->m[8+row] * z + a->m[12+row] * w;
+    }
+}
+
+static void copy_qwords(void *to, const void *from, unsigned n)
+{
+    for (unsigned i = 0; i < n; ++i) ((Qword *)to)[i] = ((const Qword *)from)[i];
+}
+
+// Fills `constants` for a draw. Only the matrices differ between instances that
+// share flags, texturing and tint; returns nonzero if anything else changed.
+static int instance_constants(const P2eMeshDraw *draw, const P2eMat4 *mvp, int fog)
 {
     const P2eEnvironment *e = environment;
     int textured = draw->texture != P2E_NONE;
-    float unity = textured ? 128.0f : 255.0f;
+    uint32_t color;
+    memcpy(&color, draw->color, sizeof color);
+    int changed = textured != constant_textured || draw->flags != constant_flags ||
+                  color != constant_color;
     Quad *q = constants;
-    memset(q, 0, sizeof constants);
-    memcpy(q + VU_MVP, mvp->m, 64);
-    q[VU_SCALE] = (Quad){{320, -224, -32767.5f, 0}};
-    // GS samples at integer pixel centres, GL at half: hence 2047.5. The 1/32
-    // makes the truncation to 12.4 round.
-    q[VU_OFFSET] = (Quad){{2047.53125f, 2047.53125f, 32768, 0}};
-    q[VU_FLAGS].i[0] = !(draw->flags & P2E_MAT_DOUBLE_SIDED);
-    q[VU_FLAGS].i[1] = (draw->flags & P2E_MAT_LIT) != 0;
-    for (int k = 0; k < 4; ++k) {
-        q[VU_TINT].f[k] = draw->color[k] * (k < 3 ? unity : 128.0f) / (255.0f * 255.0f);
-        q[VU_CMAX].f[k] = k < 3 ? unity : 128.0f;
+    if (changed) {
+        constant_textured = textured;
+        constant_flags = draw->flags;
+        constant_color = color;
+        float unity = textured ? 128.0f : 255.0f;
+        memset(q, 0, sizeof constants);
+        q[VU_SCALE] = (Quad){{320, -224, -32767.5f, 0}};
+        // GS samples at integer pixel centres, GL at half: hence 2047.5. The 1/32
+        // makes the truncation to 12.4 round.
+        q[VU_OFFSET] = (Quad){{2047.53125f, 2047.53125f, 32768, 0}};
+        q[VU_FLAGS].i[0] = !(draw->flags & P2E_MAT_DOUBLE_SIDED);
+        q[VU_FLAGS].i[1] = (draw->flags & P2E_MAT_LIT) != 0;
+        for (int k = 0; k < 4; ++k) {
+            q[VU_TINT].f[k] = draw->color[k] * (k < 3 ? unity : 128.0f) / (255.0f * 255.0f);
+            q[VU_CMAX].f[k] = k < 3 ? unity : 128.0f;
+        }
+        for (int k = 0; k < 3; ++k) {
+            q[VU_AMBIENT].f[k] = e->ambient[k];
+            q[VU_SUN].f[k] = e->sun_color[k];
+            q[VU_SUNDIR].f[k] = e->sun_direction[k];
+        }
+        q[VU_FOG] = fog ? (Quad){{e->fog_end, 255.0f / (e->fog_end - e->fog_start), 0, 255}}
+                        : (Quad){{0, 0, 255, 255}};
     }
-    memcpy(q + VU_WORLD, draw->world->m, 48);
-    for (int k = 0; k < 3; ++k) {
-        q[VU_AMBIENT].f[k] = e->ambient[k];
-        q[VU_SUN].f[k] = e->sun_color[k];
-        q[VU_SUNDIR].f[k] = e->sun_direction[k];
-    }
-    q[VU_FOG] = fog ? (Quad){{e->fog_end, 255.0f / (e->fog_end - e->fog_start), 0, 255}}
-                    : (Quad){{0, 0, 255, 255}};
+    copy_qwords(q + VU_MVP, mvp->m, 4);
+    copy_qwords(q + VU_WORLD, draw->world->m, 3); // read only when lit
+    return changed;
 }
 
-// Clip planes of the frustum (6) then the guard band (4) in object space, unit
-// normals, so a sphere test is one dot product.
-static void object_planes(Quad out[10], const P2eMat4 *mvp)
+#ifndef P2E_EE_ONLY
+// VU1 keeps the constants between batches, so an instance like the last one
+// sends only its matrices. FLUSHE waits for the batches still using them.
+static void upload_constants(int all)
 {
-    static const float clip[10][4] = {
-        {1, 0, 0, 1}, {-1, 0, 0, 1}, {0, 1, 0, 1}, {0, -1, 0, 1},
-        {0, 0, 1, 1}, {0, 0, -1, 1},
-        {1, 0, 0, GUARD_X}, {-1, 0, 0, GUARD_X}, {0, 1, 0, GUARD_Y}, {0, -1, 0, GUARD_Y}
-    };
-    for (int p = 0; p < 10; ++p) {
-        for (int j = 0; j < 4; ++j)
-            out[p].f[j] = clip[p][0] * mvp->m[4*j] + clip[p][1] * mvp->m[4*j+1] +
-                          clip[p][2] * mvp->m[4*j+2] + clip[p][3] * mvp->m[4*j+3];
-        float length = sqrtf(out[p].f[0] * out[p].f[0] + out[p].f[1] * out[p].f[1] +
-                             out[p].f[2] * out[p].f[2]);
-        if (length > 0)
-            for (int j = 0; j < 4; ++j) out[p].f[j] /= length;
+    unsigned first = all ? VU_INSTANCE_QW : 4;
+    qword_t *q = vu_data(first, VIF_FLUSHE, VIF_UNPACK_V4_32(VU_MVP, first, 0));
+    copy_qwords(q, constants, first);
+    if (!all && constants[VU_FLAGS].i[1]) {
+        q = vu_data(3, VIF_NOP, VIF_UNPACK_V4_32(VU_WORLD, 3, 0));
+        copy_qwords(q, constants + VU_WORLD, 3);
+    }
+}
+#endif
+
+// Clip planes of the frustum (6) then the guard band (4) in object space.
+static void object_planes(Plane out[10], const P2eMat4 *mvp)
+{
+    for (int j = 0; j < 4; ++j) {
+        float x = mvp->m[4*j], y = mvp->m[4*j+1], z = mvp->m[4*j+2], w = mvp->m[4*j+3];
+        float gx = GUARD_X * w, gy = GUARD_Y * w;
+        out[0].p[j] = w + x;
+        out[1].p[j] = w - x;
+        out[2].p[j] = w + y;
+        out[3].p[j] = w - y;
+        out[4].p[j] = w + z;
+        out[5].p[j] = w - z;
+        out[6].p[j] = gx + x;
+        out[7].p[j] = gx - x;
+        out[8].p[j] = gy + y;
+        out[9].p[j] = gy - y;
+    }
+    for (int i = 0; i < 10; ++i) {
+        const float *p = out[i].p;
+        out[i].n2 = p[0] * p[0] + p[1] * p[1] + p[2] * p[2];
     }
 }
 
 enum { CULLED, INSIDE, CLIPPING };
 
-static int classify(const Quad p[10], const float *sphere)
+static float distance(const Plane *plane, const float *sphere)
 {
-    float r = sphere[3] * 1.001f + 0.001f;
+    const float *p = plane->p;
+    return p[0] * sphere[0] + p[1] * sphere[1] + p[2] * sphere[2] + p[3];
+}
+
+static int classify(const Plane p[10], const float *sphere)
+{
+    float r = sphere[3] * 1.001f + 0.001f, r2 = r * r;
     int result = INSIDE;
     for (int i = 0; i < 10; ++i) {
-        float d = p[i].f[0] * sphere[0] + p[i].f[1] * sphere[1] + p[i].f[2] * sphere[2] + p[i].f[3];
-        if (i < 6 && d < -r) return CULLED;
-        if (i >= 4 && d < r) result = CLIPPING; // near, far and the guard band
+        float d = distance(&p[i], sphere);
+        int clear = d * d >= r2 * p[i].n2; // the sphere does not cross the plane
+        if (i < 6 && d < 0 && clear) return CULLED;
+        if (i >= 4 && !(d >= 0 && clear)) result = CLIPPING; // near, far and the guard band
     }
     return result;
+}
+
+// Whether no batch of a mesh can need clipping, and with `sides` none can be
+// culled either, judged from its sphere without building the object planes. The
+// sum of two row lengths bounds a side plane normal from above, so this may say
+// no for a mesh that is inside, never yes for one that is not. Near and far
+// need their own lengths: the w and z rows almost cancel there.
+static int all_inside(const P2eMat4 *mvp, const float *center, float radius, int sides)
+{
+    const float *m = mvp->m;
+    float r = radius * 1.001f + 0.001f, c[4];
+    for (int i = 0; i < 4; ++i)
+        c[i] = m[i] * center[0] + m[4+i] * center[1] + m[8+i] * center[2] + m[12+i];
+    float w = c[3];
+    for (int far = 0; far < 2; ++far) {
+        float sign = far ? -1 : 1, x = m[3] + sign * m[2], y = m[7] + sign * m[6], z = m[11] + sign * m[10];
+        float d = w + sign * c[2];
+        if (!(d >= 0 && d * d >= r * r * (x * x + y * y + z * z))) return 0;
+    }
+    float nx = __builtin_sqrtf(m[0] * m[0] + m[4] * m[4] + m[8] * m[8]);
+    float ny = __builtin_sqrtf(m[1] * m[1] + m[5] * m[5] + m[9] * m[9]);
+    float nw = __builtin_sqrtf(m[3] * m[3] + m[7] * m[7] + m[11] * m[11]);
+    float gx = sides ? 1 : GUARD_X, gy = sides ? 1 : GUARD_Y;
+    return gx * w - __builtin_fabsf(c[0]) >= r * (gx * nw + nx) &&
+           gy * w - __builtin_fabsf(c[1]) >= r * (gy * nw + ny);
 }
 
 #ifdef P2E_EE_ONLY
@@ -398,6 +498,19 @@ static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int fu
 
 #endif
 
+// State and constants, sent only for meshes that draw something.
+static void prepare(const MeshTargets *targets, const P2eMeshDraw *draw, const P2eMat4 *mvp)
+{
+    int fog = !(draw->flags & P2E_MAT_NO_FOG) && environment->fog_end > environment->fog_start;
+    material(targets, draw, fog);
+    int changed = instance_constants(draw, mvp, fog);
+#ifndef P2E_EE_ONLY
+    upload_constants(changed);
+#else
+    (void)changed;
+#endif
+}
+
 void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
 {
     u64 start = GetTimerSystemTime();
@@ -405,33 +518,30 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
     uint64_t waited = vu_waited();
     const P2eMeshHeader *h = p2e_pak_blob(pak, draw->mesh);
     const float *spheres = (const float *)((const uint8_t *)h + h->batch_bounds_offset);
-    P2eMat4 mvp;
-    p2e_mat4_mul(&mvp, &view_projection, draw->world);
-    Quad object[10];
-    object_planes(object, &mvp);
+    P2eMat4 mvp __attribute__((aligned(16)));
+    multiply(&mvp, &view_projection, draw->world);
+    unsigned batches = (h->vertex_count + h->batch_vertex_count - 1) / h->batch_vertex_count;
     ++frame.meshes;
+    frame.batches += batches;
 
-    int fog = !(draw->flags & P2E_MAT_NO_FOG) && environment->fog_end > environment->fog_start;
+    // The mesh as a whole first: a single batch has nothing left to cull, more
+    // need the whole mesh in view to skip their own tests.
+    int inside = all_inside(&mvp, h->bounds_center, h->bounds_radius, batches > 1);
+    Plane object[10];
+    if (!inside) object_planes(object, &mvp);
     int ready = 0;
-    for (unsigned first = 0, b = 0; first < h->vertex_count; first += h->batch_vertex_count, ++b) {
+    for (unsigned first = 0, b = 0; b < batches; first += h->batch_vertex_count, ++b) {
         unsigned count = h->vertex_count - first;
         if (count > h->batch_vertex_count) count = h->batch_vertex_count;
-        ++frame.batches;
-        int kind = classify(object, spheres + 4*b);
+        int kind = inside ? INSIDE : classify(object, spheres + 4*b);
         if (kind == CULLED) {
             ++frame.culled;
             continue;
         }
         if (kind == INSIDE) ++frame.inside;
         else ++frame.clipping;
-        if (!ready) { // state and constants only for meshes that draw something
-            material(targets, draw, fog);
-            instance_constants(draw, &mvp, fog);
-#ifndef P2E_EE_ONLY
-            Quad *q = (Quad *)vu_data(VU_INSTANCE_QW, VIF_FLUSHE,
-                                      VIF_UNPACK_V4_32(VU_MVP, VU_INSTANCE_QW, 0));
-            memcpy(q, constants, sizeof constants);
-#endif
+        if (!ready) {
+            prepare(targets, draw, &mvp);
             ready = 1;
         }
         frame.input_triangles += count / 3;
