@@ -1,7 +1,10 @@
 # Known issues
 
 - Nothing has run on a console: cache coherence, PAL, pad removal and loading from USB are unverified.
-- PS2 audio is a silent placeholder (T-005).
+- PS2 audio has no volume or pan, and was checked in SPU2 memory and registers, never by ear.
+- The PS2 runtime does not reset the IOP or load storage drivers, so booting from USB or a
+  memory card may fail (`docs/HARDWARE_VALIDATION.md`). A loader that leaves its own `libsd`
+  resident could stop audio from starting.
 - The PS2 runtime keeps every texture of every scene resident (no streaming or palettes) and
   loads one PAK of at most 9 MiB.
 - Build and Run from a restarted editor does not close an emulator left by the previous session,

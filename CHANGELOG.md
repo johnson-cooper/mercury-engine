@@ -8,6 +8,9 @@
 - Editor: 2D view, tilemap painting and collision flags, new component inspectors, new and
   open scene, Play with keyboard, gamepad, sound and level transitions.
 - PS2 runtime: batched GS sprites, scene changes and frame-time telemetry.
+- PS2 audio: looping music and one-shot effects through `libsd` and a small IOP module.
+- Emulator tests for transforms, dense batches, level changes and restart.
+- Fixed: the editor viewport drew translucent texels too dark.
 - Per-worktree PCSX2 instances and port-pinning MCP proxy.
 - Shared C runtime, cooked format v1 and asset cooker.
 - Desktop editor: projects, hierarchy, inspector, assets, viewport with gizmos, undo/redo,
