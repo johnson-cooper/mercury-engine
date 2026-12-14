@@ -13,8 +13,8 @@ Status words: done (tested as stated), partial, not started.
 | 6 Budget tools | Done in PCSX2: budgets, GS inspector, linked warnings, telemetry, benchmarks | Numbers from a console; VU1 and GS time |
 | 7 Gameplay | Done in PCSX2: native C scripts, events, timers, pools, prefabs, keyframes, fades, memory card saves, sample game | A real card and console; input actions; skeletal animation (later) |
 | 8 Optimisation | Done in PCSX2: faster submission, clusters, LODs, cached transforms, scene loading, per-scene textures, streamed music | VU1 program scheduling, judged on console numbers; hardware |
-| 9 Export and distribution | Partial: ELF + PAK; USB and card boot in PCSX2 | Booting the ELF from MMCE (requested by the owner, 2026-12-14), ISO, editor packages, CI |
-| 10 Production | Not started | |
+| 9 Export and distribution | Done on Windows and in PCSX2: game folder and ISO export, USB, card and disc boot, portable editor ZIP, themes and layouts, beginner docs | Reading from a real MMCE device; first CI run; macOS and Linux builds and packages; hardware |
+| 10 Production | Not started | Includes the plugin or extension API |
 
 Built-in components cover common cases; project code uses the [gameplay API](GAMEPLAY.md).
 Palettised textures, planned earlier as a separate step, came with Milestone 6.

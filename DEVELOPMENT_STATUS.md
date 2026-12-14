@@ -1,6 +1,6 @@
 # Development status (2026-12-14)
 
-Milestones 0 and 3 to 8 pass **in PCSX2 only**. The 2D platformer, the 3D first-person demo and
+Milestones 0 and 3 to 9 pass **in PCSX2 only** (Milestone 9 with the gaps listed in `docs/ROADMAP.md`). The 2D platformer, the 3D first-person demo and
 the scripted sample play in the editor and on the emulated PS2, and the editor reports what a
 project costs and what the running game measures. **Nothing has run on a console, and no one has
 yet listened to the PS2 audio or played with a real pad.** Emulator results are not hardware
@@ -28,18 +28,27 @@ results.
 | Benchmark suite (11 scenes) | Run in PCSX2 at Milestone 8: all hold 60 FPS (`docs/BENCHMARKS.md`) |
 | PS2 audio | Sounds verified in SPU2 memory (before format 3; not rechecked); never heard |
 | PS2 pad | Connects in PCSX2; gameplay driven by injected input, not by a controller |
-| PS2 USB/memory-card boot, memory tracking, hardware package | Tested in PCSX2 |
+| PS2 USB, memory card and disc boot, memory tracking, hardware package | Tested in PCSX2 |
+| PS2 MMCE boot | Module stack tested in PCSX2; no MMCE file access has run anywhere |
+| Export (game folder, ISO) from editor and `p2cook` | Tested on desktop; exported ISO boots in PCSX2 |
+| Editor themes, window layouts, toolbar, status bar | Tested by unit tests and screenshots, Windows |
+| Portable editor ZIP (`cpack`) | Run from an unpacked folder on the build machine |
+| CI workflow | Written, never run |
 | macOS, Linux | Not built |
 | Physical hardware | Not tested |
 
-## Latest check (2026-12-14, Milestone 8)
+## Latest check (2026-12-14, Milestone 9)
 
 Windows, MSVC Release, PS2Build GCC, private PCSX2 instance, software GS, retail memory, NTSC.
 
-- `ctest` 2/2 (the core test also passed under ASan when format 5 landed).
+- `ctest` 3/3 (core, document, ui); the core test also passes under ASan.
 - PS2 builds (VU1, EE only, profiler off, profiler and memory statistics off): no warnings.
-- Emulator: VU1 layout, 14 scene cases, 13-viewpoint picture comparison, indexed pictures,
-  playthrough, boot, memory, profiler, saves, scripted sample, and the new streaming test.
-- Benchmarks: 11 scenes (`docs/BENCHMARKS.md`).
-- Editor Build and Run of the scripted sample ran at 60 FPS.
-- Hardware package built from commit `67a41b4`; its scripted sample boots in PCSX2.
+- Emulator: VU1 layout, 14 scene cases, indexed pictures, playthrough, boot, memory, profiler,
+  saves, scripted sample, streaming, disc, MMCE module stack and saves on it.
+- The 13-viewpoint picture comparison failed in the first full run because the new toolbar moved
+  the picture it cuts from the editor screenshot. The test now takes the rectangle from the
+  editor; all 13 match. One emulator window capture failed once and passed on rerun.
+- Benchmarks were not rerun: rendering code did not change since Milestone 8.
+- Editor export of the scripted sample to ISO boots from disc at 60 FPS.
+- Unpacked editor ZIP: Play and export using its own `runtime/`.
+- Hardware package built from commit `b3da4c5`.

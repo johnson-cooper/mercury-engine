@@ -28,6 +28,7 @@ other's uncommitted changes.
 | T-009 | Codex worker | `02d01d2` | PS2 gameplay linking and memory card saves; `runtime/ps2/`, `tests/emulator/`, its docs | Milestone 7 contract | Scripts run on PS2; saves survive cold boots and card faults; warning-free builds | Done; reviewed (one finding, fixed by the worker), merged, rebuilt and retested by Claude |
 | T-010 | Codex, then Claude worker | `5861685` | PS2 submission and VU1 batching; `runtime/ps2/` except boot, card, audio, memory and `iop/`, `tests/emulator/`, `tools/benchmarks/` | — | Lower measured submission cost, identical pictures, existing cases pass | Done (Claude worker; Codex hit its usage limit with nothing committed); reviewed, merged `9c4cb45`, rebuilt and retested by Claude |
 | T-011 | Claude worker | `5727332` | PS2 scene-group loading, per-scene texture residency, music streaming; `runtime/ps2/`, `tests/emulator/` | format 5 | Two-scene streaming test with no underruns; existing cases pass | Done; reviewed, merged, mesh lists reset per scene (`cfff3b5`), rebuilt and retested by Claude |
+| T-012 | Claude worker | `580d523` | PS2 MMCE and disc boot, their tests, hardware package; `runtime/ps2/`, `tests/emulator/`, `tools/hardware/`, hardware docs | export (M9) | Disc boot and streaming pass; MMCE module stack passes; hardware package covers both | Done (Codex still over its usage limit); reviewed, merged `b940ccb`, full suite rerun by Claude |
 
 ## Failing workers
 
