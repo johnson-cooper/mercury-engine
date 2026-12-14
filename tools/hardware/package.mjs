@@ -61,10 +61,19 @@ if (/\bwarning:/i.test(buildLog)) throw new Error(`The build has warnings; see $
 run('ps2build', ['validate', 'build/compile_commands.json'], stage);
 
 // One folder per sample, each with the same ELF: P2E is the platformer (or
-// --project), P2E3D the first-person demo.
+// --project), P2E3D the first-person demo, P2EBENCH/<scene> one benchmark each.
 const samples = [['P2E', options.project]];
 if (!options.project) samples.push(['P2E3D', undefined]);
 const files = [];
+const pack = (folder, project, ...scene) => {
+  const card = path.join(out, 'copy-to-device', folder);
+  fs.mkdirSync(card, {recursive: true});
+  const elf = path.join(card, 'game.elf');
+  const pak = path.join(card, 'GAME.PAK');
+  fs.copyFileSync(path.join(stage, 'build/bin/game.elf'), elf);
+  run(cook, ['cook', path.join(project, 'project.p2proj'), pak, ...scene]);
+  files.push([`${folder}/game.elf`, elf], [`${folder}/GAME.PAK`, pak]);
+};
 for (const [folder, given] of samples) {
   let project = given;
   if (!project) {
@@ -72,13 +81,13 @@ for (const [folder, given] of samples) {
     project = path.join(work, template);
     run(cook, ['new', project, template === 'firstperson' ? 'Relay Station' : 'Platformer', template]);
   }
-  const card = path.join(out, 'copy-to-device', folder);
-  fs.mkdirSync(card, {recursive: true});
-  const elf = path.join(card, 'game.elf');
-  const pak = path.join(card, 'GAME.PAK');
-  fs.copyFileSync(path.join(stage, 'build/bin/game.elf'), elf);
-  run(cook, ['cook', path.join(project, 'project.p2proj'), pak]);
-  files.push([`${folder}/game.elf`, elf], [`${folder}/GAME.PAK`, pak]);
+  pack(folder, project);
+}
+if (!options.project) {
+  const bench = path.join(work, 'benchmark');
+  run(cook, ['new', bench, 'Benchmarks', 'benchmark']);
+  for (const file of fs.readdirSync(path.join(bench, 'scenes')).filter(f => /^\d\d_/.test(f)).sort())
+    pack(`P2EBENCH/${file.replace('.p2scene', '')}`, bench, `scenes/${file}`);
 }
 
 // Exports embed PS2SDK modules, so the package carries its license text.
@@ -108,5 +117,5 @@ console.log(`Hardware test package: ${out}
   Copy the folders in ${path.join(out, 'copy-to-device')}
     to the root of a FAT32 or exFAT USB stick, then start mass:/P2E/game.elf
     or to memory card slot 1, then start mc0:/P2E/game.elf
-    (${bytes} bytes are needed on the card for ${samples.map(([folder]) => folder).join(' and ')}).
+    (${bytes} bytes for every folder; a memory card may not hold them all).
   Follow CHECKLIST.md and record results with the values in BUILD.txt.`);

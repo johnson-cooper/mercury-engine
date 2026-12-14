@@ -75,6 +75,22 @@ Play
       lines, then up to 120 recent performance windows in order.
 - [ ] On a read-only device, check for PERF FAILED and continued play.
 
+## Benchmarks (`P2EBENCH`)
+
+Each folder is one still scene that stresses one thing. For each: start its `game.elf`, wait
+ten seconds, press SELECT+START, then keep the `P2EPERF.TXT` it wrote. Open the file in the
+editor (PS2 Budget, Profiler, Open report) or read the `P2E perf` lines.
+
+- [ ] 01_baseline
+- [ ] 02_triangles_8k and 03_triangles_23k: note whether motion or the label flickers.
+- [ ] 04_clipping
+- [ ] 05_fill
+- [ ] 06_sprites
+- [ ] 07_textures_ct32 and 08_textures_indexed: both show the same picture.
+- [ ] 09_entities
+
+Compare with `docs/BENCHMARKS.md`, whose numbers are from PCSX2.
+
 The game prints `P2E mem`, `P2E heartbeat` and `P2E draw` lines once a second on
 the EE console. They are only visible with ps2link or a serial (EE SIO) cable.
 If captured, keep the whole log: heap and stack high-water, `scan_us`, `frame_us`

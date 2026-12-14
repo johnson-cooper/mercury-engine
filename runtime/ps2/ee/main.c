@@ -23,7 +23,7 @@
 
 enum { STEP_TICKS = kBUSCLK / 60, MAX_STEPS = 4 };
 static unsigned char pak_data[P2E_MAX_PAK_BYTES] ALIGNED(64);
-static unsigned char arena[256 * 1024] ALIGNED(64);
+static unsigned char arena[P2E_ARENA_BYTES] ALIGNED(64);
 static unsigned char pad_area[256] ALIGNED(64);
 extern char _end;
 extern void *_sbrk(size_t increment);
