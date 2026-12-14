@@ -65,7 +65,7 @@ while (Date.now() < deadline) {
   }
   if (mode === '--dense') assert(sprites === 4480 && batches === 70 && binds === 1 && qw > 8192);
   if (mode === '--rotate') assert(clipped > 0 && vu > 0 && batches === 2 && binds === 2);
-  if (mode === '--near') assert(clipped > 0 && vu === 0);
+  if (mode === '--near') assert(clipped > 0 && vu > 0); // VU1 clips the near plane itself
   if (mode === '--ee') assert(vu === 0 && clipped === 0);
   if (mode === '--vu') assert(vu > 0 && clipped === 0);
   // Require progress during this test. A stale log or paused guest cannot pass.
