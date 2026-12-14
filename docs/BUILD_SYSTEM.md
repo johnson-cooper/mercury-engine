@@ -3,8 +3,10 @@
 The PS2 target uses PS2Build only. The desktop build and cooker may use CMake.
 [The in-tree project](../runtime/ps2/ps2.yaml) builds the common C99 runtime,
 EE backend and VU1 program into `game.elf`. Export it with `GAME.PAK` in
-the same directory. The SDK initializes the working directory from the
-launch path. A loader must supply that path and access to its device.
+the same directory. A loader must pass the launch path as `argv[0]`. For USB
+and memory card boots the runtime resets the IOP and loads its own drivers; see
+[start-up by boot device](HARDWARE_VALIDATION.md#start-up-by-boot-device).
+`node tools/hardware/package.mjs` builds the [hardware test package](HARDWARE_VALIDATION.md#hardware-test-build-untested-on-hardware).
 
 ## Build the game
 
@@ -110,7 +112,9 @@ Pop-Location
 ```
 
 Before the audio backend, GCC built three common and three EE C files plus `ps2/ee/inside.vcl`.
-The template now also builds the `p2audio` IOP module and embeds it with `libsd.irx`.
+The template now also builds the `p2audio` IOP module and embeds it with `libsd.irx`,
+`iomanX.irx`, `bdm.irx`, `bdmfs_fatfs.irx`, `usbd.irx` and `usbmass_bd.irx`
+(`embed_irx` takes package names; the file name may differ in case).
 The clean stage started with `[1/8] VCL obj/game/ps2/ee/inside.vcl.o`,
 ended with `[8/8] LINK(ee) bin/game.elf` and validated seven entries.
 Run or export `<stage>/build/gcc/bin/{game.elf,GAME.PAK}` together.
@@ -121,8 +125,10 @@ target in a copy of the staged YAML named `ee-only.yaml` and run
 `ps2build build -c ee-only.yaml --toolchain gcc -o build/ee` from the stage.
 Supply the same PAK alongside `build/ee/bin/game.elf`. This still assembles
 the VCL source and skips VIF1 initialization and dispatch at runtime.
-Both configurations use `graph`, `dma`, `pad`, `debug` and `m` with
-`-Wl,--defsym=_heap_size=524288` to bound the SDK heap.
+Both configurations use `graph`, `dma`, `pad`, `debug`, `patches` and `m` with
+`-Wl,--defsym=_heap_size=524288` to bound the SDK heap. Add
+`defines: [P2E_MEMSTATS=0]` to the EE target to compile out
+[memory tracking](MEMORY_BUDGETS.md#runtime-memory-line).
 
 ### Profiles are editor inputs
 

@@ -6,7 +6,7 @@ targets:
     sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c]
     include_dirs: [common/include]
     libs: [graph, dma, pad, debug, patches, m]
-    embed_irx: [libsd, p2audio]
+    embed_irx: [libsd, p2audio, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd]
     debug: true
     ldflags: ["-Wl,--defsym=_heap_size=524288"]
     cflags: [-Wall, -Wextra, -std=c99]

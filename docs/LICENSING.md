@@ -36,5 +36,22 @@ package). Details: [AUDIO.md](AUDIO.md).
 | `audsrv` (`world/audsrv`) | LGPL-2.0 | **Not used** |
 | `rom0:LIBSD` | Console ROM | **Not used** |
 
+### PS2 boot and storage
+
+Checked in sdk-core v2026.11.11: `package.yaml` of each package, and the sources
+at `ps2build/sdk-core` commit `053450c3f2dc`. No copyleft module is used and no
+source was copied.
+
+| Component (SHA-256 prefix) | License | Use |
+|---|---|---|
+| PS2SDK `iomanX.irx` (`3bfd8fd11263c8e7`) | AFL-2.0 | Embedded, unmodified, for `mass:` |
+| PS2SDK `bdm.irx` (`1d8e91ea232061e8`) | AFL-2.0 (no per-file headers) | Embedded, unmodified |
+| PS2SDK `bdmfs_fatfs.irx` (`e859702353b3d980`) | AFL-2.0; contains ChaN's FatFs R0.16, a one-clause BSD-style license that binds source redistribution only | Embedded, unmodified |
+| PS2SDK `usbd.irx` (`9d7be9d52942cdbb`) | AFL-2.0 | Embedded, unmodified |
+| PS2SDK `usbmass_bd.irx` (`5db82be1da10e4f6`) | AFL-2.0 (no per-file headers) | Embedded, unmodified |
+| `rom0:SIO2MAN`, `rom0:PADMAN`, `rom0:MCMAN` | Console ROM | Loaded from the console, never distributed |
+
+The hardware test package includes the PS2SDK license text.
+
 The development-only PCSX2 tooling patches a **local copy** of a GPL emulator build. Nothing
 from PCSX2 is stored or distributed by this repository.

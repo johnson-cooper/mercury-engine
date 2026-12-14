@@ -201,38 +201,73 @@ sample); the batched path held one present per field.
 
 ## Hardware test build (untested on hardware)
 
-Build from the [staged template](BUILD_SYSTEM.md#staged-template) and cook the
-game. Put the two files together in one folder on a FAT32 USB stick:
-
 ```powershell
-$out = 'E:\P2E'   # the USB stick
-New-Item -ItemType Directory -Force $out | Out-Null
-Copy-Item "$stage/build/gcc/bin/game.elf" $out
-& $app cook "$platformer/project.p2proj" "$out/GAME.PAK"
-Get-FileHash "$out/game.elf","$out/GAME.PAK"
+node tools/hardware/package.mjs            # or: --p2cook <exe> --project <dir> --out <dir>
 ```
 
-Then start `mass:/P2E/game.elf` from a homebrew launcher installed on a memory
-card. The launcher itself is not part of this repository.
+Set the `CMAKE` environment variable if the `cmake` on PATH cannot build native
+programs. The script stages [staged.yaml](../runtime/ps2/staged.yaml), builds with
+GCC, refuses a build with warnings, cooks the platformer and writes
+`build/hardware/<build id>/`:
 
-This may well fail, for these reasons:
+| File | Content |
+|---|---|
+| `copy-to-device/P2E/` | `game.elf` and `GAME.PAK`: **copy this folder** to the device |
+| `BUILD.txt` | Build identifier, source commit, tool versions, sizes, hashes, embedded modules |
+| `CHECKLIST.md` | [The checks](../tools/hardware/CHECKLIST.md) to run and record |
+| `PS2SDK-LICENSE.txt`, `build.log` | Notice for the embedded modules, build output |
 
-1. The runtime opens `GAME.PAK` relative to the directory in `argv[0]`. A
-   launcher that passes no path, or a path for a device that is gone after the
-   ELF starts, gives the `Cannot open GAME.PAK` screen.
-2. The game loads no USB storage modules (`usbd`, `bdm`, `bdmfs_fatfs`,
-   `usbmass_bd`) and neither resets the IOP nor reloads the launcher's drivers.
-   Reading `mass:` depends entirely on what the launcher leaves resident. The
-   same applies to `mc0:`, for which the game loads no memory card modules.
-3. It loads `rom0:SIO2MAN` and `rom0:PADMAN` without resetting the IOP, so
-   modules left by the launcher may conflict and stop at `Controller service
-   initialization failed`.
+USB: copy `P2E` to the root of a FAT32 or exFAT stick and start
+`mass:/P2E/game.elf` from a homebrew launcher. Memory card: copy `P2E` to the
+root of the card and start `mc0:/P2E/game.elf` (or `mc1:`). ps2link: serve the
+two files and start `host:game.elf`. The launcher is not part of this repository.
 
-A network loader that serves `host:` (ps2link) matches the path used under
-PCSX2 more closely and avoids the storage drivers; it has not been tried either.
-Making USB booting dependable means resetting the IOP, embedding the storage
-modules and waiting for the device before opening the PAK. That is not
-implemented.
+### Start-up by boot device
+
+The runtime reads the device from `argv[0]` ([boot.c](../runtime/ps2/ee/boot.c)).
+
+| `argv[0]` | IOP | Drivers loaded | `GAME.PAK` |
+|---|---|---|---|
+| `mass:`, `massN:` | reset | embedded `iomanX`, `bdm`, `bdmfs_fatfs`, `usbd`, `usbmass_bd` | beside the ELF, retried for 10 s |
+| `mc0:`, `mc1:` | reset | `rom0:SIO2MAN`, `rom0:MCMAN` | beside the ELF, retried for 10 s |
+| `host:`, anything else | **kept** | none | the SDK's launch directory, one attempt |
+
+`host:` is not reset because under ps2link its driver lives on the IOP. All paths
+then load `rom0:SIO2MAN` (once) and `rom0:PADMAN`, and audio loads its two
+embedded modules. A failure shows a text screen with the reason, build
+identifier, device, ELF path and PAK path. A reset has a 5 s limit. A single
+blocked IOP call (module load or file open) has no time limit.
+
+Unsupported or unknown: disc boot (`cdrom0:` file names are not handled), HDD,
+MX4SIO, MMCE. With `host:` or an unknown device a launcher that leaves its own
+`libsd` resident can still stop audio from starting.
+
+### Boot and memory tests (PCSX2 only, 2026-12-14)
+
+PCSX2 starts an ELF only from `host:`. [boot.mjs](../tests/emulator/boot.mjs)
+therefore wraps `main` to pass the `argv[0]` a launcher would pass; the reset,
+drivers, wait and file access are the shipping code, run against PCSX2's
+emulated USB mass storage device (a generated MBR + FAT16 image) and folder
+memory card. [memory.mjs](../tests/emulator/memory.mjs) exceeds each budget.
+
+```powershell
+$p = 'runtime/ps2/build/plat'   # a platformer project with its cooked GAME.PAK
+node tests/emulator/boot.mjs $p
+node tests/emulator/memory.mjs $p
+```
+
+| Case | Observed |
+|---|---|
+| USB, memory card | Platformer runs; `P2E ready` (audio modules loaded, samples uploaded) and `pad=1` after the reset |
+| USB or card without `GAME.PAK` | `Cannot open GAME.PAK` |
+| No USB device | `Cannot open GAME.PAK: USB device not ready after 10 s` |
+| 124 KiB stack frame; 300 KiB allocation | `EE stack budget exceeded`; `EE heap budget exceeded` |
+| `P2E_MEMSTATS=0` | Runs, no `P2E mem` lines |
+
+The emulator cannot establish: real module behaviour and timing on either
+processor, spin-up and mount time of real sticks, exFAT and large sticks (only
+FAT16 was generated), real memory cards, `mc1:`, ps2link, what a given launcher
+leaves running or passes as `argv[0]`, and anything about audible output.
 
 ## Pending physical validation
 
