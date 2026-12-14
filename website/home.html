@@ -26,6 +26,17 @@
   </section>
 
   <section class="band">
+    <h2>What you need</h2>
+    <p>Unpack the editor and start it. If something is missing, it says so and offers to install it.</p>
+    <div class="grid">
+      <div class="card"><h3>To edit and Play</h3><p>Nothing else on Windows: the compiler for your scripts comes with the editor. On Linux, scripts need the C library headers; on macOS, Apple's Command Line Tools.</p></div>
+      <div class="card"><h3>To build for PS2</h3><p><a href="https://ps2build.dev/guide/installation">PS2Build</a>. The editor shows the install command and runs it only when you press Install.</p></div>
+      <div class="card"><h3>To run it on your computer</h3><p><a href="https://pcsx2.net/">PCSX2</a> and a BIOS dumped from your own console. You install these yourself.</p></div>
+    </div>
+    <figure><a href="img/setup.png"><img class="shot" src="img/setup.png" alt="The setup window showing that PS2Build is missing, with its install command and an Install button" width="1280" height="800" loading="lazy"></a><figcaption>Set up your tools: you see the command before anything runs</figcaption></figure>
+  </section>
+
+  <section class="band">
     <h2>See it</h2>
     <p>Real screenshots of the editor and its sample projects.</p>
     <div class="grid">
@@ -44,10 +55,10 @@
     <div class="grid">
       <div class="card"><h3>2D</h3><p>Tilemaps with solid, one-way and hazard tiles, sprite animation, platformer and top-down players, HUD text.</p></div>
       <div class="card"><h3>3D</h3><p>OBJ and glTF models, VU1 rendering, levels of detail, fog, baked lighting, first-person collision and play.</p></div>
-      <div class="card"><h3>Gameplay in C</h3><p>Small behaviours with events, timers, spawning, keyframes and save games. No allocation at run time.</p></div>
+      <div class="card"><h3>Gameplay in C</h3><p>Small behaviours with events, timers, spawning, keyframes and save games. No allocation at run time. Play compiles them with a built-in compiler on Windows and Linux.</p></div>
       <div class="card"><h3>Audio</h3><p>WAV sounds converted to SPU2 ADPCM, streamed music.</p></div>
       <div class="card"><h3>Budgets</h3><p>Warnings before you hit a limit, with a link to the object to blame, and live timings from the running game.</p></div>
-      <div class="card"><h3>Open</h3><p>Text project files that suit version control, a command-line cooker, and extensions in any language.</p></div>
+      <div class="card"><h3>Open</h3><p>Text project files that suit version control, a command-line cooker, and extensions in C or any other language.</p></div>
     </div>
   </section>
 

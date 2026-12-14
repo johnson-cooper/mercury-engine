@@ -47,7 +47,10 @@
   timings from the running game appear in the editor.
 - **PS2 budget** window: main, graphics and sound memory, warnings that link to their cause.
 - Four themes, saved window layouts, keyboard shortcuts.
-- **Extensions**: your own menu commands, file importers and export steps, in any language.
+- **Extensions**: your own menu commands, file importers and export steps, in C (the editor
+  compiles it) or any other language.
+- **Easy setup**: a C compiler for your scripts is built in on Windows and Linux, and the editor
+  offers to install PS2Build if it is missing.
 
 **2D**: tilemaps with solid, one-way and hazard tiles; sprite sheets; platformer and top-down
 players; moving platforms; collectibles, hazards, exits, switches; HUD text.
@@ -69,6 +72,7 @@ and save games. No memory is allocated at run time.
 | ![3D editing](website/img/dungeon.png) 3D editing with gizmos and collision volumes | ![First person Play](website/img/dungeon-play.png) Play: the first-person sample |
 | ![Scripted game](website/img/lantern-play.png) Lantern Keeper, the scripted sample | ![Budget](website/img/budget.png) PS2 budget: main memory |
 | ![Light theme](website/img/light.png) Light theme | ![Extensions](website/img/extensions.png) Extensions |
+| ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | |
 
 ## Install
 

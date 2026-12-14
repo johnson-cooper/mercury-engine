@@ -21,6 +21,11 @@ games; taking one apart is the quickest way to learn.
 | **Console** | What happened: imports, build output, script errors. |
 | **PS2 Budget** | Warnings, memory, and the timings the running game reports. |
 
+**Help > Set up tools** says whether PS2Build and the other things the editor needs are there,
+and installs what is missing when you ask. It opens by itself at startup if something is.
+
+![The setup window](img/setup.png)
+
 Drag tabs to rearrange windows, close what you do not need, and reopen it from **View**.
 **View > Layout** has ready-made arrangements and saves your own; **View > Theme** has Graphite,
 Midnight, Light and High contrast.

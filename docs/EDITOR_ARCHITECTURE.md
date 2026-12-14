@@ -44,13 +44,20 @@ ctest --test-dir build -C Debug
 `runtime/` is `P2E_ENGINE_ROOT`, else the folder beside the program, else the source tree the
 editor was built in.
 
+## Tools outside the editor
+
+`setup.cpp` finds PS2Build and the host C compiler and says what would install a missing one;
+it installs nothing. `setup_ui.cpp` shows that, and runs the command only when asked.
+`compiler.cpp` builds project scripts and C extensions with the bundled TinyCC (Apple's `cc` on
+macOS); `editor/tinycc.cmake` builds TinyCC with the editor.
+
 ## Verified and not verified
 
-Built and tested on Windows 11 with MSVC 19.44 only. macOS and Linux are intended targets
-and have **not** been compiled.
+Developed and tested on Windows 11 with MSVC 19.44. Linux and macOS are built and tested by
+continuous integration ([CI.md](CI.md)); neither has had hands-on use on a desktop.
 
 ## Missing against the specification
 
 Multi-select, material/animation/UI editors, asset thumbnails, rename/move/delete of assets,
-drag assets into the viewport, project templates and settings, cancellable cooking on a
-worker thread. A plugin or extension API is planned in Milestone 10.
+drag assets into the viewport, project templates and settings, and cancellable cooking on a
+worker thread.

@@ -163,7 +163,9 @@ newer format is refused with a message that says so.
 ## Extension API
 
 API version 1, documented in [EXTENSIONS.md](EXTENSIONS.md): `extension.json`, placeholders,
-and the approval rule (SHA-256 over the whole folder). Adding optional keys or placeholders
+and the approval rule (SHA-256 over the whole folder). A program ending in `.c` must be inside
+the extension's folder; the editor compiles that one file, with the folder's headers, and runs
+the result. Adding optional keys or placeholders
 keeps the version; changing what an existing one means raises it.
 
 ## Build and export

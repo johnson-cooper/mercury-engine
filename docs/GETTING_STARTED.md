@@ -35,6 +35,9 @@ cmake --build build --config Release
 ctest --test-dir build -C Release
 ```
 
+The first configure downloads the libraries the editor uses, and on Windows and Linux the build
+also compiles TinyCC (Linux needs `make` for that).
+
 The program is `build/editor/Release/mercury-engine.exe` on Windows, `build/editor/mercury-engine`
 on Linux. `cpack -C Release`, run in `build/`, makes the archive. On Linux, SDL needs the development
 packages listed in its

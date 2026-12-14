@@ -24,7 +24,9 @@ third-party material listed in [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.m
 
 ## Policy
 
-- Permissive dependencies only in the editor, cooker and runtime.
+- Permissive dependencies only in the code of the editor, cooker and runtime.
+- One exception ships beside the editor: TinyCC (LGPL-2.1), unmodified, as a separate program
+  with its license and source. None of it is linked into the editor or goes into a PS2 game.
 - GPL and LGPL code is studied, never copied. This includes the owner's own reference ports
   (GPL-2.0/3.0, some derived from third-party code), Blender, UPBGE and ps2gl. Reusing the
   owner's own code would need the owner to confirm sole authorship and relicense it.
