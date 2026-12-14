@@ -3,10 +3,11 @@
 // and stopped:  node tools/benchmarks/run.mjs <p2cook> [--windows N] [--out file.json]
 // The numbers are PCSX2's, not a console's.
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { EMU_DIR } from '../emulator/lib.mjs';
+import { stageRuntime } from '../../tests/emulator/stage.mjs';
 
 const args = process.argv.slice(2);
 const option = (name, fallback) => {
@@ -21,10 +22,7 @@ if (!cook || !(windows > 0)) throw new Error('Usage: node tools/benchmarks/run.m
 mkdirSync('runtime/ps2/build', {recursive: true});
 const root = mkdtempSync('runtime/ps2/build/bench-');
 const stage = join(root, 'stage');
-mkdirSync(join(stage, 'ps2'), {recursive: true});
-cpSync('runtime/common', join(stage, 'common'), {recursive: true});
-cpSync('runtime/ps2/ee', join(stage, 'ps2/ee'), {recursive: true});
-cpSync('runtime/ps2/iop', join(stage, 'ps2/iop'), {recursive: true});
+stageRuntime(stage);
 copyFileSync('runtime/ps2/staged.yaml', join(stage, 'ps2.yaml'));
 execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, stdio: ['ignore', 2, 2]});
 
