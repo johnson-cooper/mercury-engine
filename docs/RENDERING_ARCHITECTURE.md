@@ -57,13 +57,18 @@ PSMZ16S follows the pairing in
 [mesh.c](../runtime/ps2/ee/mesh.c) does per-instance and per-batch work only.
 [draw.vcl](../runtime/ps2/ee/draw.vcl) does all per-vertex work.
 
-**Batch classification.** The frustum and guard-band planes are brought into
-object space once per instance and each batch sphere is tested against them.
-A batch wholly outside a frustum plane is skipped. A batch that keeps clear of
-the near plane, the far plane and the guard band runs without outcodes or
-clipping. Any other batch takes the clipping path. `mesh_init` checks that
-every sphere contains its vertices and refuses the PAK otherwise, because a
-wrong sphere would skip the clipper.
+**Mesh, then batches.** The model-view-projection matrix is multiplied on VU0.
+The mesh sphere is tested first, with a bound from the matrix row lengths that
+can only err towards "not inside". A single-batch mesh that is clear of the
+near, far and guard planes, and a larger one that is wholly in view, draws every
+batch unclipped and no object planes are built. Otherwise the frustum and
+guard-band planes are brought into object space (unnormalised: a sphere test
+compares squared distances) and each batch sphere is tested. A batch wholly
+outside a frustum plane is skipped. A batch that keeps clear of the near plane,
+the far plane and the guard band runs without outcodes or clipping. Any other
+batch takes the clipping path. `mesh_init` checks that the mesh and batch
+spheres contain their vertices and refuses the PAK otherwise, because a wrong
+sphere would skip the clipper.
 
 **Per triangle on VU1.** Transform three corners. On the clipping path, reject
 a triangle wholly outside one frustum plane. Cull back faces with the
@@ -88,8 +93,16 @@ instances back to front.
 segments, one filling while the other is sent. Vertex streams are REF tags into
 the PAK, so the EE copies no vertices. Input batches are double buffered
 through TOPS and the output through two XGKICK packets. Per-instance constants
-follow FLUSHE. A FLUSHA and a changing MARK token end the frame. DMA and MARK
-waits are bounded and report failure.
+follow FLUSHE. An instance with the same flags, texturing and tint as the one
+before it sends only its MVP and, when lit, its world matrix. A FLUSHA and a
+changing MARK token end the frame. DMA and MARK waits are bounded and report
+failure.
+
+**Mesh lists.** For a mesh drawn whole and unclipped, the batch tags are built
+once per mesh, lit or unlit, into a 64 KiB static buffer (ending in RET) and the
+frame's chain holds one CALL to them. A mesh that no longer fits in the buffer
+is emitted batch by batch, as clipped and partly culled meshes are.
+`chain_qw` counts the called quadwords, so it stays the DMA total.
 
 | VU1 data quadwords | Contents |
 |---|---|
