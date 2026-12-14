@@ -1,0 +1,7 @@
+{
+  "format": "p2proj",
+  "version": 1,
+  "name": "Crystal Run 2",
+  "id": "2500cafe00000002",
+  "startupScene": "scenes/main.p2scene"
+}
