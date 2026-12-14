@@ -244,7 +244,9 @@ The runtime reads the device from `argv[0]` ([boot.c](../runtime/ps2/ee/boot.c))
 
 `host:` is not reset because under ps2link its driver lives on the IOP. All paths
 then load `rom0:SIO2MAN` (once) and `rom0:PADMAN`, and audio loads its two
-embedded modules. A failure shows a text screen with the reason, build
+embedded modules when sounds are present. The optional save service loads
+`rom0:MCMAN` once and `rom0:MCSERV` on all three paths. A save service
+failure leaves gameplay available. A boot failure shows the reason, build
 identifier, device, ELF path and PAK path. A reset has a 5 s limit. A single
 blocked IOP call (module load or file open) has no time limit.
 
@@ -328,6 +330,35 @@ plus 16,384 bytes for 38 palette blocks rounded to two pages. These are
 window captures after presentation filtering. A physical console still
 needs checks for palette loads, alpha transitions and narrow transfers.
 
+## Scripted saves (PCSX2 only, 2026-12-14)
+
+Run `node tests/emulator/saves.mjs build/Release/p2cook.exe` from the
+repository root with the private emulator set up and stopped. The test stages
+the [two-scene project](../tests/emulator/saves) and builds its scripts with
+PS2Build. Other emulator builds use `runtime/scripts/default.c` if the
+project has no C sources. The test changes only the private INI, selects
+temporary cards and restores the original settings on exit. Folder cards
+filter by ELF basename, so the test names its ELF after the hexadecimal
+game ID to expose the same save directory on each boot.
+
+| Cold boot | Observed in private slot 2 |
+|---|---|
+| Empty card | Load returned 2 (empty). The cave timer set variables 0 and 63 to 37 and -9. Save returned 1 (OK). |
+| Restart | Load returned 1 and resumed scene 1 with 37 and -9. The timer saved 74 and -18. Both 288-byte files were present. |
+| Collection disabled | Loaded 74 and -18 in scene 1. |
+| One byte flipped in the newer file | Recovered 37 and -9 in scene 1. |
+| Slot disabled or unformatted | Both load and save returned 4 (no device). Pad-ready gameplay reached frame 120. |
+| Insufficient free clusters | Save returned 5 (full) without creating the save directory. |
+| Truncated header and missing model | Next save rebuilt both browser files. A complete customized header and model had survived the earlier restart unchanged. |
+| Directory in place of the second save file | Save returned 6 (I/O error). Both the older file and the blocking directory's contents survived. |
+
+The first timer callback and save completion were 582 ms apart in one
+emulator log. The first 60-sample profiler window ended on frame 62,
+excluding the two I/O frames. It reported a 16,684 µs maximum and no late
+frames. Frame 120 showed zero dropped updates. The test inspects the
+Shift-JIS title, filenames and model data. Actual browser presentation
+still needs a console.
+
 ## Pending physical validation
 
 Record date, operator, Fat or Slim SCPH model, region, display connection,
@@ -346,3 +377,7 @@ separate from emulator samples.
 4. Check counter wrap, forced stalls and the four-step cap. Measure long-run
    frame distributions and memory peaks by domain before making performance
    claims. The short emulator samples include VSync and omit log overhead.
+5. With a dedicated test card, save and reload after cold starts from USB,
+   card and host. Check the browser title, crystal, copy and delete actions.
+   Measure save stalls and check pad and audio recovery, card reinsertion,
+   low free space and interrupted writes using expendable test data.

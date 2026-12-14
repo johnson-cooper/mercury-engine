@@ -1,5 +1,7 @@
 #include "audio.h"
 #include "boot.h"
+#include "card.h"
+#include "p2e/game.h"
 #include "memory.h"
 #include "profile.h"
 #include "renderer.h"
@@ -25,6 +27,7 @@ enum { STEP_TICKS = kBUSCLK / 60, MAX_STEPS = 4 };
 static unsigned char pak_data[P2E_MAX_PAK_BYTES] ALIGNED(64);
 static unsigned char arena[P2E_ARENA_BYTES] ALIGNED(64);
 static unsigned char pad_area[256] ALIGNED(64);
+static P2eGame game;
 extern char _end;
 extern void *_sbrk(size_t increment);
 
@@ -50,6 +53,14 @@ static void fatal(const char *reason)
     scr_printf("    Build:  %s\n    Device: %s\n    ELF:    %s\n    PAK:    %s\n",
                P2E_BUILD_ID, boot_device_name(), boot_elf_path(), boot_pak_path());
     for (;;) SleepThread();
+}
+
+static void start_scene(P2eWorld *world, const P2ePak *pak, uint32_t scene)
+{
+    P2eResult result = p2e_world_init(world, pak, scene, arena, sizeof arena);
+    if (result != P2E_OK) fatal(p2e_result_string(result));
+    unsigned missing = p2e_world_bind(world, p2e_behaviours, p2e_behaviour_count, &game);
+    if (missing) printf("P2E scripts unresolved=%u scene=%u\n", missing, (unsigned)scene);
 }
 
 static size_t load_pak(void)
@@ -120,8 +131,7 @@ int main(int argc, char **argv)
     uint32_t scene = pak.header->startup_scene;
     size_t used = p2e_pak_world_memory(&pak); // the largest scene
     if (used > sizeof arena) fatal("A scene needs more memory than the arena holds");
-    result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
-    if (result != P2E_OK) fatal(p2e_result_string(result));
+    start_scene(&world, &pak, scene);
 
     error = boot_load_pad_modules();
     if (error) fatal(error);
@@ -132,6 +142,7 @@ int main(int argc, char **argv)
     if (error) fatal(error);
     error = audio_init(&pak);
     if (error) fatal(error);
+    const P2eStorage *storage = card_init(pak.header);
     audio_scene(&world);
     profile_log(PROFILE_READY, "P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
@@ -157,8 +168,20 @@ int main(int argc, char **argv)
         }
         while (pending >= STEP_TICKS) {
             p2e_world_update(&world, 1.0f / 60.0f, &input);
+            unsigned request = game.request;
+            p2e_save_service(&world, storage);
             pending -= STEP_TICKS;
             ++updates;
+            if (request != P2E_REQUEST_NONE) {
+                printf("P2E %s slot=%u status=%u\n", request == P2E_REQUEST_SAVE ? "save" : "load",
+                       (unsigned)game.slot, (unsigned)game.status);
+                // Exclude synchronous I/O from simulation debt and present-to-present timing.
+                previous = GetTimerSystemTime();
+#if P2E_PROFILE
+                saving = 1;
+#endif
+                if (world.next_scene != P2E_NONE) break;
+            }
         }
 #if P2E_PROFILE
         u64 audio_start = GetTimerSystemTime();
@@ -169,8 +192,7 @@ int main(int argc, char **argv)
 #endif
         if (world.next_scene != P2E_NONE) {
             scene = world.next_scene;
-            result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
-            if (result != P2E_OK) fatal(p2e_result_string(result));
+            start_scene(&world, &pak, scene);
 #if P2E_PROFILE
             audio_start = GetTimerSystemTime();
 #endif

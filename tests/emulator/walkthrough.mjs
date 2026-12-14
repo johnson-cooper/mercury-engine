@@ -1,8 +1,9 @@
 // Play the first-person demo to the lift in this worktree's private PCSX2 instance.
 // The instance must be set up and stopped. Run from the repository root.
+import {stageRuntime} from './stage.mjs';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { EMU_DIR } from '../../tools/emulator/lib.mjs';
@@ -12,10 +13,7 @@ if (!cook) throw new Error('Usage: node tests/emulator/walkthrough.mjs <p2cook>'
 mkdirSync('runtime/ps2/build', {recursive: true});
 const root = mkdtempSync('runtime/ps2/build/walk-');
 const stage = join(root, 'stage');
-mkdirSync(join(stage, 'ps2'), {recursive: true});
-cpSync('runtime/common', join(stage, 'common'), {recursive: true});
-cpSync('runtime/ps2/ee', join(stage, 'ps2/ee'), {recursive: true});
-cpSync('runtime/ps2/iop', join(stage, 'ps2/iop'), {recursive: true});
+stageRuntime(stage);
 copyFileSync('tests/emulator/walkthrough.c', join(stage, 'ps2/ee/walkthrough.c'));
 const yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8');
 if (!yaml.includes('ldflags: [')) throw new Error('Update replay linker flags for the current template');

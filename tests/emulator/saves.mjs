@@ -1,0 +1,162 @@
+// Exercise the real ROM card drivers across cold ELF boots. Only the disposable
+// folder and file cards below are ever selected. Start with the private VM off.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
+        rmSync, writeFileSync} from 'node:fs';
+import {basename, join, resolve} from 'node:path';
+import {setTimeout as delay} from 'node:timers/promises';
+import {EMU_DIR} from '../../tools/emulator/lib.mjs';
+import {setIni, superblock} from './card.mjs';
+import {stageRuntime} from './stage.mjs';
+
+const cook = process.argv[2];
+assert(cook, 'Usage: node tests/emulator/saves.mjs <p2cook>');
+const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {encoding: 'utf8'});
+assert.equal(JSON.parse(instance('status')).running, false, 'Stop the private instance first');
+const ini = join(EMU_DIR, 'pcsx2/inis/PCSX2.ini'), log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
+const original = readFileSync(ini, 'utf8');
+assert.match(original, /^ExtraMemory\s*=\s*false\s*$/mi);
+mkdirSync('runtime/ps2/build', {recursive: true});
+const root = resolve(mkdtempSync('runtime/ps2/build/saves-'));
+console.log(root);
+const project = join(root, 'fixture');
+cpSync('tests/emulator/saves', project, {recursive: true});
+stageRuntime(root, project);
+copyFileSync('runtime/ps2/staged.yaml', join(root, 'ps2.yaml'));
+execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, stdio: 'inherit'});
+const bin = join(root, 'build/bin'), pak = join(bin, 'GAME.PAK');
+const cookGame = () => execFileSync(cook, ['cook', join(project, 'project.p2proj'), pak]);
+cookGame();
+const id = readFileSync(pak).readUInt32LE(24).toString(16).toUpperCase().padStart(8, '0');
+// PCSX2 filters folder cards by the ELF basename, even across cold starts.
+const elf = join(bin, id + '.elf');
+copyFileSync(join(bin, 'game.elf'), elf);
+const cards = join(EMU_DIR, 'pcsx2/memcards');
+const card = mkdtempSync(join(cards, 'p2e-saves-'));
+const dir = join(card, 'P2E-' + id);
+const first = join(dir, 'slot1a.sav'), second = join(dir, 'slot1b.sav');
+const blank = card + '.ps2';
+const OK = 1, EMPTY = 2, NO_DEVICE = 4, FULL = 5, IO_ERROR = 6;
+
+async function run(label, load, score, save, device = card) {
+  let config = setIni(original, 'Folders', 'MemoryCards', 'memcards');
+  config = setIni(config, 'MemoryCards', 'Slot1_Filename', basename(device || card));
+  config = setIni(config, 'MemoryCards', 'Slot1_Enable', String(!!device));
+  config = setIni(config, 'MemoryCards', 'Slot2_Enable', 'false');
+  writeFileSync(ini, config);
+  rmSync(log, {force: true});
+  instance('launch', '--elf', elf);
+  let text = '';
+  try {
+    const deadline = Date.now() + 35000;
+    while (Date.now() < deadline) {
+      await delay(250);
+      if (!existsSync(log)) continue;
+      text = readFileSync(log, 'utf8');
+      if (/P2E ERROR/.test(text)) break;
+      // The VM flushes folder cards to the host after the guest sees success.
+      if (/P2E heartbeat frame=120 /.test(text) &&
+          (!text.includes('P2E save slot=1 status=1') || text.includes('FolderMcd: Done!'))) break;
+    }
+  } finally {
+    instance('stop');
+    writeFileSync(join(root, label + '.log'), text);
+  }
+  console.log(label, ...(text.match(/(?:P2E (?:save|load|ERROR|scripts|card)|Crystal) .+/g) ?? []));
+  assert.doesNotMatch(text, /P2E (ERROR|scripts unresolved|card service unavailable)/);
+  if (save === OK) assert.match(text, /FolderMcd: Done!/);
+  assert.match(text, /P2E heartbeat frame=120 updates=\d+ dropped=0 pad=1 /);
+  const expected = ['P2E load slot=1 status=' + load,
+    'Crystal cave scene=1 score=' + score + ' depth=' + (-9 * score / 37)];
+  if (save) expected.push('Crystal timer score=' + (score + 37) + ' depth=' + (-9 * (score / 37 + 1)),
+                          'P2E save slot=1 status=' + save);
+  assert.deepEqual(text.match(/(?:P2E (?:save|load)|Crystal) .+/g), expected);
+  // Frame zero and each synchronous request are excluded from the first window.
+  assert(text.includes('P2E perf v=1 frame=' + (save ? 62 : 61) + ' scene=1 frames=60 '));
+}
+
+try {
+  writeFileSync(join(card, '_pcsx2_superblock'), superblock());
+  await run('fresh', EMPTY, 0, OK);
+  const older = readFileSync(first);
+  assert.equal(older.length, 288);
+  assert(!existsSync(second));
+  const info = readFileSync(join(dir, 'icon.sys'));
+  assert.equal(info.length, 964);
+  assert.equal(info.toString('ascii', 0, 4), 'PS2D');
+  const title = new TextDecoder('shift_jis').decode(info.subarray(192, 260)).split('\0')[0];
+  assert.equal(title.normalize('NFKC'), 'Crystal Run 2');
+  const icon = readFileSync(join(dir, 'crystal.icn'));
+  for (const offset of [260, 324, 388])
+    assert.equal(info.toString('ascii', offset, offset + 64).split('\0')[0], 'crystal.icn');
+  assert.equal(icon.readUInt32LE(0), 0x10000);
+  assert.equal(icon.readUInt32LE(16), 24);
+  assert.equal(icon.readUInt16LE(icon.length - 4), 128 * 128);
+  // Customize the background and one vertex colour. Later saves must leave
+  // the two browser files alone, even when they differ from the defaults.
+  info[16] ^= 1;
+  icon[40] ^= 1;
+  writeFileSync(join(dir, 'icon.sys'), info);
+  writeFileSync(join(dir, 'crystal.icn'), icon);
+  await run('restart', OK, 37, OK);
+  assert.deepEqual(readFileSync(join(dir, 'icon.sys')), info);
+  assert.deepEqual(readFileSync(join(dir, 'crystal.icn')), icon);
+  assert.deepEqual(readFileSync(first), older);
+  const newer = readFileSync(second);
+  assert.equal(newer.length, older.length);
+  console.log(basename(dir), readdirSync(dir).join(' '));
+  // Re-cook with collection disabled so inspecting a save cannot repair it.
+  const scene = join(project, 'scenes/cave.p2scene');
+  const cave = JSON.parse(readFileSync(scene, 'utf8'));
+  cave.entities[0].components.script.params[0] = 0;
+  writeFileSync(scene, JSON.stringify(cave));
+  cookGame();
+  await run('latest', OK, 74);
+  newer[40] ^= 1;
+  writeFileSync(second, newer);
+  await run('fallback', OK, 37);
+  copyFileSync('tests/emulator/saves/scenes/cave.p2scene', scene);
+  cookGame();
+  await run('absent', NO_DEVICE, 0, NO_DEVICE, null);
+  writeFileSync(blank, Buffer.alloc(8192 * 1056, 0xff), {flag: 'wx'});
+  try {
+    await run('unformatted', NO_DEVICE, 0, NO_DEVICE, blank);
+    assert(readFileSync(blank).equals(Buffer.alloc(8192 * 1056, 0xff)));
+  } finally {
+    rmSync(blank);
+  }
+  const full = mkdtempSync(join(cards, 'p2e-full-'));
+  try {
+    writeFileSync(join(full, '_pcsx2_superblock'), superblock());
+    const filler = join(full, 'fill-' + id);
+    mkdirSync(filler);
+    // PCSX2 exposes 7,999 data clusters on an 8 MiB folder card. Leave
+    // room for the root and filler directory, too little for a new save.
+    writeFileSync(join(filler, 'data.bin'), Buffer.alloc(7992 * 1024));
+    await run('full', EMPTY, 0, FULL, full);
+    assert(!existsSync(join(full, basename(dir))));
+  } finally {
+    rmSync(full, {recursive: true, force: true});
+  }
+  // Simulate an interrupted initial setup. A retry also replaces the
+  // damaged save, keeping the good copy and rebuilding both browser files.
+  writeFileSync(join(dir, 'icon.sys'), info.subarray(0, 32));
+  rmSync(join(dir, 'crystal.icn'));
+  await run('repair', OK, 37, OK);
+  info[16] ^= 1;
+  icon[40] ^= 1;
+  assert.deepEqual(readFileSync(join(dir, 'icon.sys')), info);
+  assert.deepEqual(readFileSync(join(dir, 'crystal.icn')), icon);
+  // A directory occupying the next file's name must not be overwritten.
+  rmSync(second);
+  mkdirSync(second);
+  writeFileSync(join(second, 'keep'), 'occupied');
+  await run('blocked', OK, 37, IO_ERROR);
+  assert.deepEqual(readFileSync(first), older);
+  assert.equal(readFileSync(join(second, 'keep'), 'utf8'), 'occupied');
+  console.log('PASS saves, reload, recovery, browser files and card errors');
+} finally {
+  writeFileSync(ini, original);
+  rmSync(card, {recursive: true, force: true});
+}

@@ -54,13 +54,44 @@ SDK implementation checks. Model-specific oscillator variation is unverified.
   four-step cap. Test counter wrap explicitly. The game counts updates,
   discarded steps and presents using the SDK's 64-bit system timer.
 
+## Memory card saves
+
+The game uses console slot 1, port 0 and subslot 0 in
+[libmc](https://github.com/ps2dev/ps2sdk/blob/master/ee/rpc/memorycard/include/libmc.h).
+The homebrew directory is `mc0:/P2E-XXXXXXXX`. The eight uppercase hexadecimal
+digits encode the full PAK `game_id`. An application prefix avoids claiming a
+licensed regional game serial. The name is short, contains no user-provided
+path characters and stays stable across a title change when the project ID
+is fixed. Projects sharing an ID share saves.
+
+The PS2Build `mc` library talks to the ROM's MCSERV. The boot code loads
+SIO2MAN once for pads and cards and reuses MCMAN when booting from a card.
+MCSERV starts after the PAK, pad and audio initialization. A service failure
+disables saves. Card detection happens on demand, with no formatting or
+automatic writes. The driver checks submission, completion, byte counts and
+close results. Missing files read as empty. Missing, unusable or unformatted
+cards report `NO_DEVICE`, insufficient space reports `FULL`, and other RPC
+or file failures report `IO_ERROR`. A card command waits for the ROM service
+to complete. A hung IOP has no independent watchdog.
+
+The first write creates `icon.sys` and `crystal.icn` with the directory.
+The [ICN](https://www.psdevwiki.com/ps2/ICN_Files) is an original faceted
+crystal with a single shape and a solid white RLE texture. The browser title
+uses full-width Shift-JIS letters, digits and common ASCII punctuation,
+wrapping at 16 characters. Other characters display as question marks.
+The driver writes the model first and `icon.sys` last. A missing or short
+`icon.sys` on a later save triggers a retry of interrupted setup. A full-size
+header leaves both browser files untouched. The shared runtime handles the
+two copies per slot, checksums and verification.
+
 ## I/O choices for subsequent milestones
 
 [SIF and IOP](https://ps2build.dev/guide/architecture/ee-iop-sif) connect EE
 clients to resident services. Load only the selected device stack. Keep
 argument and data buffers alive through async completion and test boot-path
 restoration after reset. The runtime opens a sibling `GAME.PAK` using the SDK
-working directory. Only `host:` in PCSX2 has been exercised.
+working directory or the removable device's launch directory. See the
+[boot cases](HARDWARE_VALIDATION.md) for the PCSX2 coverage.
 
 | Use | Candidate stack | Required checks |
 |---|---|---|

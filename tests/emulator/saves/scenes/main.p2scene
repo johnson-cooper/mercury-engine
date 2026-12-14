@@ -1,0 +1,14 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Start",
+  "clearColor": [14, 28, 68, 255],
+  "entities": [{
+    "id": "0100000000000001",
+    "name": "Continue",
+    "components": {
+      "transform2d": {},
+      "script": {"behaviour": "resume", "scene": "scenes/cave.p2scene"}
+    }
+  }]
+}

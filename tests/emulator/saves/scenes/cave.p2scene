@@ -1,0 +1,15 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Cave",
+  "clearColor": [15, 91, 105, 255],
+  "entities": [{
+    "id": "0200000000000001",
+    "name": "Crystal",
+    "components": {
+      "transform2d": {"position": [320, 224]},
+      "spriteRenderer": {"texture": "0000000000000003", "size": [64, 64]},
+      "script": {"behaviour": "checkpoint", "params": [37, -9, 0, 0]}
+    }
+  }]
+}
