@@ -407,7 +407,10 @@ void toolbar(Editor& e)
         ImGui::Checkbox("640x448", &e.nativeResolution);
         if (e.playing) {
             ImGui::SameLine();
-            ImGui::TextDisabled("Arrows/WASD move, Space jumps, Esc stops");
+            const P2eWorld* world = e.preview.world();
+            ImGui::TextDisabled(world && world->scene->section[P2E_SEC_FPS_PLAYER].count
+                                    ? "WASD move, arrows look, Space jumps, E uses, Esc stops"
+                                    : "Arrows/WASD move, Space jumps, Esc stops");
         }
         return;
     }
