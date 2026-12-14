@@ -16,8 +16,15 @@ class BuildManager {
 public:
     using Log = std::function<void(const std::string&)>;
 
+    // Where to write a finished game. Without a destination the build is run in PCSX2.
+    struct Export {
+        std::filesystem::path destination; // a folder, or the ISO file
+        bool iso = false;
+    };
+
     // Throws if the scene does not cook or files cannot be staged.
-    void start(const Project& project, const Scene& scene, const std::string& scenePath, const std::filesystem::path& pcsx2, const Log& log);
+    void start(const Project& project, const Scene& scene, const std::string& scenePath, const std::filesystem::path& pcsx2, const Log& log,
+               const Export& to = {});
     void poll(const Log& log);
     void cancel(const Log& log);
     void shutdown(); // stops a running build; leaves the emulator alone
@@ -28,18 +35,21 @@ public:
     unsigned launches() const { return launches_; }
     std::filesystem::path emulatorLog() const;
 
-    // Folder holding runtime/: $P2E_ENGINE_ROOT, else the source tree this was built from.
+    // Folder holding runtime/: $P2E_ENGINE_ROOT, else the program's own folder (a
+    // packaged editor), else the source tree this was built from.
     static std::filesystem::path engineRoot();
     // $P2E_PCSX2, else the saved setting, else this checkout's private instance. Empty if none.
     static std::filesystem::path findPcsx2(const std::filesystem::path& saved);
 
 private:
     void launch(const Log& log);
+    bool package(const Log& log);
 
     SDL_Process* build_ = nullptr;
     SDL_Process* emulator_ = nullptr; // only ever a process this object started
     std::filesystem::path stage_, out_, pcsx2_;
-    std::string pending_;
+    std::string pending_, title_;
+    Export export_;
     bool succeeded_ = false;
     unsigned launches_ = 0;
 };

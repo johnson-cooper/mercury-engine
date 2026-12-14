@@ -538,7 +538,7 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
 
 void drawViewport(Editor& e, float dt)
 {
-    ImGui::Begin("Viewport");
+    ImGui::Begin("Viewport", &e.ui.show[kViewport]);
     toolbar(e);
     if (e.playing) step(e, dt);
 

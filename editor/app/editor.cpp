@@ -44,6 +44,11 @@ void showDialog(Editor& e, DialogKind kind)
     } else if (kind == DialogKind::Report) {
         static const SDL_DialogFileFilter filters[] = {{"Reports and logs", "txt;log"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
+    } else if (kind == DialogKind::ExportFolder) {
+        SDL_ShowOpenFolderDialog(dialogCallback, request, e.window, nullptr, false);
+    } else if (kind == DialogKind::ExportIso) {
+        static const SDL_DialogFileFilter filters[] = {{"ISO image", "iso"}};
+        SDL_ShowSaveFileDialog(dialogCallback, request, e.window, filters, 1, nullptr);
     } else if (kind == DialogKind::Pcsx2) {
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
     } else {
@@ -181,27 +186,25 @@ void menuBar(Editor& e)
     if (ImGui::BeginMenu("Build", e.open)) {
         if (ImGui::MenuItem("Build and Run in PCSX2", "F5", false, !e.build.busy())) e.buildAndRun();
         if (ImGui::MenuItem("Cancel build", nullptr, false, e.build.busy())) e.build.cancel([&e](const std::string& l) { e.log(l); });
+        ImGui::Separator();
+        if (ImGui::MenuItem("Export game folder...", nullptr, false, !e.build.busy())) e.exportDialog(false);
+        if (ImGui::MenuItem("Export ISO image...", nullptr, false, !e.build.busy())) e.exportDialog(true);
         if (ImGui::MenuItem("Export cooked data (GAME.PAK)")) e.exportPak();
         ImGui::Separator();
         if (ImGui::MenuItem("Set PCSX2 executable...")) showDialog(e, DialogKind::Pcsx2);
         ImGui::EndMenu();
     }
+    bool askLayoutName = false;
     if (ImGui::BeginMenu("View")) {
-        if (ImGui::MenuItem("Dark theme")) ImGui::StyleColorsDark();
-        if (ImGui::MenuItem("Light theme")) ImGui::StyleColorsLight();
+        viewMenu(e, askLayoutName);
         ImGui::EndMenu();
     }
     if (e.open) {
         ImGui::Separator();
-        if (ImGui::MenuItem(e.playing ? "Stop" : "Play")) e.setPlaying(!e.playing);
-        ImGui::BeginDisabled(e.build.busy());
-        if (ImGui::MenuItem(e.build.busy() ? "Building..." : "Build and Run")) e.buildAndRun();
-        ImGui::EndDisabled();
-        ImGui::Separator();
-        ImGui::Text("%s - %s", e.doc.project.name.c_str(), e.doc.scenePath.c_str());
-        if (e.doc.dirty()) ImGui::TextUnformatted("(unsaved)");
+        ImGui::TextDisabled("%s", e.doc.project.name.c_str());
     }
     ImGui::EndMainMenuBar();
+    layoutNamePopup(e, askLayoutName);
 
     static std::string sceneName;
     if (askName) {
@@ -280,7 +283,7 @@ bool matches(const std::string& name, const std::string& filter)
 
 void hierarchy(Editor& e)
 {
-    ImGui::Begin("Hierarchy");
+    ImGui::Begin("Hierarchy", &e.ui.show[kHierarchy]);
     static std::string filter;
     if (ImGui::Button("Add")) ImGui::OpenPopup("add");
     if (ImGui::BeginPopup("add")) {
@@ -401,7 +404,7 @@ void hierarchy(Editor& e)
 
 void assets(Editor& e)
 {
-    ImGui::Begin("Assets");
+    ImGui::Begin("Assets", &e.ui.show[kAssets]);
     static std::string filter;
     if (ImGui::Button("Import...")) showDialog(e, DialogKind::ImportAsset);
     ImGui::SameLine();
@@ -458,33 +461,13 @@ void assets(Editor& e)
 
 void consolePanel(Editor& e)
 {
-    ImGui::Begin("Console");
+    ImGui::Begin("Console", &e.ui.show[kConsole]);
     if (ImGui::SmallButton("Clear")) e.console.clear();
     ImGui::BeginChild("lines");
     for (const auto& line : e.console) ImGui::TextWrapped("%s", line.c_str());
     if (ImGui::GetScrollY() >= ImGui::GetScrollMaxY()) ImGui::SetScrollHereY(1.0f);
     ImGui::EndChild();
     ImGui::End();
-}
-
-void buildDefaultLayout(ImGuiID dockspace)
-{
-    ImGui::DockBuilderRemoveNode(dockspace);
-    ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
-    ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->WorkSize);
-    ImGuiID center = dockspace;
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.34f, nullptr, &center);
-    const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
-    const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.30f, nullptr, &center);
-    ImGuiID bottomRight = 0, bottomLeft = 0;
-    ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 0.45f, &bottomRight, &bottomLeft);
-    ImGui::DockBuilderDockWindow("Hierarchy", left);
-    ImGui::DockBuilderDockWindow("Viewport", center);
-    ImGui::DockBuilderDockWindow("Inspector", right);
-    ImGui::DockBuilderDockWindow("Assets", bottomLeft);
-    ImGui::DockBuilderDockWindow("Console", bottomLeft);
-    ImGui::DockBuilderDockWindow("PS2 Budget", bottomRight);
-    ImGui::DockBuilderFinish(dockspace);
 }
 
 void popups(Editor& e)
@@ -886,6 +869,76 @@ void Editor::buildAndRun()
     }
 }
 
+void Editor::exportDialog(bool iso) { showDialog(*this, iso ? DialogKind::ExportIso : DialogKind::ExportFolder); }
+
+void Editor::exportGame(const fs::path& destination, bool iso)
+{
+    if (!open || build.busy()) return;
+    const auto report = [this](const std::string& line) { log(line); };
+    try {
+        save(); // the build must match what is on disk
+        if (doc.dirty()) return;
+        fs::path to = destination;
+        if (iso && to.extension().empty()) to += ".iso";
+        build.start(doc.project, doc.scene, doc.scenePath, {}, report, {to, iso});
+    } catch (const std::exception& error) {
+        log(std::string("Export failed: ") + error.what());
+    }
+}
+
+void Editor::setTheme(Theme theme)
+{
+    ui.theme = theme;
+    applyTheme(theme, scale);
+    saveUi();
+}
+
+void Editor::saveUi()
+{
+    try {
+        saveUiSettings(prefDir, ui);
+    } catch (const std::exception& error) {
+        log(std::string("Could not save the interface settings: ") + error.what());
+    }
+}
+
+void Editor::storeLayout(const std::string& name)
+{
+    try {
+        saveLayout(prefDir, name, ui.show);
+        ui.layout = name;
+        saveUi();
+        log("Saved the layout \"" + name + "\".");
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+void Editor::removeLayout(const std::string& name)
+{
+    try {
+        deleteLayout(prefDir, name);
+        if (ui.layout == name) ui.layout = "Custom";
+        saveUi();
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+void Editor::beforeFrame()
+{
+    if (applyLayoutName.empty()) return;
+    const std::string name = std::move(applyLayoutName);
+    applyLayoutName.clear();
+    try {
+        loadLayout(prefDir, name, ui.show);
+        ui.layout = name;
+        saveUi();
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
 void Editor::guarded(std::function<void()> action)
 {
     doc.commit();
@@ -913,6 +966,8 @@ void Editor::frame(float dt)
         if (kind == DialogKind::OpenProject) openProject(fromUtf8(path));
         if (kind == DialogKind::ImportAsset) importAsset(fromUtf8(path));
         if (kind == DialogKind::Report) openReport(fromUtf8(path));
+        if (kind == DialogKind::ExportFolder) exportGame(fromUtf8(path), false);
+        if (kind == DialogKind::ExportIso) exportGame(fromUtf8(path), true);
         if (kind == DialogKind::Pcsx2 && !prefDir.empty()) {
             try {
                 writeFileAtomic(prefDir / "pcsx2.txt", path);
@@ -936,14 +991,25 @@ void Editor::frame(float dt)
     }
     shortcuts(*this);
 
+    mainToolbar(*this);
+    statusBar(*this);
     const ImGuiID dockspace = ImGui::GetID("dock");
-    if (!ImGui::DockBuilderGetNode(dockspace)) buildDefaultLayout(dockspace);
+    if (applyPreset) {
+        buildLayout(dockspace, *applyPreset, ui.show);
+        ui.layout = presetName(*applyPreset);
+        applyPreset.reset();
+        saveUi();
+    } else if (!ImGui::DockBuilderGetNode(dockspace)) {
+        buildLayout(dockspace, LayoutPreset::Default, ui.show);
+    }
     ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
 
-    hierarchy(*this);
-    drawInspector(*this);
-    assets(*this);
-    consolePanel(*this);
+    bool shown[kPanelCount];
+    std::copy(std::begin(ui.show), std::end(ui.show), shown);
+    if (ui.show[kHierarchy]) hierarchy(*this);
+    if (ui.show[kInspector]) drawInspector(*this);
+    if (ui.show[kAssets]) assets(*this);
+    if (ui.show[kConsole]) consolePanel(*this);
 
     // Recook before drawing, so the viewport and budget reflect this frame's edits.
     if (cookedRevision != doc.revision()) {
@@ -974,10 +1040,13 @@ void Editor::frame(float dt)
         }
         lastError = error;
     }
-    drawViewport(*this, dt);
+    if (ui.show[kViewport]) drawViewport(*this, dt);
+    else if (playing) setPlaying(false); // the game is stepped by the viewport
     followGame();
-    drawBudget(*this);
+    if (ui.show[kBudget]) drawBudget(*this);
     popups(*this);
+    // A panel closed with its own button is remembered.
+    if (!std::equal(std::begin(shown), std::end(shown), ui.show)) saveUi();
 
     if (!ImGui::IsAnyItemActive()) doc.commit();
 }

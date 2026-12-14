@@ -4,6 +4,8 @@
 //            [--scene scenes/name.p2scene]
 // p2e_editor project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
+// p2e_editor project.p2proj --export folder-or-file.iso   build, write the game, exit
+// [--theme graphite|midnight|light|contrast] [--layout default|outliner|viewport|profiling]
 // UI checks without touching the real mouse, combined with --screenshot:
 //   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
 #include <array>
@@ -66,6 +68,9 @@ int main(int argc, char** argv)
     const char* sceneArg = nullptr;
     bool game = false, play = false, buildOnce = false, saveAfter = false;
     const char* tool = nullptr;
+    const char* themeArg = nullptr;
+    const char* layoutArg = nullptr;
+    const char* exportArg = nullptr;
     int brush = 0, undo = 0, capture = 0;
     std::vector<std::array<float, 4>> drags;
     for (int i = 1; i < argc; i++) {
@@ -76,6 +81,9 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--game")) game = true;
         else if (!std::strcmp(argv[i], "--play")) play = true;
         else if (!std::strcmp(argv[i], "--build")) buildOnce = true;
+        else if (!std::strcmp(argv[i], "--export") && i + 1 < argc) exportArg = argv[++i];
+        else if (!std::strcmp(argv[i], "--theme") && i + 1 < argc) themeArg = argv[++i];
+        else if (!std::strcmp(argv[i], "--layout") && i + 1 < argc) layoutArg = argv[++i];
         else if (!std::strcmp(argv[i], "--save")) saveAfter = true;
         else if (!std::strcmp(argv[i], "--tool") && i + 1 < argc) tool = argv[++i];
         else if (!std::strcmp(argv[i], "--brush") && i + 1 < argc) brush = std::atoi(argv[++i]);
@@ -117,15 +125,14 @@ int main(int argc, char** argv)
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
-    ImGui::StyleColorsDark();
-    ImGui::GetStyle().ScaleAllSizes(dpi);
-    ImGui::GetStyle().FontScaleDpi = dpi;
+    p2e::loadEditorFont();
     ImGui_ImplSDL3_InitForOpenGL(window, context);
     ImGui_ImplOpenGL3_Init("#version 330 core");
 
     static p2e::Editor editor;
     editor.window = window;
     static std::string iniPath;
+    if (exportArg) buildOnce = true;
     if (screenshot || buildOnce) {
         io.IniFilename = nullptr; // reproducible layout
     } else if (char* pref = SDL_GetPrefPath("p2e", "editor")) {
@@ -135,7 +142,12 @@ int main(int argc, char** argv)
         iniPath.assign(ini.begin(), ini.end());
         io.IniFilename = iniPath.c_str();
         editor.loadRecent();
+        editor.ui = p2e::loadUiSettings(editor.prefDir);
     }
+    editor.scale = dpi;
+    if (themeArg) editor.ui.theme = p2e::themeFromKey(themeArg);
+    if (p2e::LayoutPreset preset{}; layoutArg && p2e::presetFromKey(layoutArg, preset)) editor.applyPreset = preset;
+    p2e::applyTheme(editor.ui.theme, dpi);
     if (!editor.renderer.init()) {
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Editor", "Could not initialise the renderer.", window);
         return 1;
@@ -159,8 +171,13 @@ int main(int argc, char** argv)
         if (!editor.open) return 1;
         const auto report = [](const std::string& line) { editor.log(line); };
         try {
+            p2e::BuildManager::Export to;
+            if (exportArg) {
+                to.destination = fs::path(std::u8string(reinterpret_cast<const char8_t*>(exportArg)));
+                to.iso = to.destination.extension() == ".iso";
+            }
             editor.build.start(editor.doc.project, editor.doc.scene, editor.doc.scenePath,
-                               p2e::BuildManager::findPcsx2(editor.pcsx2Setting()), report);
+                               p2e::BuildManager::findPcsx2(editor.pcsx2Setting()), report, to);
         } catch (const std::exception& error) {
             editor.log(error.what());
             return 1;
@@ -194,6 +211,7 @@ int main(int argc, char** argv)
             }
         }
 
+        editor.beforeFrame();
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
         if (screenshot) gesturesDone = dragEvents(drags, frames);
@@ -209,7 +227,8 @@ int main(int argc, char** argv)
         int w = 0, h = 0;
         SDL_GetWindowSizeInPixels(window, &w, &h);
         glViewport(0, 0, w, h);
-        glClearColor(0.08f, 0.08f, 0.09f, 1.0f);
+        const ImVec4 clear = ImGui::GetStyleColorVec4(ImGuiCol_DockingEmptyBg);
+        glClearColor(clear.x, clear.y, clear.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (buildOnce && !editor.build.busy()) {

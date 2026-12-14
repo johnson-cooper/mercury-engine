@@ -47,11 +47,14 @@ add_executable(p2e_editor
   app/main.cpp
   app/budget_panel.cpp
   app/build.cpp
+  app/chrome.cpp
   app/editor.cpp
   app/inspector.cpp
+  app/layout.cpp
   app/play.cpp
   app/scripts.cpp
   app/stb_write.cpp
+  app/theme.cpp
   viewport/renderer.cpp
   viewport/viewport.cpp)
 target_include_directories(p2e_editor PRIVATE viewport)
@@ -60,7 +63,16 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" P2E_SOURCE_PATH)
 target_compile_definitions(p2e_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}" P2E_CMAKE_COMMAND="${CMAKE_COMMAND}")
 target_include_directories(p2e_editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(p2e_editor PRIVATE p2e_document p2e_imgui)
+# The interface font (Apache-2.0) ships with Dear ImGui; it sits beside the program.
+add_custom_command(TARGET p2e_editor POST_BUILD
+  COMMAND ${CMAKE_COMMAND} -E copy_if_different ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf
+          $<TARGET_FILE_DIR:p2e_editor>/fonts/Roboto-Medium.ttf
+  VERBATIM)
 
 add_executable(p2e_document_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_document.cpp)
 target_link_libraries(p2e_document_tests PRIVATE p2e_document)
 add_test(NAME document COMMAND p2e_document_tests)
+
+add_executable(p2e_ui_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_ui.cpp app/layout.cpp app/theme.cpp)
+target_link_libraries(p2e_ui_tests PRIVATE p2e_document p2e_imgui)
+add_test(NAME ui COMMAND p2e_ui_tests)

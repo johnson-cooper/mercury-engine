@@ -3,6 +3,8 @@
 #include <stdexcept>
 #include <vector>
 
+#include "package.hpp"
+
 namespace fs = std::filesystem;
 
 namespace p2e {
@@ -59,6 +61,11 @@ SDL_Process* spawn(const std::vector<std::string>& args, const fs::path& cwd, bo
 fs::path BuildManager::engineRoot()
 {
     if (const char* env = SDL_getenv("P2E_ENGINE_ROOT")) return fs::path(env);
+    if (const char* base = SDL_GetBasePath()) {
+        const fs::path beside(reinterpret_cast<const char8_t*>(base));
+        std::error_code ec;
+        if (fs::is_directory(beside / "runtime" / "ps2", ec)) return beside;
+    }
     return fs::path(P2E_SOURCE_DIR);
 }
 
@@ -70,9 +77,12 @@ fs::path BuildManager::findPcsx2(const fs::path& saved)
     return fs::exists(instance) ? instance : fs::path();
 }
 
-void BuildManager::start(const Project& project, const Scene& scene, const std::string& scenePath, const fs::path& pcsx2, const Log& log)
+void BuildManager::start(const Project& project, const Scene& scene, const std::string& scenePath, const fs::path& pcsx2, const Log& log,
+                         const Export& to)
 {
     if (busy()) return;
+    export_ = to;
+    title_ = project.name;
     succeeded_ = false;
     pending_.clear();
     pcsx2_ = pcsx2;
@@ -136,9 +146,29 @@ void BuildManager::poll(const Log& log)
         log("Build FAILED: cannot copy the ELF: " + ec.message());
         return;
     }
-    succeeded_ = true;
-    log("Exported " + utf8(out_ / "game.elf") + " and GAME.PAK.");
-    launch(log);
+    log("Built " + utf8(out_ / "game.elf") + " and GAME.PAK.");
+    if (export_.destination.empty()) {
+        succeeded_ = true;
+        launch(log);
+    } else {
+        succeeded_ = package(log);
+    }
+}
+
+bool BuildManager::package(const Log& log)
+{
+    try {
+        const GamePackage game{out_ / "game.elf", out_ / "GAME.PAK", title_, findSdkNotices()};
+        if (game.notices.empty())
+            log("warning: PS2Build's license files were not found; add the PS2SDK notices yourself before sharing the game.");
+        if (export_.iso) exportIso(game, export_.destination);
+        else exportFolder(game, export_.destination);
+        log("Exported " + utf8(export_.destination));
+        return true;
+    } catch (const std::exception& error) {
+        log(std::string("Export FAILED: ") + error.what());
+        return false;
+    }
 }
 
 fs::path BuildManager::emulatorLog() const

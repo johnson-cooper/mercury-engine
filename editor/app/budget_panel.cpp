@@ -334,7 +334,7 @@ void targets(Editor& e)
 
 void drawBudget(Editor& e)
 {
-    ImGui::Begin("PS2 Budget");
+    ImGui::Begin("PS2 Budget", &e.ui.show[kBudget]);
     if (!e.budget || !e.preview.pak()) {
         ImGui::TextUnformatted("Unavailable: the scene does not cook.");
         ImGui::End();

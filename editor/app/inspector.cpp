@@ -449,7 +449,7 @@ bool assetCombo(Editor& e, const char* label, AssetType type, Id& value, bool op
 
 void drawInspector(Editor& e)
 {
-    ImGui::Begin("Inspector");
+    ImGui::Begin("Inspector", &e.ui.show[kInspector]);
     Entity* entity = e.doc.scene.find(e.selected);
     bool changed = false;
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7);

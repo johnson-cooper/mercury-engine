@@ -4,7 +4,10 @@
 |---|---|
 | `editor/app/document.*` | Open project and scene, hierarchy operations, undo/redo, autosave. No UI |
 | `editor/app/editor.*` | Panels, menus, project manager, preview lifecycle |
-| `editor/app/build.*` | Cook, stage, PS2Build, launch PCSX2. Polled, never blocks |
+| `editor/app/chrome.cpp` | View menu, toolbar, status bar |
+| `editor/app/theme.*` | Colour themes, metrics, interface font |
+| `editor/app/layout.*` | Built-in and saved window layouts, interface settings |
+| `editor/app/build.*` | Cook, stage, PS2Build, then launch PCSX2 or write a game folder or ISO. Polled, never blocks |
 | `editor/app/main.cpp` | SDL window, ImGui setup, event loop, automation flags |
 | `editor/viewport/*` | GL backend of `P2eRenderer`, orbit camera, picking, gizmos |
 
@@ -14,10 +17,21 @@
   code yet; isolate in a separate process before adding it.
 - **Recook** happens when the document revision changes. A failed cook keeps the last good
   preview and logs the reason.
-- **Settings** (recent projects, layout, PCSX2 path) live in the SDL preference folder, never
-  in the project.
-- **Automation:** `p2e_editor <proj> --screenshot out.png [--game] [--select name]`,
-  `p2e_editor <proj> --build`.
+- **Settings** (recent projects, theme, panels, layouts, PCSX2 path) live in the SDL preference
+  folder, never in the project.
+- **Automation:** `p2e_editor <proj> --screenshot out.png [--game] [--select name]
+  [--theme name] [--layout name]`, `p2e_editor <proj> --build`,
+  `p2e_editor <proj> --export <folder or file.iso>`.
+
+## Themes and layouts
+
+View > Theme: Graphite (default, dark), Midnight, Light, High contrast. The font is Roboto
+Medium from `fonts/` beside the program.
+
+View > Layout (also at the right of the toolbar): Default, Outliner right, Large viewport,
+Profiling, and layouts saved with "Save layout as...". Panels can be dragged to dock anywhere,
+closed, and reopened from the View menu. The toolbar and status bar can be hidden. The status
+bar shows the latest console line and the GS, SPU2 and PAK totals against their limits.
 
 ## Build
 
@@ -27,8 +41,8 @@ cmake --build build --config Debug
 ctest --test-dir build -C Debug
 ```
 
-`runtime/` is located from the source tree the editor was built in, or `P2E_ENGINE_ROOT`.
-Packaging a relocatable editor is Milestone 9.
+`runtime/` is `P2E_ENGINE_ROOT`, else the folder beside the program, else the source tree the
+editor was built in.
 
 ## Verified and not verified
 
@@ -37,6 +51,6 @@ and have **not** been compiled.
 
 ## Missing against the specification
 
-Prefabs, multi-select, 2D tile editor, material/animation/UI editors, asset thumbnails,
-rename/move/delete of assets, drag assets into the viewport, project templates and settings,
-light/camera visualisation, cancellable cooking on a worker thread.
+Multi-select, material/animation/UI editors, asset thumbnails, rename/move/delete of assets,
+drag assets into the viewport, project templates and settings, cancellable cooking on a
+worker thread. A plugin or extension API is planned in Milestone 10.

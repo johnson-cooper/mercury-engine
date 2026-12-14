@@ -14,6 +14,7 @@
 #include "build.hpp"
 #include "cook.hpp"
 #include "document.hpp"
+#include "layout.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
 #include "scripts.hpp"
@@ -65,7 +66,7 @@ struct FlatCamera {
 
 enum class Tool { Select, Paint, Erase, Rect };
 
-enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report };
+enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report, ExportFolder, ExportIso };
 
 enum class ProjectTemplate { Empty, Platformer, FirstPerson, Benchmark, Gameplay };
 
@@ -121,6 +122,16 @@ struct Editor {
     std::function<void()> afterUnsaved; // waiting for Save / Discard / Cancel
     bool askRecover = false;
 
+    UiSettings ui;
+    float scale = 1; // the display's content scale
+    std::optional<LayoutPreset> applyPreset;
+    std::string applyLayoutName; // a saved layout, loaded before the next frame
+    void setTheme(Theme theme);
+    void saveUi();
+    void storeLayout(const std::string& name);
+    void removeLayout(const std::string& name);
+    void beforeFrame(); // applies what may only change between frames
+
     void log(const std::string& line);
     void openProject(const std::filesystem::path& file);
     void newProject(const std::filesystem::path& folder, const std::string& name, ProjectTemplate kind);
@@ -132,6 +143,9 @@ struct Editor {
     void importAsset(const std::filesystem::path& file);
     void exportPak();
     void buildAndRun();
+    // Asks for a destination, then builds and writes the game there.
+    void exportDialog(bool iso);
+    void exportGame(const std::filesystem::path& destination, bool iso);
     void setPlaying(bool play);
     // Adds an entity where the current view can see it, and selects it.
     void addEntity(NewEntity kind, Id parent);
@@ -153,6 +167,10 @@ private:
     void followGame();
 };
 
+void viewMenu(Editor& editor, bool& askLayoutName);
+void layoutNamePopup(Editor& editor, bool open);
+void mainToolbar(Editor& editor);
+void statusBar(Editor& editor);
 void drawViewport(Editor& editor, float dt);
 void drawBudget(Editor& editor);
 void drawInspector(Editor& editor);

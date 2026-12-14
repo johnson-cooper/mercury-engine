@@ -7,6 +7,7 @@ Fetched at configure time; not stored in this repository. License texts are in e
 | [SDL](https://github.com/libsdl-org/SDL) | release-3.4.22, `4efb4a0d` | Zlib | Editor |
 | [Dear ImGui](https://github.com/ocornut/imgui) | v1.93.1-docking, `d0c9a5b2` | MIT | Editor |
 | [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) | `5b473bc3` | MIT | Editor |
+| Roboto Medium, by Christian Robertson (from Dear ImGui `misc/fonts`) | as Dear ImGui | Apache-2.0 | Editor interface font, copied beside the program |
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.12.0 | MIT | Cooker, editor |
 | [stb](https://github.com/nothings/stb) (`stb_image`, `stb_image_write`) | `21866938` | Public domain or MIT | Cooker, editor |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | v1.15, `360db1a9` | MIT | Cooker |
