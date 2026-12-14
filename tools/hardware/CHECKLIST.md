@@ -68,6 +68,13 @@ Play
 
 ## Memory and performance
 
+- [ ] With writable media and at least 72 KiB free, hold SELECT+START for
+      three seconds. Check that PERF SAVED appears once and clears.
+- [ ] Release and press again. Check that the game resumes and the new
+      P2EPERF.TXT beside GAME.PAK contains the build ID, ready and memory
+      lines, then up to 120 recent performance windows in order.
+- [ ] On a read-only device, check for PERF FAILED and continued play.
+
 The game prints `P2E mem`, `P2E heartbeat` and `P2E draw` lines once a second on
 the EE console. They are only visible with ps2link or a serial (EE SIO) cable.
 If captured, keep the whole log: heap and stack high-water, `scan_us`, `frame_us`

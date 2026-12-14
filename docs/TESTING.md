@@ -10,6 +10,8 @@
 | 3D picture | `node tests/emulator/compare.mjs <p2cook> <p2e_editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 13 viewpoints; VU1 against the EE path |
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |
+| PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents and excluded saves |
+| Indexed textures | `node tests/emulator/indexed.mjs <p2cook> <game.elf> <EE-only game.elf>` | T4 and T8 imported images, CLUT page accounting, exact viewport RGB comparison with CT32 on both paths |
 | Hardware | `docs/HARDWARE_VALIDATION.md` | Pending; needs a console |
 
 With MSVC, ASan executables need the compiler's `bin/Hostx64/x64` directory on `PATH`.

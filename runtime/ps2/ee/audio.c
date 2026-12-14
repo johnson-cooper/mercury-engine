@@ -1,4 +1,5 @@
 #include "audio.h"
+#include "profile.h"
 #include "../iop/audio_rpc.h"
 
 #include <kernel.h>
@@ -77,6 +78,30 @@ static void complete(void *arg)
     (void)arg;
     busy = 0;
 }
+
+#if P2E_PROFILE
+static unsigned free_reply[16] ALIGNED(64);
+static int requested;
+
+void audio_sample_iop(void)
+{
+    requested = 0;
+    if (!client.server || busy) return;
+    busy = 1;
+    if (sceSifCallRpc(&client, AUDIO_FREE, SIF_RPC_M_NOWAIT, NULL, 0, free_reply, 16,
+                      complete, NULL) < 0)
+        busy = 0;
+    else
+        requested = 1;
+}
+
+int audio_iop_free(unsigned *bytes)
+{
+    if (!requested || busy) return 0;
+    *bytes = *(volatile unsigned *)UNCACHED_SEG(free_reply);
+    return 1;
+}
+#endif
 
 static void submit(void)
 {

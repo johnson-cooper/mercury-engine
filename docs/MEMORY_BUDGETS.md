@@ -42,6 +42,14 @@ Sizes from the sources; PCSX2 runs of Relay Station on 2026-12-14.
 | VU1 micro | about 580 of 2,048 pairs | Checked at load |
 | GS textures, demo | 270,336 bytes of 1,327,104 | Whole pages per texture |
 
+## Profiler and palette storage
+
+The EE stores the last 120 performance lines in 69,120 bytes and three
+header lines in 960 bytes of BSS. The 60 sorted work samples take another
+240 bytes plus fixed accumulators. `P2E_PROFILE=0` removes these buffers.
+The T8 uploader reorders one 1,024-byte CLUT at a time on the stack and
+uses the existing GIF packet for transfers.
+
 ## Runtime memory line
 
 [memory.c](../runtime/ps2/ee/memory.c) prints one line at start-up and with each
@@ -131,18 +139,19 @@ surface costs 140 pages and Z16S costs 70.
 | Runtime, double CT32 + Z16S | 350 | 1,296 |
 | Alternative, double CT16 + Z16 | 210 | 2,416 |
 
-The loader charges every PAK texture, including inactive ones, at
-`8192 × ceil(width / 64) × ceil(height / 32)` bytes. It refuses a texture
-that would exceed the remaining 162 pages. Report this resident charge
-separately from raw pixel bytes in tooling.
+The renderer checks every texture in the PAK before uploading. The 162
+remaining pages cover `tex_bytes` (image pages) plus `clut_bytes` (all
+palette blocks rounded together to whole pages). Round each image up
+in both dimensions using the page shapes in `p2e/format.h`.
 
-A 512² CT32 map consumes 1,024 KiB, leaving only 272 KiB in the contract
-layout before other allocations. A second such texture cannot coexist.
-Later T8 at that size takes 256 KiB plus a 256-entry CT32 palette of
-1 KiB. T4 takes 128 KiB plus a 16-entry palette of 64 bytes that needs
-at least a block if allocated separately. Include CLUT layout, mip levels,
-temporary render targets and fragmentation. Reject impossible working sets
-during cooking and at load. Evict only unpinned completed resources.
+| Format | Page in texels | 512×512 image | CT32 palette blocks |
+|---|---|---:|---:|
+| CT32 | 64×32 | 1,024 KiB | 0 |
+| T8 | 128×64 | 256 KiB | 4 |
+| T4 | 128×128 | 128 KiB | 1 |
+
+One T4 palette occupies a single 256-byte block even though its 16 entries
+contain only 64 bytes. One through 32 blocks cost one 8 KiB page.
 
 ## Other domains
 

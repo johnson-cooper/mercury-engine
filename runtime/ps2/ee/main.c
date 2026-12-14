@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "boot.h"
 #include "memory.h"
+#include "profile.h"
 #include "renderer.h"
 
 #include <stdio.h>
@@ -108,7 +109,7 @@ static int poll_pad(P2eInput *input)
 int main(int argc, char **argv)
 {
     memory_init();
-    printf("P2E build %s\n", P2E_BUILD_ID);
+    profile_log(PROFILE_BUILD, "P2E build %s\n", P2E_BUILD_ID);
     const char *error = boot_start(argc, argv);
     if (error) fatal(error);
     P2ePak pak;
@@ -132,7 +133,7 @@ int main(int argc, char **argv)
     error = audio_init(&pak);
     if (error) fatal(error);
     audio_scene(&world);
-    printf("P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
+    profile_log(PROFILE_READY, "P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
 
     const MemoryBuffers buffers = {bytes, sizeof pak_data, used, sizeof arena};
@@ -146,6 +147,10 @@ int main(int argc, char **argv)
         int ready = poll_pad(&input);
         pending += start - previous;
         previous = start;
+#if P2E_PROFILE
+        int saving = ready && profile_pad(input.buttons);
+        if (saving) previous = GetTimerSystemTime(); // no catch-up for synchronous I/O
+#endif
         if (pending >= (MAX_STEPS + 1) * STEP_TICKS) {
             dropped += (unsigned)(pending / STEP_TICKS) - MAX_STEPS;
             pending = MAX_STEPS * STEP_TICKS + pending % STEP_TICKS;
@@ -155,12 +160,24 @@ int main(int argc, char **argv)
             pending -= STEP_TICKS;
             ++updates;
         }
+#if P2E_PROFILE
+        u64 audio_start = GetTimerSystemTime();
+#endif
         audio_update(&world); // before a scene change discards the events
+#if P2E_PROFILE
+        u64 audio = GetTimerSystemTime() - audio_start;
+#endif
         if (world.next_scene != P2E_NONE) {
             scene = world.next_scene;
             result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
             if (result != P2E_OK) fatal(p2e_result_string(result));
+#if P2E_PROFILE
+            audio_start = GetTimerSystemTime();
+#endif
             audio_scene(&world);
+#if P2E_PROFILE
+            audio += GetTimerSystemTime() - audio_start;
+#endif
             printf("P2E scene entry=%u frame=%u collected=%u/%u arena=%u heap=%u\n",
                    (unsigned)scene, frame, (unsigned)world.collected, (unsigned)world.collectibles,
                    (unsigned)p2e_world_memory(&pak, scene), heap_bytes());
@@ -170,8 +187,14 @@ int main(int argc, char **argv)
         u64 draw_start = GetTimerSystemTime();
         error = renderer_frame(&world, &stats);
         if (error) fatal(error);
+#if P2E_PROFILE
+        u64 end = GetTimerSystemTime();
+        profile_frame(frame, scene, end, draw_start - start - audio, audio, end - draw_start, &stats, saving);
+#endif
         if (frame % 60 == 0) {
+#if !P2E_PROFILE
             u64 end = GetTimerSystemTime();
+#endif
             u64 submit = end - draw_start - stats.finish_ticks - stats.vsync_ticks;
             printf("P2E draw frame=%u scene=%u collected=%u/%u batches=%u binds=%u gif_qw=%u "
                    "update_us=%u submit_us=%u gs_wait_us=%u vsync_us=%u\n",

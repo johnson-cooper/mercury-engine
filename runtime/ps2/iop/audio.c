@@ -44,7 +44,9 @@ static void play(const Playback *batch)
 static void *dispatch(int command, void *data, int size)
 {
     static int result[4] __attribute__((aligned(16)));
-    if (command == AUDIO_PLAY && size == sizeof(Playback)) {
+    if (command == AUDIO_FREE) {
+        result[0] = QueryTotalFreeMemSize();
+    } else if (command == AUDIO_PLAY && size == sizeof(Playback)) {
         play(data);
         result[0] = 0;
     } else {
