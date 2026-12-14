@@ -31,9 +31,14 @@ FetchContent_Declare(json
 FetchContent_Declare(stb
   GIT_REPOSITORY https://github.com/nothings/stb.git
   GIT_TAG 21866938dc8288aec83f31bb02e655a0d3847cd7)
-FetchContent_MakeAvailable(json stb)
+FetchContent_Declare(cgltf
+  GIT_REPOSITORY https://github.com/jkuhlmann/cgltf.git
+  GIT_TAG 360db1a95480fe102ae9c69b27c5d101167ff5ba) # v1.15, MIT
+FetchContent_MakeAvailable(json stb cgltf)
 
 add_library(p2e_runtime STATIC
+  runtime/common/src/collision.c
+  runtime/common/src/fps.c
   runtime/common/src/math.c
   runtime/common/src/pak.c
   runtime/common/src/world.c)
@@ -44,12 +49,15 @@ endif()
 
 add_library(p2e_cooker STATIC
   tools/asset_cooker/audio.cpp
+  tools/asset_cooker/cgltf_impl.cpp
   tools/asset_cooker/cook.cpp
+  tools/asset_cooker/firstperson.cpp
+  tools/asset_cooker/mesh.cpp
   tools/asset_cooker/platformer.cpp
   tools/asset_cooker/project.cpp
   tools/asset_cooker/stb_impl.cpp)
 target_include_directories(p2e_cooker PUBLIC tools/asset_cooker)
-target_include_directories(p2e_cooker SYSTEM PRIVATE ${stb_SOURCE_DIR})
+target_include_directories(p2e_cooker SYSTEM PRIVATE ${stb_SOURCE_DIR} ${cgltf_SOURCE_DIR})
 target_link_libraries(p2e_cooker PUBLIC p2e_runtime PRIVATE nlohmann_json::nlohmann_json)
 
 add_executable(p2cook tools/asset_cooker/main.cpp)

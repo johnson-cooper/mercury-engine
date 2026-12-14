@@ -1,4 +1,4 @@
-/* Cooked data format, version 2. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 3. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -12,7 +12,8 @@
 #define P2E_TEXTURE_MAGIC P2E_FOURCC('P', '2', 'T', 'X')
 #define P2E_TILEMAP_MAGIC P2E_FOURCC('P', '2', 'T', 'M')
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
-#define P2E_FORMAT_VERSION 2u
+#define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
+#define P2E_FORMAT_VERSION 3u
 
 #define P2E_ALIGN 16u               /* every blob and vertex stream */
 #define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no sound" */
@@ -33,13 +34,19 @@
 #define P2E_MAX_PAK_BYTES (9u * 1024u * 1024u)
 /* SPU2 memory budget for all samples in a PAK (of 2 MiB; the rest is the driver's). */
 #define P2E_SPU_SAMPLE_BYTES (1536u * 1024u)
+/* Static collision: triangles in the world, indexed by a grid over x and z. */
+#define P2E_MAX_COLLISION_TRIANGLES 16384u
+#define P2E_MAX_COLLISION_GRID 128u
+#define P2E_MAX_COLLISION_INDICES 131072u
+#define P2E_MAX_COLLIDERS 64u /* moving boxes per scene */
 
 typedef enum P2eAssetType {
     P2E_ASSET_SCENE = 1,
     P2E_ASSET_MESH = 2,
     P2E_ASSET_TEXTURE = 3,
     P2E_ASSET_TILEMAP = 4,
-    P2E_ASSET_SOUND = 5
+    P2E_ASSET_SOUND = 5,
+    P2E_ASSET_COLLISION = 6
 } P2eAssetType;
 
 typedef struct P2ePakHeader {
@@ -53,14 +60,29 @@ typedef struct P2ePakEntry {
     uint32_t type, offset, size, reserved;
 } P2ePakEntry;
 
-/* Vertex streams are non-indexed triangle lists, 16 bytes per vertex:
- * position (x,y,z,1), texcoord (u,v,1,0), normal (x,y,z,0): 48 bytes per vertex
- * across three separate arrays. Unlit renderers may skip the normals. */
+/* Vertex streams are non-indexed triangle lists, counter-clockwise seen from the
+ * front. Position (x,y,z,1), texcoord (u,v,1,0) and normal (x,y,z,0) are 16 bytes
+ * per vertex. The optional colour stream is 4 bytes per vertex (255 is 1.0) and
+ * holds baked lighting; `color_offset` 0 means white. `batch_bounds_offset` is one
+ * bounding sphere (x,y,z,radius) per run of `batch_vertex_count` vertices, the
+ * last run possibly shorter. All offsets are P2E_ALIGN aligned. */
 typedef struct P2eMeshHeader {
     uint32_t magic, version, vertex_count, batch_vertex_count;
-    uint32_t position_offset, uv_offset, normal_offset, reserved;
+    uint32_t position_offset, uv_offset, normal_offset, color_offset;
+    uint32_t batch_bounds_offset, reserved[3];
     float bounds_center[3], bounds_radius;
 } P2eMeshHeader;
+
+/* `cell_offset` is uint32[columns*rows+1], the start of each cell's run in the
+ * uint16 index array at `index_offset`; cells are row major, rows along +z.
+ * A triangle is nine floats: corners a, b, c. */
+typedef struct P2eCollisionHeader {
+    uint32_t magic, version, triangle_count, triangle_offset;
+    uint32_t columns, rows;
+    float origin[2]; /* world x and z of the grid's lowest corner */
+    float cell_size;
+    uint32_t cell_offset, index_offset, index_count;
+} P2eCollisionHeader;
 
 /* GS pixel storage mode values. Only PSMCT32 is supported.
  * Alpha is GS-native: 128 is opaque. Rows run top to bottom, not swizzled. */
@@ -111,6 +133,9 @@ enum {
     P2E_SEC_MOVER,
     P2E_SEC_TEXT,
     P2E_SEC_DRAW,   /* uint32_t P2E_DRAW_ITEM values, back to front */
+    P2E_SEC_ENVIRONMENT, /* at most one */
+    P2E_SEC_FPS_PLAYER,  /* at most one, and not together with P2E_SEC_PLAYER */
+    P2E_SEC_COLLIDER,
     P2E_SEC_COUNT
 };
 
@@ -131,8 +156,8 @@ typedef struct P2eSceneHeader {
     int32_t camera_follow;  /* entity the 2D camera follows, or -1 */
     float camera_bounds[4]; /* min x, min y, max x, max y in canvas pixels; empty = unbounded */
     uint32_t music;         /* looping sound entry, or P2E_NONE */
+    uint32_t collision;     /* collision entry, or P2E_NONE */
     P2eSection section[P2E_SEC_COUNT];
-    uint32_t reserved[3];
 } P2eSceneHeader;
 
 #define P2E_ENTITY_ENABLED 1u
@@ -152,10 +177,32 @@ typedef struct P2eCamera {
     float fov_y, near_z, far_z; /* fov in radians */
 } P2eCamera;
 
+/* Material flags of a mesh instance. */
+#define P2E_MAT_LIT 1u          /* ambient and sun from the environment, per vertex */
+#define P2E_MAT_ALPHA_TEST 2u   /* discard texels less than half opaque */
+#define P2E_MAT_BLEND 4u        /* source over, no depth write, drawn after opaque */
+#define P2E_MAT_ADDITIVE 8u     /* source added, no depth write, drawn after opaque */
+#define P2E_MAT_DOUBLE_SIDED 16u /* otherwise back faces are not drawn */
+#define P2E_MAT_NO_FOG 32u
+
 typedef struct P2eMeshInstance {
     uint32_t entity, mesh, texture; /* mesh/texture are entry table indices */
     uint8_t color[4];               /* 255 is 1.0 */
+    uint32_t flags;                 /* P2E_MAT_* */
 } P2eMeshInstance;
+
+/* Vertex colour = colour stream * instance colour, and for P2E_MAT_LIT also
+ * * (ambient + sun_color * max(0, dot(world normal, sun_direction))), clamped.
+ * Fog is linear in view depth d: f = clamp((fog_end - d) / (fog_end - fog_start)),
+ * result = fog_color + (colour - fog_color) * f. fog_end <= fog_start is no fog.
+ * Additive meshes use black as their fog colour, so distance fades them out. */
+typedef struct P2eEnvironment {
+    float ambient[3];
+    float sun_direction[3]; /* unit vector towards the light */
+    float sun_color[3];
+    float fog_start, fog_end;
+    uint8_t fog_color[4];
+} P2eEnvironment;
 
 #define P2E_SCREEN_SPACE 1u /* ignores the 2D camera: HUD */
 
@@ -201,21 +248,49 @@ typedef struct P2ePlayer {
     uint32_t jump_sound, hurt_sound; /* entry index or P2E_NONE */
 } P2ePlayer;
 
-enum { P2E_TRIGGER_COLLECT = 1, P2E_TRIGGER_HAZARD = 2, P2E_TRIGGER_GOAL = 3 };
+enum { P2E_TRIGGER_COLLECT = 1, P2E_TRIGGER_HAZARD = 2, P2E_TRIGGER_GOAL = 3, P2E_TRIGGER_SWITCH = 4 };
 
+#define P2E_TRIGGER_USE 1u       /* fires only when the player presses square inside it */
+#define P2E_TRIGGER_NEEDS_ALL 2u /* ignored until every collectible is taken */
+
+/* A box around the entity position; 2D scenes ignore the z half extent. */
 typedef struct P2eTrigger {
-    uint32_t entity, kind;
-    float half_width, half_height;
-    uint32_t target_scene; /* GOAL: scene entry, or P2E_NONE to restart this one */
-    uint32_t sound;        /* entry index or P2E_NONE */
+    uint32_t entity, kind, flags;
+    float half[3];
+    /* GOAL: scene entry, or P2E_NONE to restart this one. SWITCH: the entity whose
+     * triggered movers start. Otherwise P2E_NONE. */
+    uint32_t target;
+    uint32_t sound; /* entry index or P2E_NONE */
 } P2eTrigger;
 
-/* Moves the entity to start+offset and back, `period` seconds for the round trip. */
+#define P2E_MOVER_TRIGGERED 1u
+
+/* Moves the entity to start+offset and back, `period` seconds for the round trip.
+ * With P2E_MOVER_TRIGGERED it waits for a switch, then moves once to start+offset
+ * in `period` seconds and stays. */
 typedef struct P2eMover {
     uint32_t entity;
-    float offset[2];
+    float offset[3];
     float period;
+    uint32_t flags;
 } P2eMover;
+
+/* First-person character. The entity position is the eye; the body is an upright
+ * capsule whose feet are `eye_height` below it. World units and seconds. */
+typedef struct P2eFpsPlayer {
+    uint32_t entity;
+    float radius, height, eye_height, step_height;
+    float move_speed, turn_speed; /* units per second, radians per second */
+    float jump_speed, gravity, max_fall;
+    uint32_t jump_sound, hurt_sound; /* entry index or P2E_NONE */
+} P2eFpsPlayer;
+
+/* A box that moves with its entity and blocks the first-person character: the
+ * world axis-aligned box around `center` +- `half` in the entity's space. */
+typedef struct P2eCollider {
+    uint32_t entity;
+    float center[3], half[3];
+} P2eCollider;
 
 /* Fixed-width bitmap text. The font texture holds ASCII 32..95 as 16 columns by
  * 4 rows; lower case is drawn as upper case. "{c}" expands to the number of
@@ -230,21 +305,25 @@ typedef struct P2eText {
 #define P2E_STATIC_ASSERT(name, cond) typedef char p2e_assert_##name[(cond) ? 1 : -1]
 P2E_STATIC_ASSERT(pak_header, sizeof(P2ePakHeader) == 32);
 P2E_STATIC_ASSERT(pak_entry, sizeof(P2ePakEntry) == 24);
-P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 48);
+P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 144);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 160);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
-P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 16);
+P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 20);
 P2E_STATIC_ASSERT(sprite, sizeof(P2eSprite) == 44);
 P2E_STATIC_ASSERT(spin, sizeof(P2eSpin) == 16);
 P2E_STATIC_ASSERT(tilemap, sizeof(P2eTilemap) == 16);
 P2E_STATIC_ASSERT(animator, sizeof(P2eAnimator) == 28);
 P2E_STATIC_ASSERT(player, sizeof(P2ePlayer) == 40);
-P2E_STATIC_ASSERT(trigger, sizeof(P2eTrigger) == 24);
-P2E_STATIC_ASSERT(mover, sizeof(P2eMover) == 16);
+P2E_STATIC_ASSERT(trigger, sizeof(P2eTrigger) == 32);
+P2E_STATIC_ASSERT(mover, sizeof(P2eMover) == 24);
 P2E_STATIC_ASSERT(text, sizeof(P2eText) == 52);
+P2E_STATIC_ASSERT(collision_header, sizeof(P2eCollisionHeader) == 48);
+P2E_STATIC_ASSERT(environment, sizeof(P2eEnvironment) == 48);
+P2E_STATIC_ASSERT(fps_player, sizeof(P2eFpsPlayer) == 48);
+P2E_STATIC_ASSERT(collider, sizeof(P2eCollider) == 28);
 
 #endif

@@ -37,7 +37,11 @@ static std::vector<Block> aligned(const std::vector<std::uint8_t>& bytes)
 struct Recorder {
     int cameras = 0, meshes = 0, sprites = 0, rotated = 0;
     bool outside = false; // a quad left the canvas
+    bool blended = false, unordered = false;
+    std::uint32_t culled = 0;
 };
+
+static void draw(const P2eWorld& world, Recorder& rec);
 
 static int runFrames(const P2ePak& pak, Recorder& rec)
 {
@@ -46,10 +50,22 @@ static int runFrames(const P2ePak& pak, Recorder& rec)
     if (p2e_world_init(&world, &pak, pak.header->startup_scene, arena.data(), arena.size() * 16) != P2E_OK) return 0;
     const P2eInput input{};
     for (int i = 0; i < 4; i++) p2e_world_update(&world, 1.0f / 60.0f, &input);
+    draw(world, rec);
+    return 1;
+}
+
+static void draw(const P2eWorld& world, Recorder& rec)
+{
     P2eRenderer r{};
     r.ctx = &rec;
-    r.set_camera = [](void* c, const P2eMat4*, float, float, float) { static_cast<Recorder*>(c)->cameras++; };
-    r.draw_mesh = [](void* c, uint32_t, uint32_t, const P2eMat4*, const uint8_t*) { static_cast<Recorder*>(c)->meshes++; };
+    r.set_view = [](void* c, const P2eView*) { static_cast<Recorder*>(c)->cameras++; };
+    r.draw_mesh = [](void* c, const P2eMeshDraw* m) {
+        auto* rec = static_cast<Recorder*>(c);
+        rec->meshes++;
+        const bool later = (m->flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE)) != 0;
+        if (rec->blended && !later) rec->unordered = true; // blended meshes come last
+        rec->blended |= later;
+    };
     r.draw_quads = [](void* c, uint32_t, const P2eQuad* q, uint32_t count, const uint8_t*) {
         auto* rec = static_cast<Recorder*>(c);
         rec->sprites += static_cast<int>(count);
@@ -58,8 +74,7 @@ static int runFrames(const P2ePak& pak, Recorder& rec)
                 rec->outside = true;
     };
     r.draw_sprite = [](void* c, const P2eSpriteDraw*) { static_cast<Recorder*>(c)->rotated++; };
-    p2e_world_draw(&world, &r);
-    return 1;
+    rec.culled = p2e_world_draw(&world, &r);
 }
 
 // Random corruption either fails cleanly or stays memory-safe. Build with
@@ -226,6 +241,210 @@ static void platformer(const fs::path& dir)
     fuzz(cooked.pak, 3000);
 }
 
+// A first-person scene driven through the runtime.
+struct Walk {
+    std::vector<Block> data, arena;
+    P2ePak pak{};
+    P2eWorld w{};
+    const P2eFpsPlayer* player = nullptr;
+
+    bool load(const std::vector<std::uint8_t>& bytes)
+    {
+        data = aligned(bytes);
+        if (p2e_pak_open(&pak, data.data(), bytes.size()) != P2E_OK) return false;
+        arena.assign(p2e_pak_world_memory(&pak) / 16 + 1, Block{});
+        if (p2e_world_init(&w, &pak, pak.header->startup_scene, arena.data(), arena.size() * 16) != P2E_OK) return false;
+        player = reinterpret_cast<const P2eFpsPlayer*>(reinterpret_cast<const std::uint8_t*>(w.scene) +
+                                                       w.scene->section[P2E_SEC_FPS_PLAYER].offset);
+        return w.scene->section[P2E_SEC_FPS_PLAYER].count == 1;
+    }
+    float* position() { return w.entities[player->entity].position; }
+    void step(int frames, P2eInput input = {})
+    {
+        for (int i = 0; i < frames; i++) p2e_world_update(&w, 1.0f / 60.0f, &input);
+    }
+    // Stands the player with the feet at `floor`, looking along `yaw` (0 is -z).
+    void place(float x, float floor, float z, float yaw = 0)
+    {
+        position()[0] = x;
+        position()[1] = floor + player->eye_height;
+        position()[2] = z;
+        w.player.yaw = yaw;
+        w.player.rise = 0;
+        w.sound_count = 0;
+        step(1);
+    }
+    float feet() { return position()[1] - player->eye_height; }
+};
+
+static void firstPerson(const fs::path& dir)
+{
+    const p2e::Project project = p2e::createFirstPersonProject(dir, "Station");
+    const p2e::Scene scene = p2e::loadScene(project);
+    CHECK(p2e::sceneToJson(p2e::sceneFromJson(p2e::sceneToJson(scene))) == p2e::sceneToJson(scene));
+    const p2e::CookResult cooked = p2e::cook(project, scene);
+    CHECK(cooked.blockers.empty() && cooked.warnings.empty());
+    CHECK(cooked.pak == p2e::cook(project, scene).pak);
+    Walk g;
+    CHECK(g.load(cooked.pak));
+    CHECK(g.w.collectibles == 3 && g.w.scene->collision != P2E_NONE && g.w.scene->music != P2E_NONE);
+    const float quarter = 1.5707963f;
+    const P2eInput ahead{0, 0, -1, 0, 0};
+
+    g.step(30);
+    CHECK(g.w.player.grounded && std::fabs(g.feet()) < 0.001f);
+    const float down[3] = {0, -1, 0};
+    float normal[3];
+    CHECK(std::fabs(p2e_world_raycast(&g.w, g.position(), down, 10, normal) - 1.5f) < 0.001f && normal[1] > 0.99f);
+    CHECK(p2e_world_raycast(&g.w, g.position(), down, 1, nullptr) < 0);
+
+    // Walking: four units a second, forward is -z, turning with the right stick.
+    g.step(60, ahead);
+    CHECK(std::fabs(g.position()[2] - 0) < 0.05f && std::fabs(g.position()[0]) < 0.001f);
+    g.step(30, {0, 0, 0, 1, 0});
+    CHECK(std::fabs(g.w.player.yaw + 1.2f) < 0.01f);
+    g.step(200, {0, 0, 0, 0, 1});
+    CHECK(std::fabs(g.w.player.pitch + 1.4f) < 0.001f);
+
+    // Walls stop the body a radius short, and a diagonal approach slides along.
+    g.place(0, 0, 3, -quarter);
+    g.step(200, ahead);
+    CHECK(std::fabs(g.position()[0] - 5.7f) < 0.02f && std::fabs(g.position()[2] - 3) < 0.02f);
+    g.place(5, 0, 3, -quarter * 0.5f);
+    g.step(30, ahead);
+    CHECK(std::fabs(g.position()[0] - 5.7f) < 0.02f && g.position()[2] < 2.0f);
+
+    // A jump leaves the ground, plays once and lands.
+    g.place(0, 0, 2);
+    g.step(1, {P2E_PAD_CROSS, 0, 0, 0, 0});
+    CHECK(!g.w.player.grounded && g.w.sound_count == 1);
+    float top = g.feet();
+    for (int i = 0; i < 60; i++) {
+        g.step(1);
+        top = std::max(top, g.feet());
+    }
+    CHECK(top > 0.7f && top < 1.0f && g.w.player.grounded && std::fabs(g.feet()) < 0.001f);
+
+    // Stairs are climbed by walking.
+    g.place(1.5f, 0, -25, -quarter);
+    CHECK(g.w.collected == 0);
+    g.step(60, ahead);
+    CHECK(g.position()[0] > 4.5f && std::fabs(g.feet() - 1.2f) < 0.01f && g.w.collected == 1);
+    g.step(55, {0, 0, 1, 0, 0}); // and walked back down
+    CHECK(g.position()[0] < 2.2f && g.w.player.grounded && g.feet() < 0.31f);
+
+    // The bay door is shut, and the console ignores a player without the cells.
+    g.place(0, 0, -26.5f);
+    g.step(120, ahead);
+    CHECK(std::fabs(g.position()[2] + 27.75f) < 0.03f);
+    g.place(-2.5f, 0, -26.9f);
+    g.step(1, {P2E_PAD_SQUARE, 0, 0, 0, 0});
+    CHECK(g.w.sound_count == 0);
+
+    const auto collect = [&](float x, float floor, float z, std::uint32_t total) {
+        g.place(x, floor, z);
+        CHECK(g.w.collected == total);
+    };
+    collect(4.1f, 0.3f, -1.9f, 2); // the second cell was picked up on the gantry
+    collect(-7.2f, 1.8f, -15.8f, 3);
+
+    g.place(-2.5f, 0, -26.9f);
+    g.step(5);
+    CHECK(g.w.sound_count == 0); // still needs the button
+    g.step(1, {P2E_PAD_SQUARE, 0, 0, 0, 0});
+    CHECK(g.w.sound_count == 1);
+    g.step(120);
+    g.place(0, 0, -26.5f);
+    g.step(60, ahead);
+    CHECK(g.position()[2] < -30.0f && g.w.next_scene == P2E_NONE); // through the raised door
+
+    // Coolant and the sentry send the player back to the start.
+    g.place(-5.4f, 0, -21);
+    CHECK(std::fabs(g.position()[2] - 4) < 0.1f && g.w.collected == 3);
+
+    g.place(0, 0, -32);
+    CHECK(g.w.next_scene == g.w.scene_entry);
+
+    Recorder rec;
+    CHECK(runFrames(g.pak, rec));
+    CHECK(rec.cameras == 1 && rec.meshes > 20 && rec.sprites > 10 && !rec.outside && rec.blended && !rec.unordered);
+    // From the lift, facing away from the level, most of it is out of view.
+    g.place(0, 0, -31.0f, 3.14159265f);
+    g.step(1);
+    g.place(0, 0, -33.0f);
+    Recorder away;
+    draw(g.w, away);
+    CHECK(away.culled > 20 && away.meshes > 0 && away.meshes < rec.meshes);
+
+    fuzz(cooked.pak, 1500);
+}
+
+static std::string glb(const std::string& json, const std::string& binary)
+{
+    std::string text = json, data = binary, out = "glTF";
+    text.resize((text.size() + 3) / 4 * 4, ' ');
+    data.resize((data.size() + 3) / 4 * 4, '\0');
+    const auto word = [&out](std::size_t v) {
+        for (int i = 0; i < 4; i++) out.push_back(static_cast<char>((v >> (8 * i)) & 255));
+    };
+    word(2);
+    word(12 + 8 + text.size() + 8 + data.size());
+    word(text.size());
+    out += "JSON" + text;
+    word(data.size());
+    out += std::string("BIN\0", 4) + data;
+    return out;
+}
+
+static void gltf(const fs::path& dir)
+{
+    p2e::Project project = p2e::createProject(dir, "Models");
+    const float corners[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+    const std::string binary(reinterpret_cast<const char*>(corners), sizeof corners);
+    // One red triangle under a node that moves it two units along x.
+    const auto document = [](const std::string& buffer) {
+        return std::string(R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],)") +
+               R"("nodes":[{"mesh":0,"translation":[2,0,0]}],"meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],)" +
+               R"("materials":[{"pbrMetallicRoughness":{"baseColorFactor":[1,0,0,1]}}],)" +
+               R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],)" +
+               R"("bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"byteLength":36)" + buffer + "}]}";
+    };
+    p2e::writeFileAtomic(dir / "one.glb", glb(document(""), binary));
+    p2e::writeFileAtomic(dir / "two.gltf", document(R"(,"uri":"two.bin")"));
+    p2e::writeFileAtomic(dir / "two.bin", binary);
+    p2e::writeFileAtomic(dir / "out.gltf", document(R"(,"uri":"../two.bin")"));
+    p2e::writeFileAtomic(dir / "short.glb", glb(document(""), binary.substr(0, 12)));
+
+    for (const char* file : {"one.glb", "two.gltf"}) {
+        const p2e::Id id = project.importAsset(dir / file);
+        p2e::Scene scene = p2e::starterScene();
+        scene.entities[1].mesh->mesh = id;
+        const p2e::CookResult cooked = p2e::cook(project, scene);
+        const auto data = aligned(cooked.pak);
+        P2ePak pak{};
+        CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+        const P2eMeshHeader* mesh = nullptr;
+        for (std::uint32_t i = 0; i < pak.header->asset_count; i++)
+            if (pak.entries[i].type == P2E_ASSET_MESH) mesh = static_cast<const P2eMeshHeader*>(p2e_pak_blob(&pak, i));
+        CHECK(mesh && mesh->vertex_count == 3 && mesh->color_offset != 0);
+        if (!mesh || !mesh->color_offset) continue;
+        const auto* bytes = reinterpret_cast<const std::uint8_t*>(mesh);
+        CHECK(std::fabs(mesh->bounds_center[0] - 2.5f) < 1e-4f && bytes[mesh->color_offset] == 255 && bytes[mesh->color_offset + 1] == 0);
+    }
+    for (const char* file : {"out.gltf", "short.glb"}) {
+        bool refused = false;
+        try {
+            const p2e::Id id = project.importAsset(dir / file);
+            p2e::Scene scene = p2e::starterScene();
+            scene.entities[1].mesh->mesh = id;
+            p2e::cook(project, scene);
+        } catch (const std::exception&) {
+            refused = true;
+        }
+        CHECK(refused);
+    }
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-test-" + p2e::idToString(p2e::newId()));
@@ -301,6 +520,10 @@ int main()
     fs::remove_all(dir);
     adpcm();
     platformer(dir);
+    fs::remove_all(dir);
+    firstPerson(dir);
+    fs::remove_all(dir);
+    gltf(dir);
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

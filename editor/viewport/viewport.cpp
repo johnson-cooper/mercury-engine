@@ -384,7 +384,8 @@ void step(Editor& e, float dt)
     // Same stepping rule as the console: fixed 1/60 s, at most 4 catch-up steps.
     constexpr float kStep = 1.0f / 60.0f;
     e.accumulator = std::min(e.accumulator + dt, kStep * 4);
-    const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput);
+    const P2eWorld* playing = e.preview.world();
+    const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput, playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count);
     while (e.accumulator >= kStep) {
         p2e_world_update(world, kStep, &input);
         e.accumulator -= kStep;

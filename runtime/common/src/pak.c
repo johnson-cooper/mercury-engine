@@ -53,7 +53,7 @@ static int is_pow2(uint32_t v) { return v != 0 && (v & (v - 1u)) == 0; }
 static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
 {
     const P2eMeshHeader *m = (const P2eMeshHeader *)blob;
-    uint32_t offsets[3];
+    uint32_t offsets[3], batches;
     int i;
     if (size < sizeof *m || m->magic != P2E_MESH_MAGIC) return P2E_ERR_FORMAT;
     if (m->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
@@ -67,6 +67,38 @@ static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
         if (offsets[i] % P2E_ALIGN || !fits(offsets[i], m->vertex_count, 16u, size)) return P2E_ERR_FORMAT;
         if (!finite_floats((const float *)(blob + offsets[i]), (size_t)m->vertex_count * 4u)) return P2E_ERR_FORMAT;
     }
+    if (m->color_offset && (m->color_offset % P2E_ALIGN || !fits(m->color_offset, m->vertex_count, 4u, size))) return P2E_ERR_FORMAT;
+    batches = (m->vertex_count + m->batch_vertex_count - 1u) / m->batch_vertex_count;
+    if (m->batch_bounds_offset % P2E_ALIGN || !fits(m->batch_bounds_offset, batches, 16u, size) ||
+        !finite_floats((const float *)(blob + m->batch_bounds_offset), (size_t)batches * 4u))
+        return P2E_ERR_FORMAT;
+    return P2E_OK;
+}
+
+static P2eResult check_collision(const uint8_t *blob, uint32_t size)
+{
+    const P2eCollisionHeader *c = (const P2eCollisionHeader *)blob;
+    const uint32_t *cells;
+    const uint16_t *indices;
+    uint32_t i, n;
+    if (size < sizeof *c || c->magic != P2E_COLLISION_MAGIC) return P2E_ERR_FORMAT;
+    if (c->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
+    if (c->triangle_count > P2E_MAX_COLLISION_TRIANGLES || !c->columns || !c->rows || c->columns > P2E_MAX_COLLISION_GRID ||
+        c->rows > P2E_MAX_COLLISION_GRID || c->index_count > P2E_MAX_COLLISION_INDICES)
+        return P2E_ERR_LIMIT;
+    n = c->columns * c->rows;
+    if (!in_range(c->cell_size, 0.25f, 1000.0f) || !finite_floats(c->origin, 2)) return P2E_ERR_FORMAT;
+    if (!aligned_array(c->triangle_offset, c->triangle_count, 36u, size) || !aligned_array(c->cell_offset, n + 1u, 4u, size) ||
+        !aligned_array(c->index_offset, c->index_count, 2u, size))
+        return P2E_ERR_FORMAT;
+    if (!finite_floats((const float *)(blob + c->triangle_offset), (size_t)c->triangle_count * 9u)) return P2E_ERR_FORMAT;
+    cells = (const uint32_t *)(blob + c->cell_offset);
+    if (cells[0] != 0 || cells[n] != c->index_count) return P2E_ERR_FORMAT;
+    for (i = 0; i < n; i++)
+        if (cells[i] > cells[i + 1u]) return P2E_ERR_FORMAT;
+    indices = (const uint16_t *)(blob + c->index_offset);
+    for (i = 0; i < c->index_count; i++)
+        if (indices[i] >= c->triangle_count) return P2E_ERR_FORMAT;
     return P2E_OK;
 }
 
@@ -129,7 +161,8 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     static const uint32_t stride[P2E_SEC_COUNT] = {
         sizeof(P2eEntity),  sizeof(P2eCamera),   sizeof(P2eMeshInstance), sizeof(P2eSprite),
         sizeof(P2eSpin),    sizeof(P2eTilemap),  sizeof(P2eAnimator),     sizeof(P2ePlayer),
-        sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t)};
+        sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t),
+        sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -141,11 +174,13 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         if (!aligned_array(s->section[k].offset, n[k], stride[k], size)) return P2E_ERR_FORMAT;
         at[k] = blob + s->section[k].offset;
     }
-    if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] > 1u) return P2E_ERR_LIMIT;
+    if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
+        n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS)
+        return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
 
     if (s->camera_follow < -1 || s->camera_follow >= (int32_t)entities || !finite_floats(s->camera_bounds, 4) ||
-        !optional_asset(pak, s->music, P2E_ASSET_SOUND))
+        !optional_asset(pak, s->music, P2E_ASSET_SOUND) || !optional_asset(pak, s->collision, P2E_ASSET_COLLISION))
         return P2E_ERR_FORMAT;
 
     for (i = 0; i < entities; i++) {
@@ -167,6 +202,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const P2eMeshInstance *m = (const P2eMeshInstance *)at[P2E_SEC_MESH] + i;
         if (m->entity >= entities || !is_asset(pak, m->mesh, P2E_ASSET_MESH) || !optional_asset(pak, m->texture, P2E_ASSET_TEXTURE))
             return P2E_ERR_FORMAT;
+        if (m->flags >= (P2E_MAT_NO_FOG << 1)) return P2E_ERR_FORMAT;
     }
     for (i = 0; i < n[P2E_SEC_SPRITE]; i++) {
         const P2eSprite *p = (const P2eSprite *)at[P2E_SEC_SPRITE] + i;
@@ -202,14 +238,37 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     }
     for (i = 0; i < n[P2E_SEC_TRIGGER]; i++) {
         const P2eTrigger *t = (const P2eTrigger *)at[P2E_SEC_TRIGGER] + i;
-        if (t->entity >= entities || t->kind < P2E_TRIGGER_COLLECT || t->kind > P2E_TRIGGER_GOAL ||
-            !in_range(t->half_width, 0.0f, 4096.0f) || !in_range(t->half_height, 0.0f, 4096.0f) ||
-            !optional_asset(pak, t->target_scene, P2E_ASSET_SCENE) || !optional_asset(pak, t->sound, P2E_ASSET_SOUND))
+        if (t->entity >= entities || t->kind < P2E_TRIGGER_COLLECT || t->kind > P2E_TRIGGER_SWITCH ||
+            t->flags > (P2E_TRIGGER_USE | P2E_TRIGGER_NEEDS_ALL) || !in_range(t->half[0], 0.0f, 4096.0f) ||
+            !in_range(t->half[1], 0.0f, 4096.0f) || !in_range(t->half[2], 0.0f, 4096.0f) ||
+            !optional_asset(pak, t->sound, P2E_ASSET_SOUND))
+            return P2E_ERR_FORMAT;
+        if (t->kind == P2E_TRIGGER_GOAL ? !optional_asset(pak, t->target, P2E_ASSET_SCENE)
+                                        : t->kind == P2E_TRIGGER_SWITCH ? t->target >= entities : t->target != P2E_NONE)
             return P2E_ERR_FORMAT;
     }
     for (i = 0; i < n[P2E_SEC_MOVER]; i++) {
         const P2eMover *m = (const P2eMover *)at[P2E_SEC_MOVER] + i;
-        if (m->entity >= entities || !finite_floats(m->offset, 2) || !in_range(m->period, 0.1f, 3600.0f)) return P2E_ERR_FORMAT;
+        if (m->entity >= entities || m->flags > P2E_MOVER_TRIGGERED || !finite_floats(m->offset, 3) ||
+            !in_range(m->period, 0.1f, 3600.0f))
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_ENVIRONMENT]; i++) {
+        const P2eEnvironment *e = (const P2eEnvironment *)at[P2E_SEC_ENVIRONMENT] + i;
+        if (!finite_floats(e->ambient, 11)) return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_FPS_PLAYER]; i++) {
+        const P2eFpsPlayer *p = (const P2eFpsPlayer *)at[P2E_SEC_FPS_PLAYER] + i;
+        if (p->entity >= entities || !in_range(p->radius, 0.05f, 10.0f) || !in_range(p->height, p->radius * 2.0f, 20.0f) ||
+            !in_range(p->eye_height, 0.05f, p->height) || !in_range(p->step_height, 0.0f, p->height * 0.5f) ||
+            !in_range(p->move_speed, 0.0f, 100.0f) || !in_range(p->turn_speed, 0.0f, 20.0f) ||
+            !in_range(p->jump_speed, 0.0f, 100.0f) || !in_range(p->gravity, 0.0f, 200.0f) || !in_range(p->max_fall, 0.0f, 100.0f) ||
+            !optional_asset(pak, p->jump_sound, P2E_ASSET_SOUND) || !optional_asset(pak, p->hurt_sound, P2E_ASSET_SOUND))
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_COLLIDER]; i++) {
+        const P2eCollider *c = (const P2eCollider *)at[P2E_SEC_COLLIDER] + i;
+        if (c->entity >= entities || !finite_floats(c->center, 6)) return P2E_ERR_FORMAT;
     }
     for (i = 0; i < n[P2E_SEC_TEXT]; i++) {
         const P2eText *t = (const P2eText *)at[P2E_SEC_TEXT] + i;
@@ -252,6 +311,7 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         if (e->type == P2E_ASSET_MESH) r = check_mesh(pak->data + e->offset, e->size);
         else if (e->type == P2E_ASSET_TEXTURE) r = check_texture(pak->data + e->offset, e->size);
         else if (e->type == P2E_ASSET_TILEMAP) r = check_tilemap(pak->data + e->offset, e->size);
+        else if (e->type == P2E_ASSET_COLLISION) r = check_collision(pak->data + e->offset, e->size);
         else if (e->type == P2E_ASSET_SOUND) {
             r = check_sound(pak->data + e->offset, e->size);
             if (r == P2E_OK) {

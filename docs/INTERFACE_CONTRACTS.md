@@ -1,6 +1,6 @@
 # Interface contracts
 
-Version 2 (2D gameplay, audio, several scenes). Claude owns changes.
+Version 3 (adds 3D materials, lighting, fog, collision, first-person play). Claude owns changes.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -26,7 +26,8 @@ lands in the cooker through a format change agreed here.
   mode scales or letterboxes this canvas; that is the platform's job.
 - Vertex and tint colours: 255 = 1.0. Texture alpha in cooked data: 128 = opaque (GS native).
 - Textures are sampled bilinear with repeat.
-- Triangles are counter-clockwise seen from the front. Version 1 draws both sides.
+- Triangles are counter-clockwise seen from the front. Back faces are not drawn unless the
+  instance has `P2E_MAT_DOUBLE_SIDED`.
 - 3D aspect ratio is 4:3 regardless of framebuffer pixel dimensions.
 
 ## Frame
@@ -41,8 +42,11 @@ The platform owns the loop, in this order:
    the current one: a restart). Do this after step 3, which holds the exit's own sound.
 5. Clear to `scene->clear_color`, call `p2e_world_draw`, present.
 
-Meshes draw first, with depth test, through the first visible camera. The 2D items follow
-back to front with depth test off and alpha blending on:
+Meshes draw first, with depth test, through the first visible camera: `set_view` once, then
+`draw_mesh` per visible instance, opaque ones first and blended ones back to front. Shared
+code skips instances whose bounding sphere is outside the view (near, far, sides); the
+backend still has to clip what partly crosses it. The 2D items follow back to front with
+depth test off and alpha blending on:
 
 - `draw_quads`: 1 to 64 axis-aligned quads sharing a texture and tint, already clipped to
   the canvas. `u0 > u1` mirrors. This is the common path (tiles, sprites, text).
@@ -64,6 +68,35 @@ Every failure returns a `P2eResult`; the platform must show it, not continue.
 
 Capacities are the `P2E_MAX_*` values in `format.h`. Running out of sound events in one
 frame drops the extra sounds; nothing else is dropped silently.
+
+## 3D materials, light and fog
+
+`P2eEnvironment` (in the view) and the `P2E_MAT_*` flags of each draw are defined in
+`format.h`; the desktop shader in `editor/viewport/renderer.cpp` is the reference for how
+they combine:
+
+1. Vertex colour = mesh colour stream (white if `color_offset` is 0) x instance colour. With
+   `P2E_MAT_LIT`, also x `ambient + sun_color * max(0, dot(n, sun_direction))`, `n` being the
+   world normal (assume uniform scale). Clamp to 1.
+2. Modulate the texture. `ALPHA_TEST` discards texels below half alpha. `BLEND` is source
+   over, `ADDITIVE` adds; neither writes depth.
+3. Fog, linear in view depth, per vertex, unless `NO_FOG`. Additive meshes fade to black.
+
+Static lighting (point lights included) is baked by the cooker into a per-instance copy of
+the mesh with large triangles split, so it costs the console only a colour stream.
+
+Meshes: non-indexed triangle lists in separate position, UV, normal and optional RGBA8
+colour streams, sorted so each batch of `batch_vertex_count` is compact, with one bounding
+sphere per batch at `batch_bounds_offset`.
+
+## 3D collision and first-person play (shared)
+
+The cooker writes static collision as world-space triangles in an x/z grid
+(`P2E_ASSET_COLLISION`); moving colliders are boxes (`P2E_SEC_COLLIDER`).
+`collision.c` offers ray and sphere queries, `fps.c` the character controller (left stick or
+D-pad walks, right stick looks, cross jumps, square uses). Triggers gain a switch kind, a
+"press square" flag and a "needs every collectible" flag; a switch starts its target's
+triggered mover once.
 
 ## 2D gameplay (shared, not per platform)
 

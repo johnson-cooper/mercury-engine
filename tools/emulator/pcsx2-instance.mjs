@@ -138,6 +138,12 @@ function setup(force) {
   ini = setIni(ini, 'UI', 'ConfirmShutdown', 'false');
   ini = setIni(ini, 'UI', 'SetupWizardIncomplete', 'false');
   ini = setIni(ini, 'AutoUpdater', 'CheckAtStartup', 'false');
+  // The source install may attach USB devices backed by files outside this
+  // worktree (and in use by another instance); a private instance gets none.
+  for (const port of ['USB1', 'USB2']) {
+    ini = setIni(ini, port, 'Type', 'None');
+    ini = ini.replace(new RegExp(`(\\[${port}\\][^\\[]*?)\\nMsd_ImagePathMsd *=[^\\n]*`), '$1');
+  }
   // Drop the source install's game library so instances do not scan it.
   ini = ini.replace(/\[GameList\][\s\S]*?(?=\n\[|$)/, '[GameList]\n');
   fs.mkdirSync(path.join(PCSX2_DIR, 'inis'), { recursive: true });

@@ -29,7 +29,34 @@ struct Transform2D {
     std::array<float, 2> scale{1, 1};
 };
 struct Camera { float fovY = 60, nearZ = 0.1f, farZ = 100; };
-struct MeshRenderer { Id mesh = kBuiltinCube; Id texture = kBuiltinChecker; Color color{255, 255, 255, 255}; };
+// Unlit shows the texture as is; Lit is shaded by the sun and ambient light at run
+// time; Baked computes ambient, sun and point lights into the vertices when cooking.
+enum class Lighting { Unlit, Lit, Baked };
+enum class Blend { Opaque, Cutout, Alpha, Additive };
+struct MeshRenderer {
+    Id mesh = kBuiltinCube;
+    Id texture = kBuiltinChecker;
+    Color color{255, 255, 255, 255};
+    Lighting lighting = Lighting::Unlit;
+    Blend blend = Blend::Opaque;
+    bool doubleSided = false, fog = true;
+    float tiling = 0; // baked only: world units per texture repeat, 0 keeps the mesh UVs
+};
+struct PointLight { // contributes to Baked meshes only
+    Color color{255, 255, 255, 255};
+    float intensity = 1, range = 6;
+};
+struct FpsPlayer {
+    float radius = 0.3f, height = 1.7f, eyeHeight = 1.5f, stepHeight = 0.35f;
+    float moveSpeed = 4, turnSpeed = 2.4f, jumpSpeed = 4.5f, gravity = 12, maxFall = 20;
+    Id jumpSound = 0, hurtSound = 0;
+};
+// What stops a first-person player. Without `box` it is the mesh's triangles; a
+// collider that moves is always a box.
+struct Collider {
+    bool box = false;
+    std::array<float, 3> center{0, 0, 0}, half{0.5f, 0.5f, 0.5f};
+};
 struct SpriteRenderer {
     Id texture = kBuiltinBadge;
     std::array<float, 2> size{64, 64};
@@ -66,16 +93,21 @@ struct Player {
     bool topDown = false;
     Id jumpSound = 0, hurtSound = 0;
 };
-enum class TriggerKind { Collect = 1, Hazard = 2, Goal = 3 };
+enum class TriggerKind { Collect = 1, Hazard = 2, Goal = 3, Switch = 4 };
 struct Trigger {
     TriggerKind kind = TriggerKind::Collect;
     std::array<float, 2> halfSize{12, 12};
     std::string scene; // Goal: scene to load; empty restarts this one
     Id sound = 0;
+    float halfDepth = 0.5f; // 3D only
+    Id target = 0;          // Switch: the entity whose triggered mover starts
+    bool use = false;       // fires only when the player presses square inside it
+    bool needsAll = false;  // ignored until every collectible is taken
 };
 struct Mover {
-    std::array<float, 2> offset{96, 0};
+    std::array<float, 3> offset{96, 0, 0};
     float period = 2;
+    bool triggered = false; // waits for a switch, moves once and stays
 };
 struct Text {
     std::string text = "Text";
@@ -104,12 +136,25 @@ struct Entity {
     std::optional<Mover> mover;
     std::optional<Text> text;
     std::optional<CameraFollow> cameraFollow;
+    std::optional<PointLight> light;
+    std::optional<FpsPlayer> fpsPlayer;
+    std::optional<Collider> collider;
 
     // 2D entities live on the canvas: they use transform2d, not transform3d.
     bool is2D() const;
 };
 
+// Light and fog of the 3D view. Colours: 255 is 1.0.
+struct Environment {
+    Color ambient{255, 255, 255, 255};
+    std::array<float, 3> sunDirection{0.4f, 1.0f, 0.3f}; // towards the sun
+    Color sunColor{0, 0, 0, 255};
+    Color fogColor{0, 0, 0, 255};
+    float fogStart = 0, fogEnd = 0; // no fog unless end > start
+};
+
 struct Scene {
+    Environment environment;
     std::string name = "Main";
     Color clearColor{24, 28, 48, 255};
     Id music = 0;
@@ -159,6 +204,8 @@ Project loadProject(const std::filesystem::path& projectFile);
 Project createProject(const std::filesystem::path& folder, const std::string& name);
 // A playable two-level 2D platformer with generated art and sound.
 Project createPlatformerProject(const std::filesystem::path& folder, const std::string& name);
+// A playable first-person level with generated art and sound.
+Project createFirstPersonProject(const std::filesystem::path& folder, const std::string& name);
 Scene starterScene();
 
 void writeFileAtomic(const std::filesystem::path& file, const std::string& bytes);

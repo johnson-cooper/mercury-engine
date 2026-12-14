@@ -19,7 +19,7 @@ float axis(SDL_Gamepad* pad, SDL_GamepadAxis which)
 
 } // namespace
 
-P2eInput PlayDevices::input(bool keyboard)
+P2eInput PlayDevices::input(bool keyboard, bool firstPerson)
 {
     P2eInput in{};
     if (keyboard) {
@@ -37,6 +37,14 @@ P2eInput PlayDevices::input(bool keyboard)
         const bool* state = SDL_GetKeyboardState(nullptr);
         for (const auto& k : keys)
             if (state[k.key]) in.buttons |= k.button;
+        if (firstPerson) { // WASD walks; the arrows are the right stick
+            in.buttons &= ~(P2E_PAD_UP | P2E_PAD_DOWN | P2E_PAD_LEFT | P2E_PAD_RIGHT);
+            if (state[SDL_SCANCODE_E]) in.buttons |= P2E_PAD_SQUARE;
+            in.left_x = static_cast<float>(state[SDL_SCANCODE_D]) - static_cast<float>(state[SDL_SCANCODE_A]);
+            in.left_y = static_cast<float>(state[SDL_SCANCODE_S]) - static_cast<float>(state[SDL_SCANCODE_W]);
+            in.right_x = static_cast<float>(state[SDL_SCANCODE_RIGHT]) - static_cast<float>(state[SDL_SCANCODE_LEFT]);
+            in.right_y = static_cast<float>(state[SDL_SCANCODE_DOWN]) - static_cast<float>(state[SDL_SCANCODE_UP]);
+        }
     }
 
     if (pad_ && !SDL_GamepadConnected(pad_)) {
@@ -61,10 +69,14 @@ P2eInput PlayDevices::input(bool keyboard)
         };
         for (const auto& b : buttons)
             if (SDL_GetGamepadButton(pad_, b.from)) in.buttons |= b.to;
-        in.left_x = axis(pad_, SDL_GAMEPAD_AXIS_LEFTX);
-        in.left_y = axis(pad_, SDL_GAMEPAD_AXIS_LEFTY);
-        in.right_x = axis(pad_, SDL_GAMEPAD_AXIS_RIGHTX);
-        in.right_y = axis(pad_, SDL_GAMEPAD_AXIS_RIGHTY);
+        // A stick at rest leaves what the keyboard set.
+        const auto stick = [this](float& value, SDL_GamepadAxis which) {
+            if (const float v = axis(pad_, which); v != 0.0f) value = v;
+        };
+        stick(in.left_x, SDL_GAMEPAD_AXIS_LEFTX);
+        stick(in.left_y, SDL_GAMEPAD_AXIS_LEFTY);
+        stick(in.right_x, SDL_GAMEPAD_AXIS_RIGHTX);
+        stick(in.right_y, SDL_GAMEPAD_AXIS_RIGHTY);
     }
     return in;
 }

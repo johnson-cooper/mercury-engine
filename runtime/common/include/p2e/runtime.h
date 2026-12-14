@@ -22,6 +22,8 @@ extern "C" {
 #define P2E_PAD_RIGHT 0x0020u
 #define P2E_PAD_DOWN 0x0040u
 #define P2E_PAD_LEFT 0x0080u
+#define P2E_PAD_L1 0x0400u
+#define P2E_PAD_R1 0x0800u
 #define P2E_PAD_TRIANGLE 0x1000u
 #define P2E_PAD_CIRCLE 0x2000u
 #define P2E_PAD_CROSS 0x4000u
@@ -71,8 +73,12 @@ typedef struct P2ePlayerState {
     float coyote, jump_buffer, animation_time;
     uint32_t clip;       /* P2E_CLIP_* */
     uint8_t grounded, facing_left;
+    /* First person: eye spawn point, look angles in radians, vertical speed (+up). */
+    float spawn3[3];
+    float yaw, pitch, spawn_yaw, rise;
 } P2ePlayerState;
 
+struct P2eView;
 typedef struct P2eWorld {
     const P2ePak *pak;
     const P2eSceneHeader *scene;
@@ -80,11 +86,13 @@ typedef struct P2eWorld {
     P2eEntity *entities;   /* mutable copy */
     P2eMat4 *matrices;     /* world transforms */
     uint8_t *visible;      /* enabled, including all ancestors */
+    float *activated;      /* per entity: when a switch started its movers, or -1 */
 
     float time;            /* seconds since the scene started */
     float camera[2];       /* canvas position of the view's top-left, whole pixels */
     float view_size[2];    /* clip size for 2D drawing; the canvas unless an editor zooms out */
     float screen_origin[2]; /* where screen-space items start; 0 unless an editor moves them */
+    const struct P2eView *view_override; /* draws through this view instead; editors only */
     uint32_t previous_buttons;
     P2ePlayerState player;
     uint32_t collected, collectibles;
@@ -111,12 +119,25 @@ typedef struct P2eSpriteDraw {
     uint8_t color[4];
 } P2eSpriteDraw;
 
+/* The 3D view of a frame. The horizontal field of view is 4:3 of the vertical. */
+typedef struct P2eView {
+    P2eMat4 view; /* world to view */
+    float fov_y, near_z, far_z;
+    const P2eEnvironment *environment; /* never NULL */
+} P2eView;
+
+typedef struct P2eMeshDraw {
+    uint32_t mesh, texture, flags; /* entry indices and P2E_MAT_* */
+    const P2eMat4 *world;
+    const uint8_t *color;
+} P2eMeshDraw;
+
 /* Implemented by each platform backend. Frame begin/end, clearing and resource
  * upload belong to the platform, not to this table. */
 typedef struct P2eRenderer {
     void *ctx;
-    void (*set_camera)(void *ctx, const P2eMat4 *view, float fov_y, float near_z, float far_z);
-    void (*draw_mesh)(void *ctx, uint32_t mesh, uint32_t texture, const P2eMat4 *world, const uint8_t color[4]);
+    void (*set_view)(void *ctx, const P2eView *view);
+    void (*draw_mesh)(void *ctx, const P2eMeshDraw *mesh);
     /* 1..P2E_MAX_QUADS_PER_DRAW quads sharing one texture and tint. */
     void (*draw_quads)(void *ctx, uint32_t texture, const P2eQuad *quads, uint32_t count, const uint8_t color[4]);
     void (*draw_sprite)(void *ctx, const P2eSpriteDraw *sprite);
@@ -129,8 +150,18 @@ size_t p2e_pak_world_memory(const P2ePak *pak);
 P2eResult p2e_world_init(P2eWorld *world, const P2ePak *pak, uint32_t scene_entry, void *arena, size_t arena_size);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
-/* Meshes through the first visible camera, then 2D items back to front. */
-void p2e_world_draw(const P2eWorld *world, const P2eRenderer *renderer);
+/* Meshes through the first visible camera (opaque first, then blended ones back
+ * to front), then 2D items back to front. Returns the number of meshes skipped
+ * because their bounds are outside the view. */
+uint32_t p2e_world_draw(const P2eWorld *world, const P2eRenderer *renderer);
+/* The environment of a scene, or the default (white ambient, no sun, no fog). */
+const P2eEnvironment *p2e_scene_environment(const P2eSceneHeader *scene);
+
+/* Distance along a unit `direction` to the nearest static or moving collider
+ * within `reach`, or a negative value. `normal` may be NULL. */
+float p2e_world_raycast(const P2eWorld *world, const float origin[3], const float direction[3], float reach, float normal[3]);
+/* Pushes a sphere out of the colliders; returns nonzero if it touched any. */
+int p2e_world_collide_sphere(const P2eWorld *world, float center[3], float radius);
 
 #ifdef __cplusplus
 }

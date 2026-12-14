@@ -15,7 +15,7 @@ namespace p2e {
 class PlayDevices {
 public:
     // Keyboard and the first gamepad, as a DualShock 2 would report them.
-    P2eInput input(bool keyboard);
+    P2eInput input(bool keyboard, bool firstPerson);
 
     // Starts or keeps the scene's music.
     void scene(const P2eWorld& world);

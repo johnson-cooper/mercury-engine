@@ -1,5 +1,5 @@
 // p2cook: command-line front end for the cooker.
-//   p2cook new <folder> <name> [platformer]
+//   p2cook new <folder> <name> [platformer|firstperson]
 //   p2cook cook <project.p2proj> <out/GAME.PAK>
 #include <cstdio>
 #include <cstring>
@@ -14,7 +14,8 @@ int main(int argc, char** argv)
         if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "new")) {
             if (argc == 4) p2e::createProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "platformer")) p2e::createPlatformerProject(argv[2], argv[3]);
-            else throw std::runtime_error("Unknown template. Available: platformer");
+            else if (!std::strcmp(argv[4], "firstperson")) p2e::createFirstPersonProject(argv[2], argv[3]);
+            else throw std::runtime_error("Unknown template. Available: platformer, firstperson");
             return 0;
         }
         if (argc == 4 && !std::strcmp(argv[1], "cook")) {
@@ -28,7 +29,7 @@ int main(int argc, char** argv)
             std::printf("%8zu  total\n", r.pak.size());
             return 0;
         }
-        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer] | p2cook cook <project.p2proj> <GAME.PAK>\n");
+        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson] | p2cook cook <project.p2proj> <GAME.PAK>\n");
         return 2;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

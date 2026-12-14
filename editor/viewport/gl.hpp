@@ -19,7 +19,9 @@
     X(PFNGLFRAMEBUFFERTEXTURE2DPROC, FramebufferTexture2D) X(PFNGLGENRENDERBUFFERSPROC, GenRenderbuffers)                  \
     X(PFNGLBINDRENDERBUFFERPROC, BindRenderbuffer) X(PFNGLRENDERBUFFERSTORAGEPROC, RenderbufferStorage)                    \
     X(PFNGLDELETERENDERBUFFERSPROC, DeleteRenderbuffers) X(PFNGLFRAMEBUFFERRENDERBUFFERPROC, FramebufferRenderbuffer)      \
-    X(PFNGLACTIVETEXTUREPROC, ActiveTexture)
+    X(PFNGLACTIVETEXTUREPROC, ActiveTexture) X(PFNGLUNIFORM1FPROC, Uniform1f) X(PFNGLUNIFORM2FPROC, Uniform2f)          \
+    X(PFNGLUNIFORM3FPROC, Uniform3f) X(PFNGLVERTEXATTRIB4FPROC, VertexAttrib4f)                                             \
+    X(PFNGLDISABLEVERTEXATTRIBARRAYPROC, DisableVertexAttribArray)
 
 namespace p2e::gl {
 #define P2E_GL_DECLARE(type, name) inline type name = nullptr;

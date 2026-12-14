@@ -9,6 +9,8 @@
 
 #include <nlohmann/json.hpp>
 
+#include "mesh.hpp"
+
 namespace fs = std::filesystem;
 using json = nlohmann::ordered_json;
 
@@ -43,7 +45,7 @@ std::optional<AssetType> typeOf(const fs::path& p)
 {
     const std::string e = extensionOf(p);
     if (e == ".png" || e == ".bmp" || e == ".tga" || e == ".jpg" || e == ".jpeg") return AssetType::Texture;
-    if (e == ".obj") return AssetType::Mesh;
+    if (e == ".obj" || e == ".gltf" || e == ".glb") return AssetType::Mesh;
     if (e == ".wav") return AssetType::Sound;
     return std::nullopt;
 }
@@ -76,7 +78,17 @@ Id readId(const json& v, const char* key, Id fallback)
     return idFromString(text);
 }
 
-const char* const kTriggerNames[] = {"", "collect", "hazard", "goal"};
+const char* const kTriggerNames[] = {"", "collect", "hazard", "goal", "switch"};
+const char* const kLightingNames[] = {"unlit", "lit", "baked"};
+const char* const kBlendNames[] = {"opaque", "cutout", "alpha", "additive"};
+
+template <int N> int nameIndex(const json& v, const char* key, const char* const (&names)[N])
+{
+    const std::string name = v.value(key, names[0]);
+    for (int i = 0; i < N; i++)
+        if (name == names[i]) return i;
+    fail(std::string("Unknown ") + key + ": " + name);
+}
 const char* const kClipNames[] = {"idle", "run", "jump", "fall"};
 
 void componentsToJson(const Entity& e, json& c)
@@ -94,10 +106,31 @@ void componentsToJson(const Entity& e, json& c)
         c["player"] = {{"halfSize", v->halfSize}, {"moveSpeed", v->moveSpeed}, {"jumpSpeed", v->jumpSpeed},
                        {"gravity", v->gravity}, {"maxFall", v->maxFall}, {"topDown", v->topDown},
                        {"jumpSound", idToString(v->jumpSound)}, {"hurtSound", idToString(v->hurtSound)}};
-    if (const auto& v = e.trigger)
+    if (const auto& v = e.trigger) {
         c["trigger"] = {{"kind", kTriggerNames[static_cast<int>(v->kind)]}, {"halfSize", v->halfSize}, {"scene", v->scene},
                         {"sound", idToString(v->sound)}};
-    if (const auto& v = e.mover) c["mover"] = {{"offset", v->offset}, {"period", v->period}};
+        if (e.transform3d) c["trigger"]["halfDepth"] = v->halfDepth;
+        if (v->target) c["trigger"]["target"] = idToString(v->target);
+        if (v->use) c["trigger"]["use"] = true;
+        if (v->needsAll) c["trigger"]["needsAll"] = true;
+    }
+    if (const auto& v = e.mover) {
+        c["mover"] = {{"offset", v->offset}, {"period", v->period}};
+        if (v->triggered) c["mover"]["triggered"] = true;
+    }
+    if (const auto& v = e.light) c["pointLight"] = {{"color", v->color}, {"intensity", v->intensity}, {"range", v->range}};
+    if (const auto& v = e.fpsPlayer)
+        c["fpsPlayer"] = {{"radius", v->radius}, {"height", v->height}, {"eyeHeight", v->eyeHeight}, {"stepHeight", v->stepHeight},
+                          {"moveSpeed", v->moveSpeed}, {"turnSpeed", v->turnSpeed}, {"jumpSpeed", v->jumpSpeed},
+                          {"gravity", v->gravity}, {"maxFall", v->maxFall}, {"jumpSound", idToString(v->jumpSound)},
+                          {"hurtSound", idToString(v->hurtSound)}};
+    if (const auto& v = e.collider) {
+        c["collider"] = {{"shape", v->box ? "box" : "mesh"}};
+        if (v->box) {
+            c["collider"]["center"] = v->center;
+            c["collider"]["halfSize"] = v->half;
+        }
+    }
     if (const auto& v = e.text)
         c["text"] = {{"text", v->text}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}, {"world", v->world}};
     if (e.cameraFollow) c["cameraFollow"] = json::object();
@@ -161,16 +194,27 @@ void componentsFromJson(const json& c, Entity& e)
         if (kind == "collect") t.kind = TriggerKind::Collect;
         else if (kind == "hazard") t.kind = TriggerKind::Hazard;
         else if (kind == "goal") t.kind = TriggerKind::Goal;
+        else if (kind == "switch") t.kind = TriggerKind::Switch;
         else fail("Unknown trigger kind: " + kind);
         t.halfSize = v.value("halfSize", t.halfSize);
         t.scene = v.value("scene", t.scene);
         t.sound = readId(v, "sound", 0);
+        t.halfDepth = v.value("halfDepth", t.halfDepth);
+        t.target = readId(v, "target", 0);
+        t.use = v.value("use", t.use);
+        t.needsAll = v.value("needsAll", t.needsAll);
         e.trigger = t;
     }
     if (c.contains("mover")) {
+        const json& v = c.at("mover");
         Mover m;
-        m.offset = c.at("mover").value("offset", m.offset);
-        m.period = c.at("mover").value("period", m.period);
+        if (v.contains("offset")) { // two numbers in 2D scenes written before 3D movers
+            const auto offset = v.at("offset").get<std::vector<float>>();
+            if (offset.size() < 2 || offset.size() > 3) fail("A mover offset needs two or three numbers.");
+            m.offset = {offset[0], offset[1], offset.size() == 3 ? offset[2] : 0};
+        }
+        m.period = v.value("period", m.period);
+        m.triggered = v.value("triggered", m.triggered);
         e.mover = m;
     }
     if (c.contains("text")) {
@@ -184,6 +228,40 @@ void componentsFromJson(const json& c, Entity& e)
         e.text = x;
     }
     if (c.contains("cameraFollow")) e.cameraFollow = CameraFollow{};
+    if (c.contains("pointLight")) {
+        const json& v = c.at("pointLight");
+        PointLight l;
+        l.color = v.value("color", l.color);
+        l.intensity = v.value("intensity", l.intensity);
+        l.range = v.value("range", l.range);
+        e.light = l;
+    }
+    if (c.contains("fpsPlayer")) {
+        const json& v = c.at("fpsPlayer");
+        FpsPlayer p;
+        p.radius = v.value("radius", p.radius);
+        p.height = v.value("height", p.height);
+        p.eyeHeight = v.value("eyeHeight", p.eyeHeight);
+        p.stepHeight = v.value("stepHeight", p.stepHeight);
+        p.moveSpeed = v.value("moveSpeed", p.moveSpeed);
+        p.turnSpeed = v.value("turnSpeed", p.turnSpeed);
+        p.jumpSpeed = v.value("jumpSpeed", p.jumpSpeed);
+        p.gravity = v.value("gravity", p.gravity);
+        p.maxFall = v.value("maxFall", p.maxFall);
+        p.jumpSound = readId(v, "jumpSound", 0);
+        p.hurtSound = readId(v, "hurtSound", 0);
+        e.fpsPlayer = p;
+    }
+    if (c.contains("collider")) {
+        const json& v = c.at("collider");
+        Collider x;
+        const std::string shape = v.value("shape", "mesh");
+        if (shape != "mesh" && shape != "box") fail("Unknown collider shape: " + shape);
+        x.box = shape == "box";
+        x.center = v.value("center", x.center);
+        x.half = v.value("halfSize", x.half);
+        e.collider = x;
+    }
 }
 
 } // namespace
@@ -214,7 +292,9 @@ void Tilemap::resize(int newWidth, int newHeight)
 
 bool Entity::is2D() const
 {
-    return sprite || tilemap || animation || player || trigger || mover || text || cameraFollow || (transform2d && !transform3d);
+    // Triggers and movers work in both: the transform decides there.
+    return sprite || tilemap || animation || player || text || cameraFollow || (transform2d && !transform3d) ||
+           ((trigger || mover) && !transform3d);
 }
 
 Entity* Scene::find(Id id)
@@ -300,6 +380,12 @@ std::string sceneToJson(const Scene& scene)
 {
     json j = {{"format", "p2scene"}, {"version", kVersion}, {"name", scene.name}, {"clearColor", scene.clearColor}};
     if (scene.music) j["music"] = idToString(scene.music);
+    const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
+    if (three) {
+        const Environment& v = scene.environment;
+        j["environment"] = {{"ambient", v.ambient}, {"sunDirection", v.sunDirection}, {"sunColor", v.sunColor},
+                            {"fogColor", v.fogColor}, {"fogStart", v.fogStart}, {"fogEnd", v.fogEnd}};
+    }
     j["entities"] = json::array();
     for (const auto& e : scene.entities) {
         json o = {{"id", idToString(e.id)}, {"name", e.name}};
@@ -309,7 +395,14 @@ std::string sceneToJson(const Scene& scene)
         if (const auto& t = e.transform3d) c["transform3d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
         if (const auto& t = e.transform2d) c["transform2d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
         if (const auto& v = e.camera) c["camera"] = {{"fovY", v->fovY}, {"near", v->nearZ}, {"far", v->farZ}};
-        if (const auto& v = e.mesh) c["meshRenderer"] = {{"mesh", idToString(v->mesh)}, {"texture", idToString(v->texture)}, {"color", v->color}};
+        if (const auto& v = e.mesh) {
+            c["meshRenderer"] = {{"mesh", idToString(v->mesh)}, {"texture", idToString(v->texture)}, {"color", v->color}};
+            if (v->lighting != Lighting::Unlit) c["meshRenderer"]["lighting"] = kLightingNames[static_cast<int>(v->lighting)];
+            if (v->blend != Blend::Opaque) c["meshRenderer"]["blend"] = kBlendNames[static_cast<int>(v->blend)];
+            if (v->doubleSided) c["meshRenderer"]["doubleSided"] = true;
+            if (!v->fog) c["meshRenderer"]["fog"] = false;
+            if (v->tiling != 0) c["meshRenderer"]["tiling"] = v->tiling;
+        }
         if (const auto& v = e.sprite) {
             c["spriteRenderer"] = {{"texture", idToString(v->texture)}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}};
             if (v->screen) c["spriteRenderer"]["screen"] = true;
@@ -330,6 +423,16 @@ Scene sceneFromJson(const std::string& text)
         scene.name = j.value("name", scene.name);
         scene.clearColor = j.value("clearColor", scene.clearColor);
         scene.music = readId(j, "music", 0);
+        if (j.contains("environment")) {
+            const json& v = j.at("environment");
+            Environment& x = scene.environment;
+            x.ambient = v.value("ambient", x.ambient);
+            x.sunDirection = v.value("sunDirection", x.sunDirection);
+            x.sunColor = v.value("sunColor", x.sunColor);
+            x.fogColor = v.value("fogColor", x.fogColor);
+            x.fogStart = v.value("fogStart", x.fogStart);
+            x.fogEnd = v.value("fogEnd", x.fogEnd);
+        }
         for (const auto& o : j.at("entities")) {
             Entity e;
             e.id = idFromString(o.at("id").get<std::string>());
@@ -369,6 +472,11 @@ Scene sceneFromJson(const std::string& text)
                 if (v.contains("mesh")) m.mesh = idFromString(v.at("mesh").get<std::string>());
                 if (v.contains("texture")) m.texture = idFromString(v.at("texture").get<std::string>());
                 m.color = v.value("color", m.color);
+                m.lighting = static_cast<Lighting>(nameIndex(v, "lighting", kLightingNames));
+                m.blend = static_cast<Blend>(nameIndex(v, "blend", kBlendNames));
+                m.doubleSided = v.value("doubleSided", m.doubleSided);
+                m.fog = v.value("fog", m.fog);
+                m.tiling = v.value("tiling", m.tiling);
                 e.mesh = m;
             }
             if (c.contains("spriteRenderer")) {
@@ -445,9 +553,33 @@ Id Project::importAsset(const fs::path& source)
     fs::path target = dir / source.filename();
     for (int n = 2; fs::exists(target); n++)
         target = dir / (source.stem().string() + "_" + std::to_string(n) + source.extension().string());
+    const auto identify = [](const fs::path& file) {
+        const Id id = newId();
+        writeFileAtomic(file.string() + ".meta", json{{"id", idToString(id)}}.dump(2) + "\n");
+        return id;
+    };
+    const std::string extension = extensionOf(source);
+    if (extension == ".gltf" || extension == ".glb") {
+        // Buffers keep their names, so the model still finds them.
+        for (const auto& buffer : gltfBuffers(source)) {
+            const fs::path from = source.parent_path() / buffer, to = dir / buffer;
+            if (fs::exists(to)) {
+                if (readFile(to) != readFile(from)) fail("assets/ already holds a different " + buffer.generic_string());
+                continue;
+            }
+            fs::create_directories(to.parent_path());
+            fs::copy_file(from, to);
+        }
+        if (const auto image = gltfBaseColor(source)) {
+            const fs::path texture = dir / (target.stem().string() + "_color" + image->extension);
+            if (!fs::exists(texture)) {
+                writeFileAtomic(texture, std::string(image->bytes.begin(), image->bytes.end()));
+                identify(texture);
+            }
+        }
+    }
     fs::copy_file(source, target);
-    const Id id = newId();
-    writeFileAtomic(target.string() + ".meta", json{{"id", idToString(id)}}.dump(2) + "\n");
+    const Id id = identify(target);
     scanAssets();
     return id;
 }

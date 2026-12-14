@@ -1,0 +1,299 @@
+/* Queries against the static triangle grid and the moving boxes. No infinities
+ * or NaNs are produced: the EE FPU has neither. */
+#include <math.h>
+#include "internal.h"
+
+typedef struct Grid {
+    const P2eCollisionHeader *header;
+    const float *triangles;
+    const uint32_t *cells;
+    const uint16_t *indices;
+} Grid;
+
+static int open_grid(const P2eWorld *w, Grid *g)
+{
+    const uint8_t *blob;
+    if (w->scene->collision == P2E_NONE) return 0;
+    blob = (const uint8_t *)p2e_pak_blob(w->pak, w->scene->collision);
+    g->header = (const P2eCollisionHeader *)blob;
+    g->triangles = (const float *)(blob + g->header->triangle_offset);
+    g->cells = (const uint32_t *)(blob + g->header->cell_offset);
+    g->indices = (const uint16_t *)(blob + g->header->index_offset);
+    return 1;
+}
+
+/* The cells a world-space x/z rectangle touches; 0 if it misses the grid. */
+static int cell_range(const Grid *g, float x0, float z0, float x1, float z1, int range[4])
+{
+    const P2eCollisionHeader *h = g->header;
+    const float inv = 1.0f / h->cell_size;
+    const float a = (x0 - h->origin[0]) * inv, b = (z0 - h->origin[1]) * inv;
+    const float c = (x1 - h->origin[0]) * inv, d = (z1 - h->origin[1]) * inv;
+    if (c < 0.0f || d < 0.0f || a >= (float)h->columns || b >= (float)h->rows) return 0;
+    range[0] = (int)p2e_clamp(a, 0.0f, (float)(h->columns - 1u));
+    range[1] = (int)p2e_clamp(b, 0.0f, (float)(h->rows - 1u));
+    range[2] = (int)p2e_clamp(c, 0.0f, (float)(h->columns - 1u));
+    range[3] = (int)p2e_clamp(d, 0.0f, (float)(h->rows - 1u));
+    return 1;
+}
+
+static float dot(const float a[3], const float b[3]) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+
+static void sub(float out[3], const float a[3], const float b[3])
+{
+    out[0] = a[0] - b[0];
+    out[1] = a[1] - b[1];
+    out[2] = a[2] - b[2];
+}
+
+static void cross(float out[3], const float a[3], const float b[3])
+{
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+/* Closest point of triangle abc to p (Ericson, Real-Time Collision Detection 5.1.5). */
+static void closest_on_triangle(float out[3], const float p[3], const float a[3], const float b[3], const float c[3])
+{
+    float ab[3], ac[3], ap[3], bp[3], cp[3];
+    float d1, d2, d3, d4, d5, d6, va, vb, vc, s, t, denom;
+    int k;
+    sub(ab, b, a);
+    sub(ac, c, a);
+    sub(ap, p, a);
+    d1 = dot(ab, ap);
+    d2 = dot(ac, ap);
+    s = t = 0.0f;
+    if (!(d1 <= 0.0f && d2 <= 0.0f)) {
+        sub(bp, p, b);
+        d3 = dot(ab, bp);
+        d4 = dot(ac, bp);
+        sub(cp, p, c);
+        d5 = dot(ab, cp);
+        d6 = dot(ac, cp);
+        va = d3 * d6 - d5 * d4;
+        vb = d5 * d2 - d1 * d6;
+        vc = d1 * d4 - d3 * d2;
+        if (d3 >= 0.0f && d4 <= d3) {
+            s = 1.0f;
+        } else if (d6 >= 0.0f && d5 <= d6) {
+            t = 1.0f;
+        } else if (vc <= 0.0f && d1 >= 0.0f && d3 <= 0.0f) {
+            s = d1 - d3 > 0.0f ? d1 / (d1 - d3) : 0.0f;
+        } else if (vb <= 0.0f && d2 >= 0.0f && d6 <= 0.0f) {
+            t = d2 - d6 > 0.0f ? d2 / (d2 - d6) : 0.0f;
+        } else if (va <= 0.0f && d4 - d3 >= 0.0f && d5 - d6 >= 0.0f) {
+            denom = (d4 - d3) + (d5 - d6);
+            t = denom > 0.0f ? (d4 - d3) / denom : 0.0f;
+            s = 1.0f - t;
+        } else {
+            denom = va + vb + vc;
+            if (denom > 0.0f || denom < 0.0f) {
+                s = vb / denom;
+                t = vc / denom;
+            }
+        }
+    }
+    for (k = 0; k < 3; k++) out[k] = a[k] + ab[k] * s + ac[k] * t;
+}
+
+static int push_from_triangle(float center[3], float radius, const float *tri)
+{
+    float point[3], away[3], e1[3], e2[3], distance2, distance, scale;
+    int k;
+    for (k = 0; k < 3; k++) { /* quick reject on each axis */
+        const float p = center[k];
+        if (p + radius < tri[k] && p + radius < tri[3 + k] && p + radius < tri[6 + k]) return 0;
+        if (p - radius > tri[k] && p - radius > tri[3 + k] && p - radius > tri[6 + k]) return 0;
+    }
+    closest_on_triangle(point, center, tri, tri + 3, tri + 6);
+    sub(away, center, point);
+    distance2 = dot(away, away);
+    if (distance2 >= radius * radius) return 0;
+    if (distance2 > 1e-10f) {
+        distance = sqrtf(distance2);
+        scale = (radius - distance) / distance;
+    } else { /* on the surface: leave along the face normal */
+        sub(e1, tri + 3, tri);
+        sub(e2, tri + 6, tri);
+        cross(away, e1, e2);
+        distance2 = dot(away, away);
+        if (distance2 <= 1e-20f) return 0;
+        scale = radius / sqrtf(distance2);
+    }
+    for (k = 0; k < 3; k++) center[k] += away[k] * scale;
+    return 1;
+}
+
+/* World axis-aligned box of a moving collider; 0 if its entity is disabled. */
+static int collider_box(const P2eWorld *w, const P2eCollider *c, float lo[3], float hi[3])
+{
+    const float *m = w->matrices[c->entity].m;
+    int k;
+    if (!w->visible[c->entity]) return 0;
+    for (k = 0; k < 3; k++) {
+        const float at = m[k] * c->center[0] + m[4 + k] * c->center[1] + m[8 + k] * c->center[2] + m[12 + k];
+        const float half = fabsf(m[k] * c->half[0]) + fabsf(m[4 + k] * c->half[1]) + fabsf(m[8 + k] * c->half[2]);
+        lo[k] = at - half;
+        hi[k] = at + half;
+    }
+    return 1;
+}
+
+static int push_from_box(float center[3], float radius, const float lo[3], const float hi[3])
+{
+    float away[3], distance2, distance, best;
+    int k, axis = 0;
+    float side = 1.0f;
+    for (k = 0; k < 3; k++) away[k] = center[k] - p2e_clamp(center[k], lo[k], hi[k]);
+    distance2 = dot(away, away);
+    if (distance2 >= radius * radius) return 0;
+    if (distance2 > 1e-10f) {
+        distance = sqrtf(distance2);
+        for (k = 0; k < 3; k++) center[k] += away[k] * (radius - distance) / distance;
+        return 1;
+    }
+    best = center[0] - lo[0];
+    side = -1.0f;
+    for (k = 0; k < 3; k++) { /* the centre is inside: leave through the nearest face */
+        if (center[k] - lo[k] < best) {
+            best = center[k] - lo[k];
+            axis = k;
+            side = -1.0f;
+        }
+        if (hi[k] - center[k] < best) {
+            best = hi[k] - center[k];
+            axis = k;
+            side = 1.0f;
+        }
+    }
+    center[axis] = side > 0.0f ? hi[axis] + radius : lo[axis] - radius;
+    return 1;
+}
+
+int p2e_world_collide_sphere(const P2eWorld *w, float center[3], float radius)
+{
+    const P2eCollider *colliders = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
+    Grid g;
+    int range[4], x, z, hit = 0;
+    uint32_t i;
+    if (open_grid(w, &g) && cell_range(&g, center[0] - radius, center[2] - radius, center[0] + radius, center[2] + radius, range)) {
+        for (z = range[1]; z <= range[3]; z++) {
+            for (x = range[0]; x <= range[2]; x++) {
+                const uint32_t cell = (uint32_t)z * g.header->columns + (uint32_t)x;
+                for (i = g.cells[cell]; i < g.cells[cell + 1u]; i++)
+                    hit |= push_from_triangle(center, radius, g.triangles + 9u * g.indices[i]);
+            }
+        }
+    }
+    for (i = 0; i < p2e_count(w->scene, P2E_SEC_COLLIDER); i++) {
+        float lo[3], hi[3];
+        if (collider_box(w, &colliders[i], lo, hi)) hit |= push_from_box(center, radius, lo, hi);
+    }
+    return hit;
+}
+
+/* Moller-Trumbore, both faces. */
+static float ray_triangle(const float origin[3], const float direction[3], const float *tri)
+{
+    float e1[3], e2[3], p[3], q[3], s[3], det, inv, u, v;
+    sub(e1, tri + 3, tri);
+    sub(e2, tri + 6, tri);
+    cross(p, direction, e2);
+    det = dot(e1, p);
+    if (fabsf(det) < 1e-8f) return -1.0f;
+    inv = 1.0f / det;
+    sub(s, origin, tri);
+    u = dot(s, p) * inv;
+    if (u < -1e-5f || u > 1.00001f) return -1.0f;
+    cross(q, s, e1);
+    v = dot(direction, q) * inv;
+    if (v < -1e-5f || u + v > 1.00001f) return -1.0f;
+    return dot(e2, q) * inv;
+}
+
+static float ray_box(const float origin[3], const float direction[3], float reach, const float lo[3], const float hi[3],
+                     float normal[3])
+{
+    float near_t = 0.0f, far_t = reach;
+    int k, axis = -1;
+    for (k = 0; k < 3; k++) {
+        float a, b;
+        if (fabsf(direction[k]) < 1e-8f) {
+            if (origin[k] < lo[k] || origin[k] > hi[k]) return -1.0f;
+            continue;
+        }
+        a = (lo[k] - origin[k]) / direction[k];
+        b = (hi[k] - origin[k]) / direction[k];
+        if (a > b) {
+            const float swap = a;
+            a = b;
+            b = swap;
+        }
+        if (a > near_t) {
+            near_t = a;
+            axis = k;
+        }
+        if (b < far_t) far_t = b;
+        if (near_t > far_t) return -1.0f;
+    }
+    normal[0] = normal[1] = normal[2] = 0.0f;
+    if (axis >= 0) normal[axis] = direction[axis] > 0.0f ? -1.0f : 1.0f;
+    return near_t;
+}
+
+float p2e_world_raycast(const P2eWorld *w, const float origin[3], const float direction[3], float reach, float normal[3])
+{
+    const P2eCollider *colliders = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
+    const float *best_triangle = NULL;
+    float best = reach, box_normal[3] = {0.0f, 0.0f, 0.0f};
+    int found = 0, range[4], x, z, k;
+    uint32_t i;
+    Grid g;
+    const float x1 = origin[0] + direction[0] * reach, z1 = origin[2] + direction[2] * reach;
+    if (open_grid(w, &g) && cell_range(&g, origin[0] < x1 ? origin[0] : x1, origin[2] < z1 ? origin[2] : z1,
+                                       origin[0] < x1 ? x1 : origin[0], origin[2] < z1 ? z1 : origin[2], range)) {
+        for (z = range[1]; z <= range[3]; z++) {
+            for (x = range[0]; x <= range[2]; x++) {
+                const uint32_t cell = (uint32_t)z * g.header->columns + (uint32_t)x;
+                for (i = g.cells[cell]; i < g.cells[cell + 1u]; i++) {
+                    const float *tri = g.triangles + 9u * g.indices[i];
+                    const float t = ray_triangle(origin, direction, tri);
+                    if (t >= 0.0f && t <= best) {
+                        best = t;
+                        best_triangle = tri;
+                        found = 1;
+                    }
+                }
+            }
+        }
+    }
+    for (i = 0; i < p2e_count(w->scene, P2E_SEC_COLLIDER); i++) {
+        float lo[3], hi[3], n[3], t;
+        if (!collider_box(w, &colliders[i], lo, hi)) continue;
+        t = ray_box(origin, direction, best, lo, hi, n);
+        if (t >= 0.0f) {
+            best = t;
+            best_triangle = NULL;
+            found = 1;
+            for (k = 0; k < 3; k++) box_normal[k] = n[k];
+        }
+    }
+    if (!found) return -1.0f;
+    if (normal) {
+        if (best_triangle) {
+            float e1[3], e2[3], n[3], length;
+            sub(e1, best_triangle + 3, best_triangle);
+            sub(e2, best_triangle + 6, best_triangle);
+            cross(n, e1, e2);
+            length = sqrtf(dot(n, n));
+            if (length <= 0.0f) length = 1.0f;
+            if (dot(n, direction) > 0.0f) length = -length;
+            for (k = 0; k < 3; k++) normal[k] = n[k] / length;
+        } else {
+            for (k = 0; k < 3; k++) normal[k] = box_normal[k];
+        }
+    }
+    return best;
+}

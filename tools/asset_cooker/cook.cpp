@@ -12,6 +12,7 @@
 #include <stb_image.h>
 
 #include "audio.hpp"
+#include "mesh.hpp"
 #include "p2e/runtime.h"
 
 namespace p2e {
@@ -19,158 +20,8 @@ namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kRadians = kPi / 180.0f;
-using Bytes = std::vector<std::uint8_t>;
 
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
-
-void align(Bytes& b) { b.resize((b.size() + P2E_ALIGN - 1) & ~std::size_t(P2E_ALIGN - 1), 0); }
-
-template <class T> std::uint32_t append(Bytes& b, const T* items, std::size_t count)
-{
-    align(b);
-    const auto offset = static_cast<std::uint32_t>(b.size());
-    const auto* p = reinterpret_cast<const std::uint8_t*>(items);
-    b.insert(b.end(), p, p + count * sizeof(T));
-    return offset;
-}
-
-template <class T> void put(Bytes& b, std::size_t at, const T& value) { std::memcpy(b.data() + at, &value, sizeof value); }
-
-struct Vertex {
-    float position[4];
-    float uv[4];
-    float normal[4];
-};
-
-Bytes meshBlob(const std::vector<Vertex>& vertices)
-{
-    if (vertices.empty()) fail("Mesh has no triangles.");
-    if (vertices.size() > P2E_MAX_MESH_VERTICES) fail("Mesh exceeds " + std::to_string(P2E_MAX_MESH_VERTICES) + " vertices.");
-    std::vector<float> positions, uvs, normals;
-    float lo[3] = {INFINITY, INFINITY, INFINITY}, hi[3] = {-INFINITY, -INFINITY, -INFINITY};
-    for (const auto& v : vertices) {
-        positions.insert(positions.end(), v.position, v.position + 4);
-        uvs.insert(uvs.end(), v.uv, v.uv + 4);
-        normals.insert(normals.end(), v.normal, v.normal + 4);
-        for (int i = 0; i < 3; i++) {
-            lo[i] = std::min(lo[i], v.position[i]);
-            hi[i] = std::max(hi[i], v.position[i]);
-        }
-    }
-    P2eMeshHeader h{};
-    h.magic = P2E_MESH_MAGIC;
-    h.version = P2E_FORMAT_VERSION;
-    h.vertex_count = static_cast<std::uint32_t>(vertices.size());
-    h.batch_vertex_count = P2E_MAX_BATCH_VERTICES;
-    for (int i = 0; i < 3; i++) h.bounds_center[i] = (lo[i] + hi[i]) * 0.5f;
-    for (const auto& v : vertices) {
-        float d = 0;
-        for (int i = 0; i < 3; i++) d += (v.position[i] - h.bounds_center[i]) * (v.position[i] - h.bounds_center[i]);
-        h.bounds_radius = std::max(h.bounds_radius, std::sqrt(d));
-    }
-    Bytes b(sizeof h, 0);
-    h.position_offset = append(b, positions.data(), positions.size());
-    h.uv_offset = append(b, uvs.data(), uvs.size());
-    h.normal_offset = append(b, normals.data(), normals.size());
-    put(b, 0, h);
-    return b;
-}
-
-std::vector<Vertex> cubeVertices()
-{
-    // Per face: normal, then the right and up axes of that face.
-    static const float faces[6][3][3] = {
-        {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},   {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}}, {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}},
-        {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}},  {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}},  {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}},
-    };
-    static const float corners[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
-    std::vector<Vertex> out;
-    for (const auto& f : faces) {
-        for (const auto& c : corners) {
-            Vertex v{};
-            for (int i = 0; i < 3; i++) {
-                v.position[i] = 0.5f * (f[0][i] + c[0] * f[1][i] + c[1] * f[2][i]);
-                v.normal[i] = f[0][i];
-            }
-            v.position[3] = 1;
-            v.uv[0] = (c[0] + 1) * 0.5f;
-            v.uv[1] = (1 - c[1]) * 0.5f;
-            v.uv[2] = 1;
-            out.push_back(v);
-        }
-    }
-    return out;
-}
-
-// Minimal Wavefront OBJ: v, vt, vn and polygonal f. Materials are ignored.
-std::vector<Vertex> objVertices(const std::string& text)
-{
-    std::vector<std::array<float, 3>> positions, normals;
-    std::vector<std::array<float, 2>> uvs;
-    std::vector<Vertex> out;
-    std::istringstream in(text);
-    std::string line;
-    int number = 0;
-    const auto resolve = [&](const std::string& s, std::size_t count) -> std::size_t {
-        const long i = std::strtol(s.c_str(), nullptr, 10);
-        const long at = i < 0 ? static_cast<long>(count) + i : i - 1;
-        if (i == 0 || at < 0 || at >= static_cast<long>(count)) fail("OBJ line " + std::to_string(number) + ": bad index.");
-        return static_cast<std::size_t>(at);
-    };
-    while (std::getline(in, line)) {
-        number++;
-        std::istringstream ls(line);
-        std::string tag;
-        ls >> tag;
-        if (tag == "v" || tag == "vn") {
-            std::array<float, 3> v{};
-            if (!(ls >> v[0] >> v[1] >> v[2]) || !std::isfinite(v[0] + v[1] + v[2])) fail("OBJ line " + std::to_string(number) + ": bad vector.");
-            (tag == "v" ? positions : normals).push_back(v);
-        } else if (tag == "vt") {
-            std::array<float, 2> t{};
-            if (!(ls >> t[0])) fail("OBJ line " + std::to_string(number) + ": bad texcoord.");
-            ls >> t[1];
-            uvs.push_back(t);
-        } else if (tag == "f") {
-            std::vector<Vertex> corners;
-            std::string token;
-            while (ls >> token) {
-                std::string part[3];
-                std::size_t k = 0;
-                for (char c : token) {
-                    if (c == '/') {
-                        if (++k > 2) break;
-                    } else {
-                        part[k] += c;
-                    }
-                }
-                Vertex v{};
-                const auto& p = positions.at(resolve(part[0], positions.size()));
-                std::copy(p.begin(), p.end(), v.position);
-                v.position[3] = 1;
-                v.uv[2] = 1;
-                if (!part[1].empty()) {
-                    const auto& t = uvs.at(resolve(part[1], uvs.size()));
-                    v.uv[0] = t[0];
-                    v.uv[1] = 1.0f - t[1]; // OBJ is bottom-left, cooked data is top-left
-                }
-                if (!part[2].empty()) {
-                    const auto& n = normals.at(resolve(part[2], normals.size()));
-                    std::copy(n.begin(), n.end(), v.normal);
-                }
-                corners.push_back(v);
-            }
-            if (corners.size() < 3) fail("OBJ line " + std::to_string(number) + ": face needs 3 corners.");
-            for (std::size_t i = 2; i < corners.size(); i++) {
-                out.push_back(corners[0]);
-                out.push_back(corners[i - 1]);
-                out.push_back(corners[i]);
-                if (out.size() > P2E_MAX_MESH_VERTICES) fail("Mesh exceeds the vertex limit.");
-            }
-        }
-    }
-    return out;
-}
 
 struct Image {
     int width = 0, height = 0;
@@ -406,6 +257,7 @@ Bytes tilemapBlob(const Tilemap& map, const std::string& name)
 
 // Collects the assets and scenes reachable from the start scene into one PAK.
 struct Cooker {
+    static bool flat2d(const Entity& e) { return e.is2D(); }
     const Project& project;
     CookCache* cache;
     CookResult result;
@@ -435,7 +287,7 @@ struct Cooker {
         const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
         Bytes blob;
         if (cache && cache->count(key)) blob = cache->at(key);
-        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : objVertices(readFile(std::filesystem::path(file))));
+        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : loadMesh(file, a->name, result.warnings), false);
         else if (type == AssetType::Sound) blob = soundBlob(file, loop);
         else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
         else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
@@ -473,6 +325,11 @@ struct Cooker {
         std::vector<P2eMover> movers;
         std::vector<P2eText> texts;
         std::vector<std::pair<int, std::uint32_t>> draw; // layer, item
+        std::vector<P2eFpsPlayer> walkers;
+        std::vector<P2eCollider> colliders;
+        std::vector<Triangle> solid;
+        std::vector<const Entity*> sources; // document entity of each cooked one
+        std::vector<std::uint8_t> moves;    // it or an ancestor changes place
         std::vector<P2eMat4> world;
         std::map<Id, std::uint32_t> indexOf;
         P2eSceneHeader h{};
@@ -484,13 +341,13 @@ struct Cooker {
         for (const Entity* e : ordered(source)) {
             const auto index = static_cast<std::uint32_t>(entities.size());
             const std::string& name = e->name;
-            const bool flat = e->is2D();
+            const bool flat = flat2d(*e);
             indexOf[e->id] = index;
             if (entityIds) entityIds->push_back(e->id);
 
             const Entity* parent = e->parent ? source.find(e->parent) : nullptr;
             if (flat && (e->mesh || e->camera)) fail(name + " mixes 2D components with a mesh or 3D camera.");
-            if (parent && parent->is2D() != flat && (flat ? parent->transform3d.has_value() : e->transform3d.has_value()))
+            if (parent && flat2d(*parent) != flat && (flat ? parent->transform3d.has_value() : e->transform3d.has_value()))
                 fail(name + " cannot be a child of " + parent->name + ": one is 2D and the other 3D.");
 
             P2eEntity out{};
@@ -516,14 +373,25 @@ struct Cooker {
             if (out.parent >= 0) p2e_mat4_mul(&matrix, &world[out.parent], &matrix);
             world.push_back(matrix);
 
+            sources.push_back(e);
+            moves.push_back(e->mover || e->spin || (out.parent >= 0 && moves[out.parent]));
             if (e->camera) cameras.push_back({index, e->camera->fovY * kRadians, e->camera->nearZ, e->camera->farZ});
-            if (e->mesh) {
-                P2eMeshInstance m{};
-                m.entity = index;
-                m.mesh = asset(e->mesh->mesh, AssetType::Mesh, name);
-                m.texture = asset(e->mesh->texture, AssetType::Texture, name);
-                std::copy(e->mesh->color.begin(), e->mesh->color.end(), m.color);
-                meshes.push_back(m);
+            if (const auto& v = e->fpsPlayer) {
+                if (flat) fail(name + ": a first-person player needs a 3D transform.");
+                if (!walkers.empty()) fail("A scene can have only one player.");
+                if (e->parent) fail(name + ": the player cannot have a parent.");
+                range(v->radius, 0.05f, 10, name + " radius");
+                range(v->height, v->radius * 2, 20, name + " height");
+                range(v->eyeHeight, 0.05f, v->height, name + " eye height");
+                range(v->stepHeight, 0, v->height * 0.5f, name + " step height");
+                range(v->moveSpeed, 0, 100, name + " move speed");
+                range(v->turnSpeed, 0, 20, name + " turn speed");
+                range(v->jumpSpeed, 0, 100, name + " jump speed");
+                range(v->gravity, 0, 200, name + " gravity");
+                range(v->maxFall, 0, 100, name + " fall speed");
+                walkers.push_back({index, v->radius, v->height, v->eyeHeight, v->stepHeight, v->moveSpeed, v->turnSpeed, v->jumpSpeed,
+                                   v->gravity, v->maxFall, asset(v->jumpSound, AssetType::Sound, name),
+                                   asset(v->hurtSound, AssetType::Sound, name)});
             }
             if (e->animation && !e->sprite) fail(name + ": a sprite animation needs a sprite.");
             if (e->sprite) {
@@ -590,7 +458,7 @@ struct Cooker {
                 texts.push_back(t);
             }
             if (const auto& v = e->player) {
-                if (!players.empty()) fail("A scene can have only one player.");
+                if (!players.empty() || !walkers.empty()) fail("A scene can have only one player.");
                 if (e->parent) fail(name + ": the player cannot have a parent.");
                 range(v->halfSize[0], 1, 256, name + " player half width");
                 range(v->halfSize[1], 1, 256, name + " player half height");
@@ -614,25 +482,144 @@ struct Cooker {
             if (const auto& v = e->trigger) {
                 range(v->halfSize[0], 0, 4096, name + " trigger half width");
                 range(v->halfSize[1], 0, 4096, name + " trigger half height");
+                range(v->halfDepth, 0, 4096, name + " trigger half depth");
                 P2eTrigger t{};
                 t.entity = index;
                 t.kind = static_cast<std::uint32_t>(v->kind);
-                t.half_width = v->halfSize[0];
-                t.half_height = v->halfSize[1];
-                t.target_scene = v->kind == TriggerKind::Goal && !v->scene.empty() ? sceneEntry(v->scene, name) : P2E_NONE;
+                t.flags = (v->use ? P2E_TRIGGER_USE : 0u) | (v->needsAll ? P2E_TRIGGER_NEEDS_ALL : 0u);
+                t.half[0] = v->halfSize[0];
+                t.half[1] = v->halfSize[1];
+                t.half[2] = v->halfDepth;
+                t.target = v->kind == TriggerKind::Goal && !v->scene.empty() ? sceneEntry(v->scene, name) : P2E_NONE;
                 t.sound = asset(v->sound, AssetType::Sound, name);
                 triggers.push_back(t);
             }
             if (const auto& v = e->mover) {
-                if (!flat || e->player) fail(name + ": a mover applies to 2D entities other than the player.");
+                if (e->player || e->fpsPlayer) fail(name + ": a player cannot also be a mover.");
                 range(v->period, 0.1f, 3600, name + " mover period");
-                movers.push_back({index, {v->offset[0], v->offset[1]}, v->period});
+                movers.push_back({index, {v->offset[0], v->offset[1], flat ? 0.0f : v->offset[2]}, v->period,
+                                  v->triggered ? P2E_MOVER_TRIGGERED : 0u});
             }
             if (e->cameraFollow) {
                 if (h.camera_follow >= 0) fail("Only one entity can be followed by the camera.");
                 h.camera_follow = static_cast<std::int32_t>(index);
             }
         }
+
+        for (auto& t : triggers) { // a switch may point at an entity that comes later
+            if (t.kind != P2E_TRIGGER_SWITCH) continue;
+            const Entity& by = *sources[t.entity];
+            const auto it = indexOf.find(by.trigger->target);
+            if (it == indexOf.end() || !sources[it->second]->mover || !sources[it->second]->mover->triggered)
+                fail(by.name + ": a switch needs a target with a triggered mover.");
+            t.target = it->second;
+        }
+
+        const Environment& sky = source.environment;
+        P2eEnvironment environment{};
+        {
+            float length = 0;
+            for (float v : sky.sunDirection) length += v * v;
+            length = std::sqrt(length);
+            if (!(length > 1e-4f && length < 1e6f)) fail(source.name + ": the sun needs a direction.");
+            for (int i = 0; i < 3; i++) {
+                environment.ambient[i] = sky.ambient[i] / 255.0f;
+                environment.sun_color[i] = sky.sunColor[i] / 255.0f;
+                environment.sun_direction[i] = sky.sunDirection[i] / length;
+            }
+            range(sky.fogStart, 0, 100000, "Fog start");
+            range(sky.fogEnd, 0, 100000, "Fog end");
+            environment.fog_start = sky.fogStart;
+            environment.fog_end = sky.fogEnd;
+            std::copy(sky.fogColor.begin(), sky.fogColor.end(), environment.fog_color);
+        }
+        BakeSettings baking;
+        baking.environment = environment;
+        for (std::size_t i = 0; i < sources.size(); i++) {
+            const auto& l = sources[i]->light;
+            if (!l || !sources[i]->enabled) continue;
+            range(l->intensity, 0, 16, sources[i]->name + " light intensity");
+            range(l->range, 0.1f, 1000, sources[i]->name + " light range");
+            const float* at = world[i].m + 12;
+            baking.lights.push_back({{at[0], at[1], at[2]},
+                                     {l->color[0] * l->intensity / 255.0f, l->color[1] * l->intensity / 255.0f,
+                                      l->color[2] * l->intensity / 255.0f},
+                                     l->range});
+        }
+
+        for (std::size_t i = 0; i < sources.size(); i++) {
+            const Entity& e = *sources[i];
+            const auto index = static_cast<std::uint32_t>(i);
+            const P2eMat4& matrix = world[i];
+            const float* m = matrix.m;
+            const bool mirrored = m[0] * (m[5] * m[10] - m[6] * m[9]) - m[4] * (m[1] * m[10] - m[2] * m[9]) +
+                                      m[8] * (m[1] * m[6] - m[2] * m[5]) <
+                                  0;
+            std::uint32_t mesh = P2E_NONE;
+            if (const auto& v = e.mesh) {
+                P2eMeshInstance out{};
+                out.entity = index;
+                mesh = asset(v->mesh, AssetType::Mesh, e.name);
+                out.mesh = mesh;
+                out.texture = asset(v->texture, AssetType::Texture, e.name);
+                std::copy(v->color.begin(), v->color.end(), out.color);
+                out.flags = (v->lighting == Lighting::Lit ? P2E_MAT_LIT : 0u) | (v->blend == Blend::Cutout ? P2E_MAT_ALPHA_TEST : 0u) |
+                            (v->blend == Blend::Alpha ? P2E_MAT_BLEND : 0u) | (v->blend == Blend::Additive ? P2E_MAT_ADDITIVE : 0u) |
+                            (v->doubleSided || mirrored ? P2E_MAT_DOUBLE_SIDED : 0u) | (v->fog ? 0u : P2E_MAT_NO_FOG);
+                if (v->lighting == Lighting::Baked) {
+                    if (moves[i]) result.warnings.push_back(e.name + ": baked light stays as it was at the start position.");
+                    baking.tiling = v->tiling;
+                    // This instance gets its own copy of the geometry, lit where it stands.
+                    out.mesh = add(P2E_ASSET_MESH, e.id, e.name + " (baked)", meshBlob(bake(meshVertices(blobs[mesh]), matrix, baking), true));
+                }
+                meshes.push_back(out);
+            }
+            if (const auto& v = e.collider) {
+                if (flat2d(e)) fail(e.name + ": colliders are for 3D entities.");
+                if (!v->box && !e.mesh) fail(e.name + ": a mesh collider needs a mesh.");
+                std::array<float, 3> center = v->center, half = v->half;
+                std::vector<Vertex> shape;
+                if (v->box) {
+                    for (int k = 0; k < 3; k++) range(half[k], 0, 10000, e.name + " collider half size");
+                    shape = cubeVertices();
+                    for (auto& s : shape)
+                        for (int k = 0; k < 3; k++) s.position[k] = center[k] + s.position[k] * 2 * half[k];
+                } else {
+                    shape = meshVertices(blobs[mesh]);
+                }
+                if (moves[i]) { // moving colliders are boxes
+                    if (!v->box) {
+                        std::array<float, 3> lo = shape[0].position, hi = lo;
+                        for (const auto& s : shape) {
+                            for (int k = 0; k < 3; k++) {
+                                lo[k] = std::min(lo[k], s.position[k]);
+                                hi[k] = std::max(hi[k], s.position[k]);
+                            }
+                        }
+                        for (int k = 0; k < 3; k++) {
+                            center[k] = (lo[k] + hi[k]) * 0.5f;
+                            half[k] = (hi[k] - lo[k]) * 0.5f;
+                        }
+                    }
+                    if (colliders.size() >= P2E_MAX_COLLIDERS) fail("Too many moving colliders.");
+                    colliders.push_back({index, {center[0], center[1], center[2]}, {half[0], half[1], half[2]}});
+                } else if (e.enabled) {
+                    for (std::size_t t = 0; t + 2 < shape.size(); t += 3) {
+                        Triangle triangle{};
+                        for (int corner = 0; corner < 3; corner++) {
+                            const auto& p = shape[t + corner].position;
+                            for (int k = 0; k < 3; k++)
+                                triangle[corner * 3 + k] = m[k] * p[0] + m[4 + k] * p[1] + m[8 + k] * p[2] + m[12 + k];
+                        }
+                        solid.push_back(triangle);
+                    }
+                    if (solid.size() > P2E_MAX_COLLISION_TRIANGLES) break; // collisionBlob reports it
+                }
+            }
+        }
+        h.collision = solid.empty() ? P2E_NONE : add(P2E_ASSET_COLLISION, 0, source.name + " (collision)", collisionBlob(solid));
+        std::vector<P2eEnvironment> environments;
+        if (!meshes.empty()) environments.push_back(environment);
 
         // The level edges are those of its tilemaps: they bound the camera and the player.
         bool bounded = false;
@@ -671,6 +658,9 @@ struct Cooker {
         section(P2E_SEC_MOVER, movers);
         section(P2E_SEC_TEXT, texts);
         section(P2E_SEC_DRAW, items);
+        section(P2E_SEC_ENVIRONMENT, environments);
+        section(P2E_SEC_FPS_PLAYER, walkers);
+        section(P2E_SEC_COLLIDER, colliders);
         put(b, 0, h);
         return b;
     }

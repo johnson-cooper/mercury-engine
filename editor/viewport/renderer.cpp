@@ -1,5 +1,6 @@
 #include "renderer.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -10,25 +11,47 @@
 namespace p2e {
 namespace {
 
+// Mirrors the console: light and fog per vertex, colours clamped to 1.
 const char* const kVertex = R"(#version 330 core
 layout(location=0) in vec4 aPosition;
 layout(location=1) in vec4 aUv;
+layout(location=2) in vec4 aNormal;
+layout(location=3) in vec4 aColor;
 uniform mat4 uMvp;
+uniform mat4 uWorld;
+uniform bool uLit;
+uniform vec3 uAmbient, uSunDirection, uSunColor;
+uniform vec2 uFog; // start, end
+uniform vec4 uColor;
 out vec2 vUv;
-void main() { vUv = aUv.xy; gl_Position = uMvp * vec4(aPosition.xyz, 1.0); }
+out vec4 vColor;
+out float vFog;
+void main() {
+    vUv = aUv.xy;
+    gl_Position = uMvp * vec4(aPosition.xyz, 1.0);
+    vec3 light = vec3(1.0);
+    if (uLit) light = uAmbient + uSunColor * max(0.0, dot(normalize(mat3(uWorld) * aNormal.xyz), uSunDirection));
+    vColor = vec4(min(aColor.rgb * uColor.rgb * light, vec3(1.0)), aColor.a * uColor.a);
+    vFog = uFog.y > uFog.x ? clamp((uFog.y - gl_Position.w) / (uFog.y - uFog.x), 0.0, 1.0) : 1.0;
+}
 )";
 
 // Cooked alpha is GS native (128 = opaque), hence the 255/128 rescale.
 const char* const kFragment = R"(#version 330 core
 in vec2 vUv;
+in vec4 vColor;
+in float vFog;
 uniform sampler2D uTexture;
-uniform vec4 uColor;
+uniform vec3 uFogColor;
+uniform bool uCutout;
 out vec4 fragment;
 void main() {
     vec4 t = texture(uTexture, vUv);
     t.a = min(t.a * (255.0 / 128.0), 1.0);
-    fragment = t * uColor;
+    if (uCutout && t.a < 0.5) discard;
+    fragment = t * vColor;
     if (fragment.a < 1.0 / 255.0) discard;
+    fragment.rgb = mix(uFogColor, fragment.rgb, vFog);
 }
 )";
 
@@ -94,6 +117,14 @@ bool GlRenderer::init()
     uMvp_ = gl::GetUniformLocation(program_, "uMvp");
     uColor_ = gl::GetUniformLocation(program_, "uColor");
     uTexture_ = gl::GetUniformLocation(program_, "uTexture");
+    uWorld_ = gl::GetUniformLocation(program_, "uWorld");
+    uLit_ = gl::GetUniformLocation(program_, "uLit");
+    uAmbient_ = gl::GetUniformLocation(program_, "uAmbient");
+    uSunDirection_ = gl::GetUniformLocation(program_, "uSunDirection");
+    uSunColor_ = gl::GetUniformLocation(program_, "uSunColor");
+    uFog_ = gl::GetUniformLocation(program_, "uFog");
+    uFogColor_ = gl::GetUniformLocation(program_, "uFogColor");
+    uCutout_ = gl::GetUniformLocation(program_, "uCutout");
 
     const std::uint8_t white[4] = {255, 255, 255, 128};
     glGenTextures(1, &white_);
@@ -157,16 +188,32 @@ void GlRenderer::prepare(const P2ePak& pak)
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(h->width), static_cast<int>(h->height), 0, GL_RGBA, GL_UNSIGNED_BYTE, blob + h->pixel_offset);
             setTextureParameters();
             textures_[e.asset_id] = t;
-        } else if (e.type == P2E_ASSET_MESH && !meshes_.count(e.asset_id)) {
+        } else if (e.type == P2E_ASSET_MESH) {
+            // Baked meshes change when lights or transforms do, under the same ID.
+            std::uint64_t hash = 14695981039346656037ull;
+            for (std::uint32_t b = 0; b < e.size; b++) hash = (hash ^ blob[b]) * 1099511628211ull;
+            if (const auto it = meshes_.find(e.asset_id); it != meshes_.end()) {
+                if (it->second.hash == hash) continue;
+                gl::DeleteVertexArrays(1, &it->second.vao);
+                gl::DeleteBuffers(1, &it->second.vbo);
+                meshes_.erase(it);
+            }
             const auto* h = reinterpret_cast<const P2eMeshHeader*>(blob);
             Mesh m;
+            m.hash = hash;
             m.count = static_cast<int>(h->vertex_count);
             makeBuffer(m.vao, m.vbo);
             gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(e.size), blob, GL_STATIC_DRAW);
             gl::VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 16, reinterpret_cast<void*>(static_cast<std::uintptr_t>(h->position_offset)));
             gl::VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 16, reinterpret_cast<void*>(static_cast<std::uintptr_t>(h->uv_offset)));
+            gl::VertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, 16, reinterpret_cast<void*>(static_cast<std::uintptr_t>(h->normal_offset)));
             gl::EnableVertexAttribArray(0);
             gl::EnableVertexAttribArray(1);
+            gl::EnableVertexAttribArray(2);
+            if (h->color_offset) {
+                gl::VertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, reinterpret_cast<void*>(static_cast<std::uintptr_t>(h->color_offset)));
+                gl::EnableVertexAttribArray(3);
+            }
             gl::BindVertexArray(0);
             meshes_[e.asset_id] = m;
         }
@@ -192,28 +239,61 @@ unsigned GlRenderer::textureFor(std::uint32_t entry) const
     return it == textures_.end() ? white_ : it->second;
 }
 
-void GlRenderer::setCamera(void* ctx, const P2eMat4* view, float fovY, float nearZ, float farZ)
+void GlRenderer::setView(void* ctx, const P2eView* view)
 {
     auto* self = static_cast<GlRenderer*>(ctx);
+    const P2eEnvironment& e = *view->environment;
+    self->environment_ = e;
     if (self->overridden_) return;
-    self->last_.view = *view;
+    self->last_.view = view->view;
     // 4:3 display aspect, independent of the target's pixel dimensions.
-    self->last_.projection = perspective(fovY, 4.0f / 3.0f, nearZ, farZ);
+    self->last_.projection = perspective(view->fov_y, 4.0f / 3.0f, view->near_z, view->far_z);
 }
 
-void GlRenderer::drawMesh(void* ctx, std::uint32_t mesh, std::uint32_t texture, const P2eMat4* world, const std::uint8_t color[4])
+void GlRenderer::drawMesh(void* ctx, const P2eMeshDraw* mesh)
 {
     auto* self = static_cast<GlRenderer*>(ctx);
-    const auto it = self->meshes_.find(self->pak_->entries[mesh].asset_id);
+    const auto it = self->meshes_.find(self->pak_->entries[mesh->mesh].asset_id);
     if (it == self->meshes_.end()) return;
+    const P2eEnvironment& e = self->environment_;
+    const std::uint32_t flags = mesh->flags;
+    const std::uint8_t* color = mesh->color;
     P2eMat4 mvp;
-    p2e_mat4_mul(&mvp, &self->last_.view, world);
+    p2e_mat4_mul(&mvp, &self->last_.view, mesh->world);
     p2e_mat4_mul(&mvp, &self->last_.projection, &mvp);
     gl::UniformMatrix4fv(self->uMvp_, 1, GL_FALSE, mvp.m);
+    gl::UniformMatrix4fv(self->uWorld_, 1, GL_FALSE, mesh->world->m);
     gl::Uniform4f(self->uColor_, color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f);
-    glBindTexture(GL_TEXTURE_2D, self->textureFor(texture));
+    gl::Uniform1i(self->uLit_, (flags & P2E_MAT_LIT) != 0);
+    gl::Uniform3f(self->uAmbient_, e.ambient[0], e.ambient[1], e.ambient[2]);
+    gl::Uniform3f(self->uSunDirection_, e.sun_direction[0], e.sun_direction[1], e.sun_direction[2]);
+    gl::Uniform3f(self->uSunColor_, e.sun_color[0], e.sun_color[1], e.sun_color[2]);
+    const bool fog = !(flags & P2E_MAT_NO_FOG);
+    gl::Uniform2f(self->uFog_, fog ? e.fog_start : 0.0f, fog ? e.fog_end : 0.0f);
+    const float scale = flags & P2E_MAT_ADDITIVE ? 0.0f : 1.0f / 255.0f;
+    gl::Uniform3f(self->uFogColor_, e.fog_color[0] * scale, e.fog_color[1] * scale, e.fog_color[2] * scale);
+    gl::Uniform1i(self->uCutout_, (flags & P2E_MAT_ALPHA_TEST) != 0);
+    if (flags & P2E_MAT_DOUBLE_SIDED) glDisable(GL_CULL_FACE);
+    else glEnable(GL_CULL_FACE);
+    glBlendFunc(GL_SRC_ALPHA, flags & P2E_MAT_ADDITIVE ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE) ? GL_FALSE : GL_TRUE);
+    glEnable(GL_DEPTH_TEST);
+    glBindTexture(GL_TEXTURE_2D, self->textureFor(mesh->texture));
     gl::BindVertexArray(it->second.vao);
+    gl::VertexAttrib4f(3, 1.0f, 1.0f, 1.0f, 1.0f); // used where the mesh has no colour stream
     glDrawArrays(GL_TRIANGLES, 0, it->second.count);
+}
+
+// Undoes what a mesh's material set, for 2D items and the grid.
+void GlRenderer::plainState()
+{
+    gl::Uniform1i(uLit_, 0);
+    gl::Uniform2f(uFog_, 0.0f, 0.0f);
+    gl::Uniform1i(uCutout_, 0);
+    gl::VertexAttrib4f(3, 1.0f, 1.0f, 1.0f, 1.0f);
+    glDisable(GL_CULL_FACE);
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_TRUE);
 }
 
 // Draws vertices_ (canvas pixels, y down) on top of everything drawn so far.
@@ -225,6 +305,7 @@ void GlRenderer::draw2d(std::uint32_t texture, const std::uint8_t color[4])
     }
     P2eMat4 identity;
     p2e_mat4_identity(&identity);
+    plainState();
     glDisable(GL_DEPTH_TEST);
     gl::UniformMatrix4fv(uMvp_, 1, GL_FALSE, identity.m);
     gl::Uniform4f(uColor_, color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f);
@@ -287,6 +368,7 @@ void GlRenderer::resize(int width, int height)
 
 void GlRenderer::drawGrid()
 {
+    plainState();
     P2eMat4 mvp;
     p2e_mat4_mul(&mvp, &last_.projection, &last_.view);
     gl::UniformMatrix4fv(uMvp_, 1, GL_FALSE, mvp.m);
@@ -320,6 +402,7 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
     overridden_ = viewOverride != nullptr;
     p2e_mat4_identity(&last_.view);
     last_.projection = perspective(1.05f, 4.0f / 3.0f, 0.1f, 100.0f);
+    culled_ = 0;
     if (viewOverride) {
         last_ = *viewOverride;
         drawGrid();
@@ -328,15 +411,24 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
         pak_ = world->pak;
         viewSize_[0] = world->view_size[0];
         viewSize_[1] = world->view_size[1];
-        const P2eRenderer table{this, &GlRenderer::setCamera, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite};
-        if (viewOverride && world->scene->section[P2E_SEC_CAMERA].count == 0) {
-            const auto* meshes = reinterpret_cast<const P2eMeshInstance*>(reinterpret_cast<const std::uint8_t*>(world->scene) +
-                                                                          world->scene->section[P2E_SEC_MESH].offset);
-            for (std::uint32_t i = 0; i < world->scene->section[P2E_SEC_MESH].count; i++)
-                if (world->visible[meshes[i].entity])
-                    drawMesh(this, meshes[i].mesh, meshes[i].texture, &world->matrices[meshes[i].entity], meshes[i].color);
+        environment_ = *p2e_scene_environment(world->scene);
+        const P2eRenderer table{this, &GlRenderer::setView, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite};
+        P2eWorld copy = *world;
+        P2eView view{};
+        P2eEnvironment clearAir = environment_;
+        if (viewOverride) { // the editor looks through its own lens, without fog
+            const P2eMat4& p = viewOverride->projection;
+            view.view = viewOverride->view;
+            // Widen the vertical angle until its 4:3 frustum covers the panel.
+            const float tanY = 1.0f / p.m[5], tanX = 1.0f / p.m[0];
+            view.fov_y = 2.0f * std::atan(std::max(tanY, tanX * 0.75f));
+            view.near_z = 0.1f;
+            view.far_z = 500.0f;
+            clearAir.fog_start = clearAir.fog_end = 0.0f;
+            view.environment = &clearAir;
+            copy.view_override = &view;
         }
-        p2e_world_draw(world, &table);
+        culled_ = p2e_world_draw(&copy, &table);
     }
     glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     gl::BindVertexArray(0);

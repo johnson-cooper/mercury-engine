@@ -304,22 +304,26 @@ static void polygon(const Vertex *vertices, int n, u32 color)
     }
 }
 
-static void camera(void *ctx, const P2eMat4 *view, float fov, float near_z, float far_z)
+static void set_view(void *ctx, const P2eView *view)
 {
     (void)ctx;
+    const float fov = view->fov_y, near_z = view->near_z, far_z = view->far_z;
     P2eMat4 p = {0};
     p.m[5] = 1.0f / tanf(fov * 0.5f);
     p.m[0] = p.m[5] * 0.75f;
     p.m[10] = (far_z + near_z) / (near_z - far_z);
     p.m[11] = -1;
     p.m[14] = 2 * near_z * far_z / (near_z - far_z);
-    p2e_mat4_mul(&vp, &p, view);
+    p2e_mat4_mul(&vp, &p, &view->view);
 }
 
-static void mesh(void *ctx, uint32_t index, uint32_t texture, const P2eMat4 *world,
-                 const uint8_t color[4])
+// Material flags, vertex colours, lighting and fog are not implemented yet.
+static void mesh(void *ctx, const P2eMeshDraw *draw)
 {
     (void)ctx;
+    const uint32_t index = draw->mesh, texture = draw->texture;
+    const P2eMat4 *world = draw->world;
+    const uint8_t *color = draw->color;
     const P2eMeshHeader *h = p2e_pak_blob(pak, index);
     const uint8_t *base = (const uint8_t *)h;
     const float *pos = (const float *)(base + h->position_offset);
@@ -416,7 +420,7 @@ static void sprite(void *ctx, const P2eSpriteDraw *s)
 
 const char *renderer_frame(const P2eWorld *world, RenderStats *out)
 {
-    const P2eRenderer renderer = {NULL, camera, mesh, quads, sprite};
+    const P2eRenderer renderer = {NULL, set_view, mesh, quads, sprite};
     stats = out;
     *stats = (RenderStats){ .textures_bytes = texture_bytes };
     clear(world->scene->clear_color);
