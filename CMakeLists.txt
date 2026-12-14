@@ -67,6 +67,7 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/firstperson.cpp
   tools/asset_cooker/gameplay.cpp
   tools/asset_cooker/mesh.cpp
+  tools/asset_cooker/package.cpp
   tools/asset_cooker/palette.cpp
   tools/asset_cooker/platformer.cpp
   tools/asset_cooker/prefab.cpp

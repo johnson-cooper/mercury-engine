@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Create, launch and stop this worktree's private PCSX2 instance.
 //   node tools/emulator/pcsx2-instance.mjs setup [--force]
-//   node tools/emulator/pcsx2-instance.mjs launch [--elf path] [--bios]
+//   node tools/emulator/pcsx2-instance.mjs launch [--elf path | --iso path | --bios]
 //   node tools/emulator/pcsx2-instance.mjs stop | status
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
@@ -168,6 +168,10 @@ async function launch(args) {
     const elf = path.resolve(args[elfAt + 1] ?? '');
     if (!fs.existsSync(elf)) throw new Error(`ELF not found: ${elf}`);
     argv.push('-batch', '-fastboot', '-elf', elf);
+  } else if (args.includes('--iso')) {
+    const iso = path.resolve(args[args.indexOf('--iso') + 1] ?? '');
+    if (!fs.existsSync(iso)) throw new Error(`ISO not found: ${iso}`);
+    argv.push('-batch', '-fastboot', iso);
   } else if (args.includes('--bios')) {
     argv.push('-batch', '-bios');
   }

@@ -1,8 +1,10 @@
 // Editor document operations: hierarchy, undo/redo, save and autosave recovery.
+#include <map>
 #include <cstdio>
 #include <filesystem>
 #include <string>
 
+#include "package.hpp"
 #include "cook.hpp"
 #include "document.hpp"
 
@@ -42,6 +44,61 @@ static void gsBudget(const fs::path& dir)
     useImport(2);
     r = p2e::cook(project, scene);
     CHECK(r.textureBytes == 2 * 1024 * 1024 && r.blockers.size() == 1 && !r.pak.empty());
+}
+
+static std::uint32_t little32(const std::string& bytes, std::size_t at)
+{
+    std::uint32_t v = 0;
+    for (int i = 3; i >= 0; i--) v = v << 8 | static_cast<unsigned char>(bytes.at(at + i));
+    return v;
+}
+
+// What a console or PC sees in an image: the root directory's files by name.
+static std::map<std::string, std::string> readIso(const std::string& image)
+{
+    std::map<std::string, std::string> files;
+    constexpr std::size_t sector = 2048, descriptor = 16 * sector;
+    if (image.size() < 21 * sector || image.size() % sector || image.compare(descriptor + 1, 5, "CD001")) return files;
+    if (little32(image, descriptor + 80) * sector != image.size()) return files;
+    const std::size_t root = little32(image, descriptor + 156 + 2) * sector;
+    for (std::size_t at = root; at < root + sector && image[at]; at += static_cast<unsigned char>(image[at])) {
+        const std::string name = image.substr(at + 33, static_cast<unsigned char>(image[at + 32]));
+        if (name.size() > 1) files[name] = image.substr(little32(image, at + 2) * sector, little32(image, at + 10));
+    }
+    return files;
+}
+
+static void packaging(const fs::path& dir)
+{
+    fs::create_directories(dir);
+    const std::string elf(5000, 'e'), pak(2048, 'p');
+    p2e::writeFileAtomic(dir / "built.elf", elf);
+    p2e::writeFileAtomic(dir / "cooked.pak", pak);
+    p2e::writeFileAtomic(dir / "sdk.txt", "the license\n");
+    const p2e::GamePackage game{dir / "built.elf", dir / "cooked.pak", "My Game", {{"PS2SDK", dir / "sdk.txt"}}};
+
+    p2e::exportFolder(game, dir / "folder");
+    CHECK(p2e::readFile(dir / "folder" / "GAME.ELF") == elf && p2e::readFile(dir / "folder" / "GAME.PAK") == pak);
+    CHECK(p2e::readFile(dir / "folder" / "README.TXT").starts_with("My Game\r\n"));
+    CHECK(p2e::readFile(dir / "folder" / "LICENSES.TXT").find("the license") != std::string::npos);
+
+    p2e::exportIso(game, dir / "game.iso");
+    auto files = readIso(p2e::readFile(dir / "game.iso"));
+    CHECK(files.size() == 5);
+    CHECK(files["GAME.ELF;1"] == elf && files["GAME.PAK;1"] == pak);
+    CHECK(files["SYSTEM.CNF;1"].starts_with("BOOT2 = cdrom0:\\GAME.ELF;1\r\n"));
+    CHECK(!fs::exists(dir / "game.iso.partial"));
+    const std::string first = p2e::readFile(dir / "game.iso");
+    p2e::exportIso(game, dir / "game.iso");
+    CHECK(p2e::readFile(dir / "game.iso") == first); // the same input gives the same image
+
+    bool refused = false;
+    try {
+        p2e::exportIso({dir / "none.elf", dir / "cooked.pak", "x", {}}, dir / "none.iso");
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    CHECK(refused && !fs::exists(dir / "none.iso"));
 }
 
 static void scenes(const fs::path& dir)
@@ -177,6 +234,8 @@ int main()
     d.open(dir / "project.p2proj");
     CHECK(d.scene.name == "Renamed" && d.scene.entities.size() == 5);
 
+    fs::remove_all(dir);
+    packaging(dir);
     fs::remove_all(dir);
     gsBudget(dir);
     fs::remove_all(dir);

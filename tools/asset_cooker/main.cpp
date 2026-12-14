@@ -9,6 +9,7 @@
 
 #include "budget.hpp"
 #include "cook.hpp"
+#include "package.hpp"
 
 namespace {
 
@@ -27,6 +28,35 @@ void printBudget(const p2e::BudgetReport& r)
         const char* kind = d.severity == p2e::Severity::Error ? "error" : d.severity == p2e::Severity::Warning ? "warning" : "advice";
         std::printf("%s: %s\n", kind, d.text.c_str());
     }
+}
+
+// A game folder, or with a name ending in .iso a disc image. The ELF is built by
+// PS2Build and must contain this project's scripts; the editor does both.
+void exportGame(const std::filesystem::path& projectFile, std::filesystem::path out, const std::filesystem::path& elf)
+{
+    const p2e::Project project = p2e::loadProject(projectFile);
+    const p2e::CookResult r = p2e::cook(project, p2e::loadScene(project, ""), nullptr, "");
+    for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
+    for (const auto& b : r.blockers) std::fprintf(stderr, "error: %s\n", b.c_str());
+    if (!r.blockers.empty()) throw std::runtime_error("The project exceeds PS2 limits; nothing was exported.");
+    if (std::filesystem::is_directory(project.root / "scripts") && !r.behaviours.empty())
+        std::printf("note: %s must have been built with the scripts of this project.\n", elf.string().c_str());
+
+    std::string extension = out.extension().string();
+    for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+    const bool iso = extension == ".iso";
+    p2e::GamePackage game{elf, {}, project.name, p2e::findSdkNotices()};
+    if (game.notices.empty()) std::fprintf(stderr, "warning: PS2SDK license text not found; see LICENSES.TXT.\n");
+    game.pak = iso ? std::filesystem::path(out).concat(".pak.tmp") : out / "GAME.PAK";
+    if (game.pak.has_parent_path()) std::filesystem::create_directories(game.pak.parent_path());
+    p2e::writeFileAtomic(game.pak, std::string(r.pak.begin(), r.pak.end()));
+    if (iso) {
+        p2e::exportIso(game, out);
+        std::filesystem::remove(game.pak);
+    } else {
+        p2e::exportFolder(game, out);
+    }
+    std::printf("exported %s\n", out.string().c_str());
 }
 
 } // namespace
@@ -64,9 +94,14 @@ int main(int argc, char** argv)
             printBudget(report);
             return report.fits() ? 0 : 1;
         }
+        if (argc == 6 && !std::strcmp(argv[1], "export") && !std::strcmp(argv[4], "--elf")) {
+            exportGame(argv[2], argv[3], argv[5]);
+            return 0;
+        }
         std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]\n"
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
-                             "       p2cook budget <project.p2proj> [scene]\n");
+                             "       p2cook budget <project.p2proj> [scene]\n"
+                             "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n");
         return 2;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

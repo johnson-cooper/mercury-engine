@@ -1,0 +1,31 @@
+// Turns a built ELF and a cooked PAK into something a console can start: a folder
+// for USB, memory card or MMCE, or a bootable ISO image.
+#pragma once
+
+#include <filesystem>
+#include <string>
+#include <vector>
+
+namespace p2e {
+
+struct GamePackage {
+    std::filesystem::path elf; // built by PS2Build for this project's scripts
+    std::filesystem::path pak; // cooked from the same project
+    std::string title;
+    // License texts of what the ELF links, as (name in the output, source file).
+    // findSdkNotices() gives those of the installed PS2Build.
+    std::vector<std::pair<std::string, std::filesystem::path>> notices;
+};
+
+// The license texts of the PS2SDK parts the runtime embeds, from the PS2Build
+// install on PATH (or P2E_PS2BUILD's). Empty when they cannot be found.
+std::vector<std::pair<std::string, std::filesystem::path>> findSdkNotices();
+
+// GAME.ELF, GAME.PAK, README.TXT and the licenses in `out`, which is created.
+// Files of those names are replaced; others are left alone. Throws on failure.
+void exportFolder(const GamePackage& game, const std::filesystem::path& out);
+
+// The same files and SYSTEM.CNF in an ISO 9660 image. Throws on failure.
+void exportIso(const GamePackage& game, const std::filesystem::path& iso);
+
+} // namespace p2e
