@@ -1,5 +1,6 @@
-// Exercise the real ROM card drivers across cold ELF boots. Only the disposable
-// folder and file cards below are ever selected. Start with the private VM off.
+// Exercise the real card drivers across cold ELF boots: the console's ROM ones,
+// or with "mmce" the PS2SDK ones an MMCE boot loads (see mmce_stack.c).
+// Only the disposable folder and file cards below are ever selected. Start with the private VM off.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync,
@@ -10,8 +11,8 @@ import {EMU_DIR} from '../../tools/emulator/lib.mjs';
 import {setIni, superblock} from './card.mjs';
 import {stageRuntime} from './stage.mjs';
 
-const cook = process.argv[2];
-assert(cook, 'Usage: node tests/emulator/saves.mjs <p2cook>');
+const [cook, stack] = process.argv.slice(2);
+assert(cook && (!stack || stack === 'mmce'), 'Usage: node tests/emulator/saves.mjs <p2cook> [mmce]');
 const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {encoding: 'utf8'});
 assert.equal(JSON.parse(instance('status')).running, false, 'Stop the private instance first');
 const ini = join(EMU_DIR, 'pcsx2/inis/PCSX2.ini'), log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
@@ -23,7 +24,13 @@ console.log(root);
 const project = join(root, 'fixture');
 cpSync('tests/emulator/saves', project, {recursive: true});
 stageRuntime(root, project);
-copyFileSync('runtime/ps2/staged.yaml', join(root, 'ps2.yaml'));
+let yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8');
+if (stack) {
+  assert(yaml.includes('ldflags: ['), 'Update the linker flags for the current template');
+  yaml = yaml.replace('ldflags: [', 'ldflags: ["-Wl,--wrap=main,--wrap=open,--wrap=boot_pak_full_path", ');
+  copyFileSync('tests/emulator/mmce_stack.c', join(root, 'ps2/ee/mmce_stack.c'));
+}
+writeFileSync(join(root, 'ps2.yaml'), yaml);
 execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, stdio: 'inherit'});
 const bin = join(root, 'build/bin'), pak = join(bin, 'GAME.PAK');
 const cookGame = () => execFileSync(cook, ['cook', join(project, 'project.p2proj'), pak]);
@@ -65,6 +72,7 @@ async function run(label, load, score, save, device = card) {
   }
   console.log(label, ...(text.match(/(?:P2E (?:save|load|ERROR|scripts|card)|Crystal) .+/g) ?? []));
   assert.doesNotMatch(text, /P2E (ERROR|scripts unresolved|card service unavailable)/);
+  if (stack) assert.match(text, /P2E boot mmce0:\/P2E\/game\.elf device=mmce/);
   if (save === OK) assert.match(text, /FolderMcd: Done!/);
   assert.match(text, /P2E heartbeat frame=120 updates=\d+ dropped=0 pad=1 /);
   const expected = ['P2E load slot=1 status=' + load,
