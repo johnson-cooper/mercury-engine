@@ -311,6 +311,23 @@ same platformer PAK with profiling on and off. After the measurement it
 holds and releases the chord twice, then compares the file with stdout.
 Real storage latency, pad input and PAL pacing still need a console.
 
+## Indexed texture comparison (PCSX2 only, 2026-12-14)
+
+`node tests/emulator/indexed.mjs <p2cook> <game.elf> <EE-only game.elf>`
+creates a starter project with 14 imported TGAs and duplicates it, changing
+only the texture sidecars from `rgba32` to `auto`. It checks each format in
+the cooked PAKs and the runtime's resident byte totals. The same textures
+appear on cutout and blended meshes, sprites and rotated sprites. Both T4
+and T8 cover widths 8, 16, 32, 64 and 256, including 8×8 and multi-page
+images. T8 also exercises a 512×128 transfer.
+
+On private slot 2, software rendering, the CT32 and indexed viewports
+matched in all 1,244,208 captured RGB pixels on each of VU1 and EE-only.
+CT32 used 917,504 GS bytes. Six T4 and eight T8 images used 245,760 bytes
+plus 16,384 bytes for 38 palette blocks rounded to two pages. These are
+window captures after presentation filtering. A physical console still
+needs checks for palette loads, alpha transitions and narrow transfers.
+
 ## Pending physical validation
 
 Record date, operator, Fat or Slim SCPH model, region, display connection,

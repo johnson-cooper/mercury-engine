@@ -125,11 +125,19 @@ clipped, chain size, EE build time and the time spent waiting for the chain.
 
 ## Textures and sprites
 
-Upload all `P2TX` entries once. Linear top-down CT32 pixels go through
-BITBLTBUF and IMAGE transfers with TBW padded to 64-pixel units. A partial
-final quadword is zero-padded in staging. TEXFLUSH and FINISH precede
-sampling. The allocator reserves whole pages within the remaining 1,296 KiB
-and fails visibly on overflow. There is no eviction, CLUT or mip chain.
+Upload all `P2TX` entries once. Linear top-down CT32, T8 and low-nibble-first
+T4 pixels go through BITBLTBUF and IMAGE transfers. DBW and TBW use 64-texel
+units rounded up to even for indexed images. The transfer rectangle keeps
+the actual dimensions. A partial final quadword is zero-padded in staging.
+TEXFLUSH and FINISH precede sampling. The allocator checks the complete
+working set against the remaining 1,296 KiB. There is no eviction or mip chain.
+
+The CT32 palettes follow the image pages, with four-block T8 palettes first
+and one-block T4 palettes next. CSM1 uses a 16×16 upload for T8 with the
+second and third groups of eight swapped in each 32 entries, and 8×2 in
+index order for T4. Each indexed TEX0 specifies RGBA modulation and CLD=1
+to reload the palette on bind. Mesh DIRECT packets and 2D PATH3 draws
+share this TEX0 table and the existing GS tests and blending equations.
 
 Bilinear repeat uses straight alpha, GS alpha 0-128 and textured tint unity
 128. Zero alpha fails before depth writes. 2D items use +Y and +V down from the
