@@ -131,7 +131,10 @@ def main():
         body = converter.convert((ROOT / source).read_text(encoding="utf-8"))
         body = re.sub(r'(href|src)="([^"]*)"', lambda m: f'{m[1]}="{html.escape(rewrite(html.unescape(m[2]), source))}"', body)
         title = next(t for _, pages in NAVIGATION for n, t, _ in pages if n == name)
-        page = f'<div class="doc"><aside>{sidebar(name)}</aside><article>{body}</article></div>'
+        # Pictures open full size: on a phone they are too small to read in place.
+        body = re.sub(r'<img [^>]*src="([^"]*)"[^>]*>', lambda m: f'<a href="{m[1]}">{m[0]}</a>', body)
+        menu = f'<details class="menu"><summary>All pages</summary>{sidebar(name)}</details>'
+        page = f'<div class="doc">{menu}<aside>{sidebar(name)}</aside><article>{body}</article></div>'
         (out / f"{name}.html").write_text(shell(f"{title} - Mercury Engine", page, name), encoding="utf-8")
 
     # Every local link, picture and anchor must exist.
