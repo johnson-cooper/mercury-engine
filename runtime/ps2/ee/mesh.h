@@ -1,0 +1,29 @@
+// 3D meshes: per-instance state, batch culling against the cooked spheres, and
+// either VU1 batches or, with P2E_EE_ONLY, the same arithmetic on the EE.
+#ifndef PS2_MESH_H
+#define PS2_MESH_H
+
+#include "vu.h"
+#include "p2e/runtime.h"
+
+// The GS setup the 3D pass needs from the frame owner.
+typedef struct {
+    uint64_t zbuf;        // ZBUF_1 with depth writes on
+    const uint64_t *tex0; // per asset entry
+} MeshTargets;
+
+typedef struct {
+    unsigned meshes, batches, culled, inside, clipping;
+    unsigned input_triangles, triangles, clipped, tex_binds, direct_qw;
+    VuChainStats chain;
+    uint64_t build_ticks; // EE time building (and, for EE_ONLY, transforming)
+} MeshStats;
+
+const char *mesh_init(const P2ePak *pak);
+void mesh_view(const P2eView *view);
+// The first draw of a frame opens the chain; the GIF DMA channel must be idle.
+void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw);
+// Closes and waits for the chain, if one is open, and fills `stats`.
+const char *mesh_end(MeshStats *stats);
+
+#endif
