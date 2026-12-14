@@ -306,6 +306,8 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
     else glClearColor(0.1f, 0.05f, 0.05f, 1.0f);
     glDepthMask(GL_TRUE);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+    // The target stays opaque: the UI would otherwise blend translucent texels twice.
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_FALSE);
     glEnable(GL_DEPTH_TEST);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -336,6 +338,7 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
         }
         p2e_world_draw(world, &table);
     }
+    glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
     gl::BindVertexArray(0);
     gl::UseProgram(0);
     gl::BindFramebuffer(GL_FRAMEBUFFER, 0);
