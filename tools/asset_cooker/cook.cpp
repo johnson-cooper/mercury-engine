@@ -703,11 +703,14 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     c.add(P2E_ASSET_SCENE, 0, scene.name, {});
     c.sceneOf[startPath] = 0;
     c.blobs[0] = c.scene(scene, &c.result.entities);
+    c.result.scenes.push_back({0, startPath, c.result.entities});
     // Scenes reached from triggers, each cooked once.
     for (std::size_t i = 0; i < c.pending.size(); i++) {
         const auto [path, index] = c.pending[i];
-        Bytes blob = c.scene(loadScene(project, path), nullptr);
+        std::vector<Id> entities;
+        Bytes blob = c.scene(loadScene(project, path), &entities);
         c.blobs[index] = std::move(blob);
+        c.result.scenes.push_back({static_cast<std::uint32_t>(index), path, std::move(entities)});
     }
 
     CookResult& result = c.result;
@@ -755,6 +758,17 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
         result.blockers.push_back("GAME.PAK is " + std::to_string((pak.size() + 1023) / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime can load.");
     result.pak = std::move(pak);
+    {
+        // The runtime would refuse a scene that needs more than its arena.
+        struct alignas(16) Block { unsigned char bytes[16]; };
+        std::vector<Block> data((result.pak.size() + 15) / 16);
+        std::memcpy(data.data(), result.pak.data(), result.pak.size());
+        P2ePak view{};
+        const P2eResult opened = p2e_pak_open(&view, data.data(), result.pak.size());
+        if (opened == P2E_OK && p2e_pak_world_memory(&view) > P2E_ARENA_BYTES)
+            result.blockers.push_back("A scene needs " + std::to_string(p2e_pak_world_memory(&view) / 1024) + " KiB of state, more than the " +
+                                      std::to_string(P2E_ARENA_BYTES / 1024) + " KiB the PS2 runtime gives it.");
+    }
     return std::move(result);
 }
 

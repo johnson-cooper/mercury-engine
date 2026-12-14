@@ -1,12 +1,34 @@
 // p2cook: command-line front end for the cooker.
-//   p2cook new <folder> <name> [platformer|firstperson]
-//   p2cook cook <project.p2proj> <out/GAME.PAK>
+//   p2cook new <folder> <name> [platformer|firstperson|benchmark]
+//   p2cook cook <project.p2proj> <out/GAME.PAK> [scene]
+//   p2cook budget <project.p2proj> [scene]     exit 1 if something cannot fit
 #include <cstdio>
 #include <cstring>
 #include <exception>
 #include <stdexcept>
 
+#include "budget.hpp"
 #include "cook.hpp"
+
+namespace {
+
+void printBudget(const p2e::BudgetReport& r)
+{
+    std::printf("GS textures  %7zu KiB + %zu KiB palettes of %u KiB\n", r.textureBytes / 1024, r.clutBytes / 1024, P2E_GS_TEXTURE_BYTES / 1024);
+    std::printf("SPU2 samples %7zu KiB of %u KiB\n", r.soundBytes / 1024, P2E_SPU_SAMPLE_BYTES / 1024);
+    std::printf("GAME.PAK     %7zu KiB of %u KiB\n", r.pakBytes / 1024, P2E_MAX_PAK_BYTES / 1024);
+    std::printf("Scene arena  %7zu KiB of %u KiB\n", r.arenaBytes / 1024, P2E_ARENA_BYTES / 1024);
+    std::printf("\nFirst frame of each scene (calculated):\n");
+    for (const auto& s : r.scenes)
+        std::printf("  %-36s %6u tris in view, %5u quads, %4u texture switches, %.1f screens of 2D\n", s.path.c_str(), s.visibleTriangles,
+                    s.quads, s.textureSwitches, s.overdraw);
+    for (const auto& d : r.diagnostics) {
+        const char* kind = d.severity == p2e::Severity::Error ? "error" : d.severity == p2e::Severity::Warning ? "warning" : "advice";
+        std::printf("%s: %s\n", kind, d.text.c_str());
+    }
+}
+
+} // namespace
 
 int main(int argc, char** argv)
 {
@@ -15,12 +37,14 @@ int main(int argc, char** argv)
             if (argc == 4) p2e::createProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "platformer")) p2e::createPlatformerProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "firstperson")) p2e::createFirstPersonProject(argv[2], argv[3]);
-            else throw std::runtime_error("Unknown template. Available: platformer, firstperson");
+            else if (!std::strcmp(argv[4], "benchmark")) p2e::createBenchmarkProject(argv[2], argv[3]);
+            else throw std::runtime_error("Unknown template. Available: platformer, firstperson, benchmark");
             return 0;
         }
-        if (argc == 4 && !std::strcmp(argv[1], "cook")) {
+        if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "cook")) {
             const p2e::Project project = p2e::loadProject(argv[2]);
-            const p2e::CookResult r = p2e::cook(project, p2e::loadScene(project));
+            const std::string path = argc == 5 ? argv[4] : "";
+            const p2e::CookResult r = p2e::cook(project, p2e::loadScene(project, path), nullptr, path);
             for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
             for (const auto& b : r.blockers) std::fprintf(stderr, "error: %s\n", b.c_str());
             if (!r.blockers.empty()) return 1;
@@ -29,7 +53,18 @@ int main(int argc, char** argv)
             std::printf("%8zu  total\n", r.pak.size());
             return 0;
         }
-        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson] | p2cook cook <project.p2proj> <GAME.PAK>\n");
+        if ((argc == 3 || argc == 4) && !std::strcmp(argv[1], "budget")) {
+            const p2e::Project project = p2e::loadProject(argv[2]);
+            const std::string path = argc == 4 ? argv[3] : "";
+            const p2e::CookResult r = p2e::cook(project, p2e::loadScene(project, path), nullptr, path);
+            for (const auto& w : r.warnings) std::printf("warning: %s\n", w.c_str());
+            const p2e::BudgetReport report = p2e::analyzeBudget(project, r);
+            printBudget(report);
+            return report.fits() ? 0 : 1;
+        }
+        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|benchmark]\n"
+                             "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
+                             "       p2cook budget <project.p2proj> [scene]\n");
         return 2;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

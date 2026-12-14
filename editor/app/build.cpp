@@ -131,6 +131,15 @@ void BuildManager::poll(const Log& log)
     launch(log);
 }
 
+fs::path BuildManager::emulatorLog() const
+{
+    // A portable install keeps its data beside the executable.
+    const fs::path beside = pcsx2_.parent_path();
+    if (fs::exists(beside / "portable.ini") || fs::exists(beside / "portable.txt")) return beside / "logs" / "emulog.txt";
+    const char* documents = SDL_GetUserFolder(SDL_FOLDER_DOCUMENTS);
+    return documents ? fs::path(reinterpret_cast<const char8_t*>(documents)) / "PCSX2" / "logs" / "emulog.txt" : fs::path();
+}
+
 void BuildManager::launch(const Log& log)
 {
     if (pcsx2_.empty()) {
@@ -143,6 +152,7 @@ void BuildManager::launch(const Log& log)
         SDL_DestroyProcess(emulator_);
     }
     emulator_ = spawn({utf8(pcsx2_), "-batch", "-fastboot", "-elf", utf8(out_ / "game.elf")}, pcsx2_.parent_path(), false);
+    if (emulator_) ++launches_;
     log(emulator_ ? "Launched PCSX2. The game loads GAME.PAK over host:, which needs HostFs enabled."
                   : std::string("Cannot launch PCSX2: ") + SDL_GetError());
 }

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cstring>
 #include <functional>
 
@@ -39,6 +40,9 @@ void showDialog(Editor& e, DialogKind kind)
         SDL_ShowOpenFolderDialog(dialogCallback, request, e.window, nullptr, false);
     } else if (kind == DialogKind::OpenProject) {
         static const SDL_DialogFileFilter filters[] = {{"Project", "p2proj"}};
+        SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
+    } else if (kind == DialogKind::Report) {
+        static const SDL_DialogFileFilter filters[] = {{"Reports and logs", "txt;log"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
     } else if (kind == DialogKind::Pcsx2) {
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
@@ -367,8 +371,20 @@ void assets(Editor& e)
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             ImGui::PushID(static_cast<int>(a.id));
-            if (ImGui::Selectable(a.name.c_str(), false, ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick) &&
-                ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+            const bool clicked = ImGui::Selectable(a.name.c_str(), e.selectedAsset == a.id,
+                                                   ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick);
+            if (clicked) e.selectedAsset = a.id;
+            if (e.scrollToAsset && e.selectedAsset == a.id) {
+                ImGui::SetScrollHereY();
+                e.scrollToAsset = false;
+            }
+            if (a.type == AssetType::Texture && !a.path.empty() && ImGui::BeginPopupContextItem("format")) {
+                static const char* const names[4] = {"RGBA32 (full colour)", "Auto (lossless)", "Indexed 8-bit", "Indexed 4-bit"};
+                for (int i = 0; i < 4; i++)
+                    if (ImGui::MenuItem(names[i], nullptr, static_cast<int>(a.format) == i)) e.setTextureFormat(a.id, static_cast<TextureFormat>(i));
+                ImGui::EndPopup();
+            }
+            if (clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                 Entity* entity = e.doc.scene.find(e.selected);
                 if (entity && a.type == AssetType::Mesh && entity->mesh) entity->mesh->mesh = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->mesh) entity->mesh->texture = a.id;
@@ -398,66 +414,17 @@ void consolePanel(Editor& e)
     ImGui::End();
 }
 
-void budget(Editor& e)
-{
-    ImGui::Begin("PS2 Budget");
-    ImGui::TextDisabled("Calculated from cooked data. Nothing here is a hardware measurement.");
-    const P2ePak* pak = e.preview.pak();
-    if (!pak) {
-        ImGui::TextUnformatted("Unavailable: the scene does not cook.");
-        ImGui::End();
-        return;
-    }
-    const std::size_t textures = e.preview.cooked().textureBytes;
-    std::size_t meshes = 0, vertices = 0, triangles = 0;
-    for (std::uint32_t i = 0; i < pak->header->asset_count; i++) {
-        const void* blob = p2e_pak_blob(pak, i);
-        if (pak->entries[i].type == P2E_ASSET_MESH) {
-            meshes += pak->entries[i].size;
-            vertices += static_cast<const P2eMeshHeader*>(blob)->vertex_count;
-        }
-    }
-    const P2eWorld* world = e.preview.world();
-    const auto* instances = reinterpret_cast<const P2eMeshInstance*>(reinterpret_cast<const std::uint8_t*>(world->scene) + world->scene->section[P2E_SEC_MESH].offset);
-    for (std::uint32_t i = 0; i < world->scene->section[P2E_SEC_MESH].count; i++)
-        if (world->visible[instances[i].entity])
-            triangles += static_cast<const P2eMeshHeader*>(p2e_pak_blob(pak, instances[i].mesh))->vertex_count / 3;
-
-    const auto bar = [](const char* label, double used, double total) {
-        char text[64];
-        SDL_snprintf(text, sizeof text, "%.0f / %.0f KiB", used / 1024.0, total / 1024.0);
-        ImGui::TextUnformatted(label);
-        ImGui::ProgressBar(static_cast<float>(used / total), ImVec2(-1, 0), text);
-    };
-    ImGui::SeparatorText("GS memory (4 MiB, 640x448 CT32 double buffer, Z16S)");
-    bar("Frame and depth buffers", 2800.0 * 1024, 4096.0 * 1024);
-    bar("Textures of every scene, if all resident", static_cast<double>(textures), static_cast<double>(P2E_GS_TEXTURE_BYTES));
-    if (textures > P2E_GS_TEXTURE_BYTES) ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "Textures cannot all stay resident.");
-    ImGui::SeparatorText("EE memory (32 MiB, shared with code and everything else)");
-    bar("Cooked PAK", static_cast<double>(pak->header->total_size), static_cast<double>(P2E_MAX_PAK_BYTES));
-    if (pak->header->total_size > P2E_MAX_PAK_BYTES) ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "Too large for the PS2 runtime.");
-    bar("Runtime scene arena (largest scene)", static_cast<double>(p2e_pak_world_memory(pak)), 32.0 * 1024 * 1024);
-    ImGui::SeparatorText("SPU2 memory (2 MiB)");
-    bar("Sound samples", static_cast<double>(e.preview.cooked().soundBytes), static_cast<double>(P2E_SPU_SAMPLE_BYTES));
-    ImGui::SeparatorText("Geometry");
-    ImGui::Text("Mesh data: %.1f KiB (%zu vertices)", meshes / 1024.0, vertices);
-    ImGui::Text("Enabled mesh triangles, before culling: %zu", triangles);
-    ImGui::SeparatorText("Frame time, IOP");
-    ImGui::TextUnformatted("Not measured: no runtime telemetry yet.");
-    ImGui::End();
-}
-
 void buildDefaultLayout(ImGuiID dockspace)
 {
     ImGui::DockBuilderRemoveNode(dockspace);
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->WorkSize);
     ImGuiID center = dockspace;
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.34f, nullptr, &center);
     const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.18f, nullptr, &center);
     const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.30f, nullptr, &center);
     ImGuiID bottomRight = 0, bottomLeft = 0;
-    ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 0.35f, &bottomRight, &bottomLeft);
+    ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 0.45f, &bottomRight, &bottomLeft);
     ImGui::DockBuilderDockWindow("Hierarchy", left);
     ImGui::DockBuilderDockWindow("Viewport", center);
     ImGui::DockBuilderDockWindow("Inspector", right);
@@ -615,6 +582,10 @@ void Editor::sceneChanged()
     if (playing) setPlaying(false);
     selected = 0;
     preview.reset();
+    budget.reset();
+    elfWritten = {};
+    elf.reset();
+    pollCountdown = 0;
     cookedRevision = 0;
     askRecover = doc.hasAutosave();
     // Choose the view that suits the content.
@@ -743,6 +714,92 @@ fs::path Editor::pcsx2Setting() const
     }
 }
 
+void Editor::reveal(const std::string& scene, Id entity, Id asset)
+{
+    const auto show = [this, entity, asset] {
+        if (entity && doc.scene.find(entity)) selected = entity;
+        if (asset) {
+            selectedAsset = asset;
+            scrollToAsset = true;
+            ImGui::SetWindowFocus("Assets");
+        }
+    };
+    if (scene.empty() || scene == doc.scenePath) show();
+    else
+        guarded([this, scene, show] {
+            openScene(scene);
+            show();
+        });
+}
+
+void Editor::setTextureFormat(Id asset, TextureFormat format)
+{
+    try {
+        doc.project.setTextureFormat(asset, format);
+        cache.clear();
+        play.reset();
+        doc.bumpRevision();
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+void Editor::saveTargets()
+{
+    try {
+        saveProject(doc.project);
+        doc.bumpRevision();
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+void Editor::openReportDialog() { showDialog(*this, DialogKind::Report); }
+
+void Editor::openReport(const fs::path& file)
+{
+    try {
+        capture = loadCapture(file);
+        tail.close();
+        captureSource = utf8(file);
+        budgetTab = "profiler";
+        if (capture.perf.empty()) log("No measurements in " + utf8(file));
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+// Picks up what the last export and the running emulator have written.
+void Editor::followGame()
+{
+    if (build.launches() != launchesSeen) {
+        launchesSeen = build.launches();
+        const fs::path file = build.emulatorLog();
+        capture.clear();
+        // The emulator rewrites its log as it starts; an older file is another run's.
+        tail.open(file, fs::file_time_type::clock::now() - std::chrono::seconds(2));
+        captureSource = "PCSX2 log " + utf8(file);
+        pollCountdown = 0;
+    }
+    if (pollCountdown-- > 0) return;
+    pollCountdown = 30;
+    tail.poll(capture);
+    const fs::path file = doc.project.root / ".build" / "export" / "game.elf";
+    std::error_code ec;
+    const auto written = fs::last_write_time(file, ec);
+    if (ec) {
+        elf.reset();
+        elfWritten = {};
+    } else if (written != elfWritten) {
+        elfWritten = written;
+        try {
+            elf = elfFootprint(readFile(file));
+        } catch (const std::exception&) {
+            elf.reset();
+        }
+    }
+}
+
 void Editor::buildAndRun()
 {
     if (build.busy()) return;
@@ -782,6 +839,7 @@ void Editor::frame(float dt)
     for (const auto& [kind, path] : results) {
         if (kind == DialogKind::OpenProject) openProject(fromUtf8(path));
         if (kind == DialogKind::ImportAsset) importAsset(fromUtf8(path));
+        if (kind == DialogKind::Report) openReport(fromUtf8(path));
         if (kind == DialogKind::Pcsx2 && !prefDir.empty()) {
             try {
                 writeFileAtomic(prefDir / "pcsx2.txt", path);
@@ -818,6 +876,14 @@ void Editor::frame(float dt)
             play.reset();
             play.scene(*preview.world());
         }
+        budget.reset();
+        if (error.empty()) {
+            try {
+                budget = analyzeBudget(doc.project, preview.cooked());
+            } catch (const std::exception& problem) {
+                log(problem.what());
+            }
+        }
         if (!error.empty() && error != lastError) log(error);
         if (error.empty()) {
             const auto logOnce = [&](const std::string& line) {
@@ -829,7 +895,8 @@ void Editor::frame(float dt)
         lastError = error;
     }
     drawViewport(*this, dt);
-    budget(*this);
+    followGame();
+    drawBudget(*this);
     popups(*this);
 
     if (!ImGui::IsAnyItemActive()) doc.commit();

@@ -49,6 +49,9 @@ endif()
 
 add_library(p2e_cooker STATIC
   tools/asset_cooker/audio.cpp
+  tools/asset_cooker/benchmark.cpp
+  tools/asset_cooker/budget.cpp
+  tools/asset_cooker/telemetry.cpp
   tools/asset_cooker/cgltf_impl.cpp
   tools/asset_cooker/cook.cpp
   tools/asset_cooker/firstperson.cpp

@@ -8,6 +8,8 @@
 #include <string>
 #include <vector>
 
+#include "p2e/format.h"
+
 namespace p2e {
 
 using Id = std::uint64_t;
@@ -178,7 +180,25 @@ struct Asset {
     TextureFormat format = TextureFormat::Rgba32; // textures only, kept in the .meta sidecar
 };
 
+// Targets the budget tools compare a project against. The memory sizes are real
+// capacities and may only be lowered; the rest are guidelines a project chooses,
+// not hardware limits.
+struct BudgetProfile {
+    std::string name = "balanced3d"; // "2d", "balanced3d", "large3d" or "custom"
+    int targetFps = 60;
+    int sceneTriangles = 15000; // visible at a scene's start
+    int meshTriangles = 4000;   // one mesh
+    int textureBinds = 48;      // texture switches in a frame
+    int transparentMeshes = 24;
+    float overdraw = 4;         // 2D layers per screen
+    int textureKiB = P2E_GS_TEXTURE_BYTES / 1024, soundKiB = P2E_SPU_SAMPLE_BYTES / 1024, pakKiB = P2E_MAX_PAK_BYTES / 1024;
+    int eeReserveKiB = 2048; // EE memory to leave unused
+};
+// A preset by name; "custom" and unknown names give the balanced values.
+BudgetProfile budgetPreset(const std::string& name);
+
 struct Project {
+    BudgetProfile budget;
     std::filesystem::path root;
     std::string name = "Untitled";
     std::string startupScene = "scenes/main.p2scene";
@@ -213,6 +233,8 @@ Project createProject(const std::filesystem::path& folder, const std::string& na
 Project createPlatformerProject(const std::filesystem::path& folder, const std::string& name);
 // A playable first-person level with generated art and sound.
 Project createFirstPersonProject(const std::filesystem::path& folder, const std::string& name);
+// Still scenes that each stress one part of the runtime, for measuring.
+Project createBenchmarkProject(const std::filesystem::path& folder, const std::string& name);
 Scene starterScene();
 
 void writeFileAtomic(const std::filesystem::path& file, const std::string& bytes);

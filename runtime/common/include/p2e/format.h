@@ -32,6 +32,8 @@
 #define P2E_MAX_PAK_BYTES (9u * 1024u * 1024u)
 /* SPU2 memory budget for all samples in a PAK (of 2 MiB; the rest is the driver's). */
 #define P2E_SPU_SAMPLE_BYTES (1536u * 1024u)
+/* Memory the PS2 runtime gives one scene's mutable state. */
+#define P2E_ARENA_BYTES (256u * 1024u)
 /* Static collision: triangles in the world, indexed by a grid over x and z. */
 #define P2E_MAX_COLLISION_TRIANGLES 16384u
 #define P2E_MAX_COLLISION_GRID 128u

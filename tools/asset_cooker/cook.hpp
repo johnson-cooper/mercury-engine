@@ -16,6 +16,12 @@ struct CookedAsset {
     std::size_t bytes;
 };
 
+struct CookedScene {
+    std::uint32_t entry;          // index in the PAK
+    std::string path;             // relative to the project root
+    std::vector<Id> entities;     // entity ID at each index of the cooked scene
+};
+
 struct CookResult {
     std::vector<std::uint8_t> pak;
     std::vector<CookedAsset> assets; // in PAK entry order, scene first
@@ -25,6 +31,7 @@ struct CookResult {
     std::size_t textureBytes = 0;    // GS memory, rounded to whole pages
     std::size_t soundBytes = 0;      // SPU2 memory
     std::vector<Id> entities;        // entity ID at each index of the start scene
+    std::vector<CookedScene> scenes; // the start scene first
 };
 
 // Cooked asset blobs by ID. Clear it when asset files change.

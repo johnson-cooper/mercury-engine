@@ -1,4 +1,5 @@
-// p2e_editor [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]]
+// p2e_editor [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
+//            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]]
 // p2e_editor project.p2proj --build      build and run once, then exit
 // UI checks without touching the real mouse, combined with --screenshot:
 //   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
@@ -57,6 +58,8 @@ int main(int argc, char** argv)
     const char* projectArg = nullptr;
     const char* screenshot = nullptr;
     const char* select = nullptr;
+    const char* tab = nullptr;
+    const char* reportArg = nullptr;
     bool game = false, play = false, buildOnce = false, saveAfter = false;
     const char* tool = nullptr;
     int brush = 0, undo = 0;
@@ -64,6 +67,8 @@ int main(int argc, char** argv)
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
         else if (!std::strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
+        else if (!std::strcmp(argv[i], "--tab") && i + 1 < argc) tab = argv[++i];
+        else if (!std::strcmp(argv[i], "--report") && i + 1 < argc) reportArg = argv[++i];
         else if (!std::strcmp(argv[i], "--game")) game = true;
         else if (!std::strcmp(argv[i], "--play")) play = true;
         else if (!std::strcmp(argv[i], "--build")) buildOnce = true;
@@ -131,6 +136,8 @@ int main(int argc, char** argv)
     }
     if (projectArg) editor.openProject(projectArg);
     editor.gameView = game;
+    if (reportArg) editor.openReport(fs::path(std::u8string(reinterpret_cast<const char8_t*>(reportArg))));
+    if (tab) editor.budgetTab = tab;
     if (select)
         for (const auto& e : editor.doc.scene.entities)
             if (e.name == select) editor.selected = e.id;

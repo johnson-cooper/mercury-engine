@@ -4,16 +4,19 @@
 #include <filesystem>
 #include <functional>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <vector>
 
 #include <SDL3/SDL.h>
 
+#include "budget.hpp"
 #include "build.hpp"
 #include "cook.hpp"
 #include "document.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
+#include "telemetry.hpp"
 
 namespace p2e {
 
@@ -55,7 +58,7 @@ struct FlatCamera {
 
 enum class Tool { Select, Paint, Erase, Rect };
 
-enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2 };
+enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report };
 
 enum class ProjectTemplate { Empty, Platformer, FirstPerson };
 
@@ -84,6 +87,18 @@ struct Editor {
     bool showVolumes = true; // 3D: colliders, triggers, lights and the player
 
     PlayDevices play;
+
+    // Budget window: calculated from the last cook, measured from the running game.
+    std::optional<BudgetReport> budget;
+    std::optional<ElfFootprint> elf; // of the last export
+    std::filesystem::file_time_type elfWritten{};
+    Capture capture;
+    std::string captureSource; // empty: nothing to show
+    LogTail tail;
+    std::string budgetTab; // a tab to bring forward once
+    Id selectedAsset = 0;
+    bool scrollToAsset = false;
+    unsigned launchesSeen = 0, pollCountdown = 0;
 
     std::vector<std::string> console;
     std::vector<std::filesystem::path> recent;
@@ -115,14 +130,22 @@ struct Editor {
     std::filesystem::path pcsx2Setting() const;
     void requestQuit();
     void loadRecent();
+    // Takes the user to what a warning is about.
+    void reveal(const std::string& scene, Id entity, Id asset);
+    void setTextureFormat(Id asset, TextureFormat format);
+    void saveTargets();
+    void openReport(const std::filesystem::path& file);
+    void openReportDialog();
 
     void frame(float dt); // builds the whole UI
 
 private:
     void sceneChanged();
+    void followGame();
 };
 
 void drawViewport(Editor& editor, float dt);
+void drawBudget(Editor& editor);
 void drawInspector(Editor& editor);
 bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value);
 

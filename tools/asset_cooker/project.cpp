@@ -514,8 +514,36 @@ Scene loadScene(const Project& project, const std::string& path) { return sceneF
 
 void saveProject(const Project& project)
 {
-    const json j = {{"format", "p2proj"}, {"version", kVersion}, {"name", project.name}, {"startupScene", project.startupScene}};
+    const BudgetProfile& b = project.budget;
+    const json budget = {{"profile", b.name}, {"targetFps", b.targetFps}, {"sceneTriangles", b.sceneTriangles},
+                         {"meshTriangles", b.meshTriangles}, {"textureBinds", b.textureBinds},
+                         {"transparentMeshes", b.transparentMeshes}, {"overdraw", b.overdraw}, {"textureKiB", b.textureKiB},
+                         {"soundKiB", b.soundKiB}, {"pakKiB", b.pakKiB}, {"eeReserveKiB", b.eeReserveKiB}};
+    const json j = {{"format", "p2proj"}, {"version", kVersion}, {"name", project.name}, {"startupScene", project.startupScene},
+                    {"budget", budget}};
     writeFileAtomic(project.root / "project.p2proj", j.dump(2) + "\n");
+}
+
+BudgetProfile budgetPreset(const std::string& name)
+{
+    BudgetProfile p;
+    if (name == "2d") {
+        p.name = name;
+        p.sceneTriangles = 2000;
+        p.meshTriangles = 500;
+        p.textureBinds = 32;
+        p.overdraw = 3;
+    } else if (name == "large3d") {
+        p.name = name;
+        p.targetFps = 30;
+        p.sceneTriangles = 30000;
+        p.meshTriangles = 6000;
+        p.textureBinds = 64;
+        p.eeReserveKiB = 4096;
+    } else if (name == "custom") {
+        p.name = name;
+    }
+    return p;
 }
 
 // In TextureFormat order.
@@ -615,6 +643,22 @@ Project loadProject(const fs::path& projectFile)
     p.root = fs::absolute(projectFile).parent_path();
     p.name = j.value("name", p.name);
     p.startupScene = j.value("startupScene", p.startupScene);
+    if (j.contains("budget")) {
+        const json& b = j.at("budget");
+        BudgetProfile& out = p.budget;
+        out = budgetPreset(b.value("profile", out.name));
+        const auto read = [&](const char* key, int& value, int hi) { value = std::clamp(b.value(key, value), 1, hi); };
+        read("targetFps", out.targetFps, 60);
+        read("sceneTriangles", out.sceneTriangles, 1000000);
+        read("meshTriangles", out.meshTriangles, P2E_MAX_MESH_VERTICES / 3);
+        read("textureBinds", out.textureBinds, P2E_MAX_ASSETS);
+        read("transparentMeshes", out.transparentMeshes, P2E_MAX_ENTITIES);
+        read("textureKiB", out.textureKiB, P2E_GS_TEXTURE_BYTES / 1024);
+        read("soundKiB", out.soundKiB, P2E_SPU_SAMPLE_BYTES / 1024);
+        read("pakKiB", out.pakKiB, P2E_MAX_PAK_BYTES / 1024);
+        read("eeReserveKiB", out.eeReserveKiB, 16 * 1024);
+        out.overdraw = std::clamp(b.value("overdraw", out.overdraw), 1.0f, 64.0f);
+    }
     scenePath(p, {}); // rejects a startup scene outside the project
     p.scanAssets();
     return p;

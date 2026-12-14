@@ -45,6 +45,7 @@ target_link_libraries(p2e_document PUBLIC p2e_cooker)
 
 add_executable(p2e_editor
   app/main.cpp
+  app/budget_panel.cpp
   app/build.cpp
   app/editor.cpp
   app/inspector.cpp

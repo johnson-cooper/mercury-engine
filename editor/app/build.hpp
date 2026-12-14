@@ -24,6 +24,9 @@ public:
 
     bool busy() const { return build_ != nullptr; }
     bool succeeded() const { return succeeded_; }
+    // How often this object has started the emulator, and the log that run writes.
+    unsigned launches() const { return launches_; }
+    std::filesystem::path emulatorLog() const;
 
     // Folder holding runtime/: $P2E_ENGINE_ROOT, else the source tree this was built from.
     static std::filesystem::path engineRoot();
@@ -38,6 +41,7 @@ private:
     std::filesystem::path stage_, out_, pcsx2_;
     std::string pending_;
     bool succeeded_ = false;
+    unsigned launches_ = 0;
 };
 
 } // namespace p2e
