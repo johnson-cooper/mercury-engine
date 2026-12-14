@@ -82,6 +82,16 @@ reported 17 triangles, seven clipped and zero VU batches. The corrupt fixture
 has an invalid header. Both negative cases showed a white-on-black reason
 and restart instructions instead of entering the update loop.
 
+## 3D renderer (PCSX2 only, 2026-12-14)
+
+`node tests/emulator/compare.mjs <p2cook> <p2e_editor> <first-person demo> <game.elf> <EE-only game.elf>`
+compares the console picture with the desktop preview, and VU1 with the EE reference, from fixed
+viewpoints. Results are in [BENCHMARK_RESULTS.md](../BENCHMARK_RESULTS.md).
+
+PCSX2 does not time VU1, so these need a console: frame rate in the start view and the reactor
+hall (`P2E render` lines), tearing or missing triangles from XGKICK or double buffering, cache
+coherence of the DMA chain, precision at the guard band edges, and Z16 fighting far away.
+
 ## Image comparison
 
 Local captures for this run are in `runtime/ps2/build/demo/`, ignored by

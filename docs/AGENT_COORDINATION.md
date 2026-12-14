@@ -23,7 +23,7 @@ other's uncommitted changes.
 | T-005 | Codex, then Claude | `37a93e6` | PS2 audio; `runtime/ps2/ee/audio.*`, `runtime/ps2/iop/` | format 2 | Music and sounds proven playing in PCSX2; licence recorded | Done; reviewed, merged `bfe5019`; audibility unchecked |
 
 | T-006 | Claude worker | `708b76a` | PS2 USB/card boot, memory tracking, hardware package; `runtime/ps2/` except renderer, `tools/hardware/` | T-005 | Boot and memory cases pass in PCSX2 | Done; reviewed, merged `ae26368` |
-| T-007 | Claude worker | `515b2d6`, then merges `ae26368` | PS2 renderer for cooked format 3; `runtime/ps2/ee/{renderer,vu}.*`, `*.vcl`, `tests/emulator/`, its docs and benchmarks | format 3 | Demo lit and fogged without clipping faults, 60 FPS in PCSX2, VU1 vs EE measured | In progress (dispatched 2026-12-14, worktree `codex-ps2-runtime`) |
+| T-007 | Claude worker | `515b2d6`, then merges `ae26368` | PS2 renderer for cooked format 3; `runtime/ps2/ee/{renderer,vu}.*`, `*.vcl`, `tests/emulator/`, its docs and benchmarks | format 3 | Demo lit and fogged without clipping faults, 60 FPS in PCSX2, VU1 vs EE measured | Done; reviewed, merged `c34a875`, rebuilt and retested by Claude |
 
 ## Failing workers
 

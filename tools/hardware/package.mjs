@@ -60,17 +60,26 @@ fs.writeFileSync(path.join(out, 'build.log'), buildLog);
 if (/\bwarning:/i.test(buildLog)) throw new Error(`The build has warnings; see ${path.join(out, 'build.log')}`);
 run('ps2build', ['validate', 'build/compile_commands.json'], stage);
 
-let project = options.project;
-if (!project) {
-  project = path.join(work, 'platformer');
-  run(cook, ['new', project, 'Platformer', 'platformer']);
+// One folder per sample, each with the same ELF: P2E is the platformer (or
+// --project), P2E3D the first-person demo.
+const samples = [['P2E', options.project]];
+if (!options.project) samples.push(['P2E3D', undefined]);
+const files = [];
+for (const [folder, given] of samples) {
+  let project = given;
+  if (!project) {
+    const template = folder === 'P2E3D' ? 'firstperson' : 'platformer';
+    project = path.join(work, template);
+    run(cook, ['new', project, template === 'firstperson' ? 'Relay Station' : 'Platformer', template]);
+  }
+  const card = path.join(out, 'copy-to-device', folder);
+  fs.mkdirSync(card, {recursive: true});
+  const elf = path.join(card, 'game.elf');
+  const pak = path.join(card, 'GAME.PAK');
+  fs.copyFileSync(path.join(stage, 'build/bin/game.elf'), elf);
+  run(cook, ['cook', path.join(project, 'project.p2proj'), pak]);
+  files.push([`${folder}/game.elf`, elf], [`${folder}/GAME.PAK`, pak]);
 }
-const card = path.join(out, 'copy-to-device/P2E');
-fs.mkdirSync(card, {recursive: true});
-const elf = path.join(card, 'game.elf');
-const pak = path.join(card, 'GAME.PAK');
-fs.copyFileSync(path.join(stage, 'build/bin/game.elf'), elf);
-run(cook, ['cook', path.join(project, 'project.p2proj'), pak]);
 
 // Exports embed PS2SDK modules, so the package carries its license text.
 const suite = process.platform === 'win32' ? path.join(process.env.LOCALAPPDATA ?? '', 'ps2build') : null;
@@ -79,7 +88,6 @@ if (license && fs.existsSync(license)) fs.copyFileSync(license, path.join(out, '
 else console.warn('PS2SDK license text not found: add it before giving the package to anyone.');
 fs.copyFileSync(path.join(root, 'tools/hardware/CHECKLIST.md'), path.join(out, 'CHECKLIST.md'));
 
-const sizes = [elf, pak].map(f => fs.statSync(f).size);
 const modules = fs.readdirSync(path.join(stage, 'build/generated'))
   .filter(f => f.endsWith('_irx.c')).map(f => f.slice(0, -'_irx.c'.length));
 fs.writeFileSync(path.join(out, 'BUILD.txt'), [
@@ -89,16 +97,16 @@ fs.writeFileSync(path.join(out, 'BUILD.txt'), [
   '',
   run('ps2build', ['version']).trim(),
   '',
-  `SHA-256 ${sha256(elf)}  P2E/game.elf (${sizes[0]} bytes)`,
-  `SHA-256 ${sha256(pak)}  P2E/GAME.PAK (${sizes[1]} bytes)`,
+  ...files.map(([name, file]) => `SHA-256 ${sha256(file)}  ${name} (${fs.statSync(file).size} bytes)`),
   `Embedded IOP modules: ${modules.join(', ')}`,
   '',
 ].join('\n'));
 fs.rmSync(work, {recursive: true, force: true});
 
+const bytes = files.reduce((sum, [, file]) => sum + fs.statSync(file).size, 0);
 console.log(`Hardware test package: ${out}
-  Copy the folder ${path.join(out, 'copy-to-device', 'P2E')}
+  Copy the folders in ${path.join(out, 'copy-to-device')}
     to the root of a FAT32 or exFAT USB stick, then start mass:/P2E/game.elf
     or to memory card slot 1, then start mc0:/P2E/game.elf
-    (${sizes[0] + sizes[1]} bytes are needed on the card).
+    (${bytes} bytes are needed on the card for ${samples.map(([folder]) => folder).join(' and ')}).
   Follow CHECKLIST.md and record results with the values in BUILD.txt.`);

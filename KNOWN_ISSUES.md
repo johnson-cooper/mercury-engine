@@ -8,7 +8,8 @@
   loads one PAK of at most 9 MiB.
 - Build and Run from a restarted editor does not close an emulator left by the previous session,
   so two copies would share the ports. `pcsx2-instance.mjs stop` closes both.
-- No automated desktop/PS2 image comparison, and no automated editor UI test.
+- The automated desktop/PS2 picture comparison covers the first-person demo only, not 2D.
+  There is no automated editor UI test.
 - Editor verified on Windows with MSVC only.
 - The editor finds `runtime/` in its source tree; it cannot be relocated yet.
 - Gizmo edits of rotated children under non-uniform parent scale are approximate (shear).
@@ -25,6 +26,11 @@
 - glTF import merges every triangle mesh of the file into one mesh with one base-colour
   texture. No skins, animation, morph targets or other material maps; files may not reference
   anything outside their own folder.
+- Console fog and vertex colours are interpolated in screen space, so large unsplit triangles
+  look different from the desktop preview. The 16-bit depth buffer can z-fight far surfaces
+  that nearly touch.
+- VU1 and GS time are unknown: PCSX2 does not time them. The VU1 program is barely interleaved.
+  Its triangle counters are 16 bit (telemetry only). The PCSX2 hardware renderer was not tried.
 - No 3D prefabs: a 3D level is built entity by entity, and the Scene view cannot place
   entities by clicking on geometry.
 - Cooking runs on the UI thread; large imports will stall the editor.

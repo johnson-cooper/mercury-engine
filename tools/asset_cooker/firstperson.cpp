@@ -234,7 +234,7 @@ Scene station(const Art& art, const std::string& name)
     sky.fogEnd = 36;
 
     Entity& player = b.add("Player", {0, 1.5f, 4});
-    player.camera = Camera{62, 0.1f, 40};
+    player.camera = Camera{62, 0.2f, 40}; // far enough for Z16, inside the body
     FpsPlayer walker;
     walker.jumpSound = art.jump;
     walker.hurtSound = art.hurt;

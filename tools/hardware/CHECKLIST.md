@@ -5,7 +5,9 @@ happen on real hardware. Write down failures with a photo of the screen.
 
 ## Set up
 
-Copy the whole `P2E` folder (`game.elf` and `GAME.PAK`, side by side) to one of:
+`P2E` is the 2D platformer and `P2E3D` the first-person demo (the same `game.elf` beside a
+different `GAME.PAK`). Copy each whole folder to one of the places below (for `P2E3D`, read
+`P2E3D` where the table says `P2E`):
 
 | Device | Where | Start |
 |---|---|---|
@@ -53,6 +55,16 @@ Play
 
 - [ ] Level 1 to level 2 and back, coins and counter correct, hazards restart.
 - [ ] 15 minutes without a freeze or an error screen.
+
+3D demo (`P2E3D`)
+
+- [ ] The room is lit and fogged; no missing, flickering or stretched triangles when walking
+      close to walls, looking straight down, or turning quickly.
+- [ ] Left stick or D-pad walks, right stick looks, cross jumps, square uses the console.
+- [ ] Three cells, the console, the bay door and the lift can be completed.
+- [ ] Frame rate in the start room and in the reactor hall (`P2E render` and `P2E heartbeat`
+      lines if captured, otherwise whether motion is smooth): ____
+- [ ] No tearing or z-fighting on distant surfaces (note where).
 
 ## Memory and performance
 

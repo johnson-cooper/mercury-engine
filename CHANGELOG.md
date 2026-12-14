@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Cooked format 3: materials, vertex colours, lighting, fog, batch bounds, static collision.
+- 3D runtime: frustum culling, first-person controller, 3D triggers, switches and movers.
+- Cooker: glTF/GLB import, light baking, the "Relay Station" first-person template.
+- Editor: 3D material, light, player and collider inspectors, scene light and fog, collision
+  volumes in the Scene view, first-person Play.
+- PS2 renderer: VU1 transform, lighting, fog, culling and clipping, with an EE reference build.
+- PS2 boot from USB and memory card, memory tracking and a hardware test package.
 - Cooked format 2: tilemaps, sprite animation, player, triggers, movers, text, sound and
   several scenes in one PAK.
 - Shared 2D gameplay runtime, WAV to SPU2 ADPCM, and a generated two-level platformer.
