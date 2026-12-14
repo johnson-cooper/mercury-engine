@@ -1,3 +1,4 @@
+#include "crash.h"
 #include "renderer.h"
 #include "mesh.h"
 #include "profile.h"
@@ -216,6 +217,7 @@ const char *renderer_scene(const P2ePak *data, uint32_t scene)
             *cursor += P2E_CLUT_BLOCKS(t->psm);
         }
         upload(i, t, page, clut);
+        if (!error) crash.asset = i;
         page += P2E_TEXTURE_PAGES(t->psm, t->width, t->height);
     }
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);

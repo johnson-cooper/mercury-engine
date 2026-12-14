@@ -1,3 +1,4 @@
+#include "crash.h"
 #include "audio.h"
 #include "profile.h"
 
@@ -90,6 +91,7 @@ const char *audio_init(const P2ePak *pak, const char *pak_path)
         if (sound->data_size > SAMPLE_END - address ||
             !upload(address, (const uint8_t *)sound + sound->data_offset, sound->data_size))
             return "SPU2 sample upload failed";
+        crash.asset = i;
         address += (sound->data_size + 63u) & ~63u;
     }
     return NULL;

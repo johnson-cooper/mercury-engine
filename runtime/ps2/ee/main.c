@@ -1,6 +1,7 @@
 #include "audio.h"
 #include "boot.h"
 #include "card.h"
+#include "crash.h"
 #include "loader.h"
 #include "p2e/game.h"
 #include "memory.h"
@@ -14,13 +15,6 @@
 #include <iopheap.h>
 #include <libpad.h>
 #include <debug.h>
-
-// tools/hardware/package.mjs writes this header into its staged copy.
-#if __has_include("build_id.h")
-#include "build_id.h"
-#else
-#define P2E_BUILD_ID "local"
-#endif
 
 enum { STEP_TICKS = kBUSCLK / 60, MAX_STEPS = 4 };
 static unsigned char arena[P2E_ARENA_BYTES] ALIGNED(64);
@@ -45,22 +39,27 @@ static void fatal(const char *reason)
     printf("P2E ERROR %s\n", reason);
     // Terminal only. The SDK debug console takes over GS and DMA state.
     init_scr();
-    scr_printf("\n\n    PS2 Engine   /   Cannot run scene\n\n");
+    scr_printf("\n\n    Mercury Engine   /   Cannot run scene\n\n");
     scr_printf("    %s\n\n    %s\n\n", reason, strstr(reason, "GAME.PAK")
                ? "Check GAME.PAK beside the ELF and restart." : "Restart the console to try again.");
     scr_printf("    Build:  %s\n    Device: %s\n    ELF:    %s\n    PAK:    %s\n",
-               P2E_BUILD_ID, boot_device_name(), boot_elf_path(), boot_pak_path());
+               crash_build, boot_device_name(), boot_elf_path(), boot_pak_path());
     for (;;) SleepThread();
 }
 
 // Loads what the scene needs and starts it: group, world, textures.
 static void start_scene(P2eWorld *world, P2ePak *pak, uint32_t scene)
 {
+    crash.scene = scene;
+    crash.heap = heap_bytes();
+    crash.subsystem = CR_GROUP;
     uint32_t offset, size;
     p2e_pak_scene_group(pak, scene, &offset, &size);
     if (size && (offset != pak->group_offset || size != pak->group_size)) audio_flush();
     const char *error = loader_scene(pak, scene);
     if (error) fatal(error);
+    crash.subsystem = CR_WORLD;
+    crash.arena = p2e_world_memory(pak, scene);
     P2eResult result = p2e_world_init(world, pak, scene, arena, sizeof arena);
     if (result != P2E_OK) fatal(p2e_result_string(result));
     unsigned missing = p2e_world_bind(world, p2e_behaviours, p2e_behaviour_count, &game);
@@ -69,6 +68,7 @@ static void start_scene(P2eWorld *world, P2ePak *pak, uint32_t scene)
 
 static void load_textures(const P2ePak *pak, uint32_t scene)
 {
+    crash.subsystem = CR_TEXTURE;
     const char *error = renderer_scene(pak, scene);
     if (error) fatal(error);
 }
@@ -106,12 +106,14 @@ static int poll_pad(P2eInput *input)
 
 int main(int argc, char **argv)
 {
+    crash_install();
     memory_init();
-    profile_log(PROFILE_BUILD, "P2E build %s\n", P2E_BUILD_ID);
+    profile_log(PROFILE_BUILD, "P2E build %s\n", crash_build);
     const char *error = boot_start(argc, argv);
     if (error) fatal(error);
     P2ePak pak;
     P2eWorld world;
+    crash.subsystem = CR_PAK;
     error = loader_open(&pak);
     if (error) fatal(error);
     uint32_t scene = pak.header->startup_scene;
@@ -119,18 +121,24 @@ int main(int argc, char **argv)
     if (used > sizeof arena) fatal("A scene needs more memory than the arena holds");
     start_scene(&world, &pak, scene);
 
+    crash.subsystem = CR_PAD;
     error = boot_load_pad_modules();
     if (error) fatal(error);
     if (padInit(0) != 1 || padPortOpen(0, 0, pad_area) <= 0)
         fatal("Controller service initialization failed");
 
+    crash.subsystem = CR_VIDEO;
     error = renderer_init();
     if (error) fatal(error);
+    crash.video = 1;
     load_textures(&pak, scene);
+    crash.subsystem = CR_AUDIO;
     const char *path = boot_pak_full_path();
     error = audio_init(&pak, path ? path : boot_pak_path());
     if (error) fatal(error);
+    crash.subsystem = CR_CARD;
     const P2eStorage *storage = card_init(pak.header);
+    crash.subsystem = CR_AUDIO;
     audio_scene(&world);
     size_t bytes = loader_bytes();
     profile_log(PROFILE_READY, "P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
@@ -143,6 +151,8 @@ int main(int argc, char **argv)
     unsigned updates = 0, dropped = 0;
     for (unsigned frame = 0; ; ++frame) {
         u64 start = GetTimerSystemTime();
+        crash.frame = frame;
+        crash.subsystem = CR_PAD;
         P2eInput input;
         int ready = poll_pad(&input);
         pending += start - previous;
@@ -156,8 +166,10 @@ int main(int argc, char **argv)
             pending = MAX_STEPS * STEP_TICKS + pending % STEP_TICKS;
         }
         while (pending >= STEP_TICKS) {
+            crash.subsystem = CR_UPDATE;
             p2e_world_update(&world, 1.0f / 60.0f, &input);
             unsigned request = game.request;
+            crash.subsystem = CR_CARD;
             p2e_save_service(&world, storage);
             pending -= STEP_TICKS;
             ++updates;
@@ -175,6 +187,7 @@ int main(int argc, char **argv)
 #if P2E_PROFILE
         u64 audio_start = GetTimerSystemTime();
 #endif
+        crash.subsystem = CR_AUDIO;
         audio_update(&world); // before a scene change discards the events
 #if P2E_PROFILE
         u64 audio = GetTimerSystemTime() - audio_start;
@@ -190,6 +203,7 @@ int main(int argc, char **argv)
 #if P2E_PROFILE
             audio_start = GetTimerSystemTime();
 #endif
+            crash.subsystem = CR_AUDIO;
             audio_scene(&world);
 #if P2E_PROFILE
             audio += GetTimerSystemTime() - audio_start;
@@ -201,13 +215,16 @@ int main(int argc, char **argv)
         }
         RenderStats stats;
         u64 draw_start = GetTimerSystemTime();
+        crash.subsystem = CR_DRAW;
         error = renderer_frame(&world, &stats);
         if (error) fatal(error);
+        crash.subsystem = CR_PROFILE;
 #if P2E_PROFILE
         u64 end = GetTimerSystemTime();
         profile_frame(frame, scene, end, draw_start - start - audio, audio, end - draw_start, &stats, saving);
 #endif
         if (frame % 60 == 0) {
+            crash.heap = heap_bytes();
 #if !P2E_PROFILE
             u64 end = GetTimerSystemTime();
 #endif
