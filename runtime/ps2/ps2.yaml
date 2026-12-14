@@ -1,0 +1,8 @@
+project: ps2-runtime
+targets:
+  - name: heartbeat
+    type: ee
+    sources: [ee/main.c]
+    libs: [draw, graph, dma, pad, m]
+    debug: true
+    cflags: [-Wall, -Wextra]
