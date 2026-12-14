@@ -1,0 +1,43 @@
+# A portable editor folder: `cpack -C Release` in the build directory writes an archive
+# holding the editor, the cooker, the PS2 runtime sources and the licenses. Nothing in
+# it refers to the source tree. PS2Build, CMake, a host C compiler (for Play mode with
+# scripts) and PCSX2 are installed by the user; see docs/GETTING_STARTED.md.
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
+set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT p2e)
+include(InstallRequiredSystemLibraries)
+
+install(TARGETS p2e_editor p2cook RUNTIME DESTINATION . COMPONENT p2e)
+install(FILES ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf DESTINATION fonts COMPONENT p2e)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/runtime/common ${PROJECT_SOURCE_DIR}/runtime/ps2 ${PROJECT_SOURCE_DIR}/runtime/scripts
+  DESTINATION runtime COMPONENT p2e
+  PATTERN build EXCLUDE
+  PATTERN .ps2build EXCLUDE)
+install(FILES ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md DESTINATION . COMPONENT p2e)
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/docs/ DESTINATION docs COMPONENT p2e
+  PATTERN research EXCLUDE
+  PATTERN AGENT_COORDINATION.md EXCLUDE
+  PATTERN EMULATOR_INSTANCES.md EXCLUDE
+  PATTERN REFERENCE_RESEARCH.md EXCLUDE)
+
+foreach(entry
+    "SDL=${sdl_SOURCE_DIR}/LICENSE.txt"
+    "Dear-ImGui=${imgui_SOURCE_DIR}/LICENSE.txt"
+    "ImGuizmo=${imguizmo_SOURCE_DIR}/LICENSE"
+    "nlohmann-json=${json_SOURCE_DIR}/LICENSE.MIT"
+    "stb=${stb_SOURCE_DIR}/LICENSE"
+    "cgltf=${cgltf_SOURCE_DIR}/LICENSE"
+    "Roboto-Apache-2.0=${PROJECT_SOURCE_DIR}/licenses/Apache-2.0.txt")
+  string(REGEX MATCH "^([^=]+)=(.*)$" matched "${entry}")
+  install(FILES ${CMAKE_MATCH_2} DESTINATION licenses RENAME ${CMAKE_MATCH_1}.txt COMPONENT p2e)
+endforeach()
+
+if(WIN32)
+  set(CPACK_GENERATOR ZIP)
+else()
+  set(CPACK_GENERATOR TGZ)
+endif()
+set(CPACK_PACKAGE_NAME p2e-editor)
+set(CPACK_PACKAGE_VERSION ${PROJECT_VERSION})
+set(CPACK_INSTALL_CMAKE_PROJECTS "${PROJECT_BINARY_DIR};p2e;p2e;/")
+set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY ON)
+include(CPack)

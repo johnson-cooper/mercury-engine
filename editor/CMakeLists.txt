@@ -76,3 +76,5 @@ add_test(NAME document COMMAND p2e_document_tests)
 add_executable(p2e_ui_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_ui.cpp app/layout.cpp app/theme.cpp)
 target_link_libraries(p2e_ui_tests PRIVATE p2e_document p2e_imgui)
 add_test(NAME ui COMMAND p2e_ui_tests)
+
+include(package.cmake)

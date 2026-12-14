@@ -89,7 +89,8 @@ void generate(const fs::path& host, const fs::path& project, const fs::path& com
 std::string cmakeProgram()
 {
     if (const char* env = SDL_getenv("P2E_CMAKE")) return env;
-    return P2E_CMAKE_COMMAND;
+    // A packaged editor runs where the build machine's CMake is not installed.
+    return SDL_GetPathInfo(P2E_CMAKE_COMMAND, nullptr) ? P2E_CMAKE_COMMAND : "cmake";
 }
 
 fs::path builtLibrary(const fs::path& host)
