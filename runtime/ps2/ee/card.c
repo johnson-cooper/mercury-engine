@@ -88,30 +88,41 @@ static int write_file(const char *name, const void *data, int size)
     return bytes == size ? 0 : -P2E_SAVE_IO_ERROR;
 }
 
-static int write_save(void *ctx, const char *name, const void *data, int size)
+static int ensure_directory(int available)
 {
     static sceMcTblGetDir entry;
     static mcIcon info ALIGNED(64);
-    (void)ctx;
-    if (size <= 0 || size > (int)sizeof buffer) return -P2E_SAVE_IO_ERROR;
-    int available = 0;
-    int error = probe(&available);
-    if (error) return error;
     int found = finish(mcGetDir(0, 0, directory, 0, 1, &entry));
     if (found == 0 || found == sceMcResNoEntry) {
         // Three 1 KiB directory clusters (., .. and three entries), three files.
         if (available < 6) return -P2E_SAVE_FULL;
         int result = finish(mcMkDir(0, 0, directory));
         if (result < 0) return failure(result);
-        icon_info(&info, title);
-        error = write_file(ICON_NAME, &crystal, sizeof crystal);
-        if (!error) error = write_file("icon.sys", &info, sizeof info);
-        if (error) return error;
-    } else if (found < 0) {
-        return failure(found);
-    } else if (!(entry.AttrFile & MC_ATTR_SUBDIR)) {
-        return -P2E_SAVE_IO_ERROR;
+    } else {
+        if (found < 0) return failure(found);
+        if (!(entry.AttrFile & MC_ATTR_SUBDIR)) return -P2E_SAVE_IO_ERROR;
+        // Write icon.sys last. Its full size marks a completed directory,
+        // including when retrying after a failed or interrupted first save.
+        char path[PATH_BYTES];
+        snprintf(path, sizeof path, "%s/icon.sys", directory);
+        found = finish(mcGetDir(0, 0, path, 0, 1, &entry));
+        if (found < 0 && found != sceMcResNoEntry) return failure(found);
+        if (found > 0 && entry.FileSizeByte == sizeof info) return 0;
     }
+    int error = write_file(ICON_NAME, &crystal, sizeof crystal);
+    if (error) return error;
+    icon_info(&info, title);
+    return write_file("icon.sys", &info, sizeof info);
+}
+
+static int write_save(void *ctx, const char *name, const void *data, int size)
+{
+    (void)ctx;
+    if (size <= 0 || size > (int)sizeof buffer) return -P2E_SAVE_IO_ERROR;
+    int available = 0;
+    int error = probe(&available);
+    if (!error) error = ensure_directory(available);
+    if (error) return error;
     memcpy(buffer, data, size);
     return write_file(name, buffer, size);
 }

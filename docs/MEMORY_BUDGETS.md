@@ -165,8 +165,8 @@ checks for at least six free clusters for the first save, both browser files
 and directory records. The root directory may need to grow as well.
 
 On 2026-12-14 in private PCSX2, the scripted Crystal Run 2 fixture reported
-a 10,422,724-byte EE image, 4,912-byte PAK and 256-byte arena use. The heap
-break held at 5,692 / 524,288 bytes through the first save and frame 120.
+a 10,422,980-byte EE image, 4,912-byte PAK and 256-byte arena use. The heap
+break held at 5,436 / 524,288 bytes through the first save and frame 120.
 Stack paint showed 4,896 / 131,072 bytes used after saving. These samples
 include the SDK and profiling. They do not measure peak IOP usage.
 

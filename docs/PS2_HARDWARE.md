@@ -79,9 +79,10 @@ The [ICN](https://www.psdevwiki.com/ps2/ICN_Files) is an original faceted
 crystal with a single shape and a solid white RLE texture. The browser title
 uses full-width Shift-JIS letters, digits and common ASCII punctuation,
 wrapping at 16 characters. Other characters display as question marks.
-Later writes leave browser files untouched, including in a directory left
-incomplete by power loss. The shared runtime handles the two copies per
-slot, checksums and verification.
+The driver writes the model first and `icon.sys` last. A missing or short
+`icon.sys` on a later save triggers a retry of interrupted setup. A full-size
+header leaves both browser files untouched. The shared runtime handles the
+two copies per slot, checksums and verification.
 
 ## I/O choices for subsequent milestones
 
