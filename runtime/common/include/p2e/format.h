@@ -1,4 +1,4 @@
-/* Cooked data format, version 1. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 2. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -10,23 +10,37 @@
 #define P2E_SCENE_MAGIC P2E_FOURCC('P', '2', 'S', 'C')
 #define P2E_MESH_MAGIC P2E_FOURCC('P', '2', 'M', 'S')
 #define P2E_TEXTURE_MAGIC P2E_FOURCC('P', '2', 'T', 'X')
-#define P2E_FORMAT_VERSION 1u
+#define P2E_TILEMAP_MAGIC P2E_FOURCC('P', '2', 'T', 'M')
+#define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
+#define P2E_FORMAT_VERSION 2u
 
 #define P2E_ALIGN 16u               /* every blob and vertex stream */
-#define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no camera" */
+#define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no sound" */
 #define P2E_MAX_ASSETS 1024u
-#define P2E_MAX_ENTITIES 2048u
+#define P2E_MAX_ENTITIES 2048u      /* also bounds every scene section */
 #define P2E_MAX_MESH_VERTICES 65535u
 #define P2E_MAX_TEXTURE_SIZE 512u
 #define P2E_MAX_BATCH_VERTICES 72u  /* one VU1 batch: 3 streams of 16 bytes per vertex */
+#define P2E_MAX_TILEMAP_SIDE 256u
+#define P2E_MAX_TILES 1023u         /* tile IDs in one tileset */
+#define P2E_MAX_TILEMAPS 8u         /* per scene */
+#define P2E_TEXT_CAPACITY 32u       /* including the terminating NUL */
 /* GS memory left for textures with 640x448 double CT32 + Z16S. */
 #define P2E_GS_TEXTURE_BYTES (1296u * 1024u)
 /* GS memory one PSMCT32 texture occupies: whole 64x32 pages of 8 KiB. */
 #define P2E_CT32_TEXTURE_BYTES(w, h) ((((w) + 63u) / 64u) * (((h) + 31u) / 32u) * 8192u)
 /* Largest GAME.PAK the PS2 runtime can hold. */
 #define P2E_MAX_PAK_BYTES (9u * 1024u * 1024u)
+/* SPU2 memory budget for all samples in a PAK (of 2 MiB; the rest is the driver's). */
+#define P2E_SPU_SAMPLE_BYTES (1536u * 1024u)
 
-typedef enum P2eAssetType { P2E_ASSET_SCENE = 1, P2E_ASSET_MESH = 2, P2E_ASSET_TEXTURE = 3 } P2eAssetType;
+typedef enum P2eAssetType {
+    P2E_ASSET_SCENE = 1,
+    P2E_ASSET_MESH = 2,
+    P2E_ASSET_TEXTURE = 3,
+    P2E_ASSET_TILEMAP = 4,
+    P2E_ASSET_SOUND = 5
+} P2eAssetType;
 
 typedef struct P2ePakHeader {
     uint32_t magic, version, asset_count, total_size;
@@ -48,7 +62,7 @@ typedef struct P2eMeshHeader {
     float bounds_center[3], bounds_radius;
 } P2eMeshHeader;
 
-/* GS pixel storage mode values. Version 1 supports PSMCT32 only.
+/* GS pixel storage mode values. Only PSMCT32 is supported.
  * Alpha is GS-native: 128 is opaque. Rows run top to bottom, not swizzled. */
 #define P2E_PSMCT32 0x00u
 
@@ -57,16 +71,74 @@ typedef struct P2eTextureHeader {
     uint32_t psm, pixel_offset, pixel_size, reserved;
 } P2eTextureHeader;
 
+/* A grid of tile IDs: 0 is empty, n is tile n-1 of a tileset that is `columns`
+ * by `rows` tiles, counted left to right, top to bottom. */
+#define P2E_TILE_SOLID 1u    /* blocks from every side */
+#define P2E_TILE_PLATFORM 2u /* blocks only a body falling onto its top edge */
+#define P2E_TILE_HAZARD 4u   /* touching it sends the player back to the start */
+
+typedef struct P2eTilemapHeader {
+    uint32_t magic, version;
+    uint32_t width, height;           /* cells */
+    uint32_t tile_width, tile_height; /* canvas pixels, 8..128 */
+    uint32_t columns, rows;           /* tileset grid */
+    uint32_t tile_count;              /* highest tile ID in use, <= columns*rows */
+    uint32_t cell_offset;             /* uint16[width*height], row major */
+    uint32_t flag_offset;             /* uint8[tile_count], P2E_TILE_* per tile */
+    uint32_t reserved;
+} P2eTilemapHeader;
+
+/* Mono SPU2 ADPCM, 16-byte blocks of 28 samples, ready to upload. When `loop`
+ * is set the block flags already loop the whole sample. */
+typedef struct P2eSoundHeader {
+    uint32_t magic, version, sample_rate, loop;
+    uint32_t data_offset, data_size;
+    uint32_t reserved[2];
+} P2eSoundHeader;
+
+/* Scene sections: arrays of the records below, located by byte offset from the
+ * start of the scene blob. */
+enum {
+    P2E_SEC_ENTITY,
+    P2E_SEC_CAMERA,
+    P2E_SEC_MESH,
+    P2E_SEC_SPRITE,
+    P2E_SEC_SPIN,
+    P2E_SEC_TILEMAP,
+    P2E_SEC_ANIMATOR,
+    P2E_SEC_PLAYER, /* at most one */
+    P2E_SEC_TRIGGER,
+    P2E_SEC_MOVER,
+    P2E_SEC_TEXT,
+    P2E_SEC_DRAW,   /* uint32_t P2E_DRAW_ITEM values, back to front */
+    P2E_SEC_COUNT
+};
+
+typedef struct P2eSection {
+    uint32_t count, offset;
+} P2eSection;
+
+#define P2E_DRAW_SPRITE 0u
+#define P2E_DRAW_TILEMAP 1u
+#define P2E_DRAW_TEXT 2u
+#define P2E_DRAW_ITEM(kind, index) (((uint32_t)(kind) << 24) | (uint32_t)(index))
+#define P2E_DRAW_KIND(item) ((item) >> 24)
+#define P2E_DRAW_INDEX(item) ((item) & 0xFFFFFFu)
+
 typedef struct P2eSceneHeader {
     uint32_t magic, version;
-    uint32_t entity_count, camera_count, mesh_count, sprite_count, spin_count;
-    uint32_t entity_offset, camera_offset, mesh_offset, sprite_offset, spin_offset;
     uint8_t clear_color[4];
+    int32_t camera_follow;  /* entity the 2D camera follows, or -1 */
+    float camera_bounds[4]; /* min x, min y, max x, max y in canvas pixels; empty = unbounded */
+    uint32_t music;         /* looping sound entry, or P2E_NONE */
+    P2eSection section[P2E_SEC_COUNT];
     uint32_t reserved[3];
 } P2eSceneHeader;
 
 #define P2E_ENTITY_ENABLED 1u
 
+/* 2D entities use canvas pixels in position x/y (+y down) and rotate about z,
+ * which reads clockwise on screen. */
 typedef struct P2eEntity {
     float position[3];
     uint32_t flags;
@@ -85,14 +157,16 @@ typedef struct P2eMeshInstance {
     uint8_t color[4];               /* 255 is 1.0 */
 } P2eMeshInstance;
 
-/* Screen space: pixels of a 640x448 design canvas, origin top-left, +y down.
- * Sprites are stored already sorted back to front. */
+#define P2E_SCREEN_SPACE 1u /* ignores the 2D camera: HUD */
+
+/* Centred on the entity; the entity transform scales and rotates it. */
 typedef struct P2eSprite {
     uint32_t entity, texture;
-    float center[2], size[2];
-    float rotation;    /* radians, clockwise on screen */
-    float uv[4];       /* u0,v0,u1,v1, normalised */
+    float size[2];
+    float uv[4];       /* u0,v0,u1,v1; replaced by the animator if there is one */
     uint8_t color[4];
+    uint32_t flags;
+    uint32_t animator; /* index into the animator section, or P2E_NONE */
 } P2eSprite;
 
 typedef struct P2eSpin {
@@ -100,16 +174,77 @@ typedef struct P2eSpin {
     float radians_per_second[3];
 } P2eSpin;
 
+/* The map's top-left corner is the entity position; its rotation and scale are ignored. */
+typedef struct P2eTilemap {
+    uint32_t entity, tilemap, texture;
+    uint8_t color[4];
+} P2eTilemap;
+
+enum { P2E_CLIP_IDLE, P2E_CLIP_RUN, P2E_CLIP_JUMP, P2E_CLIP_FALL, P2E_CLIP_COUNT };
+
+/* Frames are cells of a `columns` by `rows` sheet. The player picks a clip from
+ * its movement; everything else plays clip 0. An empty clip falls back to clip 0. */
+typedef struct P2eAnimator {
+    uint16_t columns, rows;
+    uint16_t first[P2E_CLIP_COUNT], count[P2E_CLIP_COUNT];
+    float fps;
+    uint32_t reserved;
+} P2eAnimator;
+
+#define P2E_PLAYER_TOPDOWN 1u /* four-way movement, no gravity or jumping */
+
+typedef struct P2ePlayer {
+    uint32_t entity, flags;
+    float half_width, half_height;   /* collision box around the entity position */
+    float move_speed, jump_speed;    /* canvas pixels per second */
+    float gravity, max_fall;         /* pixels per second squared / per second */
+    uint32_t jump_sound, hurt_sound; /* entry index or P2E_NONE */
+} P2ePlayer;
+
+enum { P2E_TRIGGER_COLLECT = 1, P2E_TRIGGER_HAZARD = 2, P2E_TRIGGER_GOAL = 3 };
+
+typedef struct P2eTrigger {
+    uint32_t entity, kind;
+    float half_width, half_height;
+    uint32_t target_scene; /* GOAL: scene entry, or P2E_NONE to restart this one */
+    uint32_t sound;        /* entry index or P2E_NONE */
+} P2eTrigger;
+
+/* Moves the entity to start+offset and back, `period` seconds for the round trip. */
+typedef struct P2eMover {
+    uint32_t entity;
+    float offset[2];
+    float period;
+} P2eMover;
+
+/* Fixed-width bitmap text. The font texture holds ASCII 32..95 as 16 columns by
+ * 4 rows; lower case is drawn as upper case. "{c}" expands to the number of
+ * collectibles taken and "{t}" to the number in the scene. */
+typedef struct P2eText {
+    uint32_t entity, texture, flags;
+    float glyph_size; /* canvas pixels, square */
+    uint8_t color[4];
+    char text[P2E_TEXT_CAPACITY];
+} P2eText;
+
 #define P2E_STATIC_ASSERT(name, cond) typedef char p2e_assert_##name[(cond) ? 1 : -1]
 P2E_STATIC_ASSERT(pak_header, sizeof(P2ePakHeader) == 32);
 P2E_STATIC_ASSERT(pak_entry, sizeof(P2ePakEntry) == 24);
 P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 48);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 64);
+P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
+P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 144);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 16);
-P2E_STATIC_ASSERT(sprite, sizeof(P2eSprite) == 48);
+P2E_STATIC_ASSERT(sprite, sizeof(P2eSprite) == 44);
 P2E_STATIC_ASSERT(spin, sizeof(P2eSpin) == 16);
+P2E_STATIC_ASSERT(tilemap, sizeof(P2eTilemap) == 16);
+P2E_STATIC_ASSERT(animator, sizeof(P2eAnimator) == 28);
+P2E_STATIC_ASSERT(player, sizeof(P2ePlayer) == 40);
+P2E_STATIC_ASSERT(trigger, sizeof(P2eTrigger) == 24);
+P2E_STATIC_ASSERT(mover, sizeof(P2eMover) == 16);
+P2E_STATIC_ASSERT(text, sizeof(P2eText) == 52);
 
 #endif

@@ -42,6 +42,12 @@ static int finite_floats(const float *values, size_t count)
     return 1;
 }
 
+/* Finite and inside [lo, hi]. */
+static int in_range(float value, float lo, float hi)
+{
+    return finite_floats(&value, 1) && value >= lo && value <= hi;
+}
+
 static int is_pow2(uint32_t v) { return v != 0 && (v & (v - 1u)) == 0; }
 
 static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
@@ -76,35 +82,74 @@ static P2eResult check_texture(const uint8_t *blob, uint32_t size)
     return P2E_OK;
 }
 
+static P2eResult check_tilemap(const uint8_t *blob, uint32_t size)
+{
+    const P2eTilemapHeader *t = (const P2eTilemapHeader *)blob;
+    const uint16_t *cells;
+    uint32_t i, count;
+    if (size < sizeof *t || t->magic != P2E_TILEMAP_MAGIC) return P2E_ERR_FORMAT;
+    if (t->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
+    if (!t->width || !t->height || t->width > P2E_MAX_TILEMAP_SIDE || t->height > P2E_MAX_TILEMAP_SIDE) return P2E_ERR_LIMIT;
+    if (t->tile_width < 8u || t->tile_width > 128u || t->tile_height < 8u || t->tile_height > 128u) return P2E_ERR_FORMAT;
+    if (!t->columns || !t->rows || t->columns > 64u || t->rows > 64u) return P2E_ERR_FORMAT;
+    if (!t->tile_count || t->tile_count > P2E_MAX_TILES || t->tile_count > t->columns * t->rows) return P2E_ERR_FORMAT;
+    count = t->width * t->height;
+    if (t->cell_offset % 2u || !fits(t->cell_offset, count, 2u, size) || !fits(t->flag_offset, t->tile_count, 1u, size))
+        return P2E_ERR_FORMAT;
+    cells = (const uint16_t *)(blob + t->cell_offset);
+    for (i = 0; i < count; i++)
+        if (cells[i] > t->tile_count) return P2E_ERR_FORMAT;
+    return P2E_OK;
+}
+
+static P2eResult check_sound(const uint8_t *blob, uint32_t size)
+{
+    const P2eSoundHeader *s = (const P2eSoundHeader *)blob;
+    if (size < sizeof *s || s->magic != P2E_SOUND_MAGIC) return P2E_ERR_FORMAT;
+    if (s->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
+    if (s->sample_rate < 4000u || s->sample_rate > 48000u || s->loop > 1u) return P2E_ERR_FORMAT;
+    if (!s->data_size || s->data_size % 16u || s->data_offset % P2E_ALIGN || !fits(s->data_offset, s->data_size, 1u, size))
+        return P2E_ERR_FORMAT;
+    if (s->data_size > P2E_SPU_SAMPLE_BYTES) return P2E_ERR_LIMIT;
+    return P2E_OK;
+}
+
 static int is_asset(const P2ePak *pak, uint32_t entry, uint32_t type)
 {
     return entry < pak->header->asset_count && pak->entries[entry].type == type;
 }
 
+static int optional_asset(const P2ePak *pak, uint32_t entry, uint32_t type)
+{
+    return entry == P2E_NONE || is_asset(pak, entry, type);
+}
+
 static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t size)
 {
+    static const uint32_t stride[P2E_SEC_COUNT] = {
+        sizeof(P2eEntity),  sizeof(P2eCamera),   sizeof(P2eMeshInstance), sizeof(P2eSprite),
+        sizeof(P2eSpin),    sizeof(P2eTilemap),  sizeof(P2eAnimator),     sizeof(P2ePlayer),
+        sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
-    const P2eEntity *entities;
-    const P2eCamera *cameras;
-    const P2eMeshInstance *meshes;
-    const P2eSprite *sprites;
-    const P2eSpin *spins;
-    uint32_t i;
+    const void *at[P2E_SEC_COUNT];
+    uint32_t i, k, n[P2E_SEC_COUNT], entities;
     if (size < sizeof *s || s->magic != P2E_SCENE_MAGIC) return P2E_ERR_FORMAT;
     if (s->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
-    if (s->entity_count > P2E_MAX_ENTITIES || s->camera_count > P2E_MAX_ENTITIES || s->mesh_count > P2E_MAX_ENTITIES ||
-        s->sprite_count > P2E_MAX_ENTITIES || s->spin_count > P2E_MAX_ENTITIES)
-        return P2E_ERR_LIMIT;
-    if (!aligned_array(s->entity_offset, s->entity_count, sizeof *entities, size) ||
-        !aligned_array(s->camera_offset, s->camera_count, sizeof *cameras, size) ||
-        !aligned_array(s->mesh_offset, s->mesh_count, sizeof *meshes, size) ||
-        !aligned_array(s->sprite_offset, s->sprite_count, sizeof *sprites, size) ||
-        !aligned_array(s->spin_offset, s->spin_count, sizeof *spins, size))
+    for (k = 0; k < P2E_SEC_COUNT; k++) {
+        n[k] = s->section[k].count;
+        if (n[k] > (k == P2E_SEC_DRAW ? 3u * P2E_MAX_ENTITIES : P2E_MAX_ENTITIES)) return P2E_ERR_LIMIT;
+        if (!aligned_array(s->section[k].offset, n[k], stride[k], size)) return P2E_ERR_FORMAT;
+        at[k] = blob + s->section[k].offset;
+    }
+    if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] > 1u) return P2E_ERR_LIMIT;
+    entities = n[P2E_SEC_ENTITY];
+
+    if (s->camera_follow < -1 || s->camera_follow >= (int32_t)entities || !finite_floats(s->camera_bounds, 4) ||
+        !optional_asset(pak, s->music, P2E_ASSET_SOUND))
         return P2E_ERR_FORMAT;
 
-    entities = (const P2eEntity *)(blob + s->entity_offset);
-    for (i = 0; i < s->entity_count; i++) {
-        const P2eEntity *e = &entities[i];
+    for (i = 0; i < entities; i++) {
+        const P2eEntity *e = (const P2eEntity *)at[P2E_SEC_ENTITY] + i;
         float length;
         if (e->parent < -1 || e->parent >= (int32_t)i) return P2E_ERR_FORMAT;
         if (!finite_floats(e->position, 3) || !finite_floats(e->rotation, 4) || !finite_floats(e->scale, 3)) return P2E_ERR_FORMAT;
@@ -112,31 +157,71 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
                  e->rotation[3] * e->rotation[3];
         if (!(length > 0.9f && length < 1.1f)) return P2E_ERR_FORMAT; /* not a unit quaternion */
     }
-    cameras = (const P2eCamera *)(blob + s->camera_offset);
-    for (i = 0; i < s->camera_count; i++) {
-        if (!finite_floats(&cameras[i].fov_y, 3)) return P2E_ERR_FORMAT;
-        if (cameras[i].entity >= s->entity_count || !(cameras[i].near_z > 0.0f) || !(cameras[i].far_z > cameras[i].near_z) ||
-            !(cameras[i].fov_y > 0.0f && cameras[i].fov_y < 3.14f))
+    for (i = 0; i < n[P2E_SEC_CAMERA]; i++) {
+        const P2eCamera *c = (const P2eCamera *)at[P2E_SEC_CAMERA] + i;
+        if (!finite_floats(&c->fov_y, 3)) return P2E_ERR_FORMAT;
+        if (c->entity >= entities || !(c->near_z > 0.0f) || !(c->far_z > c->near_z) || !(c->fov_y > 0.0f && c->fov_y < 3.14f))
             return P2E_ERR_FORMAT;
     }
-    meshes = (const P2eMeshInstance *)(blob + s->mesh_offset);
-    for (i = 0; i < s->mesh_count; i++) {
-        if (meshes[i].entity >= s->entity_count || !is_asset(pak, meshes[i].mesh, P2E_ASSET_MESH) ||
-            (meshes[i].texture != P2E_NONE && !is_asset(pak, meshes[i].texture, P2E_ASSET_TEXTURE)))
+    for (i = 0; i < n[P2E_SEC_MESH]; i++) {
+        const P2eMeshInstance *m = (const P2eMeshInstance *)at[P2E_SEC_MESH] + i;
+        if (m->entity >= entities || !is_asset(pak, m->mesh, P2E_ASSET_MESH) || !optional_asset(pak, m->texture, P2E_ASSET_TEXTURE))
             return P2E_ERR_FORMAT;
     }
-    sprites = (const P2eSprite *)(blob + s->sprite_offset);
-    for (i = 0; i < s->sprite_count; i++) {
-        if (!finite_floats(sprites[i].center, 2) || !finite_floats(sprites[i].size, 2) || !finite_floats(&sprites[i].rotation, 1) ||
-            !finite_floats(sprites[i].uv, 4))
+    for (i = 0; i < n[P2E_SEC_SPRITE]; i++) {
+        const P2eSprite *p = (const P2eSprite *)at[P2E_SEC_SPRITE] + i;
+        if (!in_range(p->size[0], 0.0f, 4096.0f) || !in_range(p->size[1], 0.0f, 4096.0f) || !finite_floats(p->uv, 4))
             return P2E_ERR_FORMAT;
-        if (sprites[i].entity >= s->entity_count ||
-            (sprites[i].texture != P2E_NONE && !is_asset(pak, sprites[i].texture, P2E_ASSET_TEXTURE)))
+        if (p->entity >= entities || !optional_asset(pak, p->texture, P2E_ASSET_TEXTURE) ||
+            (p->animator != P2E_NONE && p->animator >= n[P2E_SEC_ANIMATOR]))
             return P2E_ERR_FORMAT;
     }
-    spins = (const P2eSpin *)(blob + s->spin_offset);
-    for (i = 0; i < s->spin_count; i++) {
-        if (spins[i].entity >= s->entity_count || !finite_floats(spins[i].radians_per_second, 3)) return P2E_ERR_FORMAT;
+    for (i = 0; i < n[P2E_SEC_SPIN]; i++) {
+        const P2eSpin *p = (const P2eSpin *)at[P2E_SEC_SPIN] + i;
+        if (p->entity >= entities || !finite_floats(p->radians_per_second, 3)) return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_TILEMAP]; i++) {
+        const P2eTilemap *t = (const P2eTilemap *)at[P2E_SEC_TILEMAP] + i;
+        if (t->entity >= entities || !is_asset(pak, t->tilemap, P2E_ASSET_TILEMAP) || !is_asset(pak, t->texture, P2E_ASSET_TEXTURE))
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_ANIMATOR]; i++) {
+        const P2eAnimator *a = (const P2eAnimator *)at[P2E_SEC_ANIMATOR] + i;
+        if (!a->columns || !a->rows || a->columns > 64u || a->rows > 64u || !in_range(a->fps, 0.0f, 120.0f) || !a->count[0])
+            return P2E_ERR_FORMAT;
+        for (k = 0; k < P2E_CLIP_COUNT; k++)
+            if ((uint32_t)a->first[k] + a->count[k] > (uint32_t)a->columns * a->rows) return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_PLAYER]; i++) {
+        const P2ePlayer *p = (const P2ePlayer *)at[P2E_SEC_PLAYER] + i;
+        if (p->entity >= entities || !in_range(p->half_width, 1.0f, 256.0f) || !in_range(p->half_height, 1.0f, 256.0f) ||
+            !in_range(p->move_speed, 0.0f, 2000.0f) || !in_range(p->jump_speed, 0.0f, 2000.0f) ||
+            !in_range(p->gravity, 0.0f, 20000.0f) || !in_range(p->max_fall, 0.0f, 2000.0f) ||
+            !optional_asset(pak, p->jump_sound, P2E_ASSET_SOUND) || !optional_asset(pak, p->hurt_sound, P2E_ASSET_SOUND))
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_TRIGGER]; i++) {
+        const P2eTrigger *t = (const P2eTrigger *)at[P2E_SEC_TRIGGER] + i;
+        if (t->entity >= entities || t->kind < P2E_TRIGGER_COLLECT || t->kind > P2E_TRIGGER_GOAL ||
+            !in_range(t->half_width, 0.0f, 4096.0f) || !in_range(t->half_height, 0.0f, 4096.0f) ||
+            !optional_asset(pak, t->target_scene, P2E_ASSET_SCENE) || !optional_asset(pak, t->sound, P2E_ASSET_SOUND))
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_MOVER]; i++) {
+        const P2eMover *m = (const P2eMover *)at[P2E_SEC_MOVER] + i;
+        if (m->entity >= entities || !finite_floats(m->offset, 2) || !in_range(m->period, 0.1f, 3600.0f)) return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_TEXT]; i++) {
+        const P2eText *t = (const P2eText *)at[P2E_SEC_TEXT] + i;
+        if (t->entity >= entities || !is_asset(pak, t->texture, P2E_ASSET_TEXTURE) || !in_range(t->glyph_size, 1.0f, 128.0f) ||
+            !memchr(t->text, 0, sizeof t->text))
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_DRAW]; i++) {
+        const uint32_t item = ((const uint32_t *)at[P2E_SEC_DRAW])[i];
+        const uint32_t kind = P2E_DRAW_KIND(item);
+        const uint32_t which = kind == P2E_DRAW_SPRITE ? P2E_SEC_SPRITE : kind == P2E_DRAW_TILEMAP ? P2E_SEC_TILEMAP : P2E_SEC_TEXT;
+        if (kind > P2E_DRAW_TEXT || P2E_DRAW_INDEX(item) >= n[which]) return P2E_ERR_FORMAT;
     }
     return P2E_OK;
 }
@@ -144,7 +229,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
 P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
 {
     const P2ePakHeader *h = (const P2ePakHeader *)data;
-    uint32_t i, total;
+    uint32_t i, total, sound_bytes = 0;
     if (!data || (uintptr_t)data % P2E_ALIGN) return P2E_ERR_ALIGNMENT;
     if (size < sizeof *h || h->magic != P2E_PAK_MAGIC) return P2E_ERR_FORMAT;
     if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
@@ -166,7 +251,14 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         P2eResult r = P2E_OK;
         if (e->type == P2E_ASSET_MESH) r = check_mesh(pak->data + e->offset, e->size);
         else if (e->type == P2E_ASSET_TEXTURE) r = check_texture(pak->data + e->offset, e->size);
-        else if (e->type != P2E_ASSET_SCENE) r = P2E_ERR_FORMAT;
+        else if (e->type == P2E_ASSET_TILEMAP) r = check_tilemap(pak->data + e->offset, e->size);
+        else if (e->type == P2E_ASSET_SOUND) {
+            r = check_sound(pak->data + e->offset, e->size);
+            if (r == P2E_OK) {
+                sound_bytes += ((const P2eSoundHeader *)(pak->data + e->offset))->data_size;
+                if (sound_bytes > P2E_SPU_SAMPLE_BYTES) r = P2E_ERR_LIMIT;
+            }
+        } else if (e->type != P2E_ASSET_SCENE) r = P2E_ERR_FORMAT;
         if (r != P2E_OK) return r;
     }
     for (i = 0; i < h->asset_count; i++) {

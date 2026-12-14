@@ -470,8 +470,8 @@ void budget(Editor& e)
         }
     }
     const P2eWorld* world = e.preview.world();
-    const auto* instances = reinterpret_cast<const P2eMeshInstance*>(reinterpret_cast<const std::uint8_t*>(world->scene) + world->scene->mesh_offset);
-    for (std::uint32_t i = 0; i < world->scene->mesh_count; i++)
+    const auto* instances = reinterpret_cast<const P2eMeshInstance*>(reinterpret_cast<const std::uint8_t*>(world->scene) + world->scene->section[P2E_SEC_MESH].offset);
+    for (std::uint32_t i = 0; i < world->scene->section[P2E_SEC_MESH].count; i++)
         if (world->visible[instances[i].entity])
             triangles += static_cast<const P2eMeshHeader*>(p2e_pak_blob(pak, instances[i].mesh))->vertex_count / 3;
 

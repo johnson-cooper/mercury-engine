@@ -43,7 +43,9 @@ if(NOT MSVC)
 endif()
 
 add_library(p2e_cooker STATIC
+  tools/asset_cooker/audio.cpp
   tools/asset_cooker/cook.cpp
+  tools/asset_cooker/platformer.cpp
   tools/asset_cooker/project.cpp
   tools/asset_cooker/stb_impl.cpp)
 target_include_directories(p2e_cooker PUBLIC tools/asset_cooker)

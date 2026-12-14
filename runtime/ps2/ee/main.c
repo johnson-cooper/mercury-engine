@@ -1,3 +1,4 @@
+#include "audio.h"
 #include "renderer.h"
 
 #include <stdio.h>
@@ -97,7 +98,8 @@ int main(int argc, char **argv)
     P2eResult result = p2e_pak_open(&pak, pak_data, bytes);
     if (result != P2E_OK) fatal(p2e_result_string(result));
     uint32_t scene = pak.header->startup_scene;
-    size_t used = p2e_world_memory(&pak, scene);
+    size_t used = p2e_pak_world_memory(&pak); // the largest scene
+    if (used > sizeof arena) fatal("A scene needs more memory than the arena holds");
     result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
     if (result != P2E_OK) fatal(p2e_result_string(result));
 
@@ -108,6 +110,9 @@ int main(int argc, char **argv)
 
     const char *error = renderer_init(&pak);
     if (error) fatal(error);
+    error = audio_init(&pak);
+    if (error) fatal(error);
+    audio_scene(&world);
     printf("P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
 
@@ -127,6 +132,15 @@ int main(int argc, char **argv)
             p2e_world_update(&world, 1.0f / 60.0f, &input);
             pending -= STEP_TICKS;
             ++updates;
+        }
+        audio_update(&world); // before a scene change discards the events
+        if (world.next_scene != P2E_NONE) {
+            scene = world.next_scene;
+            result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
+            if (result != P2E_OK) fatal(p2e_result_string(result));
+            audio_scene(&world);
+            printf("P2E scene entry=%u\n", (unsigned)scene);
+            pending = 0;
         }
         RenderStats stats;
         error = renderer_frame(&world, &stats);

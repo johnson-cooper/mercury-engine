@@ -10,8 +10,6 @@
 namespace p2e {
 namespace {
 
-constexpr float kCanvasWidth = 640.0f, kCanvasHeight = 448.0f;
-
 const char* const kVertex = R"(#version 330 core
 layout(location=0) in vec4 aPosition;
 layout(location=1) in vec4 aUv;
@@ -218,30 +216,52 @@ void GlRenderer::drawMesh(void* ctx, std::uint32_t mesh, std::uint32_t texture, 
     glDrawArrays(GL_TRIANGLES, 0, it->second.count);
 }
 
-void GlRenderer::drawSprite(void* ctx, const P2eSprite* s)
+// Draws vertices_ (canvas pixels, y down) on top of everything drawn so far.
+void GlRenderer::draw2d(std::uint32_t texture, const std::uint8_t color[4])
 {
-    auto* self = static_cast<GlRenderer*>(ctx);
-    const float c = std::cos(s->rotation), n = std::sin(s->rotation);
-    static const float corner[6][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
-    float v[6 * 5];
-    for (int i = 0; i < 6; i++) {
-        const float lx = (corner[i][0] - 0.5f) * s->size[0], ly = (corner[i][1] - 0.5f) * s->size[1];
-        v[i * 5 + 0] = (s->center[0] + c * lx - n * ly) / kCanvasWidth * 2.0f - 1.0f;
-        v[i * 5 + 1] = 1.0f - (s->center[1] + n * lx + c * ly) / kCanvasHeight * 2.0f;
-        v[i * 5 + 2] = 0;
-        v[i * 5 + 3] = corner[i][0] ? s->uv[2] : s->uv[0];
-        v[i * 5 + 4] = corner[i][1] ? s->uv[3] : s->uv[1];
+    for (std::size_t i = 0; i < vertices_.size(); i += 5) {
+        vertices_[i] = vertices_[i] / viewSize_[0] * 2.0f - 1.0f;
+        vertices_[i + 1] = 1.0f - vertices_[i + 1] / viewSize_[1] * 2.0f;
     }
     P2eMat4 identity;
     p2e_mat4_identity(&identity);
     glDisable(GL_DEPTH_TEST);
-    gl::UniformMatrix4fv(self->uMvp_, 1, GL_FALSE, identity.m);
-    gl::Uniform4f(self->uColor_, s->color[0] / 255.0f, s->color[1] / 255.0f, s->color[2] / 255.0f, s->color[3] / 255.0f);
-    glBindTexture(GL_TEXTURE_2D, self->textureFor(s->texture));
-    gl::BindVertexArray(self->spriteVao_);
-    gl::BindBuffer(GL_ARRAY_BUFFER, self->spriteVbo_);
-    gl::BufferData(GL_ARRAY_BUFFER, sizeof v, v, GL_STREAM_DRAW);
-    glDrawArrays(GL_TRIANGLES, 0, 6);
+    gl::UniformMatrix4fv(uMvp_, 1, GL_FALSE, identity.m);
+    gl::Uniform4f(uColor_, color[0] / 255.0f, color[1] / 255.0f, color[2] / 255.0f, color[3] / 255.0f);
+    glBindTexture(GL_TEXTURE_2D, textureFor(texture));
+    gl::BindVertexArray(spriteVao_);
+    gl::BindBuffer(GL_ARRAY_BUFFER, spriteVbo_);
+    gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(vertices_.size() * sizeof(float)), vertices_.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<int>(vertices_.size() / 5));
+}
+
+namespace {
+constexpr int kCorner[6][2] = {{0, 0}, {1, 0}, {1, 1}, {0, 0}, {1, 1}, {0, 1}};
+}
+
+void GlRenderer::drawQuads(void* ctx, std::uint32_t texture, const P2eQuad* quads, std::uint32_t count, const std::uint8_t color[4])
+{
+    auto* self = static_cast<GlRenderer*>(ctx);
+    self->vertices_.clear();
+    for (std::uint32_t q = 0; q < count; q++) {
+        const P2eQuad& r = quads[q];
+        for (const auto& c : kCorner)
+            self->vertices_.insert(self->vertices_.end(), {c[0] ? r.x1 : r.x0, c[1] ? r.y1 : r.y0, 0.0f, c[0] ? r.u1 : r.u0, c[1] ? r.v1 : r.v0});
+    }
+    self->draw2d(texture, color);
+}
+
+void GlRenderer::drawSprite(void* ctx, const P2eSpriteDraw* s)
+{
+    auto* self = static_cast<GlRenderer*>(ctx);
+    const float cosine = std::cos(s->rotation), sine = std::sin(s->rotation);
+    self->vertices_.clear();
+    for (const auto& c : kCorner) {
+        const float lx = (c[0] - 0.5f) * s->size[0], ly = (c[1] - 0.5f) * s->size[1];
+        self->vertices_.insert(self->vertices_.end(), {s->center[0] + cosine * lx - sine * ly, s->center[1] + sine * lx + cosine * ly, 0.0f,
+                                                       c[0] ? s->uv[2] : s->uv[0], c[1] ? s->uv[3] : s->uv[1]});
+    }
+    self->draw2d(s->texture, s->color);
 }
 
 void GlRenderer::resize(int width, int height)
@@ -304,10 +324,13 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
     }
     if (world) {
         pak_ = world->pak;
-        const P2eRenderer table{this, &GlRenderer::setCamera, &GlRenderer::drawMesh, &GlRenderer::drawSprite};
-        if (viewOverride && world->scene->camera_count == 0) {
-            const auto* meshes = reinterpret_cast<const P2eMeshInstance*>(reinterpret_cast<const std::uint8_t*>(world->scene) + world->scene->mesh_offset);
-            for (std::uint32_t i = 0; i < world->scene->mesh_count; i++)
+        viewSize_[0] = world->view_size[0];
+        viewSize_[1] = world->view_size[1];
+        const P2eRenderer table{this, &GlRenderer::setCamera, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite};
+        if (viewOverride && world->scene->section[P2E_SEC_CAMERA].count == 0) {
+            const auto* meshes = reinterpret_cast<const P2eMeshInstance*>(reinterpret_cast<const std::uint8_t*>(world->scene) +
+                                                                          world->scene->section[P2E_SEC_MESH].offset);
+            for (std::uint32_t i = 0; i < world->scene->section[P2E_SEC_MESH].count; i++)
                 if (world->visible[meshes[i].entity])
                     drawMesh(this, meshes[i].mesh, meshes[i].texture, &world->matrices[meshes[i].entity], meshes[i].color);
         }

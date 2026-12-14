@@ -44,10 +44,178 @@ std::optional<AssetType> typeOf(const fs::path& p)
     const std::string e = extensionOf(p);
     if (e == ".png" || e == ".bmp" || e == ".tga" || e == ".jpg" || e == ".jpeg") return AssetType::Texture;
     if (e == ".obj") return AssetType::Mesh;
+    if (e == ".wav") return AssetType::Sound;
     return std::nullopt;
 }
 
+// A scene path must stay inside the project.
+fs::path scenePath(const Project& project, const std::string& path)
+{
+    const std::string& relative = path.empty() ? project.startupScene : path;
+    if (relative.empty() || fs::path(relative).has_root_path() || relative.find("..") != std::string::npos)
+        fail("Scene paths must stay inside the project: " + relative);
+    return project.root / relative;
+}
+
+// One line per row of cells, so scene files stay readable and mergeable.
+json cellsToJson(const Tilemap& map)
+{
+    json out = json::array();
+    for (int y = 0; y < map.height; y++) {
+        std::string row;
+        for (int x = 0; x < map.width; x++) row += (x ? " " : "") + std::to_string(map.cell(x, y));
+        out.push_back(row);
+    }
+    return out;
+}
+
+Id readId(const json& v, const char* key, Id fallback)
+{
+    if (!v.contains(key)) return fallback;
+    const std::string text = v.at(key).get<std::string>();
+    return idFromString(text);
+}
+
+const char* const kTriggerNames[] = {"", "collect", "hazard", "goal"};
+const char* const kClipNames[] = {"idle", "run", "jump", "fall"};
+
+void componentsToJson(const Entity& e, json& c)
+{
+    if (const auto& v = e.tilemap)
+        c["tilemap"] = {{"tileset", idToString(v->tileset)}, {"tileSize", v->tileSize}, {"tilesetGrid", {v->columns, v->rows}},
+                        {"size", {v->width, v->height}}, {"flags", v->flags}, {"color", v->color}, {"layer", v->layer},
+                        {"cells", cellsToJson(*v)}};
+    if (const auto& v = e.animation) {
+        json clips = json::object();
+        for (int i = 0; i < 4; i++) clips[kClipNames[i]] = v->clips[i];
+        c["spriteAnimation"] = {{"grid", {v->columns, v->rows}}, {"fps", v->fps}, {"clips", clips}};
+    }
+    if (const auto& v = e.player)
+        c["player"] = {{"halfSize", v->halfSize}, {"moveSpeed", v->moveSpeed}, {"jumpSpeed", v->jumpSpeed},
+                       {"gravity", v->gravity}, {"maxFall", v->maxFall}, {"topDown", v->topDown},
+                       {"jumpSound", idToString(v->jumpSound)}, {"hurtSound", idToString(v->hurtSound)}};
+    if (const auto& v = e.trigger)
+        c["trigger"] = {{"kind", kTriggerNames[static_cast<int>(v->kind)]}, {"halfSize", v->halfSize}, {"scene", v->scene},
+                        {"sound", idToString(v->sound)}};
+    if (const auto& v = e.mover) c["mover"] = {{"offset", v->offset}, {"period", v->period}};
+    if (const auto& v = e.text)
+        c["text"] = {{"text", v->text}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}, {"world", v->world}};
+    if (e.cameraFollow) c["cameraFollow"] = json::object();
+}
+
+void componentsFromJson(const json& c, Entity& e)
+{
+    if (c.contains("tilemap")) {
+        const json& v = c.at("tilemap");
+        Tilemap m;
+        m.tileset = readId(v, "tileset", m.tileset);
+        m.tileSize = v.value("tileSize", m.tileSize);
+        const auto grid = v.value("tilesetGrid", std::array<int, 2>{m.columns, m.rows});
+        m.columns = grid[0];
+        m.rows = grid[1];
+        const auto size = v.value("size", std::array<int, 2>{m.width, m.height});
+        if (size[0] < 1 || size[1] < 1 || size[0] > 256 || size[1] > 256) fail("Tilemap size must be 1..256.");
+        m.width = size[0];
+        m.height = size[1];
+        m.flags = v.value("flags", m.flags);
+        m.color = v.value("color", m.color);
+        m.layer = v.value("layer", m.layer);
+        const auto rows = v.value("cells", std::vector<std::string>{});
+        for (std::size_t y = 0; y < rows.size() && y < static_cast<std::size_t>(m.height); y++) {
+            std::istringstream in(rows[y]);
+            for (int x = 0, tile = 0; x < m.width && in >> tile; x++) {
+                if (tile < 0 || tile > 1023) fail("Tilemap cell out of range.");
+                m.setCell(x, static_cast<int>(y), static_cast<std::uint16_t>(tile));
+            }
+        }
+        e.tilemap = std::move(m);
+    }
+    if (c.contains("spriteAnimation")) {
+        const json& v = c.at("spriteAnimation");
+        SpriteAnimation a;
+        const auto grid = v.value("grid", std::array<int, 2>{a.columns, a.rows});
+        a.columns = grid[0];
+        a.rows = grid[1];
+        a.fps = v.value("fps", a.fps);
+        const json clips = v.value("clips", json::object());
+        for (int i = 0; i < 4; i++) a.clips[i] = clips.value(kClipNames[i], a.clips[i]);
+        e.animation = a;
+    }
+    if (c.contains("player")) {
+        const json& v = c.at("player");
+        Player p;
+        p.halfSize = v.value("halfSize", p.halfSize);
+        p.moveSpeed = v.value("moveSpeed", p.moveSpeed);
+        p.jumpSpeed = v.value("jumpSpeed", p.jumpSpeed);
+        p.gravity = v.value("gravity", p.gravity);
+        p.maxFall = v.value("maxFall", p.maxFall);
+        p.topDown = v.value("topDown", p.topDown);
+        p.jumpSound = readId(v, "jumpSound", 0);
+        p.hurtSound = readId(v, "hurtSound", 0);
+        e.player = p;
+    }
+    if (c.contains("trigger")) {
+        const json& v = c.at("trigger");
+        Trigger t;
+        const std::string kind = v.value("kind", "collect");
+        if (kind == "collect") t.kind = TriggerKind::Collect;
+        else if (kind == "hazard") t.kind = TriggerKind::Hazard;
+        else if (kind == "goal") t.kind = TriggerKind::Goal;
+        else fail("Unknown trigger kind: " + kind);
+        t.halfSize = v.value("halfSize", t.halfSize);
+        t.scene = v.value("scene", t.scene);
+        t.sound = readId(v, "sound", 0);
+        e.trigger = t;
+    }
+    if (c.contains("mover")) {
+        Mover m;
+        m.offset = c.at("mover").value("offset", m.offset);
+        m.period = c.at("mover").value("period", m.period);
+        e.mover = m;
+    }
+    if (c.contains("text")) {
+        const json& v = c.at("text");
+        Text x;
+        x.text = v.value("text", x.text);
+        x.size = v.value("size", x.size);
+        x.color = v.value("color", x.color);
+        x.layer = v.value("layer", x.layer);
+        x.world = v.value("world", x.world);
+        e.text = x;
+    }
+    if (c.contains("cameraFollow")) e.cameraFollow = CameraFollow{};
+}
+
 } // namespace
+
+std::uint16_t Tilemap::cell(int x, int y) const
+{
+    const std::size_t at = static_cast<std::size_t>(y) * width + x;
+    return x >= 0 && y >= 0 && x < width && y < height && at < cells.size() ? cells[at] : 0;
+}
+
+void Tilemap::setCell(int x, int y, std::uint16_t tile)
+{
+    if (x < 0 || y < 0 || x >= width || y >= height) return;
+    cells.resize(static_cast<std::size_t>(width) * height, 0);
+    cells[static_cast<std::size_t>(y) * width + x] = tile;
+}
+
+void Tilemap::resize(int newWidth, int newHeight)
+{
+    Tilemap next = *this;
+    next.width = std::clamp(newWidth, 1, 256);
+    next.height = std::clamp(newHeight, 1, 256);
+    next.cells.assign(static_cast<std::size_t>(next.width) * next.height, 0);
+    for (int y = 0; y < next.height; y++)
+        for (int x = 0; x < next.width; x++) next.cells[static_cast<std::size_t>(y) * next.width + x] = cell(x, y);
+    *this = std::move(next);
+}
+
+bool Entity::is2D() const
+{
+    return sprite || tilemap || animation || player || trigger || mover || text || cameraFollow || (transform2d && !transform3d);
+}
 
 Entity* Scene::find(Id id)
 {
@@ -57,6 +225,25 @@ Entity* Scene::find(Id id)
 }
 
 const Entity* Scene::find(Id id) const { return const_cast<Scene*>(this)->find(id); }
+
+const Asset* Project::findAssetByName(const std::string& wanted) const
+{
+    for (const auto& a : assets)
+        if (a.name == wanted) return &a;
+    return nullptr;
+}
+
+std::vector<std::string> Project::sceneFiles() const
+{
+    std::vector<std::string> out;
+    const fs::path dir = root / "scenes";
+    if (fs::exists(dir))
+        for (const auto& entry : fs::directory_iterator(dir))
+            if (entry.is_regular_file() && entry.path().extension() == ".p2scene")
+                out.push_back("scenes/" + entry.path().filename().string());
+    std::sort(out.begin(), out.end());
+    return out;
+}
 
 const Asset* Project::findAsset(Id id) const
 {
@@ -112,6 +299,7 @@ void writeFileAtomic(const fs::path& file, const std::string& bytes)
 std::string sceneToJson(const Scene& scene)
 {
     json j = {{"format", "p2scene"}, {"version", kVersion}, {"name", scene.name}, {"clearColor", scene.clearColor}};
+    if (scene.music) j["music"] = idToString(scene.music);
     j["entities"] = json::array();
     for (const auto& e : scene.entities) {
         json o = {{"id", idToString(e.id)}, {"name", e.name}};
@@ -122,8 +310,12 @@ std::string sceneToJson(const Scene& scene)
         if (const auto& t = e.transform2d) c["transform2d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
         if (const auto& v = e.camera) c["camera"] = {{"fovY", v->fovY}, {"near", v->nearZ}, {"far", v->farZ}};
         if (const auto& v = e.mesh) c["meshRenderer"] = {{"mesh", idToString(v->mesh)}, {"texture", idToString(v->texture)}, {"color", v->color}};
-        if (const auto& v = e.sprite) c["spriteRenderer"] = {{"texture", idToString(v->texture)}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}};
+        if (const auto& v = e.sprite) {
+            c["spriteRenderer"] = {{"texture", idToString(v->texture)}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}};
+            if (v->screen) c["spriteRenderer"]["screen"] = true;
+        }
         if (const auto& v = e.spin) c["spin"] = {{"degreesPerSecond", v->degreesPerSecond}};
+        componentsToJson(e, c);
         o["components"] = std::move(c);
         j["entities"].push_back(std::move(o));
     }
@@ -137,6 +329,7 @@ Scene sceneFromJson(const std::string& text)
     try {
         scene.name = j.value("name", scene.name);
         scene.clearColor = j.value("clearColor", scene.clearColor);
+        scene.music = readId(j, "music", 0);
         for (const auto& o : j.at("entities")) {
             Entity e;
             e.id = idFromString(o.at("id").get<std::string>());
@@ -185,6 +378,7 @@ Scene sceneFromJson(const std::string& text)
                 s.size = v.value("size", s.size);
                 s.color = v.value("color", s.color);
                 s.layer = v.value("layer", s.layer);
+                s.screen = v.value("screen", s.screen);
                 e.sprite = s;
             }
             if (c.contains("spin")) {
@@ -192,6 +386,7 @@ Scene sceneFromJson(const std::string& text)
                 s.degreesPerSecond = c.at("spin").value("degreesPerSecond", s.degreesPerSecond);
                 e.spin = s;
             }
+            componentsFromJson(c, e);
             scene.entities.push_back(std::move(e));
         }
     } catch (const json::exception& e) {
@@ -200,14 +395,14 @@ Scene sceneFromJson(const std::string& text)
     return scene;
 }
 
-void saveScene(const Project& project, const Scene& scene)
+void saveScene(const Project& project, const Scene& scene, const std::string& path)
 {
-    const fs::path file = project.root / project.startupScene;
+    const fs::path file = scenePath(project, path);
     fs::create_directories(file.parent_path());
     writeFileAtomic(file, sceneToJson(scene));
 }
 
-Scene loadScene(const Project& project) { return sceneFromJson(readFile(project.root / project.startupScene)); }
+Scene loadScene(const Project& project, const std::string& path) { return sceneFromJson(readFile(scenePath(project, path))); }
 
 void saveProject(const Project& project)
 {
@@ -221,6 +416,7 @@ void Project::scanAssets()
         {kBuiltinCube, AssetType::Mesh, "Cube (built-in)", {}},
         {kBuiltinChecker, AssetType::Texture, "Checker (built-in)", {}},
         {kBuiltinBadge, AssetType::Texture, "Badge (built-in)", {}},
+        {kBuiltinFont, AssetType::Texture, "Font (built-in)", {}},
     };
     const fs::path dir = root / "assets";
     if (!fs::exists(dir)) return;
@@ -263,8 +459,7 @@ Project loadProject(const fs::path& projectFile)
     p.root = fs::absolute(projectFile).parent_path();
     p.name = j.value("name", p.name);
     p.startupScene = j.value("startupScene", p.startupScene);
-    const fs::path scene(p.startupScene);
-    if (scene.is_absolute() || p.startupScene.find("..") != std::string::npos) fail("startupScene must stay inside the project.");
+    scenePath(p, {}); // rejects a startup scene outside the project
     p.scanAssets();
     return p;
 }

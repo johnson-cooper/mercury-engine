@@ -10,6 +10,23 @@
 extern "C" {
 #endif
 
+#define P2E_CANVAS_WIDTH 640
+#define P2E_CANVAS_HEIGHT 448
+#define P2E_MAX_QUADS_PER_DRAW 64u
+#define P2E_MAX_SOUND_EVENTS 8u
+
+/* DualShock 2 button bits, as libpad orders them. */
+#define P2E_PAD_SELECT 0x0001u
+#define P2E_PAD_START 0x0008u
+#define P2E_PAD_UP 0x0010u
+#define P2E_PAD_RIGHT 0x0020u
+#define P2E_PAD_DOWN 0x0040u
+#define P2E_PAD_LEFT 0x0080u
+#define P2E_PAD_TRIANGLE 0x1000u
+#define P2E_PAD_CIRCLE 0x2000u
+#define P2E_PAD_CROSS 0x4000u
+#define P2E_PAD_SQUARE 0x8000u
+
 typedef enum P2eResult {
     P2E_OK = 0,
     P2E_ERR_ALIGNMENT,
@@ -42,19 +59,56 @@ void p2e_mat4_mul(P2eMat4 *out, const P2eMat4 *a, const P2eMat4 *b); /* out = a*
 void p2e_mat4_from_trs(P2eMat4 *out, const float t[3], const float q[4], const float s[3]);
 int p2e_mat4_inverse_affine(P2eMat4 *out, const P2eMat4 *m);          /* 0 if singular */
 
-/* Pad bits use the DualShock 2 layout, 1 = held. Axes are -1..1, +y down. */
+/* Buttons are P2E_PAD_* bits, 1 = held. Axes are -1..1, +y down. */
 typedef struct P2eInput {
     uint32_t buttons;
     float left_x, left_y, right_x, right_y;
 } P2eInput;
 
+typedef struct P2ePlayerState {
+    float velocity[2];
+    float spawn[2];
+    float coyote, jump_buffer, animation_time;
+    uint32_t clip;       /* P2E_CLIP_* */
+    uint8_t grounded, facing_left;
+} P2ePlayerState;
+
 typedef struct P2eWorld {
     const P2ePak *pak;
     const P2eSceneHeader *scene;
+    uint32_t scene_entry;
     P2eEntity *entities;   /* mutable copy */
     P2eMat4 *matrices;     /* world transforms */
     uint8_t *visible;      /* enabled, including all ancestors */
+
+    float time;            /* seconds since the scene started */
+    float camera[2];       /* canvas position of the view's top-left, whole pixels */
+    float view_size[2];    /* clip size for 2D drawing; the canvas unless an editor zooms out */
+    uint32_t previous_buttons;
+    P2ePlayerState player;
+    uint32_t collected, collectibles;
+
+    /* For the platform, after updating: scene to switch to (or P2E_NONE), and
+     * sound entries to start. The platform resets sound_count once handled. */
+    uint32_t next_scene;
+    uint32_t sounds[P2E_MAX_SOUND_EVENTS];
+    uint32_t sound_count;
 } P2eWorld;
+
+/* Canvas pixels, already clipped to 0..640 x 0..448. u0 > u1 mirrors. */
+typedef struct P2eQuad {
+    float x0, y0, x1, y1;
+    float u0, v0, u1, v1;
+} P2eQuad;
+
+/* A rotated sprite; it may reach outside the canvas, so the backend clips. */
+typedef struct P2eSpriteDraw {
+    uint32_t texture;
+    float center[2], size[2];
+    float rotation; /* radians, clockwise on screen */
+    float uv[4];
+    uint8_t color[4];
+} P2eSpriteDraw;
 
 /* Implemented by each platform backend. Frame begin/end, clearing and resource
  * upload belong to the platform, not to this table. */
@@ -62,14 +116,19 @@ typedef struct P2eRenderer {
     void *ctx;
     void (*set_camera)(void *ctx, const P2eMat4 *view, float fov_y, float near_z, float far_z);
     void (*draw_mesh)(void *ctx, uint32_t mesh, uint32_t texture, const P2eMat4 *world, const uint8_t color[4]);
-    void (*draw_sprite)(void *ctx, const P2eSprite *sprite);
+    /* 1..P2E_MAX_QUADS_PER_DRAW quads sharing one texture and tint. */
+    void (*draw_quads)(void *ctx, uint32_t texture, const P2eQuad *quads, uint32_t count, const uint8_t color[4]);
+    void (*draw_sprite)(void *ctx, const P2eSpriteDraw *sprite);
 } P2eRenderer;
 
 size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry);
+/* Enough arena for whichever scene of the PAK is loaded. */
+size_t p2e_pak_world_memory(const P2ePak *pak);
 /* `arena` must be P2E_ALIGN aligned and at least p2e_world_memory() bytes. */
 P2eResult p2e_world_init(P2eWorld *world, const P2ePak *pak, uint32_t scene_entry, void *arena, size_t arena_size);
+/* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
-/* Draws meshes through the first visible camera, then sprites in stored order. */
+/* Meshes through the first visible camera, then 2D items back to front. */
 void p2e_world_draw(const P2eWorld *world, const P2eRenderer *renderer);
 
 #ifdef __cplusplus

@@ -23,13 +23,16 @@ struct CookResult {
     // The desktop preview still works, but the PS2 runtime would refuse to run this.
     std::vector<std::string> blockers;
     std::size_t textureBytes = 0;    // GS memory, rounded to whole pages
-    std::vector<Id> entities;        // entity ID at each cooked entity index
+    std::size_t soundBytes = 0;      // SPU2 memory
+    std::vector<Id> entities;        // entity ID at each index of the start scene
 };
 
 // Cooked asset blobs by ID. Clear it when asset files change.
 using CookCache = std::map<Id, std::vector<std::uint8_t>>;
 
-// Cooks only what the scene references. Throws std::runtime_error.
-CookResult cook(const Project& project, const Scene& scene, CookCache* cache = nullptr);
+// Cooks what the scene references, including scenes its triggers lead to.
+// `scenePath` is where `scene` lives (default: the project's startup scene), so
+// that links back to it use `scene` rather than the file. Throws std::runtime_error.
+CookResult cook(const Project& project, const Scene& scene, CookCache* cache = nullptr, const std::string& scenePath = {});
 
 } // namespace p2e

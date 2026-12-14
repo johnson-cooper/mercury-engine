@@ -1,6 +1,6 @@
 # Interface contracts
 
-Version 1, reviewed by the PS2 side (T-002). Claude owns changes.
+Version 2 (2D gameplay, audio, several scenes). Claude owns changes.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -31,22 +31,52 @@ lands in the cooker through a format change agreed here.
 
 ## Frame
 
-The platform owns the loop: poll input, run `p2e_world_update` at a fixed 1/60 s step with
-at most 4 catch-up steps (excess time is dropped), clear to `scene->clear_color`, call
-`p2e_world_draw`, present. Meshes draw with depth test; sprites draw afterwards in stored
-order with depth test off and alpha blending on.
+The platform owns the loop, in this order:
+
+1. Poll input.
+2. `p2e_world_update` at a fixed 1/60 s step, at most 4 catch-up steps (excess time is
+   dropped).
+3. Start the sounds in `world->sounds[0..sound_count)`, then set `sound_count` to 0.
+4. If `world->next_scene != P2E_NONE`, load that entry with `p2e_world_init` (it may equal
+   the current one: a restart). Do this after step 3, which holds the exit's own sound.
+5. Clear to `scene->clear_color`, call `p2e_world_draw`, present.
+
+Meshes draw first, with depth test, through the first visible camera. The 2D items follow
+back to front with depth test off and alpha blending on:
+
+- `draw_quads`: 1 to 64 axis-aligned quads sharing a texture and tint, already clipped to
+  the canvas. `u0 > u1` mirrors. This is the common path (tiles, sprites, text).
+- `draw_sprite`: one rotated sprite. It may leave the canvas, so the backend clips it.
+
+A sound entry is SPU2 ADPCM (`P2eSoundHeader`, mono). `scene->music` is a looping entry or
+`P2E_NONE`; keep it playing across a scene change that names the same entry. All sounds of
+a PAK fit in `P2E_SPU_SAMPLE_BYTES` together, so a backend may upload them all at start.
+
+The PS2 audio backend is behind `runtime/ps2/ee/audio.h`: `audio_init`, `audio_scene`,
+`audio_update`.
 
 ## Memory and errors
 
 The portable runtime never allocates and never does I/O. The platform loads the PAK into one
 16-byte aligned buffer, calls `p2e_pak_open` (which validates everything), sizes the world
-arena with `p2e_world_memory`, and keeps both alive for the scene's lifetime. Every failure
-returns a `P2eResult`; the platform must show it, not continue.
+arena with `p2e_pak_world_memory` (the largest scene), and keeps both alive while running.
+Every failure returns a `P2eResult`; the platform must show it, not continue.
+
+Capacities are the `P2E_MAX_*` values in `format.h`. Running out of sound events in one
+frame drops the extra sounds; nothing else is dropped silently.
+
+## 2D gameplay (shared, not per platform)
+
+Tile collision (solid, one-way platform, hazard), the player controller, moving objects,
+collect/hazard/goal triggers, the camera, sprite animation and text layout live in
+`runtime/common/src/world.c`. Backends only draw, play sound and read the pad, so the
+console and the editor preview behave the same.
 
 ## Resource identifiers
 
 Editor assets have a random non-zero 64-bit ID written as 16 hex digits. IDs below 256 are
-reserved for built-in procedural assets: 1 cube mesh, 2 checker texture, 3 badge sprite.
+reserved for built-in procedural assets: 1 cube mesh, 2 checker texture, 3 badge sprite,
+4 font (8x8 cells, ASCII 32 to 95, 16 per row).
 The PAK keeps the ID in its entry table; runtime references are entry indices.
 
 ## Build and export

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <unordered_map>
+#include <vector>
 
 #include "p2e/runtime.h"
 
@@ -34,7 +35,9 @@ private:
     struct Mesh { unsigned vao = 0, vbo = 0; int count = 0; };
     static void setCamera(void* ctx, const P2eMat4* view, float fovY, float nearZ, float farZ);
     static void drawMesh(void* ctx, std::uint32_t mesh, std::uint32_t texture, const P2eMat4* world, const std::uint8_t color[4]);
-    static void drawSprite(void* ctx, const P2eSprite* sprite);
+    static void drawQuads(void* ctx, std::uint32_t texture, const P2eQuad* quads, std::uint32_t count, const std::uint8_t color[4]);
+    static void drawSprite(void* ctx, const P2eSpriteDraw* sprite);
+    void draw2d(std::uint32_t texture, const std::uint8_t color[4]);
     unsigned textureFor(std::uint32_t entry) const;
     void resize(int width, int height);
     void drawGrid();
@@ -42,6 +45,8 @@ private:
     std::unordered_map<std::uint64_t, Mesh> meshes_;
     std::unordered_map<std::uint64_t, unsigned> textures_;
     const P2ePak* pak_ = nullptr;
+    std::vector<float> vertices_; // 2D triangles being built, x,y,z,u,v
+    float viewSize_[2] = {P2E_CANVAS_WIDTH, P2E_CANVAS_HEIGHT};
     View last_{};
     bool overridden_ = false;
     unsigned program_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, white_ = 0;

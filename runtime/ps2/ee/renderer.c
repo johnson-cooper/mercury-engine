@@ -322,7 +322,27 @@ static void mesh(void *ctx, uint32_t index, uint32_t texture, const P2eMat4 *wor
     }
 }
 
-static void sprite(void *ctx, const P2eSprite *s)
+// Axis-aligned quads through the triangle path; already clipped to the canvas.
+static void quads(void *ctx, uint32_t texture, const P2eQuad *q, uint32_t n,
+                  const uint8_t color[4])
+{
+    (void)ctx;
+    if (!reserve(4)) return;
+    u32 tint = material(texture, color, 1);
+    for (uint32_t i = 0; i < n && !error; ++i, ++q) {
+        float x0 = q->x0 * (2.0f / WIDTH) - 1, x1 = q->x1 * (2.0f / WIDTH) - 1;
+        float y0 = 1 - q->y0 * (2.0f / HEIGHT), y1 = 1 - q->y1 * (2.0f / HEIGHT);
+        Vertex v[4] = {
+            {x0, y0, 0, 1, q->u0, q->v0}, {x1, y0, 0, 1, q->u1, q->v0},
+            {x1, y1, 0, 1, q->u1, q->v1}, {x0, y1, 0, 1, q->u0, q->v1}
+        };
+        triangle(v[0], v[1], v[2], tint);
+        triangle(v[0], v[2], v[3], tint);
+        ++stats->sprites;
+    }
+}
+
+static void sprite(void *ctx, const P2eSpriteDraw *s)
 {
     (void)ctx;
     if (!reserve(4)) return;
@@ -345,7 +365,7 @@ static void sprite(void *ctx, const P2eSprite *s)
 
 const char *renderer_frame(const P2eWorld *world, RenderStats *out)
 {
-    const P2eRenderer renderer = {NULL, camera, mesh, sprite};
+    const P2eRenderer renderer = {NULL, camera, mesh, quads, sprite};
     stats = out;
     *stats = (RenderStats){ .textures_bytes = texture_bytes };
     clear(world->scene->clear_color);

@@ -11,6 +11,7 @@
 
 #include <stb_image.h>
 
+#include "audio.hpp"
 #include "p2e/runtime.h"
 
 namespace p2e {
@@ -211,6 +212,52 @@ Image badgeImage()
     return im;
 }
 
+// 5x7 glyphs for ASCII 32..95, one byte per row, bit 4 on the left.
+constexpr std::uint8_t kGlyphs[64][7] = {
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x00}, {0x04,0x04,0x04,0x04,0x04,0x00,0x04}, {0x0A,0x0A,0x00,0x00,0x00,0x00,0x00},
+    {0x0A,0x1F,0x0A,0x0A,0x0A,0x1F,0x0A}, {0x04,0x0F,0x14,0x0E,0x05,0x1E,0x04}, {0x18,0x19,0x02,0x04,0x08,0x13,0x03},
+    {0x0C,0x12,0x14,0x08,0x15,0x12,0x0D}, {0x04,0x04,0x00,0x00,0x00,0x00,0x00}, {0x02,0x04,0x08,0x08,0x08,0x04,0x02},
+    {0x08,0x04,0x02,0x02,0x02,0x04,0x08}, {0x00,0x04,0x15,0x0E,0x15,0x04,0x00}, {0x00,0x04,0x04,0x1F,0x04,0x04,0x00},
+    {0x00,0x00,0x00,0x00,0x0C,0x04,0x08}, {0x00,0x00,0x00,0x1F,0x00,0x00,0x00}, {0x00,0x00,0x00,0x00,0x00,0x0C,0x0C},
+    {0x00,0x01,0x02,0x04,0x08,0x10,0x00}, {0x0E,0x11,0x13,0x15,0x19,0x11,0x0E}, {0x04,0x0C,0x04,0x04,0x04,0x04,0x0E},
+    {0x0E,0x11,0x01,0x02,0x04,0x08,0x1F}, {0x1F,0x02,0x04,0x02,0x01,0x11,0x0E}, {0x02,0x06,0x0A,0x12,0x1F,0x02,0x02},
+    {0x1F,0x10,0x1E,0x01,0x01,0x11,0x0E}, {0x06,0x08,0x10,0x1E,0x11,0x11,0x0E}, {0x1F,0x01,0x02,0x04,0x08,0x08,0x08},
+    {0x0E,0x11,0x11,0x0E,0x11,0x11,0x0E}, {0x0E,0x11,0x11,0x0F,0x01,0x02,0x0C}, {0x00,0x0C,0x0C,0x00,0x0C,0x0C,0x00},
+    {0x00,0x0C,0x0C,0x00,0x0C,0x04,0x08}, {0x02,0x04,0x08,0x10,0x08,0x04,0x02}, {0x00,0x00,0x1F,0x00,0x1F,0x00,0x00},
+    {0x08,0x04,0x02,0x01,0x02,0x04,0x08}, {0x0E,0x11,0x01,0x02,0x04,0x00,0x04}, {0x0E,0x11,0x01,0x0D,0x15,0x15,0x0E},
+    {0x0E,0x11,0x11,0x11,0x1F,0x11,0x11}, {0x1E,0x11,0x11,0x1E,0x11,0x11,0x1E}, {0x0E,0x11,0x10,0x10,0x10,0x11,0x0E},
+    {0x1C,0x12,0x11,0x11,0x11,0x12,0x1C}, {0x1F,0x10,0x10,0x1E,0x10,0x10,0x1F}, {0x1F,0x10,0x10,0x1E,0x10,0x10,0x10},
+    {0x0E,0x11,0x10,0x17,0x11,0x11,0x0F}, {0x11,0x11,0x11,0x1F,0x11,0x11,0x11}, {0x0E,0x04,0x04,0x04,0x04,0x04,0x0E},
+    {0x07,0x02,0x02,0x02,0x02,0x12,0x0C}, {0x11,0x12,0x14,0x18,0x14,0x12,0x11}, {0x10,0x10,0x10,0x10,0x10,0x10,0x1F},
+    {0x11,0x1B,0x15,0x15,0x11,0x11,0x11}, {0x11,0x11,0x19,0x15,0x13,0x11,0x11}, {0x0E,0x11,0x11,0x11,0x11,0x11,0x0E},
+    {0x1E,0x11,0x11,0x1E,0x10,0x10,0x10}, {0x0E,0x11,0x11,0x11,0x15,0x12,0x0D}, {0x1E,0x11,0x11,0x1E,0x14,0x12,0x11},
+    {0x0F,0x10,0x10,0x0E,0x01,0x01,0x1E}, {0x1F,0x04,0x04,0x04,0x04,0x04,0x04}, {0x11,0x11,0x11,0x11,0x11,0x11,0x0E},
+    {0x11,0x11,0x11,0x11,0x11,0x0A,0x04}, {0x11,0x11,0x11,0x15,0x15,0x15,0x0A}, {0x11,0x11,0x0A,0x04,0x0A,0x11,0x11},
+    {0x11,0x11,0x11,0x0A,0x04,0x04,0x04}, {0x1F,0x01,0x02,0x04,0x08,0x10,0x1F}, {0x0E,0x08,0x08,0x08,0x08,0x08,0x0E},
+    {0x00,0x10,0x08,0x04,0x02,0x01,0x00}, {0x0E,0x02,0x02,0x02,0x02,0x02,0x0E}, {0x04,0x0A,0x11,0x00,0x00,0x00,0x00},
+    {0x00,0x00,0x00,0x00,0x00,0x00,0x1F},
+};
+
+// 16 by 4 cells of 8x8, white glyphs with a one pixel drop shadow.
+Image fontImage()
+{
+    Image im{128, 32, Bytes(128 * 32 * 4, 0)};
+    for (int pass = 0; pass < 2; pass++) { // shadows first, so glyphs cover them
+        for (int g = 0; g < 64; g++) {
+            for (int y = 0; y < 7; y++) {
+                for (int x = 0; x < 5; x++) {
+                    if (!(kGlyphs[g][y] & (16 >> x))) continue;
+                    const int px = g % 16 * 8 + x + 1 - pass, py = g / 16 * 8 + y + 1 - pass;
+                    std::uint8_t* p = &im.rgba[(py * 128 + px) * 4];
+                    p[0] = p[1] = p[2] = pass ? 255 : 16;
+                    p[3] = 255;
+                }
+            }
+        }
+    }
+    return im;
+}
+
 int powerOfTwo(int v)
 {
     int p = 8;
@@ -297,141 +344,389 @@ std::vector<const Entity*> ordered(const Scene& scene)
 
 } // namespace
 
-CookResult cook(const Project& project, const Scene& scene, CookCache* cache)
+namespace {
+
+void range(float value, float lo, float hi, const std::string& what)
 {
-    if (scene.entities.size() > P2E_MAX_ENTITIES) fail("Too many entities.");
-    CookResult result;
-    std::vector<Bytes> blobs(1); // entry 0 is the scene
-    std::vector<std::uint32_t> types{P2E_ASSET_SCENE};
-    result.assets.push_back({0, scene.name, 0});
-    std::map<Id, std::uint32_t> entryOf;
+    if (!(value >= lo && value <= hi)) {
+        char text[64];
+        std::snprintf(text, sizeof text, " must be %g..%g.", lo, hi);
+        fail(what + text);
+    }
+}
 
-    const auto reference = [&](Id id, AssetType type, const std::string& user) -> std::uint32_t {
-        if (id == 0 && type == AssetType::Texture) return P2E_NONE;
-        const Asset* a = project.findAsset(id);
-        if (!a || a->type != type) fail(user + " references a missing " + (type == AssetType::Mesh ? "mesh " : "texture ") + idToString(id) + ".");
-        if (const auto it = entryOf.find(id); it != entryOf.end()) return it->second;
-        const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
-        Bytes blob;
-        if (cache && cache->count(id)) blob = cache->at(id);
-        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : objVertices(readFile(std::filesystem::path(file))));
-        else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
-        else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
-        else blob = textureBlob(loadImage(file, a->name, result.warnings));
-        if (cache) cache->emplace(id, blob);
-        const auto index = static_cast<std::uint32_t>(blobs.size());
-        blobs.push_back(std::move(blob));
-        types.push_back(type == AssetType::Mesh ? P2E_ASSET_MESH : P2E_ASSET_TEXTURE);
-        result.assets.push_back({id, a->name, 0});
-        entryOf[id] = index;
-        return index;
-    };
+Bytes soundBlob(const std::string& file, bool loop)
+{
+    const Wave wave = parseWav(readFile(std::filesystem::path(file)));
+    const std::vector<std::uint8_t> data = encodeAdpcm(wave.samples, loop);
+    P2eSoundHeader h{};
+    h.magic = P2E_SOUND_MAGIC;
+    h.version = P2E_FORMAT_VERSION;
+    h.sample_rate = wave.rate;
+    h.loop = loop ? 1 : 0;
+    h.data_size = static_cast<std::uint32_t>(data.size());
+    Bytes b(sizeof h, 0);
+    h.data_offset = append(b, data.data(), data.size());
+    put(b, 0, h);
+    return b;
+}
 
-    std::vector<P2eEntity> entities;
-    std::vector<P2eCamera> cameras;
-    std::vector<P2eMeshInstance> meshes;
-    std::vector<std::pair<int, P2eSprite>> sprites;
-    std::vector<P2eSpin> spins;
-    std::map<Id, std::uint32_t> indexOf;
-    struct Flat { float x = 0, y = 0, rotation = 0, sx = 1, sy = 1; };
-    std::vector<Flat> flat; // accumulated 2D transform per entity
-
-    for (const Entity* e : ordered(scene)) {
-        const auto index = static_cast<std::uint32_t>(entities.size());
-        indexOf[e->id] = index;
-        result.entities.push_back(e->id);
-        P2eEntity out{};
-        const Transform3D t = e->transform3d.value_or(Transform3D{});
-        std::copy(t.position.begin(), t.position.end(), out.position);
-        std::copy(t.scale.begin(), t.scale.end(), out.scale);
-        quaternion(t.rotation, out.rotation);
-        out.flags = e->enabled ? P2E_ENTITY_ENABLED : 0;
-        out.parent = e->parent ? static_cast<std::int32_t>(indexOf.at(e->parent)) : -1;
-        entities.push_back(out);
-
-        const Flat p = e->parent ? flat[indexOf.at(e->parent)] : Flat{};
-        const Transform2D l = e->transform2d.value_or(Transform2D{});
-        const float c = std::cos(p.rotation), s = std::sin(p.rotation);
-        const float lx = l.position[0] * p.sx, ly = l.position[1] * p.sy;
-        const Flat w{p.x + c * lx - s * ly, p.y + s * lx + c * ly, p.rotation + l.rotation * kRadians, p.sx * l.scale[0], p.sy * l.scale[1]};
-        flat.push_back(w);
-
-        if (e->camera) cameras.push_back({index, e->camera->fovY * kRadians, e->camera->nearZ, e->camera->farZ});
-        if (e->mesh) {
-            P2eMeshInstance m{};
-            m.entity = index;
-            m.mesh = reference(e->mesh->mesh, AssetType::Mesh, e->name);
-            m.texture = reference(e->mesh->texture, AssetType::Texture, e->name);
-            std::copy(e->mesh->color.begin(), e->mesh->color.end(), m.color);
-            meshes.push_back(m);
-        }
-        if (e->sprite) {
-            P2eSprite sp{};
-            sp.entity = index;
-            sp.texture = reference(e->sprite->texture, AssetType::Texture, e->name);
-            sp.center[0] = w.x;
-            sp.center[1] = w.y;
-            sp.size[0] = e->sprite->size[0] * w.sx;
-            sp.size[1] = e->sprite->size[1] * w.sy;
-            sp.rotation = w.rotation;
-            sp.uv[2] = sp.uv[3] = 1;
-            std::copy(e->sprite->color.begin(), e->sprite->color.end(), sp.color);
-            sprites.emplace_back(e->sprite->layer, sp);
-        }
-        if (e->spin) {
-            P2eSpin sp{};
-            sp.entity = index;
-            for (int i = 0; i < 3; i++) sp.radians_per_second[i] = e->spin->degreesPerSecond[i] * kRadians;
-            spins.push_back(sp);
+Bytes tilemapBlob(const Tilemap& map, const std::string& name)
+{
+    if (map.tileSize[0] < 8 || map.tileSize[0] > 128 || map.tileSize[1] < 8 || map.tileSize[1] > 128)
+        fail(name + ": tiles must be 8..128 pixels.");
+    if (map.columns < 1 || map.columns > 64 || map.rows < 1 || map.rows > 64) fail(name + ": tileset grid must be 1..64.");
+    std::vector<std::uint16_t> cells;
+    std::uint16_t highest = 1;
+    for (int y = 0; y < map.height; y++) {
+        for (int x = 0; x < map.width; x++) {
+            cells.push_back(map.cell(x, y));
+            highest = std::max(highest, cells.back());
         }
     }
-    for (std::size_t i = 0; i < blobs.size(); i++)
-        if (types[i] == P2E_ASSET_TEXTURE) {
-            const auto* t = reinterpret_cast<const P2eTextureHeader*>(blobs[i].data());
-            result.textureBytes += P2E_CT32_TEXTURE_BYTES(t->width, t->height);
+    if (highest > map.columns * map.rows || highest > P2E_MAX_TILES) fail(name + ": a cell uses a tile the tileset does not have.");
+    std::vector<std::uint8_t> flags = map.flags;
+    flags.resize(highest, 0);
+    P2eTilemapHeader h{};
+    h.magic = P2E_TILEMAP_MAGIC;
+    h.version = P2E_FORMAT_VERSION;
+    h.width = static_cast<std::uint32_t>(map.width);
+    h.height = static_cast<std::uint32_t>(map.height);
+    h.tile_width = static_cast<std::uint32_t>(map.tileSize[0]);
+    h.tile_height = static_cast<std::uint32_t>(map.tileSize[1]);
+    h.columns = static_cast<std::uint32_t>(map.columns);
+    h.rows = static_cast<std::uint32_t>(map.rows);
+    h.tile_count = highest;
+    Bytes b(sizeof h, 0);
+    h.cell_offset = append(b, cells.data(), cells.size());
+    h.flag_offset = append(b, flags.data(), flags.size());
+    put(b, 0, h);
+    return b;
+}
+
+// Collects the assets and scenes reachable from the start scene into one PAK.
+struct Cooker {
+    const Project& project;
+    CookCache* cache;
+    CookResult result;
+    std::vector<Bytes> blobs;
+    std::vector<std::uint32_t> types;
+    std::map<Id, std::uint32_t> entryOf;            // assets, keyed like the cache
+    std::map<std::string, std::uint32_t> sceneOf;   // scene path to entry
+    std::vector<std::pair<std::string, std::uint32_t>> pending;
+
+    std::uint32_t add(std::uint32_t type, Id id, const std::string& name, Bytes blob)
+    {
+        const auto index = static_cast<std::uint32_t>(blobs.size());
+        blobs.push_back(std::move(blob));
+        types.push_back(type);
+        result.assets.push_back({id, name, 0});
+        return index;
+    }
+
+    std::uint32_t asset(Id id, AssetType type, const std::string& user, bool loop = false)
+    {
+        if (id == 0 && type != AssetType::Mesh) return P2E_NONE;
+        const Asset* a = project.findAsset(id);
+        const char* kind = type == AssetType::Mesh ? "mesh " : type == AssetType::Sound ? "sound " : "texture ";
+        if (!a || a->type != type) fail(user + " references a missing " + kind + idToString(id) + ".");
+        const Id key = loop ? ~id : id; // a sound used as music needs its own, looping copy
+        if (const auto it = entryOf.find(key); it != entryOf.end()) return it->second;
+        const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
+        Bytes blob;
+        if (cache && cache->count(key)) blob = cache->at(key);
+        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : objVertices(readFile(std::filesystem::path(file))));
+        else if (type == AssetType::Sound) blob = soundBlob(file, loop);
+        else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
+        else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
+        else if (id == kBuiltinFont) blob = textureBlob(fontImage());
+        else blob = textureBlob(loadImage(file, a->name, result.warnings));
+        if (cache) cache->emplace(key, blob);
+        const std::uint32_t index = add(type == AssetType::Mesh ? P2E_ASSET_MESH : type == AssetType::Sound ? P2E_ASSET_SOUND : P2E_ASSET_TEXTURE,
+                                        id, a->name, std::move(blob));
+        entryOf[key] = index;
+        return index;
+    }
+
+    std::uint32_t sceneEntry(const std::string& path, const std::string& user)
+    {
+        if (const auto it = sceneOf.find(path); it != sceneOf.end()) return it->second;
+        if (!std::filesystem::exists(project.root / path)) fail(user + " leads to a missing scene: " + path);
+        const std::uint32_t index = add(P2E_ASSET_SCENE, 0, path, {});
+        sceneOf[path] = index;
+        pending.emplace_back(path, index);
+        return index;
+    }
+
+    Bytes scene(const Scene& source, std::vector<Id>* entityIds)
+    {
+        if (source.entities.size() > P2E_MAX_ENTITIES) fail("Too many entities.");
+        std::vector<P2eEntity> entities;
+        std::vector<P2eCamera> cameras;
+        std::vector<P2eMeshInstance> meshes;
+        std::vector<P2eSprite> sprites;
+        std::vector<P2eSpin> spins;
+        std::vector<P2eTilemap> maps;
+        std::vector<P2eAnimator> animators;
+        std::vector<P2ePlayer> players;
+        std::vector<P2eTrigger> triggers;
+        std::vector<P2eMover> movers;
+        std::vector<P2eText> texts;
+        std::vector<std::pair<int, std::uint32_t>> draw; // layer, item
+        std::vector<P2eMat4> world;
+        std::map<Id, std::uint32_t> indexOf;
+        P2eSceneHeader h{};
+        h.magic = P2E_SCENE_MAGIC;
+        h.version = P2E_FORMAT_VERSION;
+        h.camera_follow = -1;
+        std::copy(source.clearColor.begin(), source.clearColor.end(), h.clear_color);
+
+        for (const Entity* e : ordered(source)) {
+            const auto index = static_cast<std::uint32_t>(entities.size());
+            const std::string& name = e->name;
+            const bool flat = e->is2D();
+            indexOf[e->id] = index;
+            if (entityIds) entityIds->push_back(e->id);
+
+            const Entity* parent = e->parent ? source.find(e->parent) : nullptr;
+            if (flat && (e->mesh || e->camera)) fail(name + " mixes 2D components with a mesh or 3D camera.");
+            if (parent && parent->is2D() != flat && (flat ? parent->transform3d.has_value() : e->transform3d.has_value()))
+                fail(name + " cannot be a child of " + parent->name + ": one is 2D and the other 3D.");
+
+            P2eEntity out{};
+            if (flat) {
+                const Transform2D t = e->transform2d.value_or(Transform2D{});
+                out.position[0] = t.position[0];
+                out.position[1] = t.position[1];
+                out.scale[0] = t.scale[0];
+                out.scale[1] = t.scale[1];
+                out.scale[2] = 1;
+                quaternion({0, 0, t.rotation}, out.rotation);
+            } else {
+                const Transform3D t = e->transform3d.value_or(Transform3D{});
+                std::copy(t.position.begin(), t.position.end(), out.position);
+                std::copy(t.scale.begin(), t.scale.end(), out.scale);
+                quaternion(t.rotation, out.rotation);
+            }
+            out.flags = e->enabled ? P2E_ENTITY_ENABLED : 0;
+            out.parent = e->parent ? static_cast<std::int32_t>(indexOf.at(e->parent)) : -1;
+            entities.push_back(out);
+            P2eMat4 matrix;
+            p2e_mat4_from_trs(&matrix, out.position, out.rotation, out.scale);
+            if (out.parent >= 0) p2e_mat4_mul(&matrix, &world[out.parent], &matrix);
+            world.push_back(matrix);
+
+            if (e->camera) cameras.push_back({index, e->camera->fovY * kRadians, e->camera->nearZ, e->camera->farZ});
+            if (e->mesh) {
+                P2eMeshInstance m{};
+                m.entity = index;
+                m.mesh = asset(e->mesh->mesh, AssetType::Mesh, name);
+                m.texture = asset(e->mesh->texture, AssetType::Texture, name);
+                std::copy(e->mesh->color.begin(), e->mesh->color.end(), m.color);
+                meshes.push_back(m);
+            }
+            if (e->animation && !e->sprite) fail(name + ": a sprite animation needs a sprite.");
+            if (e->sprite) {
+                P2eSprite s{};
+                s.entity = index;
+                s.texture = asset(e->sprite->texture, AssetType::Texture, name);
+                range(e->sprite->size[0], 0, 4096, name + " sprite width");
+                range(e->sprite->size[1], 0, 4096, name + " sprite height");
+                s.size[0] = e->sprite->size[0];
+                s.size[1] = e->sprite->size[1];
+                s.uv[2] = s.uv[3] = 1;
+                std::copy(e->sprite->color.begin(), e->sprite->color.end(), s.color);
+                s.flags = e->sprite->screen ? P2E_SCREEN_SPACE : 0;
+                s.animator = P2E_NONE;
+                if (const auto& a = e->animation) {
+                    P2eAnimator out2{};
+                    range(static_cast<float>(a->columns), 1, 64, name + " animation columns");
+                    range(static_cast<float>(a->rows), 1, 64, name + " animation rows");
+                    range(a->fps, 0, 120, name + " animation fps");
+                    out2.columns = static_cast<std::uint16_t>(a->columns);
+                    out2.rows = static_cast<std::uint16_t>(a->rows);
+                    out2.fps = a->fps;
+                    for (int c = 0; c < P2E_CLIP_COUNT; c++) {
+                        const int first = a->clips[c][0], count = a->clips[c][1];
+                        if (first < 0 || count < 0 || first + count > a->columns * a->rows || (c == 0 && count < 1))
+                            fail(name + ": animation clip frames fall outside the sheet, or the idle clip is empty.");
+                        out2.first[c] = static_cast<std::uint16_t>(first);
+                        out2.count[c] = static_cast<std::uint16_t>(count);
+                    }
+                    s.animator = static_cast<std::uint32_t>(animators.size());
+                    animators.push_back(out2);
+                }
+                draw.emplace_back(e->sprite->layer, P2E_DRAW_ITEM(P2E_DRAW_SPRITE, sprites.size()));
+                sprites.push_back(s);
+            }
+            if (e->spin) {
+                P2eSpin s{};
+                s.entity = index;
+                for (int i = 0; i < 3; i++) s.radians_per_second[i] = e->spin->degreesPerSecond[i] * kRadians;
+                spins.push_back(s);
+            }
+            if (const auto& m = e->tilemap) {
+                if (maps.size() >= P2E_MAX_TILEMAPS) fail("A scene can hold at most 8 tilemaps.");
+                P2eTilemap t{};
+                t.entity = index;
+                t.tilemap = add(P2E_ASSET_TILEMAP, e->id, name + " (tilemap)", tilemapBlob(*m, name));
+                t.texture = asset(m->tileset, AssetType::Texture, name);
+                if (t.texture == P2E_NONE) fail(name + ": a tilemap needs a tileset texture.");
+                std::copy(m->color.begin(), m->color.end(), t.color);
+                draw.emplace_back(m->layer, P2E_DRAW_ITEM(P2E_DRAW_TILEMAP, maps.size()));
+                maps.push_back(t);
+            }
+            if (const auto& v = e->text) {
+                P2eText t{};
+                t.entity = index;
+                t.texture = asset(kBuiltinFont, AssetType::Texture, name);
+                t.flags = v->world ? 0 : P2E_SCREEN_SPACE;
+                range(v->size, 1, 128, name + " text size");
+                t.glyph_size = v->size;
+                std::copy(v->color.begin(), v->color.end(), t.color);
+                if (v->text.size() >= P2E_TEXT_CAPACITY) result.warnings.push_back(name + ": text cut to 31 characters.");
+                v->text.copy(t.text, P2E_TEXT_CAPACITY - 1);
+                draw.emplace_back(v->layer, P2E_DRAW_ITEM(P2E_DRAW_TEXT, texts.size()));
+                texts.push_back(t);
+            }
+            if (const auto& v = e->player) {
+                if (!players.empty()) fail("A scene can have only one player.");
+                if (e->parent) fail(name + ": the player cannot have a parent.");
+                range(v->halfSize[0], 1, 256, name + " player half width");
+                range(v->halfSize[1], 1, 256, name + " player half height");
+                range(v->moveSpeed, 0, 2000, name + " move speed");
+                range(v->jumpSpeed, 0, 2000, name + " jump speed");
+                range(v->gravity, 0, 20000, name + " gravity");
+                range(v->maxFall, 0, 2000, name + " fall speed");
+                P2ePlayer p{};
+                p.entity = index;
+                p.flags = v->topDown ? P2E_PLAYER_TOPDOWN : 0;
+                p.half_width = v->halfSize[0];
+                p.half_height = v->halfSize[1];
+                p.move_speed = v->moveSpeed;
+                p.jump_speed = v->jumpSpeed;
+                p.gravity = v->gravity;
+                p.max_fall = v->maxFall;
+                p.jump_sound = asset(v->jumpSound, AssetType::Sound, name);
+                p.hurt_sound = asset(v->hurtSound, AssetType::Sound, name);
+                players.push_back(p);
+            }
+            if (const auto& v = e->trigger) {
+                range(v->halfSize[0], 0, 4096, name + " trigger half width");
+                range(v->halfSize[1], 0, 4096, name + " trigger half height");
+                P2eTrigger t{};
+                t.entity = index;
+                t.kind = static_cast<std::uint32_t>(v->kind);
+                t.half_width = v->halfSize[0];
+                t.half_height = v->halfSize[1];
+                t.target_scene = v->kind == TriggerKind::Goal && !v->scene.empty() ? sceneEntry(v->scene, name) : P2E_NONE;
+                t.sound = asset(v->sound, AssetType::Sound, name);
+                triggers.push_back(t);
+            }
+            if (const auto& v = e->mover) {
+                if (!flat || e->player) fail(name + ": a mover applies to 2D entities other than the player.");
+                range(v->period, 0.1f, 3600, name + " mover period");
+                movers.push_back({index, {v->offset[0], v->offset[1]}, v->period});
+            }
+            if (e->cameraFollow) {
+                if (h.camera_follow >= 0) fail("Only one entity can be followed by the camera.");
+                h.camera_follow = static_cast<std::int32_t>(index);
+            }
         }
+
+        // The level edges are those of its tilemaps: they bound the camera and the player.
+        bool bounded = false;
+        for (const auto& m : maps) {
+            const auto* t = reinterpret_cast<const P2eTilemapHeader*>(blobs[m.tilemap].data());
+            const float left = world[m.entity].m[12], top = world[m.entity].m[13];
+            const float right = left + static_cast<float>(t->width * t->tile_width);
+            const float bottom = top + static_cast<float>(t->height * t->tile_height);
+            h.camera_bounds[0] = bounded ? std::min(h.camera_bounds[0], left) : left;
+            h.camera_bounds[1] = bounded ? std::min(h.camera_bounds[1], top) : top;
+            h.camera_bounds[2] = bounded ? std::max(h.camera_bounds[2], right) : right;
+            h.camera_bounds[3] = bounded ? std::max(h.camera_bounds[3], bottom) : bottom;
+            bounded = true;
+        }
+        h.music = asset(source.music, AssetType::Sound, source.name + " music", true);
+        if (!meshes.empty() && cameras.empty()) result.warnings.push_back(source.name + ": no camera, so meshes will not be drawn.");
+
+        std::stable_sort(draw.begin(), draw.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
+        std::vector<std::uint32_t> items;
+        for (const auto& d : draw) items.push_back(d.second);
+
+        Bytes b(sizeof h, 0);
+        const auto section = [&](int which, const auto& records) {
+            h.section[which].count = static_cast<std::uint32_t>(records.size());
+            h.section[which].offset = append(b, records.data(), records.size());
+        };
+        section(P2E_SEC_ENTITY, entities);
+        section(P2E_SEC_CAMERA, cameras);
+        section(P2E_SEC_MESH, meshes);
+        section(P2E_SEC_SPRITE, sprites);
+        section(P2E_SEC_SPIN, spins);
+        section(P2E_SEC_TILEMAP, maps);
+        section(P2E_SEC_ANIMATOR, animators);
+        section(P2E_SEC_PLAYER, players);
+        section(P2E_SEC_TRIGGER, triggers);
+        section(P2E_SEC_MOVER, movers);
+        section(P2E_SEC_TEXT, texts);
+        section(P2E_SEC_DRAW, items);
+        put(b, 0, h);
+        return b;
+    }
+};
+
+} // namespace
+
+CookResult cook(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath)
+{
+    Cooker c{project, cache};
+    const std::string startPath = scenePath.empty() ? project.startupScene : scenePath;
+    c.add(P2E_ASSET_SCENE, 0, scene.name, {});
+    c.sceneOf[startPath] = 0;
+    c.blobs[0] = c.scene(scene, &c.result.entities);
+    // Scenes reached from triggers, each cooked once.
+    for (std::size_t i = 0; i < c.pending.size(); i++) {
+        const auto [path, index] = c.pending[i];
+        Bytes blob = c.scene(loadScene(project, path), nullptr);
+        c.blobs[index] = std::move(blob);
+    }
+
+    CookResult& result = c.result;
+    std::size_t soundBytes = 0;
+    for (std::size_t i = 0; i < c.blobs.size(); i++) {
+        if (c.types[i] == P2E_ASSET_TEXTURE) {
+            const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
+            result.textureBytes += P2E_CT32_TEXTURE_BYTES(t->width, t->height);
+        } else if (c.types[i] == P2E_ASSET_SOUND) {
+            soundBytes += reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data())->data_size;
+        }
+    }
+    result.soundBytes = soundBytes;
     if (result.textureBytes > P2E_GS_TEXTURE_BYTES)
         result.blockers.push_back("Textures need " + std::to_string(result.textureBytes / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_GS_TEXTURE_BYTES / 1024) + " KiB of GS memory left beside the frame buffers.");
-    if (!meshes.empty() && cameras.empty()) result.warnings.push_back("No camera: meshes will not be drawn.");
-    std::stable_sort(sprites.begin(), sprites.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
-    std::vector<P2eSprite> sortedSprites;
-    for (const auto& s : sprites) sortedSprites.push_back(s.second);
+    if (soundBytes > P2E_SPU_SAMPLE_BYTES)
+        result.blockers.push_back("Sounds need " + std::to_string(soundBytes / 1024) + " KiB, more than the " +
+                                  std::to_string(P2E_SPU_SAMPLE_BYTES / 1024) + " KiB of SPU2 memory available.");
 
-    P2eSceneHeader h{};
-    h.magic = P2E_SCENE_MAGIC;
-    h.version = P2E_FORMAT_VERSION;
-    h.entity_count = static_cast<std::uint32_t>(entities.size());
-    h.camera_count = static_cast<std::uint32_t>(cameras.size());
-    h.mesh_count = static_cast<std::uint32_t>(meshes.size());
-    h.sprite_count = static_cast<std::uint32_t>(sortedSprites.size());
-    h.spin_count = static_cast<std::uint32_t>(spins.size());
-    std::copy(scene.clearColor.begin(), scene.clearColor.end(), h.clear_color);
-    Bytes sb(sizeof h, 0);
-    h.entity_offset = append(sb, entities.data(), entities.size());
-    h.camera_offset = append(sb, cameras.data(), cameras.size());
-    h.mesh_offset = append(sb, meshes.data(), meshes.size());
-    h.sprite_offset = append(sb, sortedSprites.data(), sortedSprites.size());
-    h.spin_offset = append(sb, spins.data(), spins.size());
-    put(sb, 0, h);
-    blobs[0] = std::move(sb);
-
-    std::vector<P2ePakEntry> entries(blobs.size());
+    if (c.blobs.size() > P2E_MAX_ASSETS) fail("Too many assets in one PAK.");
+    std::vector<P2ePakEntry> entries(c.blobs.size());
     Bytes pak(sizeof(P2ePakHeader), 0);
     const std::uint32_t entryOffset = append(pak, entries.data(), entries.size());
-    for (std::size_t i = 0; i < blobs.size(); i++) {
+    for (std::size_t i = 0; i < c.blobs.size(); i++) {
         entries[i].asset_id = result.assets[i].id;
-        entries[i].type = types[i];
-        entries[i].offset = append(pak, blobs[i].data(), blobs[i].size());
-        entries[i].size = static_cast<std::uint32_t>(blobs[i].size());
-        result.assets[i].bytes = blobs[i].size();
+        entries[i].type = c.types[i];
+        entries[i].offset = append(pak, c.blobs[i].data(), c.blobs[i].size());
+        entries[i].size = static_cast<std::uint32_t>(c.blobs[i].size());
+        result.assets[i].bytes = c.blobs[i].size();
     }
     align(pak);
     std::memcpy(pak.data() + entryOffset, entries.data(), entries.size() * sizeof(P2ePakEntry));
     P2ePakHeader ph{};
     ph.magic = P2E_PAK_MAGIC;
     ph.version = P2E_FORMAT_VERSION;
-    ph.asset_count = static_cast<std::uint32_t>(blobs.size());
+    ph.asset_count = static_cast<std::uint32_t>(c.blobs.size());
     ph.total_size = static_cast<std::uint32_t>(pak.size());
     ph.entry_offset = entryOffset;
     ph.startup_scene = 0;
@@ -440,7 +735,7 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache)
         result.blockers.push_back("GAME.PAK is " + std::to_string((pak.size() + 1023) / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime can load.");
     result.pak = std::move(pak);
-    return result;
+    return std::move(result);
 }
 
 } // namespace p2e
