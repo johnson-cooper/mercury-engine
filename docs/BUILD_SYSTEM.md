@@ -1,34 +1,35 @@
 # Native build and export
 
 The PS2 target uses PS2Build only. The desktop build and cooker may use CMake.
-The smallest working input is [runtime/ps2/ps2.yaml](../runtime/ps2/ps2.yaml).
-It builds a self-contained C probe. It does not read a PAK.
+[The in-tree project](../runtime/ps2/ps2.yaml) builds the common C99 runtime,
+EE backend and VU1 program into `game.elf`. Export it with `GAME.PAK` in
+the same directory. The SDK initializes the working directory from the
+launch path. A loader must supply that path and access to its device.
 
-## Reproduce the proof
+## Build the game
 
-From the repository root in PowerShell, with PS2Build installed and on PATH, run
+From the repository root in PowerShell with PS2Build and CMake on PATH,
+use a fresh demo directory for `new`. For an existing project, cook it
+directly and skip `new`.
 
 ```powershell
-ps2build version
-ps2build explain --section target_types
-ps2build schema
+$b = 'runtime/ps2/build/host'
+$demo = 'runtime/ps2/build/demo'
+cmake -S . -B $b -G 'Visual Studio 17 2022' -A x64 -DP2E_BUILD_EDITOR=OFF
+cmake --build $b --config Release --target p2cook --parallel 6
+$app = "$b/Release/p2cook.exe"
+& $app new $demo Demo
+& $app cook "$demo/project.p2proj" "$demo/GAME.PAK"
 Push-Location runtime/ps2
 ps2build build --toolchain gcc
 ps2build validate build/compile_commands.json
+Copy-Item -Force build/demo/GAME.PAK build/bin/
 Pop-Location
 ```
 
-On Windows x64 the first build emitted
-
-```text
-ninja: Entering directory `build'
-[1/2] CC(ee) obj/heartbeat/ee/main.o
-[2/2] LINK(ee) bin/heartbeat.elf
-```
-
-Validation reported `build/compile_commands.json: 1 entries OK`. A repeated
-build reported `ninja: no work to do.` The GCC ELF is at
-`runtime/ps2/build/bin/heartbeat.elf`. See [runtime evidence](HARDWARE_VALIDATION.md).
+The resulting pair is under `runtime/ps2/build/bin/`. GCC validation reported
+`build/compile_commands.json: 7 entries OK`. See [runtime evidence](HARDWARE_VALIDATION.md)
+for the staged build, negative cases and desktop Game comparison.
 
 Tested install from `ps2build version` on 2026-12-13
 
@@ -41,13 +42,10 @@ Tested install from `ps2build version` on 2026-12-13
 | ninja | v1.13.2 |
 | srxfixup | v2026.09.05 |
 
-EE GCC identified itself as 15.3.1 20260823. A second build from `runtime/ps2`
-with `ps2build build --toolchain llvm -o build/llvm` linked successfully.
-Clang warned that zlib was unavailable for debug compression. The output was
-709,024 bytes versus GCC's 903,788. Debug sections and runtime libraries differ.
-These file sizes say little about speed. Only the GCC probe ran in PCSX2.
-Choose GCC for this baseline. Test compiler changes independently, especially
-float folding, scheduling and optimization, on console before changing defaults.
+EE GCC identified itself as 15.3.1 20260823. GCC is the tested baseline.
+LLVM linked the earlier T-002 probe with a debug compression warning.
+The full backend has only been tested with GCC. Check float folding,
+scheduling and optimization on console before changing defaults.
 
 ## Generator recipe for the editor
 
@@ -93,11 +91,12 @@ float folding, scheduling and optimization, on console before changing defaults.
 Copy [staged.yaml](../runtime/ps2/staged.yaml) as `<stage>/ps2.yaml`,
 `runtime/common/{include,src}` to `<stage>/common/{include,src}` and
 `runtime/ps2/ee` to `<stage>/ps2/ee`. Do not recursively copy the PS2 build tree.
-These commands reproduced the layout in a fresh ignored directory from the
-repository root with common code at c4bb7d3.
+Include all `.c`, `.h` and `.vcl` files in those directories. No other
+source directories are needed. From the repository root after cooking the demo,
+use a fresh stage to prevent stale glob matches.
 
 ```powershell
-$stage = 'runtime/ps2/build/stage'
+$stage = 'runtime/ps2/build/stage3'
 New-Item -ItemType Directory -Force "$stage/ps2" | Out-Null
 Copy-Item -Recurse -Force runtime/common "$stage/"
 Copy-Item -Recurse -Force runtime/ps2/ee "$stage/ps2/"
@@ -105,17 +104,24 @@ Copy-Item -Force runtime/ps2/staged.yaml "$stage/ps2.yaml"
 Push-Location $stage
 ps2build build --toolchain gcc -o build/gcc
 ps2build validate build/gcc/compile_commands.json
-ps2build build --toolchain llvm -o build/llvm
+if($LASTEXITCODE){exit 1}
+Copy-Item -Force ../demo/GAME.PAK build/gcc/bin/
 Pop-Location
 ```
 
-Both builds compiled four translation units and linked `bin/game.elf` under
-their respective output directories. GCC validation reported four entries OK.
-LLVM emitted the same debug compression warning. This is a **build integration
-probe**. The entry point still draws the rectangle and ignores GAME.PAK.
-Unreferenced common functions can be discarded. A separate link-only test
-at 2315706 referenced the PAK reader and world functions, and both compilers
-retained `p2e_pak_open`, `p2e_world_update` and `p2e_world_draw` in the ELF.
+GCC built three common and three EE C files plus `ps2/ee/inside.vcl`.
+The clean stage started with `[1/8] VCL obj/game/ps2/ee/inside.vcl.o`,
+ended with `[8/8] LINK(ee) bin/game.elf` and validated seven entries.
+Run or export `<stage>/build/gcc/bin/{game.elf,GAME.PAK}` together.
+Recook and replace the PAK separately for content-only changes.
+
+To force the EE reference renderer, add `defines: [P2E_EE_ONLY]` to the EE
+target in a copy of the staged YAML named `ee-only.yaml` and run
+`ps2build build -c ee-only.yaml --toolchain gcc -o build/ee` from the stage.
+Supply the same PAK alongside `build/ee/bin/game.elf`. This still assembles
+the VCL source and skips VIF1 initialization and dispatch at runtime.
+Both configurations use `graph`, `dma`, `pad`, `debug` and `m` with
+`-Wl,--defsym=_heap_size=524288` to bound the SDK heap.
 
 ### Profiles are editor inputs
 
@@ -128,7 +134,7 @@ each build in its own staged project and output directory. Suggested policies
 | Profile | production optimization plus `debug: true` and instrumentation define | map, counters, build ID |
 | Release | tested `opt`, `debug: false` | matching link map, hashes and manifest |
 
-The proof uses the EE default `-O2` with debug info. IOP defaults to `-Os`.
+The game uses the EE default `-O2` with debug info. IOP defaults to `-Os`.
 Serialize a map flag as **one quoted argument**
 (`ldflags: ["-Wl,-Map=game.map"]`). Optional `pack: true` adds
 `<name>-packed.elf` and `output_bin: true` adds a flat binary. Neither was tested.
@@ -152,14 +158,15 @@ an `iop` target with a minimal `_start`. Observed outputs included
   produced `bin/linkcheck.elf`. `embed_irx` also supports packaged drivers
   and `name:symbol` aliases. Embedding does not start a module. Check SIF
   initialization, buffer-load support, module result and RPC readiness.
-  The heartbeat uses ROM modules only. No scratch module or microcode was run.
+  The game loads ROM SIO2MAN and PADMAN. Only the game’s own VU1 program
+  ran in PCSX2. The scratch link test was build-only.
 
 ### MCP and sources
 
 `ps2build mcp` exposes schema, explain, package list/search/description,
 library resolution, target validation, build and install. This session used
 `get_schema`, `explain`, `resolve_libs` and `validate_target`. The latter
-returned `valid: true` for the proof and version v2026.11.11. The editor can
+returned `valid: true` for the T-002 probe and version v2026.11.11. The editor can
 operate through the CLI without MCP.
 
 Checked the [documentation index](https://ps2build.dev/llms.txt),

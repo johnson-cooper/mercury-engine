@@ -8,6 +8,12 @@ PS2Build suite. This is a source review, not a build or hardware test of the
 references. Performance and stability reports from their maintainers remain
 unverified here.
 
+T-003 uses the installed SDK's graph, DMA, pad, debug and math libraries.
+The SDK startup routine `__init_cwd` in `libcglue/src/cwd.c` establishes
+the working directory from the boot path. The [backend](../RENDERING_ARCHITECTURE.md)
+owns GS allocation, GIF and VIF packets and VU1 code. No additional engine
+source or port assets were imported.
+
 ## Source register
 
 The repository links pin the exact trees reviewed. License labels describe
@@ -37,7 +43,7 @@ Verify branch tips before repeating this review.
 For redistribution, inventory the exact package versions, startup objects,
 libm, C and compiler runtimes and any IRX separately. Retain source notices,
 mark modifications and review AFL attribution, Apache notices and any LGPL
-static-link relinking obligations before shipping. The probe does not bundle
+static-link relinking obligations before shipping. The runtime does not bundle
 SDK sources or ROM modules. Binary redistribution review remains pending.
 
 ## Build, SDK and rendering sources

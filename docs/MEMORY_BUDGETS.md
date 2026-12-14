@@ -4,38 +4,43 @@ Use [separate retail limits](PS2_HARDWARE.md). Track reserved capacity, current
 use, peak simultaneous use, alignment waste and failed allocations per domain.
 An uninstrumented value is unknown. A budget is a design input.
 
-## Probe evidence
+## Runtime evidence
 
-For the [GCC heartbeat build](HARDWARE_VALIDATION.md) on 2026-12-13
+[Game build and run](HARDWARE_VALIDATION.md) on 2026-12-13. Image sizes
+are for the in-tree GCC build. Runtime samples are from the staged demo.
 
 | Quantity | Bytes | Basis |
 |---|---:|---|
-| ELF on disk with debug info | 903,788 | File length |
-| One PT_LOAD at 0x00100000 | 168,324 file / 203,332 memory | EE readelf, includes segment padding |
-| Text / data / BSS | 161,904 / 6,124 / 34,884 | EE size, section totals only |
-| GIF storage / pad DMA area | 512 / 256 | Static arrays in BSS, included above |
-| GIF payload per present | 384 | 24 quadwords checked before submission |
-| GS color surfaces | 2,293,760 | Calculated from two 640×448 CT32 allocations |
-| GS depth and textures | 0 | No allocation in the probe |
+| ELF on disk with debug info | 1,066,552 | File length, staged build 1,066,980 |
+| PT_LOAD at 0x00100000 | 0x991f44 in memory | EE readelf including padding |
+| Text / data / BSS | 189,096 / 6,124 / 9,839,428 | EE size |
+| PAK / world arena | 9,437,184 / 262,144 | Fixed BSS, used 22,752 / 352 |
+| GIF / VIF1 / pad DMA | 65,536 / 2,480 / 256 | Aligned BSS arrays |
+| Bounds / TEX0 table | 28,672 / 8,192 | Per asset, included in BSS |
+| SDK heap limit / sampled break | 524,288 / 4,284 | Link flag, EndOfHeap and _sbrk(0) relative to _end |
+| GS color / depth | 2,293,760 / 573,440 | 280 CT32 pages + 70 Z16S pages |
+| GS textures | 24,576 | 64×64 and 32×32 maps, 20,480 raw bytes |
 
-The installed startup linkfile places text at 1 MiB and provides a default
-128 KiB stack and `_heap_size = -1`. This is not a bounded game heap.
-The probe uses no explicit dynamic allocation. SDK startup, libc, RPC and stack
-peaks, free EE RAM, IOP free memory and SPU2 usage were not measured. Do not
-sum the ELF, segment, section and BSS rows.
+Do not add ELF file, segment and section sizes together. The fixed buffers
+are already inside the load segment. The installed startup linkfile defaults
+to a 128 KiB stack. Heap break includes allocator slack and does not give
+live bytes or a high-water mark. Project code uses no dynamic allocation
+per frame. Stack peaks, SDK/RPC peaks, free EE and IOP RAM and SPU2 use
+remain unmeasured.
 
 ## EE envelope for the first scene
 
-The specification's initial split sums to 32 MiB. Keep it adjustable. For
-the whole-PAK loader plan the following **example ceilings**, in MiB
+The specification's initial split sums to 32 MiB. Keep it adjustable. These
+**planning ceilings** are in MiB. Charge the fixed PAK to the geometry
+and texture row and renderer staging and tables to the renderer row.
 
 | Region | Ceiling | Accounting |
 |---|---:|---|
-| System and image | 5 | First MiB, PT_LOAD including BSS, stacks, SDK and bounded startup allowance |
+| System and image | 5 | First MiB, image excluding separately counted pools, stacks, SDK and startup allowance |
 | Scene | 3 | World arena, transforms, mutable components and handles |
-| Geometry and texture data | 9 | Includes PAK resident payloads once, headers, padding, staging and residency records |
+| Geometry and texture data | 9 | Complete PAK including table, headers, alignment and scene source |
 | Audio and I/O | 2 | EE rings, pending SIF and filesystem buffers |
-| Renderer | 2 | Command buffers, visibility, clipping scratch |
+| Renderer | 2 | Command buffers, clipping scratch, upload staging, bounds and residency records |
 | Physics and scripting | 2 | Unassigned until implemented |
 | Temporary | 2 | Decoder, alignment and scene transition overlap |
 | Reserve | 7 | Protected headroom |
@@ -81,10 +86,15 @@ surface costs 140 pages and Z16S costs 70.
 
 | Calculated 640×448 layout | Pages used | Remaining KiB |
 |---|---:|---:|
-| Probe, double CT32 | 280 | 1,856 |
+| Double CT32 without depth | 280 | 1,856 |
 | Double CT32 + Z32 or Z24 | 420 | 736 |
-| Contract, double CT32 + Z16S | 350 | 1,296 |
+| Runtime, double CT32 + Z16S | 350 | 1,296 |
 | Alternative, double CT16 + Z16 | 210 | 2,416 |
+
+The loader charges every PAK texture, including inactive ones, at
+`8192 × ceil(width / 64) × ceil(height / 32)` bytes. It refuses a texture
+that would exceed the remaining 162 pages. Report this resident charge
+separately from raw pixel bytes in tooling.
 
 A 512² CT32 map consumes 1,024 KiB, leaving only 272 KiB in the contract
 layout before other allocations. A second such texture cannot coexist.
