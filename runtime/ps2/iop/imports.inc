@@ -1,0 +1,23 @@
+DECLARE_IMPORT_TABLE(libsd, 1, 4)
+I_sceSdInit
+I_sceSdSetParam
+I_sceSdSetAddr
+I_sceSdSetSwitch
+I_sceSdVoiceTrans
+I_sceSdVoiceTransStatus
+libsd_IMPORTS_end
+
+sifcmd_IMPORTS_start
+I_sceSifInitRpc
+I_sceSifSetRpcQueue
+I_sceSifRegisterRpc
+I_sceSifRpcLoop
+sifcmd_IMPORTS_end
+
+thbase_IMPORTS_start
+I_CreateThread
+I_StartThread
+I_DeleteThread
+I_GetThreadId
+I_DelayThread
+thbase_IMPORTS_end
