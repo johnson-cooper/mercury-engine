@@ -180,12 +180,23 @@ void GlRenderer::prepare(const P2ePak& pak)
     for (std::uint32_t i = 0; i < pak.header->asset_count; i++) {
         const P2ePakEntry& e = pak.entries[i];
         const auto* blob = static_cast<const std::uint8_t*>(p2e_pak_blob(&pak, i));
-        if (e.type == P2E_ASSET_TEXTURE && !textures_.count(e.asset_id)) {
+        if (e.type == P2E_ASSET_TEXTURE) {
+            // The same ID cooks differently when its format or file changes.
+            std::uint64_t hash = 14695981039346656037ull;
+            for (std::uint32_t b = 0; b < e.size; b++) hash = (hash ^ blob[b]) * 1099511628211ull;
+            if (const auto it = textures_.find(e.asset_id); it != textures_.end()) {
+                if (textureHashes_[e.asset_id] == hash) continue;
+                glDeleteTextures(1, &it->second);
+                textures_.erase(it);
+            }
+            textureHashes_[e.asset_id] = hash;
             const auto* h = reinterpret_cast<const P2eTextureHeader*>(blob);
+            std::vector<std::uint8_t> rgba(std::size_t(h->width) * h->height * 4);
+            p2e_texture_rgba(blob, rgba.data());
             unsigned t = 0;
             glGenTextures(1, &t);
             glBindTexture(GL_TEXTURE_2D, t);
-            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(h->width), static_cast<int>(h->height), 0, GL_RGBA, GL_UNSIGNED_BYTE, blob + h->pixel_offset);
+            glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(h->width), static_cast<int>(h->height), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
             setTextureParameters();
             textures_[e.asset_id] = t;
         } else if (e.type == P2E_ASSET_MESH) {

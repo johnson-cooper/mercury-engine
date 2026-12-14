@@ -38,6 +38,9 @@ typedef enum P2eResult {
     P2E_ERR_MEMORY    /* arena too small */
 } P2eResult;
 
+/* Expands a validated texture blob of any format to width*height RGBA8, alpha
+ * still GS-native. For host tools; the PS2 uploads the indexed data as it is. */
+void p2e_texture_rgba(const void *texture_blob, uint8_t *rgba);
 const char *p2e_result_string(P2eResult r);
 
 /* A validated view over a loaded PAK. The bytes must outlive it. */

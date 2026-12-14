@@ -107,12 +107,35 @@ static P2eResult check_texture(const uint8_t *blob, uint32_t size)
 {
     const P2eTextureHeader *t = (const P2eTextureHeader *)blob;
     if (size < sizeof *t || t->magic != P2E_TEXTURE_MAGIC) return P2E_ERR_FORMAT;
-    if (t->version != P2E_FORMAT_VERSION || t->psm != P2E_PSMCT32) return P2E_ERR_VERSION;
+    if (t->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
+    if (t->psm != P2E_PSMCT32 && t->psm != P2E_PSMT8 && t->psm != P2E_PSMT4) return P2E_ERR_VERSION;
     if (!is_pow2(t->width) || !is_pow2(t->height)) return P2E_ERR_FORMAT;
     if (t->width > P2E_MAX_TEXTURE_SIZE || t->height > P2E_MAX_TEXTURE_SIZE) return P2E_ERR_LIMIT;
-    if (t->pixel_size != t->width * t->height * 4u) return P2E_ERR_FORMAT;
+    if (t->psm == P2E_PSMCT32) {
+        if (t->pixel_size != t->width * t->height * 4u || t->clut_offset) return P2E_ERR_FORMAT;
+    } else {
+        if (t->width < P2E_MIN_INDEXED_SIZE || t->height < P2E_MIN_INDEXED_SIZE) return P2E_ERR_FORMAT;
+        if (t->pixel_size != t->width * t->height / (t->psm == P2E_PSMT8 ? 1u : 2u)) return P2E_ERR_FORMAT;
+        if (t->clut_offset % P2E_ALIGN || !fits(t->clut_offset, P2E_CLUT_ENTRIES(t->psm), 4u, size)) return P2E_ERR_FORMAT;
+    }
     if (t->pixel_offset % P2E_ALIGN || !fits(t->pixel_offset, t->pixel_size, 1u, size)) return P2E_ERR_FORMAT;
     return P2E_OK;
+}
+
+void p2e_texture_rgba(const void *blob, uint8_t *rgba)
+{
+    const P2eTextureHeader *t = (const P2eTextureHeader *)blob;
+    const uint8_t *pixels = (const uint8_t *)blob + t->pixel_offset;
+    const uint8_t *clut = (const uint8_t *)blob + t->clut_offset;
+    uint32_t i, count = t->width * t->height;
+    if (t->psm == P2E_PSMCT32) {
+        memcpy(rgba, pixels, (size_t)count * 4u);
+        return;
+    }
+    for (i = 0; i < count; i++) {
+        const uint32_t index = t->psm == P2E_PSMT8 ? pixels[i] : (pixels[i / 2u] >> (i % 2u * 4u)) & 15u;
+        memcpy(rgba + i * 4u, clut + index * 4u, 4u);
+    }
 }
 
 static P2eResult check_tilemap(const uint8_t *blob, uint32_t size)

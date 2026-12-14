@@ -13,6 +13,7 @@
 
 #include "audio.hpp"
 #include "mesh.hpp"
+#include "palette.hpp"
 #include "p2e/runtime.h"
 
 namespace p2e {
@@ -145,18 +146,45 @@ Image loadImage(const std::string& file, const std::string& name, std::vector<st
     return out;
 }
 
-Bytes textureBlob(Image im)
+Bytes textureBlob(Image im, TextureFormat format = TextureFormat::Rgba32, const std::string& name = {},
+                  std::vector<std::string>* warnings = nullptr)
 {
     for (std::size_t i = 3; i < im.rgba.size(); i += 4) im.rgba[i] = static_cast<std::uint8_t>((im.rgba[i] * 128 + 127) / 255);
+    const std::size_t pixels = static_cast<std::size_t>(im.width) * im.height;
     P2eTextureHeader h{};
     h.magic = P2E_TEXTURE_MAGIC;
     h.version = P2E_FORMAT_VERSION;
     h.width = static_cast<std::uint32_t>(im.width);
     h.height = static_cast<std::uint32_t>(im.height);
     h.psm = P2E_PSMCT32;
-    h.pixel_size = static_cast<std::uint32_t>(im.rgba.size());
     Bytes b(sizeof h, 0);
-    h.pixel_offset = append(b, im.rgba.data(), im.rgba.size());
+    Indexed indexed;
+    if (format != TextureFormat::Rgba32) {
+        indexed = indexImage(im.rgba.data(), pixels, format == TextureFormat::Indexed4 ? 16 : 256);
+        if (format == TextureFormat::Indexed4) h.psm = P2E_PSMT4;
+        else if (format == TextureFormat::Indexed8) h.psm = P2E_PSMT8;
+        else if (indexed.colors <= 16) {
+            indexed = indexImage(im.rgba.data(), pixels, 16);
+            h.psm = P2E_PSMT4;
+        } else if (indexed.colors <= 256) h.psm = P2E_PSMT8;
+    }
+    if (h.psm == P2E_PSMCT32) {
+        h.pixel_size = static_cast<std::uint32_t>(im.rgba.size());
+        h.pixel_offset = append(b, im.rgba.data(), im.rgba.size());
+    } else {
+        if (!indexed.exact() && warnings)
+            warnings->push_back(name + ": reduced " + std::to_string(indexed.colors) + " colours to " +
+                                std::to_string(indexed.palette.size()) + ".");
+        Bytes data = std::move(indexed.indices);
+        if (h.psm == P2E_PSMT4) {
+            for (std::size_t i = 0; i < pixels; i += 2) data[i / 2] = static_cast<std::uint8_t>(data[i] | (data[i + 1] << 4));
+            data.resize(pixels / 2);
+        }
+        indexed.palette.resize(P2E_CLUT_ENTRIES(h.psm), 0);
+        h.pixel_size = static_cast<std::uint32_t>(data.size());
+        h.pixel_offset = append(b, data.data(), data.size());
+        h.clut_offset = append(b, indexed.palette.data(), indexed.palette.size());
+    }
     put(b, 0, h);
     return b;
 }
@@ -292,7 +320,7 @@ struct Cooker {
         else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
         else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
         else if (id == kBuiltinFont) blob = textureBlob(fontImage());
-        else blob = textureBlob(loadImage(file, a->name, result.warnings));
+        else blob = textureBlob(loadImage(file, a->name, result.warnings), a->format, a->name, &result.warnings);
         if (cache) cache->emplace(key, blob);
         const std::uint32_t index = add(type == AssetType::Mesh ? P2E_ASSET_MESH : type == AssetType::Sound ? P2E_ASSET_SOUND : P2E_ASSET_TEXTURE,
                                         id, a->name, std::move(blob));
@@ -683,15 +711,17 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     }
 
     CookResult& result = c.result;
-    std::size_t soundBytes = 0;
+    std::size_t soundBytes = 0, clutBlocks = 0;
     for (std::size_t i = 0; i < c.blobs.size(); i++) {
         if (c.types[i] == P2E_ASSET_TEXTURE) {
             const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
-            result.textureBytes += P2E_CT32_TEXTURE_BYTES(t->width, t->height);
+            result.textureBytes += P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
+            clutBlocks += P2E_CLUT_BLOCKS(t->psm);
         } else if (c.types[i] == P2E_ASSET_SOUND) {
             soundBytes += reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data())->data_size;
         }
     }
+    result.textureBytes += P2E_CLUT_BYTES(clutBlocks);
     result.soundBytes = soundBytes;
     if (result.textureBytes > P2E_GS_TEXTURE_BYTES)
         result.blockers.push_back("Textures need " + std::to_string(result.textureBytes / 1024) + " KiB, more than the " +

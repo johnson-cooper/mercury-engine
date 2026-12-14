@@ -54,6 +54,7 @@ private:
 
     std::unordered_map<std::uint64_t, Mesh> meshes_;
     std::unordered_map<std::uint64_t, unsigned> textures_;
+    std::unordered_map<std::uint64_t, std::uint64_t> textureHashes_;
     const P2ePak* pak_ = nullptr;
     std::vector<float> vertices_; // 2D triangles being built, x,y,z,u,v
     float viewSize_[2] = {P2E_CANVAS_WIDTH, P2E_CANVAS_HEIGHT};

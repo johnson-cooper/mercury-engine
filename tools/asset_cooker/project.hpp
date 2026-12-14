@@ -166,11 +166,16 @@ struct Scene {
 
 enum class AssetType { Mesh, Texture, Sound };
 
+// How a texture is cooked. Auto picks the smallest format that keeps every
+// colour; an indexed format reduces the colours when there are too many.
+enum class TextureFormat { Rgba32, Auto, Indexed8, Indexed4 };
+
 struct Asset {
     Id id = 0;
     AssetType type = AssetType::Texture;
     std::string name;
     std::filesystem::path path; // relative to the project root; empty for built-ins
+    TextureFormat format = TextureFormat::Rgba32; // textures only, kept in the .meta sidecar
 };
 
 struct Project {
@@ -184,6 +189,8 @@ struct Project {
     void scanAssets();
     // Copies a source file into assets/ and gives it an ID. Throws on failure.
     Id importAsset(const std::filesystem::path& source);
+    // Changes how an imported texture is cooked. Throws for built-ins and other types.
+    void setTextureFormat(Id id, TextureFormat format);
     // Scene paths relative to the root, with forward slashes, sorted.
     std::vector<std::string> sceneFiles() const;
 };

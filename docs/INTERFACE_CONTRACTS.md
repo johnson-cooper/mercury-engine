@@ -1,6 +1,6 @@
 # Interface contracts
 
-Version 3 (adds 3D materials, lighting, fog, collision, first-person play). Claude owns changes.
+Version 4 (adds indexed textures and runtime telemetry). Claude owns changes.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -124,8 +124,8 @@ template once T-002 settles how PS2Build references sources.
 
 - VU1 input is three 16-byte float streams (48 bytes per vertex), at most 72 vertices per
   batch; normals are skipped for unlit drawing.
-- Textures: linear, power of two, PSMCT32, at most 512x512, GS alpha. The backend pads
-  sub-quadword transfers in staging.
+- Textures: linear, power of two, at most 512x512, GS alpha, PSMCT32, PSMT8 or PSMT4. The
+  backend pads sub-quadword transfers in staging and reorders 256-entry CLUTs to CSM1.
 - Output: interlaced field mode, 640x448, two CT32 buffers plus a PSMZ16S depth buffer,
   4:3 framing, PAL centred. That leaves 1296 KiB for textures, counted in whole 8 KiB pages
   (`P2E_CT32_TEXTURE_BYTES`).
@@ -133,3 +133,47 @@ template once T-002 settles how PS2Build references sources.
   limit: the desktop preview still draws, but export and `p2cook cook` refuse.
 - PS2Build writes objects outside `-o` for sources reached through several `..`, so an
   export stages runtime sources beneath the build directory.
+
+## Indexed textures
+
+`P2eTextureHeader.psm` is PSMCT32, PSMT8 or PSMT4 (the PAK version stays 3: older PAKs are
+unchanged). Indexed pixel data is one byte per pixel (T8) or two pixels per byte with the
+left one in the low nibble (T4). `clut_offset` points at 256 or 16 RGBA8 entries in index
+order, alpha GS-native. Indexed textures are at least 8 texels on each side.
+
+GS memory is counted with `P2E_TEXTURE_PAGES` per texture plus `P2E_CLUT_BYTES` of the total
+`P2E_CLUT_BLOCKS`; the runtime allocates the same way, so the editor's numbers hold.
+
+The cooker takes the format from the asset's `.meta` sidecar: `rgba32` (default), `auto`
+(lossless: T4 up to 16 colours, T8 up to 256, else CT32), `indexed8`, `indexed4` (median cut
+when there are too many colours, with a warning).
+
+## Runtime telemetry
+
+The PS2 runtime prints one line per window of 60 frames to standard output:
+
+```
+P2E perf v=1 frame=600 scene=0 frames=60 late=0 frame_avg_us=16684 frame_max_us=16690 work_avg_us=5210 ...
+```
+
+Space separated `key=value`, values unsigned decimal, new keys may be added and readers
+ignore unknown ones; a missing key means "not available", never zero.
+
+| Keys | Meaning over the window |
+|---|---|
+| `v`, `frame`, `scene`, `frames` | format 1, last frame number, scene entry, frames in the window |
+| `late` | frames longer than 1.5 vertical periods |
+| `frame_avg_us`, `frame_max_us` | loop time including the vertical sync wait |
+| `work_avg_us`, `work_p50_us`, `work_p95_us`, `work_p99_us`, `work_max_us` | loop time without the vertical sync wait |
+| `update_us`, `audio_us`, `submit_us`, `gs_wait_us`, `vsync_us` | averages per frame of each part |
+| `tris`, `clipped`, `culled`, `batches`, `binds`, `sprites`, `gif_qw`, `chain_qw`, `tex_upload_bytes` | largest value of any frame (`culled`: batches plus hidden meshes; `tex_upload_bytes`: uploads after start) |
+| `tex_bytes`, `clut_bytes` | GS memory holding textures and CLUTs |
+
+`work_*` is EE-side time, waits for VU1 and GS included; VU1 busy time is not measured.
+The existing `P2E build`, `P2E ready`, `P2E mem`, `P2E scene` and `P2E ERROR` lines stay.
+
+On hardware there is no console, so pressing SELECT+START writes `P2EPERF.TXT` beside
+`GAME.PAK`: the `P2E build` and `P2E ready` lines, the latest `P2E mem` line and the last (at
+most 120) `P2E perf` lines, in that order, from a fixed buffer. The screen shows whether the
+write worked. `P2E_PROFILE=0` compiles the collection and the file out.
+

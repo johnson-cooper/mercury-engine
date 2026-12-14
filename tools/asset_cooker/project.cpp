@@ -518,6 +518,9 @@ void saveProject(const Project& project)
     writeFileAtomic(project.root / "project.p2proj", j.dump(2) + "\n");
 }
 
+// In TextureFormat order.
+static const char* const kTextureFormats[4] = {"rgba32", "auto", "indexed8", "indexed4"};
+
 void Project::scanAssets()
 {
     assets = {
@@ -536,12 +539,33 @@ void Project::scanAssets()
         const fs::path meta = file.string() + ".meta";
         if (!fs::exists(meta)) continue;
         try {
-            const Id id = idFromString(json::parse(readFile(meta)).at("id").get<std::string>());
-            if (id >= 256 && !findAsset(id)) assets.push_back({id, *typeOf(file), file.filename().string(), fs::relative(file, root)});
+            const json sidecar = json::parse(readFile(meta));
+            const Id id = idFromString(sidecar.at("id").get<std::string>());
+            if (id >= 256 && !findAsset(id)) {
+                assets.push_back({id, *typeOf(file), file.filename().string(), fs::relative(file, root)});
+                const std::string format = sidecar.value("format", std::string());
+                for (int i = 0; i < 4; i++)
+                    if (format == kTextureFormats[i]) assets.back().format = static_cast<TextureFormat>(i);
+            }
         } catch (const std::exception&) {
             // A broken sidecar leaves the asset unlisted; references then report it missing.
         }
     }
+}
+
+void Project::setTextureFormat(Id id, TextureFormat format)
+{
+    for (auto& a : assets) {
+        if (a.id != id) continue;
+        if (a.type != AssetType::Texture || a.path.empty()) fail(a.name + " has no format to change.");
+        const fs::path meta = (root / a.path).string() + ".meta";
+        json sidecar = json::parse(readFile(meta));
+        sidecar["format"] = kTextureFormats[static_cast<int>(format)];
+        writeFileAtomic(meta, sidecar.dump(2) + "\n");
+        a.format = format;
+        return;
+    }
+    fail("No such asset.");
 }
 
 Id Project::importAsset(const fs::path& source)

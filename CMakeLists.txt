@@ -53,6 +53,7 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/cook.cpp
   tools/asset_cooker/firstperson.cpp
   tools/asset_cooker/mesh.cpp
+  tools/asset_cooker/palette.cpp
   tools/asset_cooker/platformer.cpp
   tools/asset_cooker/project.cpp
   tools/asset_cooker/stb_impl.cpp)

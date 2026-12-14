@@ -28,8 +28,6 @@
 #define P2E_TEXT_CAPACITY 32u       /* including the terminating NUL */
 /* GS memory left for textures with 640x448 double CT32 + Z16S. */
 #define P2E_GS_TEXTURE_BYTES (1296u * 1024u)
-/* GS memory one PSMCT32 texture occupies: whole 64x32 pages of 8 KiB. */
-#define P2E_CT32_TEXTURE_BYTES(w, h) ((((w) + 63u) / 64u) * (((h) + 31u) / 32u) * 8192u)
 /* Largest GAME.PAK the PS2 runtime can hold. */
 #define P2E_MAX_PAK_BYTES (9u * 1024u * 1024u)
 /* SPU2 memory budget for all samples in a PAK (of 2 MiB; the rest is the driver's). */
@@ -85,14 +83,34 @@ typedef struct P2eCollisionHeader {
     uint32_t cell_offset, index_offset, index_count;
 } P2eCollisionHeader;
 
-/* GS pixel storage mode values. Only PSMCT32 is supported.
- * Alpha is GS-native: 128 is opaque. Rows run top to bottom, not swizzled. */
+/* GS pixel storage modes. Alpha is GS-native: 128 is opaque. Rows run top to
+ * bottom, not swizzled: the GS swizzles during a host-to-local transfer. */
 #define P2E_PSMCT32 0x00u
+#define P2E_PSMT8 0x13u /* one byte per pixel, indexing 256 CLUT entries */
+#define P2E_PSMT4 0x14u /* two pixels per byte, the left one in the low nibble; 16 entries */
+/* Smallest side of an indexed texture: GS transfer widths come in steps of 8. */
+#define P2E_MIN_INDEXED_SIZE 8u
+#define P2E_CLUT_ENTRIES(psm) ((psm) == P2E_PSMT8 ? 256u : (psm) == P2E_PSMT4 ? 16u : 0u)
 
 typedef struct P2eTextureHeader {
     uint32_t magic, version, width, height; /* powers of two */
-    uint32_t psm, pixel_offset, pixel_size, reserved;
+    uint32_t psm, pixel_offset, pixel_size;
+    uint32_t clut_offset; /* indexed: RGBA8 entries in index order (not CSM1); else 0 */
 } P2eTextureHeader;
+
+/* GS memory accounting, shared by the cooker, the editor and the runtime. A
+ * texture takes whole 8 KiB pages (CT32 64x32, T8 128x64, T4 128x128). CLUTs
+ * are CT32 and packed into pages of their own, in 256-byte blocks: 4 for a
+ * 256-entry CLUT, 1 for a 16-entry one. */
+#define P2E_PAGE_BYTES 8192u
+#define P2E_TEXTURE_PAGE_WIDTH(psm) ((psm) == P2E_PSMCT32 ? 64u : 128u)
+#define P2E_TEXTURE_PAGE_HEIGHT(psm) ((psm) == P2E_PSMCT32 ? 32u : (psm) == P2E_PSMT8 ? 64u : 128u)
+#define P2E_TEXTURE_PAGES(psm, w, h) \
+    ((((w) + P2E_TEXTURE_PAGE_WIDTH(psm) - 1u) / P2E_TEXTURE_PAGE_WIDTH(psm)) * \
+     (((h) + P2E_TEXTURE_PAGE_HEIGHT(psm) - 1u) / P2E_TEXTURE_PAGE_HEIGHT(psm)))
+#define P2E_CLUT_BLOCKS(psm) ((psm) == P2E_PSMT8 ? 4u : (psm) == P2E_PSMT4 ? 1u : 0u)
+/* Bytes of the pages holding `blocks` CLUT blocks in total. */
+#define P2E_CLUT_BYTES(blocks) ((((blocks) + 31u) / 32u) * P2E_PAGE_BYTES)
 
 /* A grid of tile IDs: 0 is empty, n is tile n-1 of a tileset that is `columns`
  * by `rows` tiles, counted left to right, top to bottom. */
