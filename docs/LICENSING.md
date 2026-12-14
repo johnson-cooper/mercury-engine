@@ -20,8 +20,9 @@ Dependencies and versions: [THIRD_PARTY_NOTICES.md](../THIRD_PARTY_NOTICES.md). 
 license findings: [research/ps2-references.md](research/ps2-references.md) and
 [research/editor-references.md](research/editor-references.md).
 
-The exported ELF links PS2Build SDK components (PS2SDK under AFL-2.0). Exports must ship the
-required notices; generating that file is not implemented.
+The exported ELF links PS2Build SDK components (PS2SDK under AFL-2.0). Exports carry them as
+`LICENSES.TXT`, copied from the installed PS2Build; the export warns when it cannot find them.
+The editor package carries the license texts of its own dependencies in `licenses/`.
 
 ### PS2 audio
 

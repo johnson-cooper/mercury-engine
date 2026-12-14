@@ -52,7 +52,7 @@ void showDialog(Editor& e, DialogKind kind)
     } else if (kind == DialogKind::Pcsx2) {
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
     } else {
-        static const SDL_DialogFileFilter filters[] = {{"Images, meshes and sounds", "png;bmp;tga;jpg;jpeg;obj;wav"}};
+        static const SDL_DialogFileFilter filters[] = {{"Images, meshes and sounds", "png;bmp;tga;jpg;jpeg;obj;gltf;glb;wav"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
     }
 }

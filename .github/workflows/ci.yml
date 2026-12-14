@@ -1,0 +1,88 @@
+# Builds and tests the desktop tools and the PS2 runtime; on a version tag, attaches
+# the editor packages to a draft release. No emulator runs here: a console program
+# that builds has not been shown to work.
+#
+# Status: written but never run (the repository has not been pushed). Only the Windows
+# desktop build has ever been compiled; see docs/CI.md.
+name: CI
+
+on:
+  push:
+    branches: [main, ps2game-engine]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: SDL build dependencies
+        if: runner.os == 'Linux'
+        # From SDL's docs/README-linux.md.
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config cmake ninja-build libasound2-dev libpulse-dev \
+            libaudio-dev libfribidi-dev libjack-dev libsndio-dev libx11-dev libxext-dev libxrandr-dev \
+            libxcursor-dev libxfixes-dev libxi-dev libxss-dev libxtst-dev libxkbcommon-dev libdrm-dev \
+            libgbm-dev libgl1-mesa-dev libgles2-mesa-dev libegl1-mesa-dev libdbus-1-dev libibus-1.0-dev \
+            libudev-dev libthai-dev libusb-1.0-0-dev libpipewire-0.3-dev libwayland-dev libdecor-0-dev
+      - run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --config Release --parallel
+      - run: ctest --test-dir build -C Release --output-on-failure
+      - name: Package the editor
+        working-directory: build
+        run: cpack -C Release
+      - uses: actions/upload-artifact@v4
+        with:
+          name: editor-${{ runner.os }}
+          path: |
+            build/p2e-editor-*.zip
+            build/p2e-editor-*.tar.gz
+          if-no-files-found: error
+
+  ps2:
+    runs-on: windows-latest
+    env:
+      PS2BUILD_INSTALL_VERSION: v2026.11.11 # the version this repository is tested with
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install PS2Build
+        shell: pwsh
+        # https://ps2build.dev/guide/installation
+        run: |
+          irm https://ps2build.dev/install.ps1 | iex
+          "$env:LOCALAPPDATA\ps2build" | Out-File -FilePath $env:GITHUB_PATH -Append
+          "$env:LOCALAPPDATA\ps2build\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
+      - name: Build the PS2 runtime
+        working-directory: runtime/ps2
+        run: ps2build build --toolchain gcc -o build/gcc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: runtime-elf
+          path: runtime/ps2/build/gcc/bin/game.elf
+          if-no-files-found: error
+
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [desktop, ps2]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: editor-*
+          merge-multiple: true
+      # A draft: a person checks it, and the engine license, before publishing.
+      - run: gh release create "$GITHUB_REF_NAME" p2e-editor-* --draft --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

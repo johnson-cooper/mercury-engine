@@ -1,0 +1,223 @@
+# Tutorials
+
+Start with [GETTING_STARTED.md](GETTING_STARTED.md). Each tutorial here is independent.
+
+- [A 2D platformer](#a-2d-platformer)
+- [A top-down RPG](#a-top-down-rpg)
+- [A 3D scene](#a-3d-scene)
+- [Models from Blender](#models-from-blender)
+- [PS2-friendly textures](#ps2-friendly-textures)
+- [Music and sound effects](#music-and-sound-effects)
+- [Gameplay logic](#gameplay-logic)
+- [Menus](#menus)
+- [Saving memory](#saving-memory)
+- [Hardware limits](#hardware-limits)
+- [Deploying to a console](#deploying-to-a-console)
+
+The screen is 640x448. 2D positions are pixels, x to the right and y down. 3D units are metres,
+y up.
+
+## A 2D platformer
+
+The **2D platformer** template is the finished version of this.
+
+1. Create an **Empty 3D scene** project, then **Scene > New 2D scene** and **Make this the
+   startup scene**.
+2. Import a tileset: one image holding a grid of equal tiles, for example 128x128 with sixteen
+   32x32 tiles.
+3. **Add > Tilemap**. In the Inspector choose the tileset, set **Tile size** to your tile's
+   pixels, **Tileset grid** to its columns and rows (4, 4 above) and **Map size** (press Enter).
+4. Click a tile in the palette and paint in the Viewport. Tick **Solid** for ground, **One-way**
+   for platforms you can jump up through, **Hazard** for spikes. The flags belong to the tile,
+   so every copy shares them.
+5. **Add > Player**. Set its size, move speed, jump speed and gravity. Add a jump sound and a
+   hurt sound if you have them.
+6. Select the player and tick **Collision** above the Viewport to see the boxes.
+7. **Add > Collectible**, **Hazard** and **Level exit**, and drag them into place. An exit can
+   require every collectible, and names the scene it opens ("(restart this scene)" by default).
+8. Select the player and **Add component > CameraFollow** to scroll with it.
+9. **Add > Text** for a score. Tick **Fixed on screen (HUD)** on things that must not scroll.
+10. **Play**, then **Build and Run**.
+
+A moving platform is an entity with a sprite and a **Mover** component. To animate a character,
+use a sprite sheet and **SpriteAnimation**: columns, rows, frames per second and the first and
+last frame of Idle, Run, Jump and Fall.
+
+## A top-down RPG
+
+The same pieces, seen from above. *Lantern Keeper* (the **Scripted 2D game** template) is a
+small example of this kind.
+
+1. Make a 2D scene with a tilemap. Mark walls and water **Solid**.
+2. Add a **Player** and tick **Top down (no gravity)**.
+3. Draw ground on a lower **Layer** than characters, and treetops or roofs on a higher one.
+4. A doorway is a **Level exit** that opens another scene. Each building or region is one scene;
+   only that scene's textures need to fit graphics memory.
+5. A character to talk to is a sprite with a **Trigger** of kind **Script only** and **Needs the
+   use button** ticked. The words are a disabled **Text** entity with a tag (say `hello`),
+   shown by the script:
+
+```c
+#include "p2e/game.h"
+
+/* Shows the text tagged "hello" for three seconds. */
+static void talk(P2eWorld *w, P2eScript *self, int entered)
+{
+    uint32_t words;
+    if (!entered) return;
+    words = p2e_spawn(w, p2e_hash("hello"));
+    if (words == P2E_NONE) return; /* already showing */
+    self->state.i[0] = (int32_t)words;
+    p2e_timer(w, self->entity, p2e_hash("hush"), 3.0f, 0);
+}
+
+static void hush(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    if (e->name == p2e_hash("hush")) p2e_despawn(w, (uint32_t)self->state.i[0]);
+}
+
+P2E_REGISTER({.name = "talk", .contact = talk, .event = hush});
+```
+
+Keep quest progress in the 64 variables (`p2e_set_var`): they survive scene changes and are
+saved. There is no inventory or dialogue system built in; both are a few variables and text
+entities.
+
+## A 3D scene
+
+The **3D first-person** template shows all of this working.
+
+1. **Scene > New 3D scene**. Click the empty Hierarchy to edit the scene itself: ambient light,
+   sun colour and direction, fog colour, start and end, clear colour.
+2. **Add > Cube** or import meshes. In **MeshRenderer** choose the mesh, texture and
+   **Lighting**: *Unlit*, *Lit (sun and ambient)* for things that move, or *Baked (static)* for
+   scenery. Baking writes the light, including point lights, into vertex colours.
+3. Add **Collider** to floors and walls: *Mesh triangles* for static scenery, *Box* for moving
+   things.
+4. Add an entity with **FpsPlayer** (radius, height, step height, speeds), and a **Camera**.
+5. A door is a Box collider with a **Mover**, opened by a **Trigger** of kind **Switch**.
+6. Use fog to hide the far plane, and set **Hide past (m)** on small objects.
+
+Large flat surfaces should be split into smaller triangles: the console interpolates fog and
+colour per vertex and clips large triangles badly. **Baked** instances are split for you.
+
+## Models from Blender
+
+1. Model in metres. Keep it low: a few hundred triangles for a prop, a few thousand for a
+   large piece of a level. Apply scale and rotation (Ctrl+A).
+2. One material with one base-colour image per model. The importer merges all meshes of a file
+   and keeps one texture; other material maps are ignored.
+3. **File > Export > glTF 2.0** (`.glb` is simplest: one file). Include normals, UVs and vertex
+   colours. Skins and animation are not supported.
+4. Drag the `.glb` onto the editor. The mesh and its texture appear in Assets.
+
+A model may have at most 65535 vertices. Vertex colours are a cheap way to add shading without
+texture memory. For distant versions, model them yourself and set them under **Detail by
+distance**: the engine does not simplify meshes.
+
+## PS2-friendly textures
+
+Graphics memory is 4 MiB; after the screen buffers about 1.27 MiB is left for one scene's
+textures and palettes.
+
+- Sizes are powers of two from 8 to 512; other sizes are resized with a warning.
+- Right-click a texture in Assets to choose its format. **Auto** makes it smaller only if no
+  pixel changes; **Indexed 8-bit** (256 colours) and **Indexed 4-bit** (16) reduce the colours.
+- Memory is used in 8 KiB pages. A 256x256 texture takes 256 KiB in full colour, 64 KiB with
+  256 colours, 32 KiB with 16.
+- Several small sprites in one sheet waste less than one texture each.
+- There are no mipmaps: avoid fine detail on surfaces seen from far away.
+- Transparency: **Cutout** is cheaper than **Alpha blend**, and large blended areas over each
+  other are the quickest way to lose frame rate.
+
+The **GS** tab of the PS2 Budget window lists every texture and can apply the lossless formats.
+
+## Music and sound effects
+
+- Import PCM WAV, 8 or 16 bit, 4000 to 48000 Hz. Stereo becomes mono.
+- Effects live in sound memory (1.5 MiB). 22050 Hz is usually enough and halves the size.
+- Scene music: select nothing, then set **Music** in the Inspector. A looping track too large
+  for sound memory is streamed from the game's device.
+- Effects: the sound fields on **Player** and **Trigger**, or `p2e_play_sound` from a script.
+- 16 effects can play at once; a new one replaces the oldest. There is no volume or pan
+  control, so set levels in the files themselves.
+
+## Gameplay logic
+
+Write behaviours in `scripts/*.c`, register them once with `P2E_REGISTER`, and attach them with
+a **Script** component. The full API, the callbacks and the limits are in
+[GAMEPLAY.md](GAMEPLAY.md).
+
+Three habits matter on this machine:
+
+- Keep state in `self->state` or the variables, never in `static` variables.
+- Reuse objects: give a group of disabled entities one tag (**Make a pool of 8** on an entity)
+  and use `p2e_spawn` and `p2e_despawn`. There is no memory allocation.
+- Do work on events and timers, not every frame for every entity.
+
+## Menus
+
+A menu is a scene with **Text** entities and one script that reads the pad:
+
+```c
+#include "p2e/game.h"
+
+/* Up and down move the marker, cross chooses. param[0] is the row spacing in pixels;
+ * `ref` is the first level. */
+static void menu(P2eWorld *w, P2eScript *self, float dt)
+{
+    const uint32_t pressed = p2e_pressed(w);
+    float *marker = p2e_position(w, self->entity);
+    int row = self->state.i[0];
+    (void)dt;
+    if ((pressed & P2E_PAD_DOWN) && row < 1) row++, marker[1] += self->param[0];
+    if ((pressed & P2E_PAD_UP) && row > 0) row--, marker[1] -= self->param[0];
+    self->state.i[0] = row;
+    if (pressed & P2E_PAD_CROSS) {
+        if (row == 0) p2e_load_scene(w, self->ref);
+        else p2e_request_load(w, 0); /* "Continue" */
+    }
+}
+
+P2E_REGISTER({.name = "menu", .update = menu});
+```
+
+Attach it to the `>` marker beside the first item. The built-in font has upper-case letters,
+digits and punctuation; a line holds 31 characters.
+
+## Saving memory
+
+Open **PS2 Budget > Memory** first: it shows what is used and by what.
+
+1. Textures: use indexed formats; remove unused colours; make backgrounds tile rather than large.
+2. Sound: lower the sample rate; shorten loops; let long music stream.
+3. Scenes: split a large level into several. The data resident in memory plus one scene must fit
+   9 MiB.
+4. Meshes: fewer vertices, and hide small distant objects.
+
+## Hardware limits
+
+| Resource | Console | Engine's limit |
+|---|---|---|
+| Main memory | 32 MiB | Loaded game data 9 MiB, scene state 512 KiB |
+| Graphics memory | 4 MiB | About 1.27 MiB of textures per scene |
+| Sound memory | 2 MiB | 1.5 MiB of effects |
+| Entities | | 2048 per scene, 256 scripted |
+| Collision | | 16384 static triangles, 64 moving boxes per scene |
+| Tilemaps | | 8 per scene, 256x256 cells each |
+| Levels of detail | | 2 per mesh, made by you |
+| Game file | | 256 MiB |
+
+Speed has no fixed limit; measure it. See [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_TIPS.md).
+
+## Deploying to a console
+
+1. **Build > Export game folder...** (or `p2cook export <project.p2proj> <folder> --elf
+   <game.elf>` after a build).
+2. Copy the four files into one folder on a FAT32 USB stick, or onto a memory card with your
+   file manager.
+3. Start `GAME.ELF` from your launcher. Keep `GAME.PAK` beside it.
+4. Saves go to the memory card in slot 1.
+
+The first time, use the test package and record sheet in
+[HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md). No console result exists yet.

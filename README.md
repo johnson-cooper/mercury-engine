@@ -24,6 +24,9 @@ The **PS2 Budget** window shows what the project costs (EE, GS and SPU2 memory),
 with a link to the object or texture, and plots what the running game reports. See
 [budget tools](docs/BUDGET_TOOLS.md).
 
+New here: [getting started](docs/GETTING_STARTED.md), [tutorials](docs/TUTORIALS.md),
+[desktop, emulator and console differences](docs/PLATFORMS_AND_TIPS.md).
+
 Docs: [architecture](docs/ARCHITECTURE.md), [contracts](docs/INTERFACE_CONTRACTS.md),
 [build](docs/BUILD_SYSTEM.md), [emulator instances](docs/EMULATOR_INSTANCES.md),
 [roadmap](docs/ROADMAP.md).
