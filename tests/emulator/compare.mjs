@@ -102,7 +102,7 @@ function encodePng(file, width, height, rgb) {
 // The editor's viewport image, inside a panel of one flat colour.
 function editorArea(image) {
   const panel = image.pixel(240, 300), differs = (x, y) => !same(image.pixel(x, y), panel);
-  let x0 = 240, x1 = 958, y0 = 66, y1 = 570;
+  let x0 = 240, x1 = 958, y0 = 66, y1 = 522; // above the bottom dock
   while (x0 < x1 && !differs(x0, 300)) x0++;
   while (x1 > x0 && !differs(x1, 300)) x1--;
   while (y0 < y1 && !differs(x0 + 2, y0)) y0++;

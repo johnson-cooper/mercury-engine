@@ -4,8 +4,17 @@
 - PS2 audio has no volume or pan, and was checked in SPU2 memory and registers, never by ear.
 - USB and memory-card boot were only tried in PCSX2. A `host:` or unknown boot device keeps the
   launcher's IOP, where a resident `libsd` could still stop audio from starting.
-- The PS2 runtime keeps every texture of every scene resident (no streaming or palettes) and
-  loads one PAK of at most 9 MiB.
+- The PS2 runtime keeps every texture of every scene resident (no streaming) and loads one
+  PAK of at most 9 MiB. Each texture takes whole 8 KiB pages, so small ones are not packed.
+- Indexed textures are quantised per image with no dithering; the preview shows the result.
+  Built-in textures are always 32-bit.
+- Performance targets are starting values chosen by us, not limits measured on a console.
+- The budget window's scene figures describe only each scene's first frame.
+- The profiler has no VU1 or GS busy time, and no voice count or audio underruns.
+- `P2EPERF.TXT` was only written through PCSX2's `host:`; writing it to USB or a memory card
+  on a console is untried, and the write stalls the game for a moment.
+- The editor follows the log of the emulator it launched itself; your own PCSX2 needs EE
+  console logging on. Following a real launch from the editor UI has no automated test.
 - Build and Run from a restarted editor does not close an emulator left by the previous session,
   so two copies would share the ports. `pcsx2-instance.mjs stop` closes both.
 - The automated desktop/PS2 picture comparison covers the first-person demo only, not 2D.

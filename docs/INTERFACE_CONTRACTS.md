@@ -168,6 +168,7 @@ ignore unknown ones; a missing key means "not available", never zero.
 | `update_us`, `audio_us`, `submit_us`, `gs_wait_us`, `vsync_us` | averages per frame of each part |
 | `tris`, `clipped`, `culled`, `batches`, `binds`, `sprites`, `gif_qw`, `chain_qw`, `tex_upload_bytes` | largest value of any frame (`culled`: batches plus hidden meshes; `tex_upload_bytes`: uploads after start) |
 | `tex_bytes`, `clut_bytes` | GS memory holding textures and CLUTs |
+| `iop_free_bytes` | free IOP memory, sampled once per window when the audio service runs (optional) |
 
 `work_*` is EE-side time, waits for VU1 and GS included; VU1 busy time is not measured.
 The existing `P2E build`, `P2E ready`, `P2E mem`, `P2E scene` and `P2E ERROR` lines stay.

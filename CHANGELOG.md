@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Budget window: memory, GS, audio and scene tables, warnings that lead to their object,
+  performance targets saved with the project, and a profiler for measurements from the game.
+- `p2cook budget`, and a generated benchmark project with a PCSX2 runner.
+- PSMT4 and PSMT8 textures in the cooker, the preview and the PS2 renderer.
+- PS2 frame telemetry each second and a `P2EPERF.TXT` report on SELECT+START.
+- A scene that needs more than the runtime's arena is now refused at cook time.
 - Cooked format 3: materials, vertex colours, lighting, fog, batch bounds, static collision.
 - 3D runtime: frustum culling, first-person controller, 3D triggers, switches and movers.
 - Cooker: glTF/GLB import, light baking, the "Relay Station" first-person template.

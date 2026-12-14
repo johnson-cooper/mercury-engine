@@ -593,6 +593,16 @@ static void telemetry(const fs::path& dir)
     for (std::size_t i = 0; i < p2e::Capture::kMaxSamples + 5; i++) c.feed("P2E perf v=1 frame=" + std::to_string(i));
     CHECK(c.perf.size() == p2e::Capture::kMaxSamples && c.dropped == 6);
 
+    // Measured trouble is reported per scene, against the profile's frame rate.
+    p2e::CookResult cooked;
+    cooked.scenes = {{0, "scenes/a.p2scene", {}}, {3, "scenes/b.p2scene", {}}};
+    p2e::Capture slow;
+    slow.feed("P2E perf v=1 frame=60 scene=0 late=0 work_p95_us=5000");
+    slow.feed("P2E perf v=1 frame=120 scene=3 late=2 work_p95_us=21000");
+    const auto measured = p2e::checkMeasured(p2e::budgetPreset("balanced3d"), slow, cooked);
+    CHECK(measured.size() == 1 && measured[0].scene == "scenes/b.p2scene" && measured[0].text.find("21.0 ms") != std::string::npos);
+    CHECK(p2e::checkMeasured(p2e::budgetPreset("large3d"), slow, cooked).size() == 1); // 30 FPS: still late twice
+
     // Following a log: partial lines wait, and a rewritten file starts over.
     const fs::path log = dir / "emulog.txt";
     p2e::Capture live;

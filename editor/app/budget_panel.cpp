@@ -340,6 +340,7 @@ void drawBudget(Editor& e)
     std::vector<Diagnostic> list = r.diagnostics;
     if (e.elf)
         if (const auto reserve = checkEeReserve(e.doc.project.budget, *e.elf)) list.insert(list.begin(), *reserve);
+    for (const Diagnostic& d : checkMeasured(e.doc.project.budget, e.capture, e.preview.cooked())) list.insert(list.begin(), d);
     int serious = 0;
     for (const auto& d : list) serious += d.severity != Severity::Advice;
     char label[48];

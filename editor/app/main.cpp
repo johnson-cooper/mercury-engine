@@ -1,6 +1,7 @@
 // p2e_editor [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
 //            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]]
 // p2e_editor project.p2proj --build      build and run once, then exit
+//   with --screenshot: stay until the game has reported for a while, then capture
 // UI checks without touching the real mouse, combined with --screenshot:
 //   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
 #include <array>
@@ -163,6 +164,7 @@ int main(int argc, char** argv)
     Uint64 last = SDL_GetTicksNS();
     float sinceAutosave = 0;
     int frames = 0, exitCode = 0, gesturesDone = 0;
+    Uint64 launched = 0;
     while (!editor.quit) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -201,8 +203,12 @@ int main(int argc, char** argv)
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
         if (buildOnce && !editor.build.busy()) {
-            exitCode = editor.build.succeeded() ? 0 : 1;
-            editor.quit = true;
+            if (!screenshot || !editor.build.succeeded()) {
+                exitCode = editor.build.succeeded() ? 0 : 1;
+                editor.quit = true;
+            } else if (!launched) {
+                launched = now;
+            }
         }
         ++frames;
         if (screenshot && !drags.empty() && frames == gesturesDone + 1) {
@@ -211,10 +217,11 @@ int main(int argc, char** argv)
             if (saveAfter) editor.save();
         }
         const int captureAt = std::max(play ? 60 : 12, drags.empty() ? 0 : gesturesDone + 4);
-        if (screenshot && frames == captureAt) {
+        if (screenshot && (buildOnce ? launched && now - launched > 15'000'000'000ull : frames == captureAt)) {
             // Without a project this captures the welcome window.
                 const bool ready = !projectArg || (editor.open && editor.preview.world());
-                exitCode = ready && saveScreenshot(window, screenshot) ? 0 : 1;
+                const bool measured = !buildOnce || !editor.capture.perf.empty();
+                exitCode = ready && saveScreenshot(window, screenshot) && measured ? 0 : 1;
             editor.quit = true;
         }
         SDL_GL_SwapWindow(window);

@@ -9,6 +9,7 @@
 #include <unordered_set>
 
 #include "p2e/runtime.h"
+#include "telemetry.hpp"
 
 namespace p2e {
 namespace {
@@ -302,6 +303,38 @@ std::optional<Diagnostic> checkEeReserve(const BudgetProfile& profile, const Elf
     const std::size_t free = eeLayout(elf).back().bytes, wanted = std::size_t(profile.eeReserveKiB) * 1024;
     if (free >= wanted) return std::nullopt;
     return Diagnostic{Severity::Warning, "The built program leaves " + kib(free) + " of EE memory free, under the reserve of " + kib(wanted) + "."};
+}
+
+std::vector<Diagnostic> checkMeasured(const BudgetProfile& profile, const Capture& capture, const CookResult& cooked)
+{
+    struct Worst {
+        std::uint64_t late = 0, work = 0, seconds = 0;
+    };
+    std::map<std::uint64_t, Worst> scenes;
+    for (const Fields& s : capture.perf) {
+        Worst& w = scenes[s.get("scene").value_or(0)];
+        w.late += s.get("late").value_or(0);
+        w.work = std::max(w.work, s.get("work_p95_us").value_or(0));
+        w.seconds++;
+    }
+    const std::uint64_t frame = 1000000 / profile.targetFps;
+    std::vector<Diagnostic> out;
+    for (const auto& [entry, w] : scenes) {
+        std::string path;
+        for (const CookedScene& c : cooked.scenes)
+            if (c.entry == entry) path = c.path;
+        const std::string name = path.empty() ? "Scene " + std::to_string(entry) : path;
+        const auto ms = [](std::uint64_t us) { return std::to_string(us / 1000) + "." + std::to_string(us / 100 % 10) + " ms"; };
+        if (w.work > frame)
+            out.push_back({Severity::Warning, "Measured, " + name + ": one frame in twenty needs " + ms(w.work) + " of EE work or more; " +
+                                                  std::to_string(profile.targetFps) + " FPS allows " + ms(frame) + ".",
+                           path});
+        else if (w.late)
+            out.push_back({Severity::Warning, "Measured, " + name + ": " + std::to_string(w.late) + " late frames in " +
+                                                  std::to_string(w.seconds) + " seconds.",
+                           path});
+    }
+    return out;
 }
 
 } // namespace p2e

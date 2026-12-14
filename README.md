@@ -20,6 +20,10 @@ jumps. First person: WASD walks, arrows look, Space jumps, E uses), then
 **Build and Run**. Set the emulator with
 *Build > Set PCSX2 executable* and enable HostFs in PCSX2.
 
+The **PS2 Budget** window shows what the project costs (EE, GS and SPU2 memory), lists problems
+with a link to the object or texture, and plots what the running game reports. See
+[budget tools](docs/BUDGET_TOOLS.md).
+
 Docs: [architecture](docs/ARCHITECTURE.md), [contracts](docs/INTERFACE_CONTRACTS.md),
 [build](docs/BUILD_SYSTEM.md), [emulator instances](docs/EMULATOR_INSTANCES.md),
 [roadmap](docs/ROADMAP.md).

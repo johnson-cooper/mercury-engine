@@ -187,7 +187,10 @@ async function launch(args) {
       child.kill();
       throw new Error(`Port ${inst.debugPort} is owned by pid ${owners}; stopped our instance.`);
     }
-    if (!isOurEmulator(child.pid, inst)) throw new Error('Emulator exited early. See .emu/pcsx2/logs/emulog.txt');
+    // Ask the child itself: looking its path up can fail just after it starts.
+    if (child.exitCode !== null || child.signalCode !== null) {
+      throw new Error('Emulator exited early. See .emu/pcsx2/logs/emulog.txt');
+    }
     await new Promise((r) => setTimeout(r, 500));
   }
   console.log(`pid ${child.pid} is running but DebugServer ${inst.debugPort} did not open in 30 s.`);

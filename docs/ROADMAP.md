@@ -10,11 +10,11 @@ Status words: done (tested as stated), partial, not started.
 | 3 Editor-to-PS2 slice | Done in PCSX2: export, launch and matching picture | Hardware test build run on a console |
 | 4 2D engine | Done in PCSX2 (scripted input) | Hearing it and playing with a pad; hardware |
 | 5 3D engine | Done in PCSX2 (scripted input): glTF, VU1 lighting, fog, culling, clipping, collision, first-person demo | Playing it with a pad; hardware and VU1 timing |
-| 6 Budget tools | Partial: calculated panel | Measured telemetry, warnings linked to objects, benchmarks |
+| 6 Budget tools | Done in PCSX2: budgets, GS inspector, linked warnings, telemetry, benchmarks | Numbers from a console; VU1 and GS time |
 | 7 Gameplay | Started: built-in player, trigger and mover components | Native gameplay API, prefabs, events, saves |
 | 8 Optimisation | Not started | |
 | 9 Export and distribution | Partial: ELF + PAK; USB and card boot in PCSX2 | ISO, editor packages, CI |
 | 10 Production | Not started | |
 
 Milestone 4 uses built-in components; a native gameplay API (user C code) is Milestone 7.
-Recommended after Milestone 4: hardware smoke test, palettised textures, then Milestone 5.
+Palettised textures, planned earlier as a separate step, came with Milestone 6.

@@ -87,4 +87,9 @@ std::vector<EeEntry> eeLayout(const std::optional<ElfFootprint>& elf);
 // Warns when the built program leaves less free memory than the profile reserves.
 std::optional<Diagnostic> checkEeReserve(const BudgetProfile& profile, const ElfFootprint& elf);
 
+struct Capture;
+// Warns about frames the game reported as late or over the profile's frame time.
+// `cooked` maps the report's scene numbers back to scene paths.
+std::vector<Diagnostic> checkMeasured(const BudgetProfile& profile, const Capture& capture, const CookResult& cooked);
+
 } // namespace p2e
