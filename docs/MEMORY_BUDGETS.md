@@ -50,6 +50,25 @@ header lines in 960 bytes of BSS. The 60 sorted work samples take another
 The T8 uploader reorders one 1,024-byte CLUT at a time on the stack and
 uses the existing GIF packet for transfers.
 
+## Scene groups and music streaming
+
+The PAK buffer stays at 9,437,184 bytes. It holds the resident part (rounded up
+to 64 bytes) and one scene group; `pak=` in the memory line is that sum. A file
+may be 256 MiB. GS texture memory holds one scene's textures.
+
+| Buffer | Bytes | Use and failure |
+|---|---:|---|
+| IOP stream slots | 8 x 8,192 | Read ahead of the voice; empty means an underrun |
+| IOP silence half | 8,192 | Played on an underrun |
+| IOP thread stacks | 2,048 + 8,192 | Voice and reader; the RPC thread keeps its 4,096 |
+| SPU2 stream ring | 16,384 | Above the sample area, which shrinks to 0x10000..0x1B8000 |
+| EE stream bookkeeping | about 9 KiB | Offsets per asset entry, request and reply packets |
+
+On 2026-12-14 in private PCSX2 with `host:` boot the IOP module reported
+1,433,600 bytes free, against 1,522,944 for the previous runtime, so the module
+and its buffers took about 87 KiB. A USB boot reported 1,089,792 free. The EE
+image grew by about 20 KiB. These are emulator samples, not console results.
+
 ## Runtime memory line
 
 [memory.c](../runtime/ps2/ee/memory.c) prints one line at start-up and with each

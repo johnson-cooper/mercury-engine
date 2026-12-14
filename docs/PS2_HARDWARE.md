@@ -84,6 +84,39 @@ The driver writes the model first and `icon.sys` last. A missing or short
 header leaves both browser files untouched. The shared runtime handles the
 two copies per slot, checksums and verification.
 
+## Scene loading, texture residency and streamed music
+
+[loader.c](../runtime/ps2/ee/loader.c) reads the 64-byte PAK header, then
+`resident_size` bytes, into the fixed 9 MiB buffer. On entering a scene whose
+group differs it reads that group behind the resident part, in 32 KiB chunks,
+and writes back and invalidates the data cache before and after. The load is
+synchronous: the screen holds the last frame while it runs. A restart reads
+nothing. `renderer_scene` then waits for GS FINISH and uploads only the
+textures the scene draws with, and the mesh bounds check covers whatever has
+just arrived.
+
+Streamed music is read by the IOP module ([stream.c](../runtime/ps2/iop/stream.c)),
+not by an EE thread. The data ends in the IOP and SPU2 either way, so this
+avoids two SIF transfers, and nothing on the EE can starve it: a long frame, a
+synchronous group load or a memory card write. A reader thread fills eight
+8 KiB slots in IOP memory. A higher priority thread polls the voice's next
+address every 5 ms and refills the half of a 16 KiB SPU2 ring (at `0x1B8000`)
+that the voice has left. Block flags are rewritten so that the voice loops over
+the ring, and the file is read round, so the loop point needs no key-on. At
+48 kHz mono the buffers hold about 3 s (2.4 s in the slots, 0.3 to 0.6 s in
+SPU2 memory).
+
+The EE and the reader share devices through one IOP semaphore. The EE holds it
+around each file call of a scene load, so the reader gets a turn between
+chunks, and around a whole save when the game runs from the memory card. A
+refill that finds no slot plays silence and counts an underrun; a failed read
+is counted and retried. Both appear in the `P2E audio` log line, and
+`stream_underruns` in the profiler line.
+
+Unverified on hardware: USB seek and read latency, ps2link `host:`, MCMAN under
+a stream and a save, the audible result (nothing was listened to), clicks at
+refills or at the loop point, and SPU2 voice address timing.
+
 ## I/O choices for subsequent milestones
 
 [SIF and IOP](https://ps2build.dev/guide/architecture/ee-iop-sif) connect EE
