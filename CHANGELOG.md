@@ -5,7 +5,12 @@
 First public release, under the Mozilla Public License 2.0 (samples CC0).
 
 - The editor is Mercury Engine, with its icon.
-- Extensions: menu commands, asset importers and after-export steps, off until approved.
+- Extensions: menu commands, asset importers and after-export steps, off until approved. Those
+  written in C are compiled by the editor.
+- A C compiler (TinyCC) comes with the editor on Windows and Linux: scripts need no Visual
+  Studio, CMake or Python.
+- "Set up your tools": says what is missing and installs it when asked.
+- Fixed: on Windows, projects in folders with letters outside the system's code page.
 - Project format 2; older projects are upgraded when opened, keeping a backup.
 - Editor log, notice after an unclean exit, autosave before Play, survival of an error in a
   frame, Help menu.

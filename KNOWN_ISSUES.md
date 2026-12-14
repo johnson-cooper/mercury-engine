@@ -45,7 +45,12 @@
   point to. Extension programs cannot be given environment variables, and only one runs at a
   time. Importing through an extension is not repeated when the source file changes.
 - The packaged editor has run from an unpacked folder on the build machine only, never on a
-  clean computer. It still needs PS2Build, and a C compiler and CMake for Play with scripts.
+  clean computer.
+- The setup window's install of PS2Build has been run on Windows only up to the program itself,
+  into a scratch folder; the download of its compiler and SDK from that window has not. The
+  Linux and macOS install buttons have never been pressed.
+- TinyCC, which compiles scripts for Play on Windows and Linux, optimizes very little and is
+  built from a development snapshot. Linux is exercised by CI only.
 - Saved editor layouts are tested without a window; the menus that use them are not.
 - Gizmo edits of rotated children under non-uniform parent scale are approximate (shear).
 - Tilemaps ignore the rotation and scale of their entity.
@@ -70,8 +75,8 @@
   Its triangle counters are 16 bit (telemetry only). The PCSX2 hardware renderer was not tried.
 - The Scene view cannot place entities by clicking on geometry.
 - Scripts read fixed pad buttons: there are no named input actions or remapping.
-- Play mode needs a host C compiler for scripted projects, and new script code is picked up only
-  when Play starts again. There is no script debugger on either side.
+- Play mode picks up new script code only when Play starts again. There is no script debugger on
+  either side.
 - Scripts are trusted native code: nothing bounds their running time, and a bad pointer can
   crash the editor as well as the game.
 - Moving an entity from a script does not move a static mesh collider; only colliders that

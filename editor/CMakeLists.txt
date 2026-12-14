@@ -55,6 +55,7 @@ add_executable(mercury_editor
   app/budget_panel.cpp
   app/build.cpp
   app/chrome.cpp
+  app/compiler.cpp
   app/editor.cpp
   app/extensions_ui.cpp
   app/help.cpp
@@ -64,6 +65,8 @@ add_executable(mercury_editor
   app/play.cpp
   app/process.cpp
   app/scripts.cpp
+  app/setup.cpp
+  app/setup_ui.cpp
   app/stb_write.cpp
   app/theme.cpp
   viewport/renderer.cpp
@@ -88,8 +91,7 @@ elseif(APPLE)
 endif()
 target_include_directories(mercury_editor PRIVATE viewport)
 file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" P2E_SOURCE_PATH)
-# Project scripts are compiled for Play mode with the CMake that built the editor (P2E_CMAKE overrides).
-target_compile_definitions(mercury_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}" P2E_CMAKE_COMMAND="${CMAKE_COMMAND}"
+target_compile_definitions(mercury_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}"
   MERCURY_VERSION="${PROJECT_VERSION}" MERCURY_COMMIT="${MERCURY_COMMIT}")
 target_include_directories(mercury_editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(mercury_editor PRIVATE p2e_document p2e_imgui)
@@ -101,6 +103,15 @@ add_custom_command(TARGET mercury_editor POST_BUILD
           ${MERCURY_DATA_DIR}/mercury-engine.png
   VERBATIM)
 
+# TinyCC, the compiler for project scripts and C extensions, beside the program.
+if(NOT APPLE)
+  include(tinycc.cmake)
+  add_dependencies(mercury_editor mercury_tinycc)
+  add_custom_command(TARGET mercury_editor POST_BUILD
+    COMMAND ${CMAKE_COMMAND} -E copy_directory ${MERCURY_TCC_BUILT} $<TARGET_FILE_DIR:mercury_editor>/tcc
+    VERBATIM)
+endif()
+
 add_executable(p2e_document_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_document.cpp)
 target_link_libraries(p2e_document_tests PRIVATE p2e_document)
 add_test(NAME document COMMAND p2e_document_tests)
@@ -109,5 +120,15 @@ add_executable(p2e_ui_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_ui.cpp app/job
 target_compile_definitions(p2e_ui_tests PRIVATE P2E_CMAKE_COMMAND="${CMAKE_COMMAND}")
 target_link_libraries(p2e_ui_tests PRIVATE p2e_document p2e_imgui)
 add_test(NAME ui COMMAND p2e_ui_tests)
+
+# The compiler the editor uses, on the sample project's scripts and the C extensions.
+add_executable(p2e_compiler_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_compiler.cpp app/compiler.cpp app/process.cpp app/setup.cpp)
+target_compile_definitions(p2e_compiler_tests PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}")
+if(NOT APPLE)
+  target_compile_definitions(p2e_compiler_tests PRIVATE MERCURY_TCC_DIR="${MERCURY_TCC_BUILT}")
+  add_dependencies(p2e_compiler_tests mercury_tinycc)
+endif()
+target_link_libraries(p2e_compiler_tests PRIVATE p2e_document SDL3::SDL3-static)
+add_test(NAME compiler COMMAND p2e_compiler_tests)
 
 include(package.cmake)

@@ -2,12 +2,12 @@
   "api": 1,
   "name": "PPM importer",
   "version": "1.0",
-  "description": "Imports binary PPM (P6) images as TGA textures. A starting point for your own formats. Needs Python 3.",
+  "description": "Imports binary PPM (P6) images as TGA textures. A starting point for your own formats.",
   "importers": [
     {
       "extensions": [".ppm"],
       "produces": ".tga",
-      "run": ["{python}", "-B", "{extension}/ppm2tga.py", "{input}", "{output}"]
+      "run": ["{extension}/ppm2tga.c", "{input}", "{output}"]
     }
   ]
 }

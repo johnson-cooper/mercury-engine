@@ -4,6 +4,7 @@
 #include <vector>
 
 #include "package.hpp"
+#include "setup.hpp"
 
 namespace fs = std::filesystem;
 
@@ -95,9 +96,10 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
         stageFile(runtime / "scripts" / "default.c", stage_ / "scripts" / "default.c");
     }
 
-    const char* tool = SDL_getenv("P2E_PS2BUILD");
+    // By its full path: an install made since the editor started is not on its PATH.
+    const fs::path tool = findProgram(Machine::current(), Dependency::Ps2Build);
     std::string error;
-    if (!build_.start({tool ? tool : "ps2build", "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true, error))
+    if (!build_.start({tool.empty() ? std::string("ps2build") : utf8(tool), "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true, error))
         throw std::runtime_error("Cannot run PS2Build (is it on PATH?): " + error);
     log("Building with PS2Build in " + utf8(stage_));
 }

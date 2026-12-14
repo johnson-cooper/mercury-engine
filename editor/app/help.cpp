@@ -65,6 +65,7 @@ void helpMenu(Editor& e)
     if (ImGui::MenuItem("Getting started")) visit(e, std::string(kSite) + "getting-started.html");
     if (ImGui::MenuItem("Documentation")) visit(e, kSite);
     if (ImGui::MenuItem("Keyboard shortcuts")) e.showShortcuts = true;
+    if (ImGui::MenuItem("Set up tools...")) openSetup(e);
     ImGui::Separator();
     if (ImGui::MenuItem("Report a problem")) visit(e, std::string(kRepository) + "/issues");
     if (ImGui::MenuItem("Open the log folder", nullptr, false, !e.prefDir.empty())) {

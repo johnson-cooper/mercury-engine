@@ -87,10 +87,14 @@ To make games you also need:
 
 | For | Install |
 |---|---|
-| Editing and Play | nothing else (OpenGL 3.3) |
-| Play on a project with scripts | a C compiler and CMake |
+| Editing, Play and scripts on Windows | nothing else (OpenGL 3.3); the C compiler, [TinyCC](https://repo.or.cz/tinycc.git), comes with the editor |
+| Play with scripts on Linux | the C library headers (`libc6-dev` or your distribution's equivalent) |
+| Play with scripts on macOS | Apple's Command Line Tools (`xcode-select --install`) |
 | Build and Run, export | [PS2Build](https://ps2build.dev/guide/installation) (tested with v2026.11.11) |
 | Running the game on your computer | [PCSX2](https://pcsx2.net/) and a BIOS **dumped from your own console**, with HostFs enabled |
+
+When something is missing the editor says so and offers to install it (all but PCSX2). It shows
+the exact command first and runs nothing until you press **Install**.
 
 No BIOS, Sony SDK material or commercial game content is included or ever will be.
 

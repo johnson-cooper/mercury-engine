@@ -114,7 +114,8 @@ writing the prefab file is not undone by Undo.
 
 ## Testing on the desktop
 
-Play mode compiles `scripts/` with your host C compiler (the one CMake finds) and reloads them
-when a source changes; errors appear in the console. Press Stop and Play again to use new code.
+Play mode compiles `scripts/` with the editor's compiler (TinyCC on Windows and Linux, Apple's
+on macOS; `MERCURY_CC` names another) and reloads them when a source changes; errors appear in
+the console. Press Stop and Play again to use new code.
 The desktop and PS2 compilers differ, so build for PS2 before relying on a change: `int` and
 `float` sizes match, but warnings and undefined behaviour need not.

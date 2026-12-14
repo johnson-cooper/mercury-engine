@@ -6,6 +6,7 @@
 #include <SDL3/SDL_stdinc.h>
 #include <imgui.h>
 
+#include "compiler.hpp"
 #include "editor.hpp"
 
 namespace fs = std::filesystem;
@@ -38,6 +39,29 @@ std::map<std::string, std::string> values(const Editor& e, const Extension& x)
             {"python", python()}};
 }
 
+// An extension's program written in C: compiled with the editor's compiler, then run.
+bool queueC(Editor& e, const Extension& x, const std::string& title, std::vector<std::string> args, std::function<void(bool)> done)
+{
+    const fs::path source = fs::path(std::u8string(args.front().begin(), args.front().end())).lexically_normal();
+    const fs::path inside = source.lexically_relative(x.folder.lexically_normal());
+    // Only what was approved with the extension is compiled.
+    if (inside.empty() || *inside.begin() == "..") throw std::runtime_error("A C program must be in the extension's folder.");
+    const fs::path build = e.doc.project.root / ".build" / "extensions" / x.hash.substr(0, 16) / source.stem();
+    const Compilation job = prepareCompile(Machine::current(), build, {{x.folder, "source"}},
+                                           {"source/" + utf8(fs::path(inside.generic_u8string()))}, {}, utf8(source.stem()), false);
+    if (job.args.empty()) {
+        needTool(e, Dependency::Compiler);
+        return false;
+    }
+    args.front() = utf8(job.output);
+    Editor* editor = &e;
+    const std::string name = x.name + ": " + title;
+    const fs::path folder = x.folder;
+    return e.jobs.add({x.name + ": compile " + utf8(source.filename()), job.args, job.folder, [=](bool built) {
+                           if ((!built || !editor->jobs.add({name, args, folder, done})) && done) done(false);
+                       }});
+}
+
 // Queues one of an extension's programs, if its files are still the approved ones.
 bool queue(Editor& e, Extension& x, const std::string& title, const std::vector<std::string>& run,
            const std::map<std::string, std::string>& fill, std::function<void(bool)> done)
@@ -48,8 +72,12 @@ bool queue(Editor& e, Extension& x, const std::string& title, const std::vector<
         return false;
     }
     try {
-        if (e.jobs.add({x.name + ": " + title, expandCommand(run, fill), x.folder, std::move(done)})) return true;
-        e.log("Too many extension programs are waiting.");
+        std::vector<std::string> args = expandCommand(run, fill);
+        const bool c = args.front().ends_with(".c");
+        if (c ? queueC(e, x, title, std::move(args), std::move(done))
+              : e.jobs.add({x.name + ": " + title, std::move(args), x.folder, std::move(done)}))
+            return true;
+        e.log(x.name + ": " + title + " could not be queued.");
     } catch (const std::exception& error) {
         e.log(x.name + ": " + error.what());
     }

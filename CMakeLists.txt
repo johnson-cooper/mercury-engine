@@ -89,3 +89,12 @@ add_test(NAME core COMMAND p2e_tests)
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
 endif()
+
+# Windows programs take file names and arguments as UTF-8, whatever the system's code page.
+if(WIN32)
+  foreach(program p2cook p2e_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
+    if(TARGET ${program})
+      target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
+    endif()
+  endforeach()
+endif()

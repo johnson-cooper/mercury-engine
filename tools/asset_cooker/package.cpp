@@ -157,6 +157,13 @@ std::vector<std::pair<std::string, fs::path>> findSdkNotices()
         for (std::string folder; std::getline(list, folder, separator);)
             if (!folder.empty()) folders.emplace_back(folder);
     }
+    // Where its installer puts it, for a PATH that predates the install.
+    if (const char* folder = std::getenv("PS2BUILD_INSTALL_DIR")) folders.emplace_back(folder);
+#ifdef _WIN32
+    if (const char* local = std::getenv("LOCALAPPDATA")) folders.push_back(fs::path(local) / "ps2build");
+#else
+    if (const char* home = std::getenv("HOME")) folders.push_back(fs::path(home) / ".local" / "share" / "ps2build");
+#endif
     for (const fs::path& folder : folders) {
         std::error_code ec;
         if (!fs::is_regular_file(folder / "ps2build.exe", ec) && !fs::is_regular_file(folder / "ps2build", ec)) continue;

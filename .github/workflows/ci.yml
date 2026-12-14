@@ -110,10 +110,19 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4 # first: it empties the folder
       - uses: actions/download-artifact@v4
         with:
           pattern: editor-*
           merge-multiple: true
+      # The source of the TinyCC the Windows and Linux archives carry (LGPL-2.1).
+      - name: TinyCC source
+        run: |
+          commit=$(sed -n 's/^set(MERCURY_TINYCC_COMMIT \([0-9a-f]*\)).*/\1/p' editor/tinycc.cmake)
+          test -n "$commit"
+          git init -q tinycc
+          git -C tinycc fetch -q --depth 1 https://github.com/TinyCC/tinycc.git "$commit"
+          git -C tinycc archive --prefix=tinycc/ -o ../mercury-engine-tinycc-source.tar.gz FETCH_HEAD
       # A draft: a person checks it, and the engine license, before publishing.
       - run: gh release create "$GITHUB_REF_NAME" mercury-engine-* --draft --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
         env:

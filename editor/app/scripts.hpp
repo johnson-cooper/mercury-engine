@@ -1,4 +1,4 @@
-// The project's gameplay scripts on the desktop: compiled with the host C
+// The project's gameplay scripts on the desktop: compiled by the editor's C
 // compiler into a library that the preview binds, and where Play mode saves.
 #pragma once
 
@@ -33,20 +33,19 @@ public:
     std::uint32_t count() const { return count_; }
     bool has(const std::string& name) const;
 
+    void retry() { failed_.clear(); } // build again even though the sources are the same
     void unload(); // nothing may still be bound to the table
     void shutdown();
 
 private:
-    bool run(const std::vector<std::string>& args, const Log& log);
     void finish(const Log& log);
 
     Process process_;
     SDL_SharedObject* object_ = nullptr;
     const P2eBehaviour* behaviours_ = nullptr;
     std::uint32_t count_ = 0;
-    std::filesystem::path root_; // of the build in progress
+    std::filesystem::path built_; // the library the compiler is writing
     std::string loaded_, wanted_, failed_, output_;
-    int step_ = 0;
 };
 
 // Save files in a folder, for Play mode. Valid while the object lives.

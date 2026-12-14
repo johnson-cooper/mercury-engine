@@ -192,6 +192,7 @@ void menuBar(Editor& e)
         if (ImGui::MenuItem("Export cooked data (GAME.PAK)")) e.exportPak();
         ImGui::Separator();
         if (ImGui::MenuItem("Set PCSX2 executable...")) showDialog(e, DialogKind::Pcsx2);
+        if (ImGui::MenuItem("Set up tools...")) openSetup(e);
         ImGui::EndMenu();
     }
     bool askLayoutName = false;
@@ -714,7 +715,8 @@ void Editor::setPlaying(bool start)
     if (start && preview.world() && !playing) {
         if (!scripts.ready(doc.project, report)) {
             playPending = !scripts.failed();
-            if (!playPending) log("Play needs the scripts to compile. Fix the errors and press Play again.");
+            if (!playPending && !needTool(*this, Dependency::Compiler))
+                log("Play needs the scripts to compile. Fix the errors and press Play again.");
             return;
         }
         preview.bind(scripts.behaviours(), scripts.count());
@@ -909,7 +911,7 @@ void Editor::followGame()
 
 void Editor::buildAndRun()
 {
-    if (build.busy()) return;
+    if (build.busy() || needTool(*this, Dependency::Ps2Build)) return;
     const auto report = [this](const std::string& line) { log(line); };
     try {
         save(); // the build must match what is on disk
@@ -924,7 +926,7 @@ void Editor::exportDialog(bool iso) { showDialog(*this, iso ? DialogKind::Export
 
 void Editor::exportGame(const fs::path& destination, bool iso)
 {
-    if (!open || build.busy()) return;
+    if (!open || build.busy() || needTool(*this, Dependency::Ps2Build)) return;
     const auto report = [this](const std::string& line) { log(line); };
     try {
         save(); // the build must match what is on disk
@@ -999,6 +1001,11 @@ void Editor::guarded(std::function<void()> action)
 
 void Editor::requestQuit()
 {
+    if (installs.busy()) {
+        log("An install is still running. Let it finish, or cancel it, before closing.");
+        openSetup(*this);
+        return;
+    }
     guarded([this] { quit = true; });
 }
 
@@ -1031,6 +1038,7 @@ void Editor::frame(float dt)
     build.poll([this](const std::string& line) { log(line); });
     if (const auto exported = build.takeExported(); !exported.empty()) runExportHooks(*this, exported);
     jobs.poll([this](const std::string& line) { log(line); });
+    pollInstalls(*this);
     scripts.poll([this](const std::string& line) { log(line); });
     if (playPending && !scripts.building()) {
         playPending = false;
@@ -1038,12 +1046,12 @@ void Editor::frame(float dt)
     }
 
     menuBar(*this);
+    // The welcome window first, so that what is opened over it is on top.
+    if (!open) projectManager(*this);
     helpWindows(*this);
     extensionsWindow(*this);
-    if (!open) {
-        projectManager(*this);
-        return;
-    }
+    setupWindow(*this);
+    if (!open) return;
     shortcuts(*this);
 
     mainToolbar(*this);

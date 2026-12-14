@@ -1,7 +1,7 @@
 // mercury-engine [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
 //            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]
 //            [--frames N]  capture after N frames (of play, with --play)]
-//            [--scene scenes/name.p2scene] [--show about|shortcuts|extensions]
+//            [--scene scenes/name.p2scene] [--show about|shortcuts|extensions|setup]
 // mercury-engine project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
 // mercury-engine project.p2proj --export folder-or-file.iso   build, write the game, exit
@@ -183,6 +183,7 @@ int main(int argc, char** argv)
         return 1;
     }
     p2e::loadLogo(editor);
+    if (!screenshot && !buildOnce) p2e::offerSetup(editor);
     if (projectArg) editor.openProject(projectArg);
     if (sceneArg && editor.open) editor.openScene(sceneArg);
     editor.gameView = game;
@@ -196,6 +197,7 @@ int main(int argc, char** argv)
     editor.showAbout = show && !std::strcmp(show, "about");
     editor.showShortcuts = show && !std::strcmp(show, "shortcuts");
     editor.showExtensions = show && !std::strcmp(show, "extensions");
+    if (show && !std::strcmp(show, "setup")) p2e::openSetup(editor);
     if (tool)
         editor.tool = !std::strcmp(tool, "paint") ? p2e::Tool::Paint
                       : !std::strcmp(tool, "erase") ? p2e::Tool::Erase
@@ -312,6 +314,7 @@ int main(int argc, char** argv)
     }
 
     editor.jobs.shutdown();
+    editor.installs.shutdown();
     editor.endLog();
     editor.build.shutdown();
     editor.scripts.shutdown();

@@ -6,8 +6,8 @@ An extension adds things to the editor without rebuilding it:
 - **importers** for file types the editor does not read, and
 - **after-export steps** that run when a game has been written.
 
-Each one is an ordinary program (a Python script, a compiled tool, anything) that the editor
-runs. It reads and writes files; what it prints appears in the Console. Nothing is loaded into
+Each one is an ordinary program (a C file the editor compiles itself, a script, a tool you
+built, anything) that the editor runs. It reads and writes files; what it prints appears in the Console. Nothing is loaded into
 the editor itself, so a broken extension cannot crash it, and nothing an extension does runs on
 the PlayStation 2. Code for the game belongs in `scripts/` ([GAMEPLAY.md](GAMEPLAY.md)).
 
@@ -47,22 +47,41 @@ Make `extensions/hello/extension.json` in your project:
   "name": "Hello",
   "version": "1.0",
   "commands": [
-    { "title": "Say hello", "run": ["{python}", "-B", "{extension}/hello.py", "{scene}"] }
+    { "title": "Say hello", "run": ["{extension}/hello.c", "{scene}"] }
   ]
 }
 ```
 
-and `extensions/hello/hello.py`:
+and `extensions/hello/hello.c`:
 
-```python
-import sys
-print("Hello from", sys.argv[1])
+```c
+#include <stdio.h>
+
+int main(int argc, char **argv)
+{
+    printf("Hello from %s\n", argc > 1 ? argv[1] : "nowhere");
+    return 0;
+}
 ```
 
 Press **Reload** in the Extensions window, enable it, then choose **Extensions > Say hello**.
 
-`-B` stops Python writing `__pycache__` into the folder, which would count as a change and turn
-the extension off.
+## Programs written in C
+
+When a `run` list starts with a `.c` file of the extension, the editor compiles it with the
+same compiler Play uses and then runs the result, so whoever uses the extension installs
+nothing. It is one `.c` file, with any headers in the extension's folder; what is built goes
+into the project's `.build/`.
+
+On Windows, `main` receives its arguments, and `fopen` takes file names, in the system's code
+page, which cannot express every folder name. The samples' `args.h` shows how to take them as
+UTF-8 instead; copy it into your extension.
+
+## Programs in other languages
+
+Name the interpreter first, such as `["{python}", "-B", "{extension}/tool.py"]`. Whoever uses
+the extension must have it installed. `-B` stops Python writing `__pycache__` into the folder,
+which would count as a change and turn the extension off.
 
 ## `extension.json`
 
@@ -76,7 +95,8 @@ the extension off.
 | `afterExport` | List of command lines, each a list like `run`. |
 
 `run` is a list: the program first, then each argument separately. The program is found on
-`PATH` unless it has a folder; it starts in the extension's folder.
+`PATH` unless it has a folder; it starts in the extension's folder. A program ending in `.c`
+is compiled first (above).
 
 | Placeholder | Becomes |
 |---|---|

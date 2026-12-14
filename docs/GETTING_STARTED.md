@@ -42,18 +42,25 @@ packages listed in its
 
 ## 2. Set up PS2Build
 
-PS2Build compiles your game for the console. Install it as described at
-<https://ps2build.dev/guide/installation>; on Windows:
+PS2Build compiles your game for the console. If it is missing, the editor opens
+**Set up your tools** when it starts (also under **Help**). It shows PS2Build's own install
+command; press **Install** to run it, and follow it in that window or the Console. The download
+is large. Nothing is installed without that press.
+
+To install it yourself instead, follow <https://ps2build.dev/guide/installation>; on Windows:
 
 ```text
 irm https://ps2build.dev/install.ps1 | iex
 ```
 
-Open a new terminal and check that `ps2build version` answers. This engine is tested with
-v2026.11.11. If the editor cannot find it, set `P2E_PS2BUILD` to the full path of `ps2build.exe`.
+This engine is tested with v2026.11.11. If the editor cannot find it, set `P2E_PS2BUILD` to the
+full path of `ps2build.exe`.
 
-If your project has scripts, **Play** also needs a C compiler on your computer and `cmake` on
-`PATH` (Visual Studio Build Tools provide both; `P2E_CMAKE` overrides the CMake used).
+**Scripts** need no setup on Windows: the editor comes with a small C compiler,
+[TinyCC](https://repo.or.cz/tinycc.git), which Play uses. On Linux it also needs your
+distribution's C library headers (`libc6-dev`, `glibc-devel`), and on macOS the editor uses
+Apple's compiler from `xcode-select --install`; the setup window offers either. `MERCURY_CC`
+names another GCC-style compiler to use instead.
 
 ## 3. Set up PCSX2
 

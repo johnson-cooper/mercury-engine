@@ -21,6 +21,7 @@
 #include "play.hpp"
 #include "renderer.hpp"
 #include "scripts.hpp"
+#include "setup.hpp"
 #include "telemetry.hpp"
 
 namespace p2e {
@@ -121,6 +122,15 @@ struct Editor {
     bool showAbout = false, showShortcuts = false, showExtensions = false;
     std::vector<Extension> extensions;
     Jobs jobs; // extension programs, one at a time
+    // "Set up your tools": what was found when last looked, and the installs asked for.
+    struct Tool_ {
+        DependencyStatus status;
+        InstallPlan plan;
+    };
+    std::vector<Tool_> tools;
+    Jobs installs; // apart from jobs: opening a project must not end an install
+    std::vector<std::string> installTail;
+    bool showSetup = false, focusSetup = false, setupAtStartup = true;
     // Starts editor.log, keeping the previous run's, and says if that run did not end.
     void startLog();
     void endLog(); // a clean exit
@@ -181,6 +191,12 @@ private:
 };
 
 void viewMenu(Editor& editor, bool& askLayoutName);
+void openSetup(Editor& editor);
+void offerSetup(Editor& editor); // at startup: opens it if something needed is missing
+// True, with the setup window opened, when the tool is not there.
+bool needTool(Editor& editor, Dependency which);
+void pollInstalls(Editor& editor);
+void setupWindow(Editor& editor);
 void reloadExtensions(Editor& editor);
 void extensionsMenu(Editor& editor);
 void extensionsWindow(Editor& editor);

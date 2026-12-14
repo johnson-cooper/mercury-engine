@@ -43,7 +43,7 @@ real pad.** Emulator results are not hardware results.
 
 Windows, MSVC Release, PS2Build GCC, private PCSX2 instance, software GS, retail memory, NTSC.
 
-- `ctest` 3/3 (core, document, ui); the core test also passes under ASan.
+- `ctest` 4/4 (core, document, ui, compiler); the core test also passes under ASan.
 - PS2 builds (VU1, EE only, profiler off, profiler and memory statistics off): no warnings.
 - Emulator: VU1 layout, 14 scene cases, indexed pictures, playthrough, boot, memory, profiler,
   saves, scripted sample, streaming, disc, MMCE module stack and saves on it.

@@ -12,6 +12,8 @@ bool Jobs::add(Job job)
 void Jobs::line(std::string text, const Log& log)
 {
     if (!text.empty() && text.back() == '\r') text.pop_back();
+    // A progress display redraws its line with carriage returns; keep the last.
+    if (const std::size_t redraw = text.rfind('\r'); redraw != std::string::npos) text.erase(0, redraw + 1);
     if (text.size() > kLine) text.resize(kLine);
     if (lines_ < kLines) log("  " + text);
     else if (lines_ == kLines) log("  (more output not shown)");
@@ -39,6 +41,9 @@ void Jobs::poll(const Log& log)
     const bool finished = process_.poll(pending_, code);
     for (std::size_t end; (end = pending_.find('\n')) != std::string::npos; pending_.erase(0, end + 1))
         line(pending_.substr(0, end), log);
+    if (pending_.size() > kLine) // drop what has been drawn over
+        if (const std::size_t redraw = pending_.rfind('\r', pending_.size() - 2); redraw != std::string::npos)
+            pending_.erase(0, redraw + 1);
     if (pending_.size() > kLine) { // a very long line
         line(pending_, log);
         pending_.clear();

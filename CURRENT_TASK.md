@@ -2,12 +2,14 @@
 
 **Release 0.1.0 (Milestone 10).** No worker task is open; T-013 is merged.
 
+Done: the emulator suite (34/34) and the first push to `main` of
+github.com/johnson-cooper/mercury-engine (authorized by the owner), with Pages and CI passing.
+Then, at the owner's request: the setup window that installs missing tools when asked, and
+TinyCC shipped with the editor instead of requiring CMake, a C compiler or Python.
+
 In order:
-1. Combined emulator suite on the merged tree (includes crash, recovery and a short soak).
-2. Rebuild, unit tests and a commit of the license changes.
-3. Push `ps2game-engine` to `main` of github.com/johnson-cooper/mercury-engine (authorized by
-   the owner), enable GitHub Pages from Actions, fix what CI reports.
-4. Tag `v0.1.0`; check the draft release the workflow makes, write its notes, publish it.
+1. Push that work and see CI pass, above all the Linux build of TinyCC, never run locally.
+2. Tag `v0.1.0`; check the draft release the workflow makes, write its notes, publish it.
 
 Needs the user:
 1. A physical PS2 test: `node tools/hardware/package.mjs`, then its `CHECKLIST.md` (USB, card,

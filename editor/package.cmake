@@ -1,7 +1,7 @@
 # A portable editor folder: `cpack -C Release` in the build directory writes an archive
 # holding the editor, the cooker, the PS2 runtime sources and the licenses. Nothing in
-# it refers to the source tree. PS2Build, CMake, a host C compiler (for Play mode with
-# scripts) and PCSX2 are installed by the user; see docs/GETTING_STARTED.md.
+# it refers to the source tree. PS2Build and PCSX2 are installed by the user (on Linux the
+# C library headers too, and on macOS Apple's compiler); see docs/GETTING_STARTED.md.
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_DESTINATION .)
 set(CMAKE_INSTALL_SYSTEM_RUNTIME_COMPONENT p2e)
 include(InstallRequiredSystemLibraries)
@@ -17,6 +17,10 @@ endif()
 install(TARGETS mercury_editor p2cook RUNTIME DESTINATION . COMPONENT p2e BUNDLE DESTINATION . COMPONENT p2e)
 install(FILES ${PROJECT_SOURCE_DIR}/branding/icon-256.png DESTINATION ${data} RENAME mercury-engine.png COMPONENT p2e)
 install(FILES ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf DESTINATION ${data}/fonts COMPONENT p2e)
+if(NOT APPLE)
+  install(DIRECTORY ${MERCURY_TCC_BUILT}/ DESTINATION tcc USE_SOURCE_PERMISSIONS COMPONENT p2e)
+  install(FILES ${tinycc_SOURCE_DIR}/COPYING DESTINATION licenses RENAME TinyCC-LGPL-2.1.txt COMPONENT p2e)
+endif()
 if(UNIX AND NOT APPLE)
   install(PROGRAMS ${PROJECT_SOURCE_DIR}/editor/linux/install-desktop-entry.sh DESTINATION . COMPONENT p2e)
 endif()

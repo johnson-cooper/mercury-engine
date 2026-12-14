@@ -3,8 +3,8 @@
 Components cover players, hazards, exits and doors without code. For anything else you write a
 small C behaviour. The same file runs in Play and on the console.
 
-Play mode compiles scripts with your computer's C compiler, so you need one, plus CMake
-(Visual Studio Build Tools on Windows; `gcc` or Xcode's tools elsewhere).
+Play mode compiles your scripts for you. On Windows the compiler comes with the editor; on
+Linux and macOS, **Help > Set up tools** says if anything is missing and offers to install it.
 
 ## 1. Write it
 
