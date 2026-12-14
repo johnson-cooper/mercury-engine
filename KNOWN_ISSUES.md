@@ -42,8 +42,19 @@
   that nearly touch.
 - VU1 and GS time are unknown: PCSX2 does not time them. The VU1 program is barely interleaved.
   Its triangle counters are 16 bit (telemetry only). The PCSX2 hardware renderer was not tried.
-- No 3D prefabs: a 3D level is built entity by entity, and the Scene view cannot place
-  entities by clicking on geometry.
+- The Scene view cannot place entities by clicking on geometry.
+- Scripts read fixed pad buttons: there are no named input actions or remapping.
+- Play mode needs a host C compiler for scripted projects, and new script code is picked up only
+  when Play starts again. There is no script debugger on either side.
+- Scripts are trusted native code: nothing bounds their running time, and a bad pointer can
+  crash the editor as well as the game.
+- Moving an entity from a script does not move a static mesh collider; only colliders that
+  cook as moving (mover, keyframes, scripted box) follow.
+- Keyframes animate one entity's transform: no skeletal or blended animation.
+- Updating prefab instances changes the open scene only, and writing the prefab file is not
+  undone by Undo.
+- Saves keep the 64 variables and the scene, not positions or spawned entities. There is one
+  save directory per game, no deletion from the game, and no card in slot 2.
 - Cooking runs on the UI thread; large imports will stall the editor.
 - PNG, BMP and JPEG import have no automated test.
 - Emulator tooling is Windows-only.

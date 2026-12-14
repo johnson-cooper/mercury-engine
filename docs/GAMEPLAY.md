@@ -1,0 +1,119 @@
+# Gameplay programming
+
+Gameplay is written in C99 against [`p2e/game.h`](../runtime/common/include/p2e/game.h). The
+same files run in the editor's Play mode and in the PS2 game. There is no Lua
+([why](research/scripting.md)) and no visual scripting.
+
+The working example is **Lantern Keeper**: in the editor choose **Scripted 2D game (sample)**, or
+
+```text
+p2cook new <folder> <name> gameplay
+```
+
+Its source is [`samples/gameplay/scripts/lantern.c`](../samples/gameplay/scripts/lantern.c).
+
+## A first behaviour
+
+Put a file in the project's `scripts/` folder:
+
+```c
+#include "p2e/game.h"
+
+static void coin_contact(P2eWorld *w, P2eScript *self, int entered)
+{
+    if (!entered) return;
+    p2e_set_var(w, 0, p2e_var(w, 0) + (int32_t)self->param[0]);
+    p2e_play_sound(w, self->ref);
+    p2e_despawn(w, self->entity);
+}
+
+P2E_REGISTER({.name = "coin", .contact = coin_contact});
+```
+
+`P2E_REGISTER` appears once in the whole project, listing every behaviour. In the inspector add a
+**Script** component with behaviour `coin`, up to four numbers (`param`) and at most one
+reference: an entity, a scene or a sound (`ref`). For `contact`, also add a **Trigger** of kind
+**Script only** (the other trigger kinds call `contact` too, besides doing their own job).
+
+Show a variable in any Text component with `{v0}` to `{v63}`.
+
+## Lifecycle
+
+| Callback | Called |
+|---|---|
+| `start` | Once, when the entity is first enabled |
+| `contact` | The player entered (`1`) or left (`0`) the entity's trigger |
+| `update` | Every step, 60 times a second (`dt` is 1/60) |
+| `event` | For each event sent to this entity, or to everyone |
+| `destroy` | When `p2e_despawn` disables the entity |
+
+In a step: `start`, `contact`, `update`, then `event`. Disabled entities are not called.
+Something sent from an `event` handler arrives in the next step. A scene change destroys every
+script without calling `destroy`.
+
+## What scripts can do
+
+- **State**: `self->state` is 64 bytes per scripted entity, zero at scene start and after a
+  spawn. `p2e_var`/`p2e_set_var` are 64 integers that survive scene changes and are saved.
+  Do not keep state in C globals or `static` variables: the editor does not reset them when
+  Play starts again, and a save does not include them.
+- **Input**: `p2e_input` (held buttons and sticks), `p2e_pressed` (went down this step).
+- **Entities**: position, rotation, tags (`p2e_find`), overlap between triggers, the player,
+  checkpoints.
+- **Spawning**: a scene's entities are fixed when it is cooked. Give several disabled entities
+  one tag, then `p2e_spawn(w, p2e_hash("tag"))` enables one and `p2e_despawn` returns it. The
+  hierarchy's **Make a pool of 8** creates them.
+- **Events and timers**: `p2e_send`, `p2e_timer`, `p2e_cancel_timer`.
+- **Scenes**: `p2e_load_scene` with a scene reference. A scene's **Fade** setting fades out and in.
+- **Presentation**: sounds, keyframe animations, sprite sheet clips.
+
+## Limits
+
+| What | Limit | When it is reached |
+|---|---|---|
+| Scripted entities | 256 a scene, one behaviour each | The cook fails |
+| Script state | 64 bytes each | Fixed |
+| Events waiting | 32 | Counted in `dropped_events`; the event is lost |
+| Timers | 32 a scene | Counted in `dropped_events`; a due timer waits for room, it is not lost |
+| Variables | 64 `int32_t` | Out-of-range calls do nothing |
+| Keyframe animations, keys | 128 and 2048 a scene | The cook fails |
+| Save slots | 3 | Out-of-range requests do nothing |
+
+There is no heap. Scripts run on the EE with everything else, so a long loop costs frame rate;
+nothing interrupts it. Entity numbers are only meaningful inside the current scene.
+
+## Saving
+
+`p2e_request_save(w, slot)` stores the variables and the current scene;
+`p2e_request_load(w, slot)` restores the variables and restarts that scene. Positions, script
+state and spawned entities are not saved: derive them from variables in `start`, as the lanterns
+in the sample do. The result comes back as `P2E_EVENT_SAVED` or `P2E_EVENT_NOT_LOADED`.
+
+On PS2 the save goes to the memory card in slot 1; in Play mode to `.build/saves/` in the
+project. Each slot is two files written alternately, so an interrupted write leaves the previous
+save. Save only at deliberate points: a card write stalls the game.
+
+Changing the order of variables or removing a scene breaks existing saves. Renaming the project
+does not; `"id"` in `project.p2proj` names the save data.
+
+## Keyframes
+
+The **Keyframes** component moves an entity relative to where it was placed: offset, rotation and
+scale at times in seconds, linear between keys, optionally looping and starting by itself.
+`p2e_play` restarts it, `p2e_stop` holds it. It cannot be combined with a player, mover or spin.
+This is not skeletal animation.
+
+## Prefabs
+
+Right-click an entity and choose **Save as prefab**; **Add > Prefab** places instances. An instance
+is ordinary entities in the scene, so prefabs cost nothing at run time. **Apply to the prefab and
+its instances** and **Reload instances from the prefab** update them; an instance keeps its name,
+placement, enabled state and script settings. Only instances in the open scene are updated, and
+writing the prefab file is not undone by Undo.
+
+## Testing on the desktop
+
+Play mode compiles `scripts/` with your host C compiler (the one CMake finds) and reloads them
+when a source changes; errors appear in the console. Press Stop and Play again to use new code.
+The desktop and PS2 compilers differ, so build for PS2 before relying on a change: `int` and
+`float` sizes match, but warnings and undefined behaviour need not.

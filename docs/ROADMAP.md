@@ -11,10 +11,10 @@ Status words: done (tested as stated), partial, not started.
 | 4 2D engine | Done in PCSX2 (scripted input) | Hearing it and playing with a pad; hardware |
 | 5 3D engine | Done in PCSX2 (scripted input): glTF, VU1 lighting, fog, culling, clipping, collision, first-person demo | Playing it with a pad; hardware and VU1 timing |
 | 6 Budget tools | Done in PCSX2: budgets, GS inspector, linked warnings, telemetry, benchmarks | Numbers from a console; VU1 and GS time |
-| 7 Gameplay | Started: built-in player, trigger and mover components | Native gameplay API, prefabs, events, saves |
+| 7 Gameplay | Done in PCSX2: native C scripts, events, timers, pools, prefabs, keyframes, fades, memory card saves, sample game | A real card and console; input actions; skeletal animation (later) |
 | 8 Optimisation | Not started | |
 | 9 Export and distribution | Partial: ELF + PAK; USB and card boot in PCSX2 | ISO, editor packages, CI |
 | 10 Production | Not started | |
 
-Milestone 4 uses built-in components; a native gameplay API (user C code) is Milestone 7.
+Built-in components cover common cases; project code uses the [gameplay API](GAMEPLAY.md).
 Palettised textures, planned earlier as a separate step, came with Milestone 6.

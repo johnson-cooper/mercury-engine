@@ -17,7 +17,7 @@ Cost: every edit recooks (decoded assets are cached) and the preview can only sh
 cooked format can express, which is intended.
 
 Related: [contracts](INTERFACE_CONTRACTS.md), [editor](EDITOR_ARCHITECTURE.md),
-[assets](ASSET_PIPELINE.md), [rendering](RENDERING_ARCHITECTURE.md), [build](BUILD_SYSTEM.md).
+[assets](ASSET_PIPELINE.md), [gameplay](GAMEPLAY.md), [rendering](RENDERING_ARCHITECTURE.md), [build](BUILD_SYSTEM.md).
 
 ## Decisions
 
@@ -26,13 +26,16 @@ Related: [contracts](INTERFACE_CONTRACTS.md), [editor](EDITOR_ARCHITECTURE.md),
 | Editor UI | Dear ImGui (docking) + SDL3 | Qt: heavy, licensing and packaging cost. Web/Electron: not a native viewport. GLFW: no native file dialogs or process API | Small static binary, MIT/Zlib. Accessibility is weaker than native toolkits |
 | Editor graphics | OpenGL 3.3 core | bgfx: second shader toolchain for a tiny feature set. Vulkan/Metal: far more code | Runs on Windows, Linux, macOS (deprecated there but supported). Isolated in `GlRenderer`, replaceable |
 | Runtime language | C99 common code; PS2 side C/C++ as measured | C++ everywhere: toolchain and size risk without evidence of need | Compiles with MSVC, PS2Build GCC and LLVM (verified by T-002) |
-| Scene model in runtime | Flat arrays per component, parents before children | Object per component: allocation and cache cost. Full ECS: no need yet | Fixed capacity, one arena, linear passes. No runtime spawning in v1 |
-| Project format | JSON, sidecar `.meta` per asset | Binary project: not mergeable. Central asset table: merge conflicts | One scene file per project in v1 |
+| Scene model in runtime | Flat arrays per component, parents before children | Object per component: allocation and cache cost. Full ECS: no need yet | Fixed capacity, one arena, linear passes |
+| Project format | JSON, sidecar `.meta` per asset | Binary project: not mergeable. Central asset table: merge conflicts | One file per scene |
 | Cooked format | One PAK, offset based, validated once at load | Loose files: more seeks. Raw struct dumps with pointers: unsafe, not portable | Whole PAK resides in EE RAM for now; streaming needs format work |
 | Preview equivalence | Cook then load | Separate editor renderer of the document: two code paths to keep equal | See above |
 | PS2 framework | PS2Build SDK libraries, own backend | Fork Tyra/tyraX: PS2DEV toolchain, large coupled codebases. ps2gl: LGPL, GL emulation layer | More backend work; see [research](REFERENCE_RESEARCH.md) |
+| Gameplay code | C99 scripts linked into the ELF; host library in the editor | Lua: measured 9x slower per object ([numbers](research/scripting.md)). Separate editor logic: would diverge | Play needs a host C compiler; one ELF per set of scripts |
+| Spawning | Entities fixed per scene; pools of disabled ones | Run-time creation: needs allocation and fragmentation handling | Predictable memory; a level must declare its maximum |
+| Prefabs | Copied into the scene by the editor | Run-time instancing: format and loader work with no memory gain yet | Zero run-time cost; instances update only in the open scene |
 | Desktop build | CMake with pinned FetchContent | vcpkg/Conan: extra tool to install | First configure needs network |
 
 ## Not yet designed
 
-Gameplay scripting, physics, audio, tilemaps, streaming, multiple scenes, telemetry.
+Physics beyond character collision, streaming, skeletal animation, visual scripting, input action mapping.

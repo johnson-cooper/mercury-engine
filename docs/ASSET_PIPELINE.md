@@ -40,7 +40,7 @@ limit previews in the editor but cannot be exported.
 Command line:
 
 ```text
-p2cook new <folder> <name> [platformer|firstperson|benchmark]
+p2cook new <folder> <name> [platformer|firstperson|benchmark|gameplay]
 p2cook cook <project.p2proj> <GAME.PAK> [scene]
 p2cook budget <project.p2proj> [scene]      exit code 1 if something cannot fit
 ```

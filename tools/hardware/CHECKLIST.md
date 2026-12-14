@@ -5,9 +5,9 @@ happen on real hardware. Write down failures with a photo of the screen.
 
 ## Set up
 
-`P2E` is the 2D platformer and `P2E3D` the first-person demo (the same `game.elf` beside a
-different `GAME.PAK`). Copy each whole folder to one of the places below (for `P2E3D`, read
-`P2E3D` where the table says `P2E`):
+`P2E` is the 2D platformer, `P2E3D` the first-person demo and `P2EGAME` the scripted sample.
+The first two share one `game.elf`; `P2EGAME` has its own, with its scripts linked in. Copy each
+whole folder to one of the places below (read the folder's name where the table says `P2E`):
 
 | Device | Where | Start |
 |---|---|---|
