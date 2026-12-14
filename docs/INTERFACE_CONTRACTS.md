@@ -87,7 +87,8 @@ the mesh with large triangles split, so it costs the console only a colour strea
 
 Meshes: non-indexed triangle lists in separate position, UV, normal and optional RGBA8
 colour streams, sorted so each batch of `batch_vertex_count` is compact, with one bounding
-sphere per batch at `batch_bounds_offset`.
+sphere per batch at `batch_bounds_offset`. `batch_vertex_count` is a multiple of 12 (triangles,
+and 16-byte aligned colour batches for DMA); the loader rejects anything else.
 
 ## 3D collision and first-person play (shared)
 

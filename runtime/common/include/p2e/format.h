@@ -65,7 +65,8 @@ typedef struct P2ePakEntry {
  * per vertex. The optional colour stream is 4 bytes per vertex (255 is 1.0) and
  * holds baked lighting; `color_offset` 0 means white. `batch_bounds_offset` is one
  * bounding sphere (x,y,z,radius) per run of `batch_vertex_count` vertices, the
- * last run possibly shorter. All offsets are P2E_ALIGN aligned. */
+ * last run possibly shorter. `batch_vertex_count` is a multiple of 12, so every
+ * batch of every stream starts on a quadword. All offsets are P2E_ALIGN aligned. */
 typedef struct P2eMeshHeader {
     uint32_t magic, version, vertex_count, batch_vertex_count;
     uint32_t position_offset, uv_offset, normal_offset, color_offset;

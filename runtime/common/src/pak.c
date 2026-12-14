@@ -58,7 +58,8 @@ static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
     if (size < sizeof *m || m->magic != P2E_MESH_MAGIC) return P2E_ERR_FORMAT;
     if (m->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
     if (m->vertex_count > P2E_MAX_MESH_VERTICES || m->batch_vertex_count > P2E_MAX_BATCH_VERTICES) return P2E_ERR_LIMIT;
-    if (m->vertex_count % 3u || !m->batch_vertex_count || m->batch_vertex_count % 3u) return P2E_ERR_FORMAT;
+    /* Whole triangles, and every batch of every stream (colours too) starts on a quadword. */
+    if (m->vertex_count % 3u || !m->batch_vertex_count || m->batch_vertex_count % 12u) return P2E_ERR_FORMAT;
     if (!finite_floats(m->bounds_center, 3) || !finite_floats(&m->bounds_radius, 1)) return P2E_ERR_FORMAT;
     offsets[0] = m->position_offset;
     offsets[1] = m->uv_offset;
