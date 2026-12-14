@@ -11,4 +11,5 @@ Fetched at configure time; not stored in this repository. License texts are in e
 | [stb](https://github.com/nothings/stb) (`stb_image`, `stb_image_write`) | `21866938` | Public domain or MIT | Cooker, editor |
 
 PS2 runtime libraries come from the installed PS2Build SDK (PS2SDK, AFL-2.0); see
-`docs/BUILD_SYSTEM.md`. No third-party source has been modified.
+`docs/BUILD_SYSTEM.md`. Exported ELFs also embed PS2SDK's `libsd.irx` (AFL-2.0); see
+`docs/LICENSING.md`. No third-party source has been modified.

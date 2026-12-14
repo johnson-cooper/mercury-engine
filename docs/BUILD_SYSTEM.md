@@ -90,8 +90,8 @@ scheduling and optimization on console before changing defaults.
 
 Copy [staged.yaml](../runtime/ps2/staged.yaml) as `<stage>/ps2.yaml`,
 `runtime/common/{include,src}` to `<stage>/common/{include,src}` and
-`runtime/ps2/ee` to `<stage>/ps2/ee`. Do not recursively copy the PS2 build tree.
-Include all `.c`, `.h` and `.vcl` files in those directories. No other
+`runtime/ps2/{ee,iop}` to `<stage>/ps2/{ee,iop}`. Do not recursively copy the PS2 build tree.
+Include all `.c`, `.h`, `.vcl` and `.inc` files in those directories. No other
 source directories are needed. From the repository root after cooking the demo,
 use a fresh stage to prevent stale glob matches.
 
@@ -99,7 +99,7 @@ use a fresh stage to prevent stale glob matches.
 $stage = 'runtime/ps2/build/stage3'
 New-Item -ItemType Directory -Force "$stage/ps2" | Out-Null
 Copy-Item -Recurse -Force runtime/common "$stage/"
-Copy-Item -Recurse -Force runtime/ps2/ee "$stage/ps2/"
+Copy-Item -Recurse -Force runtime/ps2/ee,runtime/ps2/iop "$stage/ps2/"
 Copy-Item -Force runtime/ps2/staged.yaml "$stage/ps2.yaml"
 Push-Location $stage
 ps2build build --toolchain gcc -o build/gcc
@@ -109,7 +109,8 @@ Copy-Item -Force ../demo/GAME.PAK build/gcc/bin/
 Pop-Location
 ```
 
-GCC built three common and three EE C files plus `ps2/ee/inside.vcl`.
+Before the audio backend, GCC built three common and three EE C files plus `ps2/ee/inside.vcl`.
+The template now also builds the `p2audio` IOP module and embeds it with `libsd.irx`.
 The clean stage started with `[1/8] VCL obj/game/ps2/ee/inside.vcl.o`,
 ended with `[8/8] LINK(ee) bin/game.elf` and validated seven entries.
 Run or export `<stage>/build/gcc/bin/{game.elf,GAME.PAK}` together.

@@ -11,6 +11,7 @@ const stage = join(root, 'stage');
 mkdirSync(join(stage, 'ps2'), {recursive: true});
 cpSync('runtime/common', join(stage, 'common'), {recursive: true});
 cpSync('runtime/ps2/ee', join(stage, 'ps2/ee'), {recursive: true});
+cpSync('runtime/ps2/iop', join(stage, 'ps2/iop'), {recursive: true});
 copyFileSync('tests/emulator/replay.c', join(stage, 'ps2/ee/replay.c'));
 const yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8');
 if (!yaml.includes('ldflags: [')) throw new Error('Update replay linker flags for the current template');

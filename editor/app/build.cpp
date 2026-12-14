@@ -27,7 +27,9 @@ void stageSources(const fs::path& from, const fs::path& to)
 {
     if (!fs::is_directory(from)) throw std::runtime_error("Missing runtime sources: " + utf8(from));
     fs::remove_all(to); // drop sources that no longer exist upstream
-    for (const auto& entry : fs::recursive_directory_iterator(from)) {
+    for (auto it = fs::recursive_directory_iterator(from); it != fs::recursive_directory_iterator(); ++it) {
+        const auto& entry = *it;
+        if (entry.is_directory() && entry.path().filename() == "build") it.disable_recursion_pending(); // local outputs
         if (!entry.is_regular_file()) continue;
         const fs::path ext = entry.path().extension();
         if (ext == ".c" || ext == ".h" || ext == ".vsm" || ext == ".vcl" || ext == ".i" || ext == ".inc")
