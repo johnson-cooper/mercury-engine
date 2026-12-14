@@ -1,15 +1,11 @@
 # Current task
 
-**Release 0.1.0 (Milestone 10).** No worker task is open; T-013 is merged.
+**0.1.0 is released** (tag `v0.1.0`, `07abd3f`): Milestone 10 as far as desktop and PCSX2 can
+take it. No task is open. The website deploys from `main`; a `v*` tag makes a draft release.
 
-Done: the emulator suite (34/34) and the first push to `main` of
-github.com/johnson-cooper/mercury-engine (authorized by the owner), with Pages and CI passing.
-Then, at the owner's request: the setup window that installs missing tools when asked, and
-TinyCC shipped with the editor instead of requiring CMake, a C compiler or Python.
-
-In order:
-1. Push that work and see CI pass, above all the Linux build of TinyCC, never run locally.
-2. Tag `v0.1.0`; check the draft release the workflow makes, write its notes, publish it.
+The released Windows ZIP was checked here (Play with scripts, About, Export). The Linux and macOS
+archives have never been run on a desktop. GitHub's `macos-latest` runner was once never
+assigned, so CI uses `macos-15`.
 
 Needs the user:
 1. A physical PS2 test: `node tools/hardware/package.mjs`, then its `CHECKLIST.md` (USB, card,

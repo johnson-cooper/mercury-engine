@@ -1,7 +1,8 @@
 # Development status (2026-12-14)
 
 Milestones 0 and 3 to 10 pass **in PCSX2 and on the desktop only** (with the gaps listed in
-`docs/ROADMAP.md`). Release 0.1.0 is being published as Mercury Engine under MPL 2.0.
+`docs/ROADMAP.md`). [Release 0.1.0](https://github.com/johnson-cooper/mercury-engine/releases/tag/v0.1.0) is
+published as Mercury Engine under MPL 2.0.
 **Nothing has run on a console, and no one has yet listened to the PS2 audio or played with a
 real pad.** Emulator results are not hardware results.
 
@@ -34,9 +35,11 @@ real pad.** Emulator results are not hardware results.
 | Portable editor ZIP (`cpack`) | Run from an unpacked folder on the build machine |
 | Extensions, project migration, editor log and recovery | Tested on desktop by unit tests and scripted editor runs |
 | PS2 crash screen, soak, recovery, benchmark gate | Tested in PCSX2 |
-| Linux | Builds, unit tests, packaged editor played a scripted project under Xvfb (WSL) |
-| macOS | Built by CI only |
-| Website | 20 pages, links checked at build, measured at 320 to 768 px |
+| Bundled compiler (TinyCC) for scripts and C extensions | Tested on Windows, including the released ZIP; Linux by CI only |
+| Setup window (install missing tools) | Windows: PS2Build install run into a scratch folder without the SDK download. Linux and macOS installs never run |
+| Linux | CI builds, tests and plays; before TinyCC, a packaged editor played a scripted project under Xvfb (WSL) |
+| macOS (13.3 or newer, arm64) | Built and unit tested by CI only |
+| Website (GitHub Pages) | 21 pages, links checked at build, measured at 320 to 768 px |
 | Physical hardware | Not tested |
 
 ## Latest check (2026-12-14, Milestone 9)
