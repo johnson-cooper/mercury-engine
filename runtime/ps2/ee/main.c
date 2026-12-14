@@ -114,9 +114,9 @@ int main(int argc, char **argv)
     u64 previous = GetTimerSystemTime(), pending = 0;
     unsigned updates = 0, dropped = 0;
     for (unsigned frame = 0; ; ++frame) {
+        u64 start = GetTimerSystemTime();
         P2eInput input;
         int ready = poll_pad(&input);
-        u64 start = GetTimerSystemTime();
         pending += start - previous;
         previous = start;
         if (pending >= (MAX_STEPS + 1) * STEP_TICKS) {
@@ -134,9 +134,10 @@ int main(int argc, char **argv)
         if (frame % 60 == 0) {
             unsigned us = (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK);
             printf("P2E heartbeat frame=%u updates=%u dropped=%u pad=%d buttons=%04x "
-                   "arena=%u heap=%u textures=%u triangles=%u clipped=%u sprites=%u frame_us=%u\n",
+                   "arena=%u heap=%u textures=%u triangles=%u clipped=%u vu=%u sprites=%u frame_us=%u\n",
                    frame, updates, dropped, ready, (unsigned)input.buttons, (unsigned)used,
-                   heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.sprites, us);
+                   heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.vu_batches,
+                   stats.sprites, us);
         }
     }
 }

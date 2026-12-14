@@ -4,7 +4,7 @@
 #include "p2e/runtime.h"
 
 typedef struct {
-    unsigned textures_bytes, triangles, clipped, sprites;
+    unsigned textures_bytes, triangles, clipped, sprites, vu_batches;
 } RenderStats;
 
 // Single GS owner. The immutable PAK must stay resident until shutdown.

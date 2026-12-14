@@ -1,4 +1,5 @@
 #include "renderer.h"
+#include "vu.h"
 
 #include <math.h>
 #include <string.h>
@@ -137,7 +138,7 @@ const char *renderer_init(const P2ePak *data)
     texture_bytes = (page - TEX_PAGE) * 8192;
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
     finish();
-    return error;
+    return error ? error : vu_init(pak);
 }
 
 static void clear(const uint8_t *color)
@@ -295,6 +296,19 @@ static void mesh(void *ctx, uint32_t index, uint32_t texture, const P2eMat4 *wor
     u32 tint = material(texture, color, 0);
     P2eMat4 mvp;
     p2e_mat4_mul(&mvp, &vp, world);
+    if (vu_inside(index, &mvp)) {
+        finish(); // PATH3 state and previous primitives must precede XGKICK.
+        for (unsigned i = 0; i < h->vertex_count && !error; ) {
+            unsigned n = h->vertex_count - i;
+            if (n > h->batch_vertex_count) n = h->batch_vertex_count;
+            error = vu_batch(&mvp, pos + 4*i, uv + 4*i, n, tint);
+            if (error) return;
+            stats->triangles += n / 3;
+            ++stats->vu_batches;
+            i += n;
+        }
+        return;
+    }
     const float *m = mvp.m;
     for (unsigned i = 0; i < h->vertex_count && !error; i += 3) {
         Vertex v[3];

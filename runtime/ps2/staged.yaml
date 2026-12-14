@@ -3,7 +3,7 @@ project: game
 targets:
   - name: game
     type: ee
-    sources: [ps2/ee/*.c, common/src/*.c]
+    sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c]
     include_dirs: [common/include]
     libs: [graph, dma, pad, debug, m]
     debug: true
