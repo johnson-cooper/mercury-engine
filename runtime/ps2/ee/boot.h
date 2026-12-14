@@ -14,6 +14,8 @@ const char *boot_start(int argc, char **argv);
 const char *boot_open_pak(int *fd);
 // Load SIO2MAN (once) and PADMAN.
 const char *boot_load_pad_modules(void);
+// Once at startup. Reuse MCMAN on card boot. Failure disables saves only.
+int boot_load_card_modules(void);
 // For the error screen and log. Valid even when boot_start failed.
 const char *boot_elf_path(void);
 const char *boot_pak_path(void);

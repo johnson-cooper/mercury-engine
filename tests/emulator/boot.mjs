@@ -6,9 +6,11 @@
 // PCSX2 can only start an ELF from host:, so each test ELF wraps main() to pass
 // the argv[0] a launcher would pass. Everything after that (IOP reset, drivers,
 // device wait, GAME.PAK) is the shipping code. The private INI is restored.
+import {setIni, superblock} from './card.mjs';
+import {stageRuntime} from './stage.mjs';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve } from 'node:path';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { basename, join, resolve } from 'node:path';
 import { EMU_DIR } from '../../tools/emulator/lib.mjs';
 
 const project = process.argv[2];
@@ -16,10 +18,7 @@ if (!project || !existsSync(join(project, 'GAME.PAK')))
   throw new Error('Usage: node tests/emulator/boot.mjs <directory with a cooked platformer GAME.PAK>');
 const root = resolve(mkdtempSync('runtime/ps2/build/boot-'));
 const stage = join(root, 'stage');
-mkdirSync(join(stage, 'ps2'), {recursive: true});
-cpSync('runtime/common', join(stage, 'common'), {recursive: true});
-cpSync('runtime/ps2/ee', join(stage, 'ps2/ee'), {recursive: true});
-cpSync('runtime/ps2/iop', join(stage, 'ps2/iop'), {recursive: true});
+stageRuntime(stage, project);
 const template = readFileSync('runtime/ps2/staged.yaml', 'utf8');
 if (!template.includes('ldflags: [')) throw new Error('Update the linker flags for the current template');
 writeFileSync(join(stage, 'ps2.yaml'), template.replace('ldflags: [', 'ldflags: ["-Wl,--wrap=main", '));
@@ -100,33 +99,8 @@ function fatImage(path, files) {
   writeFileSync(path, image);
 }
 
-function setIni(text, section, key, value) {
-  const lines = text.split(/\r?\n/);
-  let start = lines.indexOf(`[${section}]`);
-  if (start < 0) { lines.push('', `[${section}]`); start = lines.length - 1; }
-  for (let i = start + 1; i < lines.length && !lines[i].startsWith('['); i++) {
-    if (lines[i].split('=')[0].trim() === key) { lines[i] = `${key} = ${value}`; return lines.join('\n'); }
-  }
-  lines.splice(start + 1, 0, `${key} = ${value}`);
-  return lines.join('\n');
-}
-
-/** A folder card is unformatted until it has a superblock. Standard 8 MB card values. */
-function superblock() {
-  const s = Buffer.alloc(0x2000);
-  s.write('Sony PS2 Memory Card Format 1.2.0.0', 0);
-  [[0x28, 512], [0x2a, 2], [0x2c, 16], [0x2e, 0xff00]].forEach(([at, v]) => s.writeUInt16LE(v, at));
-  [[0x30, 8192], [0x34, 41], [0x38, 8135], [0x40, 1023], [0x44, 1022], [0x50, 8]]
-    .forEach(([at, v]) => s.writeUInt32LE(v, at));
-  s.fill(0xff, 0xd0, 0x150);
-  s.writeUInt8(2, 0x150);
-  s.writeUInt8(0x2b, 0x151);
-  return s;
-}
-
 const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {stdio: ['ignore', 2, 2]});
 const ini = join(EMU_DIR, 'pcsx2/inis/PCSX2.ini');
-const card = join(EMU_DIR, 'pcsx2/memcards/p2e-boot.ps2');
 const log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
 const original = readFileSync(ini, 'utf8');
 const pak = readFileSync(join(project, 'GAME.PAK'));
@@ -144,6 +118,7 @@ const cases = [
   ['memory card without GAME.PAK', mc, 'no pak', '--error', /^Cannot open GAME\.PAK$/],
 ];
 let failed = 0;
+const card = mkdtempSync(join(EMU_DIR, 'pcsx2/memcards/p2e-boot-'));
 try {
   for (const [name, elf, contents, mode, message] of cases) {
     const isUsb = elf === usb;
@@ -151,8 +126,9 @@ try {
     rmSync(card, {recursive: true, force: true});
     mkdirSync(join(card, CARD_DIRECTORY), {recursive: true});
     writeFileSync(join(card, '_pcsx2_superblock'), superblock());
-    let settings = setIni(original, 'MemoryCards', 'Slot1_Enable', 'true');
-    settings = setIni(settings, 'MemoryCards', 'Slot1_Filename', 'p2e-boot.ps2');
+    let settings = setIni(original, 'Folders', 'MemoryCards', 'memcards');
+    settings = setIni(settings, 'MemoryCards', 'Slot1_Enable', 'true');
+    settings = setIni(settings, 'MemoryCards', 'Slot1_Filename', basename(card));
     // Also detaches any USB image the source install's settings name.
     settings = setIni(settings, 'USB1', 'Type', isUsb && contents !== 'none' ? 'Msd' : 'None');
     if (!isUsb) {
@@ -170,6 +146,7 @@ try {
     try {
       execFileSync('node', ['tests/emulator/heartbeat.mjs', mode], {stdio: ['ignore', 2, 2]});
       const text = readFileSync(log, 'utf8');
+      if (text.includes('P2E card service unavailable')) throw new Error('Save service failed to start');
       for (const line of text.match(/P2E (boot|ready|mem|ERROR) .*/g)?.slice(0, 3) ?? []) console.log(line.trim());
       if (message) {
         const reason = text.match(/P2E ERROR (.+)/)[1].trim();

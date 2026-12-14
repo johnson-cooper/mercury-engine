@@ -1,4 +1,5 @@
 // Build a separate replay ELF and a same-scene restart variant. Never launch PCSX2 here.
+import {stageRuntime} from './stage.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -8,10 +9,7 @@ if (!cook || !project || !elf)
   throw new Error('Usage: node tests/emulator/platformer.mjs <p2cook> <fresh platformer directory> <game.elf>');
 const root = mkdtempSync('runtime/ps2/build/replay-');
 const stage = join(root, 'stage');
-mkdirSync(join(stage, 'ps2'), {recursive: true});
-cpSync('runtime/common', join(stage, 'common'), {recursive: true});
-cpSync('runtime/ps2/ee', join(stage, 'ps2/ee'), {recursive: true});
-cpSync('runtime/ps2/iop', join(stage, 'ps2/iop'), {recursive: true});
+stageRuntime(stage, project);
 copyFileSync('tests/emulator/replay.c', join(stage, 'ps2/ee/replay.c'));
 const yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8');
 if (!yaml.includes('ldflags: [')) throw new Error('Update replay linker flags for the current template');

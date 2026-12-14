@@ -1,11 +1,11 @@
-# Copy beside common/ and ps2/ in a fresh staging directory.
+# Copy beside common/, ps2/ and scripts/ in a fresh staging directory.
 project: game
 targets:
   - name: game
     type: ee
-    sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c]
+    sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c, scripts/*.c]
     include_dirs: [common/include]
-    libs: [graph, dma, pad, debug, patches, m]
+    libs: [graph, dma, pad, mc, debug, patches, m]
     embed_irx: [libsd, p2audio, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd]
     debug: true
     ldflags: ["-Wl,--defsym=_heap_size=524288"]

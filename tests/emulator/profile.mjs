@@ -1,7 +1,8 @@
 // Usage: node tests/emulator/profile.mjs <cooked platformer directory>
+import {stageRuntime} from './stage.mjs';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
+import {copyFileSync, existsSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {EMU_DIR} from '../../tools/emulator/lib.mjs';
@@ -17,9 +18,7 @@ const template = readFileSync('runtime/ps2/staged.yaml', 'utf8').replace('ldflag
 const costs = [];
 for (const enabled of [1, 0]) {
   const dir = join(root, enabled ? 'on' : 'off');
-  mkdirSync(join(dir, 'ps2'), {recursive: true});
-  cpSync('runtime/common', join(dir, 'common'), {recursive: true});
-  for (const sub of ['ee', 'iop']) cpSync('runtime/ps2/' + sub, join(dir, 'ps2', sub), {recursive: true});
+  stageRuntime(dir, project);
   copyFileSync('tests/emulator/profile.c', join(dir, 'ps2/ee/probe.c'));
   writeFileSync(join(dir, 'ps2.yaml'), template.replace('debug: true', 'debug: true\n    defines: [P2E_PROFILE=' + enabled + ']'));
   execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: dir, stdio: ['ignore', 2, 2]});

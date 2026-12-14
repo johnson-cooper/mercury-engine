@@ -24,7 +24,7 @@ typedef enum { RESIDENT, USB, CARD } Device;
 static Device device;
 static const char *elf_argument = "(no launch path)";
 static char elf_path[PATH_BYTES], pak_path[PATH_BYTES] = "GAME.PAK";
-static int sio2_loaded;
+static int sio2_loaded, mcman_loaded;
 
 static Device classify(const char *path)
 {
@@ -92,11 +92,22 @@ static int load_sio2(void)
     return sio2_loaded;
 }
 
+static int load_mcman(void)
+{
+    if (!mcman_loaded && load_sio2() && SifLoadModule("rom0:MCMAN", 0, NULL) >= 0)
+        mcman_loaded = 1;
+    return mcman_loaded;
+}
+
+int boot_load_card_modules(void)
+{
+    return load_mcman() && SifLoadModule("rom0:MCSERV", 0, NULL) >= 0;
+}
+
 static const char *load_storage(void)
 {
     if (device == CARD) {
-        if (!load_sio2() || SifLoadModule("rom0:MCMAN", 0, NULL) < 0)
-            return "Cannot load the memory card drivers";
+        if (!load_mcman()) return "Cannot load the memory card drivers";
         return NULL;
     }
     // The ROM loader rejects loading from EE memory without this IOP RAM patch.

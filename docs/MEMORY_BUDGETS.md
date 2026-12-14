@@ -153,6 +153,23 @@ in both dimensions using the page shapes in `p2e/format.h`.
 One T4 palette occupies a single 256-byte block even though its 16 entries
 contain only 64 bytes. One through 32 blocks cost one 8 KiB page.
 
+## Native gameplay and card storage
+
+One persistent `P2eGame` holds the 64 variables, pending action, slot, status
+and cooldown. Per-scene script and animation storage comes from the existing
+256 KiB arena. The card driver reserves one aligned 288-byte transfer buffer,
+one 64-byte directory record and one 964-byte browser header. The 648-byte
+crystal model is constant data. SDK RPC buffers and alignment are additional.
+Card files each fit in one 1 KiB cluster. For a new directory, the driver
+checks for at least six free clusters for the first save, both browser files
+and directory records. The root directory may need to grow as well.
+
+On 2026-12-14 in private PCSX2, the scripted Crystal Run 2 fixture reported
+a 10,422,724-byte EE image, 4,912-byte PAK and 256-byte arena use. The heap
+break held at 5,692 / 524,288 bytes through the first save and frame 120.
+Stack paint showed 4,896 / 131,072 bytes used after saving. These samples
+include the SDK and profiling. They do not measure peak IOP usage.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
