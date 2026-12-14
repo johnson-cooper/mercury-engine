@@ -2,6 +2,7 @@
 #include <map>
 #include <cstdio>
 #include <filesystem>
+#include <fstream>
 #include <string>
 
 #include "package.hpp"
@@ -191,6 +192,37 @@ static void prefabs(const fs::path& dir)
     CHECK(refused);
 }
 
+// A format 1 project is upgraded on open, once, keeping the old file.
+static void migration(const fs::path& dir)
+{
+    p2e::createProject(dir, "Old Game");
+    const std::string old = "{\"format\":\"p2proj\",\"version\":1,\"name\":\"Old Game\",\"startupScene\":\"scenes/main.p2scene\"}";
+    std::ofstream(dir / "project.p2proj", std::ios::binary | std::ios::trunc) << old;
+
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    CHECK(!d.notice.empty() && d.project.formatVersion == p2e::kProjectVersion);
+    CHECK(d.project.gameId == "Old Game"); // what format 1 named the saves after
+    std::ifstream backup(dir / "project.p2proj.v1.bak", std::ios::binary);
+    CHECK(std::string(std::istreambuf_iterator<char>(backup), {}) == old);
+    const p2e::Project loaded = p2e::loadProject(dir / "project.p2proj");
+    CHECK(loaded.formatVersion == 2 && loaded.gameId == "Old Game" && loaded.name == "Old Game");
+
+    d.open(dir / "project.p2proj");
+    CHECK(d.notice.empty());
+
+    std::ofstream(dir / "project.p2proj", std::ios::binary | std::ios::trunc)
+        << "{\"format\":\"p2proj\",\"version\":99,\"name\":\"Later\"}";
+    std::string said;
+    try {
+        d.open(dir / "project.p2proj");
+    } catch (const std::exception& error) {
+        said = error.what();
+    }
+    CHECK(said.find("newer Mercury Engine") != std::string::npos);
+    CHECK(d.project.name == "Old Game"); // the open document is left alone
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -241,6 +273,7 @@ int main()
     fs::remove_all(dir);
     scenes(dir);
     prefabs(dir / "prefabs");
+    migration(dir / "migration");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

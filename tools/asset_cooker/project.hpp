@@ -233,7 +233,10 @@ struct BudgetProfile {
 // A preset by name; "custom" and unknown names give the balanced values.
 BudgetProfile budgetPreset(const std::string& name);
 
+constexpr int kProjectVersion = 2; // 2: every project has an explicit save-data id
+
 struct Project {
+    int formatVersion = kProjectVersion; // of the file it was loaded from
     BudgetProfile budget;
     std::filesystem::path root;
     std::string name = "Untitled";
@@ -264,6 +267,9 @@ void saveScene(const Project& project, const Scene& scene, const std::string& pa
 Scene loadScene(const Project& project, const std::string& path = {});
 void saveProject(const Project& project);
 Project loadProject(const std::filesystem::path& projectFile);
+// Rewrites an older project file in the current format, after copying it to
+// project.p2proj.v<N>.bak. Returns what was done, or an empty string.
+std::string migrateProject(Project& project);
 // Creates a folder with project.p2proj and a starter scene (camera, cube, sprite).
 Project createProject(const std::filesystem::path& folder, const std::string& name);
 // A playable two-level 2D platformer with generated art and sound.

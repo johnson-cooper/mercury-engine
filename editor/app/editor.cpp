@@ -199,6 +199,10 @@ void menuBar(Editor& e)
         viewMenu(e, askLayoutName);
         ImGui::EndMenu();
     }
+    if (ImGui::BeginMenu("Help")) {
+        helpMenu(e);
+        ImGui::EndMenu();
+    }
     if (e.open) {
         ImGui::Separator();
         ImGui::TextDisabled("%s", e.doc.project.name.c_str());
@@ -234,6 +238,13 @@ void projectManager(Editor& e)
     ImGui::SetNextWindowPos(view->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(ImVec2(ImGui::GetFontSize() * 36, 0), ImGuiCond_Appearing);
     ImGui::Begin("Projects", nullptr, ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse);
+    drawLogo(e, ImGui::GetFontSize() * 4);
+    ImGui::SameLine();
+    ImGui::BeginGroup();
+    ImGui::Dummy(ImVec2(0, ImGui::GetFontSize() * 0.6f));
+    ImGui::TextUnformatted("Mercury Engine");
+    ImGui::TextDisabled("Make PlayStation 2 games on your computer.");
+    ImGui::EndGroup();
     ImGui::SeparatorText("New project");
     ImGui::InputText("Name", &name);
     ImGui::InputText("Folder", &folder);
@@ -574,6 +585,28 @@ void Editor::log(const std::string& line)
     console.push_back(line);
     if (console.size() > 500) console.erase(console.begin());
     SDL_Log("%s", line.c_str());
+    if (logFile) logFile << line << std::endl; // flushed: it must survive a crash
+}
+
+void Editor::startLog()
+{
+    if (prefDir.empty()) return;
+    std::error_code ec;
+    const bool unclean = fs::exists(prefDir / "running", ec);
+    fs::rename(prefDir / "editor.log", prefDir / "editor.previous.log", ec);
+    logFile.open(prefDir / "editor.log", std::ios::binary | std::ios::trunc);
+    std::ofstream(prefDir / "running") << "1";
+    log("Mercury Engine " MERCURY_VERSION " (" MERCURY_COMMIT ") on " + std::string(SDL_GetPlatform()));
+    if (unclean)
+        log("warning: the editor did not close normally last time. Its log is editor.previous.log; "
+            "opening the project offers any autosave.");
+}
+
+void Editor::endLog()
+{
+    if (prefDir.empty()) return;
+    std::error_code ec;
+    fs::remove(prefDir / "running", ec);
 }
 
 void Editor::loadRecent()
@@ -610,6 +643,7 @@ void Editor::openProject(const fs::path& file)
         for (const auto& p : recent) text += utf8(p) + "\n";
         if (!prefDir.empty()) writeFileAtomic(prefDir / "recent.txt", text);
         log("Opened " + utf8(full));
+        if (!doc.notice.empty()) log(doc.notice);
     } catch (const std::exception& error) {
         log(error.what());
     }
@@ -685,6 +719,13 @@ void Editor::setPlaying(bool start)
         }
         preview.bind(scripts.behaviours(), scripts.count());
         preview.game() = {};
+        // Scripts are native code: a fault in one takes the editor down with it.
+        try {
+            doc.commit();
+            doc.autosave();
+        } catch (const std::exception& error) {
+            log(error.what());
+        }
         if (const std::string error = preview.rebuild(doc, cache); !error.empty()) {
             log(error);
             return;
@@ -985,6 +1026,7 @@ void Editor::frame(float dt)
     }
 
     menuBar(*this);
+    helpWindows(*this);
     if (!open) {
         projectManager(*this);
         return;

@@ -21,6 +21,7 @@ public:
 
     Project project;
     Scene scene;
+    std::string notice; // what opening the project changed, if anything
     std::string scenePath; // of `scene`, relative to the project root
 
     // Call after mutating `scene`; commit() later turns the changes into one undo step.

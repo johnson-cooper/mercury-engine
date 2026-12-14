@@ -14,6 +14,7 @@ void Document::open(const fs::path& projectFile)
 {
     Project loaded = loadProject(projectFile);
     Scene loadedScene = loadScene(loaded); // load both before changing state
+    notice = migrateProject(loaded);
     project = std::move(loaded);
     adopt(std::move(loadedScene), project.startupScene);
 }

@@ -56,6 +56,7 @@ add_executable(mercury_editor
   app/build.cpp
   app/chrome.cpp
   app/editor.cpp
+  app/help.cpp
   app/inspector.cpp
   app/layout.cpp
   app/play.cpp

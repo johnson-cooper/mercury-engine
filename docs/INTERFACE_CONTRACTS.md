@@ -152,6 +152,14 @@ reserved for built-in procedural assets: 1 cube mesh, 2 checker texture, 3 badge
 4 font (8x8 cells, ASCII 32 to 95, 16 per row).
 The PAK keeps the ID in its entry table; runtime references are entry indices.
 
+## Project files and migration
+
+`project.p2proj` is format 2; `.p2scene` and `.p2prefab` are format 1. Format 2 guarantees a
+stable `id`, which names save data. Format 1 is still read (its `id` defaults to the project
+name, which is what it named saves after). Opening a format 1 project in the editor rewrites it
+after copying it to `project.p2proj.v1.bak`; `p2cook` never writes the project. A file from a
+newer format is refused with a message that says so.
+
 ## Build and export
 
 An export is a directory containing the ELF and `GAME.PAK`. The runtime reads `GAME.PAK`

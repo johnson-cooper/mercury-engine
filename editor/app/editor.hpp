@@ -2,6 +2,7 @@
 #pragma once
 
 #include <filesystem>
+#include <fstream>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -113,6 +114,12 @@ struct Editor {
     std::vector<std::string> console;
     std::vector<std::filesystem::path> recent;
     std::filesystem::path prefDir;
+    std::ofstream logFile; // prefDir/editor.log
+    unsigned logo = 0;     // texture, 0 if the image is missing
+    bool showAbout = false, showShortcuts = false;
+    // Starts editor.log, keeping the previous run's, and says if that run did not end.
+    void startLog();
+    void endLog(); // a clean exit
 
     // File dialog results arrive on another thread.
     std::mutex dialogMutex;
@@ -169,6 +176,10 @@ private:
 };
 
 void viewMenu(Editor& editor, bool& askLayoutName);
+void helpMenu(Editor& editor);
+void helpWindows(Editor& editor);
+void loadLogo(Editor& editor); // after the GL context exists
+void drawLogo(const Editor& editor, float size);
 void layoutNamePopup(Editor& editor, bool open);
 void mainToolbar(Editor& editor);
 void statusBar(Editor& editor);

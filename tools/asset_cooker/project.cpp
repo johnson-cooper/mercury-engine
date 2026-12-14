@@ -21,7 +21,7 @@ constexpr int kVersion = 1;
 
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
-json parse(const std::string& text, const char* format)
+json parse(const std::string& text, const char* format, int newest)
 {
     json j;
     try {
@@ -30,7 +30,11 @@ json parse(const std::string& text, const char* format)
         fail(std::string("Not valid JSON: ") + e.what());
     }
     if (!j.is_object() || j.value("format", "") != format) fail(std::string("Not a ") + format + " file.");
-    if (j.value("version", 0) != kVersion) fail(std::string("Unsupported ") + format + " version.");
+    const int version = j.contains("version") && j["version"].is_number_integer() ? j["version"].get<int>() : 0;
+    if (version > newest)
+        fail(std::string("This ") + format + " file was saved by a newer Mercury Engine (format " + std::to_string(version) +
+             "); this one reads up to " + std::to_string(newest) + ".");
+    if (version < 1) fail(std::string("Unsupported ") + format + " version.");
     return j;
 }
 
@@ -463,7 +467,7 @@ std::string sceneToJson(const Scene& scene)
 
 Scene sceneFromJson(const std::string& text)
 {
-    const json j = parse(text, "p2scene");
+    const json j = parse(text, "p2scene", kVersion);
     Scene scene;
     try {
         scene.name = j.value("name", scene.name);
@@ -576,10 +580,22 @@ void saveProject(const Project& project)
                          {"meshTriangles", b.meshTriangles}, {"textureBinds", b.textureBinds},
                          {"transparentMeshes", b.transparentMeshes}, {"overdraw", b.overdraw}, {"textureKiB", b.textureKiB},
                          {"soundKiB", b.soundKiB}, {"pakKiB", b.pakKiB}, {"eeReserveKiB", b.eeReserveKiB}};
-    json j = {{"format", "p2proj"}, {"version", kVersion}, {"name", project.name}, {"startupScene", project.startupScene},
+    json j = {{"format", "p2proj"}, {"version", kProjectVersion}, {"name", project.name}, {"startupScene", project.startupScene},
               {"budget", budget}};
     if (!project.gameId.empty()) j["id"] = project.gameId;
     writeFileAtomic(project.root / "project.p2proj", j.dump(2) + "\n");
+}
+
+std::string migrateProject(Project& project)
+{
+    if (project.formatVersion >= kProjectVersion) return {};
+    const std::string from = std::to_string(project.formatVersion);
+    const fs::path backup = project.root / ("project.p2proj.v" + from + ".bak");
+    if (!fs::exists(backup)) writeFileAtomic(backup, readFile(project.root / "project.p2proj"));
+    saveProject(project);
+    project.formatVersion = kProjectVersion;
+    return "Updated the project from format " + from + " to " + std::to_string(kProjectVersion) + "; the old file is " +
+           backup.filename().string() + ".";
 }
 
 BudgetProfile budgetPreset(const std::string& name)
@@ -696,11 +712,15 @@ Id Project::importAsset(const fs::path& source)
 
 Project loadProject(const fs::path& projectFile)
 {
-    const json j = parse(readFile(projectFile), "p2proj");
+    const json j = parse(readFile(projectFile), "p2proj", kProjectVersion);
     Project p;
     p.root = fs::absolute(projectFile).parent_path();
     p.name = j.value("name", p.name);
     p.gameId = j.value("id", p.gameId);
+    p.formatVersion = j.at("version").get<int>();
+    // Format 1 named the save data after the project when it had no id. Keeping
+    // that name as the id keeps old saves through a rename.
+    if (p.formatVersion < 2 && p.gameId.empty()) p.gameId = p.name;
     p.startupScene = j.value("startupScene", p.startupScene);
     if (j.contains("budget")) {
         const json& b = j.at("budget");

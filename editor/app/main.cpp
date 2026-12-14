@@ -1,7 +1,7 @@
 // mercury-engine [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
 //            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]
 //            [--frames N]  capture after N frames (of play, with --play)]
-//            [--scene scenes/name.p2scene]
+//            [--scene scenes/name.p2scene] [--show about|shortcuts]
 // mercury-engine project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
 // mercury-engine project.p2proj --export folder-or-file.iso   build, write the game, exit
@@ -20,6 +20,7 @@
 #include <SDL3/SDL_opengl.h>
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
+#include <imgui_internal.h>
 #include <imgui_impl_sdl3.h>
 
 #include <ImGuizmo.h>
@@ -77,6 +78,7 @@ int main(int argc, char** argv)
     const char* tab = nullptr;
     const char* reportArg = nullptr;
     const char* sceneArg = nullptr;
+    const char* show = nullptr;
     bool game = false, play = false, buildOnce = false, saveAfter = false;
     const char* tool = nullptr;
     const char* themeArg = nullptr;
@@ -101,6 +103,7 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--undo") && i + 1 < argc) undo = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) capture = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--scene") && i + 1 < argc) sceneArg = argv[++i];
+        else if (!std::strcmp(argv[i], "--show") && i + 1 < argc) show = argv[++i];
         else if (!std::strcmp(argv[i], "--drag") && i + 1 < argc) {
             std::array<float, 4> d{};
             if (std::sscanf(argv[++i], "%f,%f,%f,%f", &d[0], &d[1], &d[2], &d[3]) == 4) drags.push_back(d);
@@ -154,6 +157,7 @@ int main(int argc, char** argv)
         const auto ini = (editor.prefDir / "layout.ini").u8string();
         iniPath.assign(ini.begin(), ini.end());
         io.IniFilename = iniPath.c_str();
+        editor.startLog();
         editor.loadRecent();
         editor.ui = p2e::loadUiSettings(editor.prefDir);
     }
@@ -165,6 +169,7 @@ int main(int argc, char** argv)
         SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Mercury Engine", "Could not initialise the renderer.", window);
         return 1;
     }
+    p2e::loadLogo(editor);
     if (projectArg) editor.openProject(projectArg);
     if (sceneArg && editor.open) editor.openScene(sceneArg);
     editor.gameView = game;
@@ -174,6 +179,8 @@ int main(int argc, char** argv)
         for (const auto& e : editor.doc.scene.entities)
             if (e.name == select) editor.selected = e.id;
     if (screenshot || buildOnce) editor.askRecover = false;
+    editor.showAbout = show && !std::strcmp(show, "about");
+    editor.showShortcuts = show && !std::strcmp(show, "shortcuts");
     if (tool)
         editor.tool = !std::strcmp(tool, "paint") ? p2e::Tool::Paint
                       : !std::strcmp(tool, "erase") ? p2e::Tool::Erase
@@ -230,7 +237,22 @@ int main(int argc, char** argv)
         if (screenshot) gesturesDone = dragEvents(drags, frames);
         ImGui::NewFrame();
         ImGuizmo::BeginFrame();
-        editor.frame(dt);
+        // An error in one frame must not take unsaved work with it.
+        ImGuiErrorRecoveryState state;
+        ImGui::ErrorRecoveryStoreState(&state);
+        try {
+            editor.frame(dt);
+        } catch (const std::exception& error) {
+            ImGui::ErrorRecoveryTryToRecoverState(&state);
+            editor.log(std::string("Internal error: ") + error.what());
+            if (editor.open) {
+                try {
+                    editor.doc.autosave();
+                } catch (const std::exception& failed) {
+                    editor.log(failed.what());
+                }
+            }
+        }
         if (play && frames == 1 && !playAsked) {
             playAsked = true;
             editor.setPlaying(true);
@@ -274,6 +296,7 @@ int main(int argc, char** argv)
         SDL_GL_SwapWindow(window);
     }
 
+    editor.endLog();
     editor.build.shutdown();
     editor.scripts.shutdown();
     editor.play.shutdown();
