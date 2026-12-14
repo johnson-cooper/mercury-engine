@@ -56,6 +56,9 @@ static void fatal(const char *reason)
 // Loads what the scene needs and starts it: group, world, textures.
 static void start_scene(P2eWorld *world, P2ePak *pak, uint32_t scene)
 {
+    uint32_t offset, size;
+    p2e_pak_scene_group(pak, scene, &offset, &size);
+    if (size && (offset != pak->group_offset || size != pak->group_size)) audio_flush();
     const char *error = loader_scene(pak, scene);
     if (error) fatal(error);
     P2eResult result = p2e_world_init(world, pak, scene, arena, sizeof arena);
@@ -124,7 +127,8 @@ int main(int argc, char **argv)
     error = renderer_init();
     if (error) fatal(error);
     load_textures(&pak, scene);
-    error = audio_init(&pak);
+    const char *path = boot_pak_full_path();
+    error = audio_init(&pak, path ? path : boot_pak_path());
     if (error) fatal(error);
     const P2eStorage *storage = card_init(pak.header);
     audio_scene(&world);
@@ -218,6 +222,12 @@ int main(int argc, char **argv)
                    frame, updates, dropped, ready, (unsigned)input.buttons, (unsigned)used,
                    heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.vu_batches,
                    stats.sprites, micros(end - start));
+            AudioStatus audio;
+            if (audio_status(&audio) && audio.starts)
+                printf("P2E audio frame=%u scene=%u starts=%u played=%u loops=%u underruns=%u "
+                       "read_errors=%u iop_free=%u\n",
+                       frame, (unsigned)scene, audio.starts, audio.played, audio.loops,
+                       audio.underruns, audio.read_errors, audio.iop_free);
             error = memory_report(&buffers);
             if (error) fatal(error);
         }

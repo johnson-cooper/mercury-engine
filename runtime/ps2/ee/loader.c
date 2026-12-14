@@ -1,4 +1,5 @@
 #include "loader.h"
+#include "audio.h"
 #include "boot.h"
 
 #include <stdio.h>
@@ -7,7 +8,7 @@
 #include <kernel.h>
 #include <timer.h>
 
-// Read in bounded chunks.
+// The stream gets the device between chunks.
 enum { CHUNK = 32 * 1024 };
 
 static unsigned char data[P2E_MAX_PAK_BYTES] ALIGNED(64);
@@ -18,20 +19,26 @@ static char message[160];
 static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t *length)
 {
     int fd;
+    audio_lock(1);
     const char *error = boot_open_pak(&fd);
     off_t end = error ? -1 : lseek(fd, 0, SEEK_END);
     if (!error && (end < 0 || (uint64_t)end > P2E_MAX_FILE_BYTES ||
                    lseek(fd, offset, SEEK_SET) != (off_t)offset))
         error = "Unreadable or oversized GAME.PAK";
+    audio_lock(0);
     uint32_t done = 0;
     while (!error && done < size) {
         uint32_t bytes = size - done > CHUNK ? CHUNK : size - done;
+        audio_lock(1);
         ssize_t n = read(fd, (unsigned char *)to + done, bytes);
+        audio_lock(0);
         if (n <= 0) error = "Incomplete GAME.PAK read";
         else done += n;
     }
     if (end >= 0) {
+        audio_lock(1);
         if (close(fd) < 0 && !error) error = "Incomplete GAME.PAK read";
+        audio_lock(0);
     }
     if (length) *length = end < 0 ? 0 : (uint32_t)end;
     return error;

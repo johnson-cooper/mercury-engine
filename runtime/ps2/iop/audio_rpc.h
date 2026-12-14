@@ -4,9 +4,20 @@
 // Shared by both processors. RPC numbers >= SAMPLE_BASE are SPU2 byte
 // destinations for an upload. The payload is the ADPCM itself.
 enum {
-    AUDIO_RPC = 0x50325344, AUDIO_PLAY = 1, AUDIO_FREE = 2,
-    SAMPLE_BASE = 0x10000, SAMPLE_END = 0x1c0000, UPLOAD_BYTES = 16384,
-    EFFECT_VOICES = 16
+    AUDIO_RPC = 0x50325344,
+    AUDIO_PLAY = 1,   // Playback
+    AUDIO_STATUS = 2, // nothing in, AudioStatus out
+    AUDIO_STREAM = 3, // StreamRequest: replace or stop the streamed music
+    AUDIO_LOCK = 4,   // LockRequest: keep the stream's file reads off the device
+    SAMPLE_BASE = 0x10000, SAMPLE_END = 0x1b8000, UPLOAD_BYTES = 16384,
+    EFFECT_VOICES = 16,
+
+    // Streamed music: the SPU2 loops over a ring of two halves, fed from a
+    // ring of slots in IOP memory that the file is read into.
+    STREAM_HALF = 8192,
+    STREAM_SPU = SAMPLE_END, // 2 * STREAM_HALF bytes of SPU2 memory
+    STREAM_SLOTS = 8,        // of STREAM_HALF bytes each, in IOP memory
+    STREAM_PATH = 240
 };
 
 typedef struct {
@@ -17,5 +28,22 @@ typedef struct {
     unsigned key_on, key_off;
     Sample voice[1 + EFFECT_VOICES]; // voice 0 is reserved for music
 } Playback;
+
+typedef struct {
+    unsigned offset, size, pitch; // size 0 stops; the data is a whole loop
+    unsigned reserved;
+    char path[STREAM_PATH];
+} StreamRequest;
+
+typedef struct {
+    unsigned lock, reserved[3];
+} LockRequest;
+
+// Counters since boot. `played` counts bytes the voice has finished, `loops`
+// the loop ends among them, `underruns` halves it had to replace with silence.
+typedef struct {
+    unsigned iop_free, starts, played, loops;
+    unsigned underruns, read_errors, reserved[2];
+} AudioStatus;
 
 #endif

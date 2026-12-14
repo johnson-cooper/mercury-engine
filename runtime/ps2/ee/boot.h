@@ -19,6 +19,11 @@ int boot_load_card_modules(void);
 // For the error screen and log. Valid even when boot_start failed.
 const char *boot_elf_path(void);
 const char *boot_pak_path(void);
+// GAME.PAK with its device and directory, for code that does not share the
+// SDK's working directory: the IOP music stream. NULL if it does not fit.
+const char *boot_pak_full_path(void);
+// The ELF and GAME.PAK are on a memory card, which saves also use.
+int boot_on_card(void);
 const char *boot_device_name(void);
 
 #endif

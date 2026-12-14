@@ -2,18 +2,25 @@
 #define PS2_AUDIO_H
 
 #include "p2e/runtime.h"
+#include "../iop/audio_rpc.h"
 
 // Sound entries in the PAK are SPU2 ADPCM (P2eSoundHeader). The main loop owns
 // the calls; the backend owns the SPU2 and whatever IOP modules it needs.
+// Sounds with a stream_offset are read and played by the IOP alone.
 
-// Once, after the PAK is validated. A non-null return is a terminal error.
-const char *audio_init(const P2ePak *pak);
+// Once, after the PAK is validated. `path` is GAME.PAK as the IOP must open it.
+// A non-null return is a terminal error.
+const char *audio_init(const P2ePak *pak, const char *path);
 // After a world is loaded: start the scene's music, or keep it if unchanged.
 void audio_scene(const P2eWorld *world);
 // After the update steps of a frame: start world->sounds and set sound_count to 0.
 void audio_update(P2eWorld *world);
-// Optional asynchronous query. Unavailable without an active audio service.
-void audio_sample_iop(void);
-int audio_iop_free(unsigned *bytes);
+// Send queued commands now, before the main loop stops to load.
+void audio_flush(void);
+// While locked the music stream leaves the storage devices to the EE; it plays
+// on from its buffers. Does nothing until music has been streamed.
+void audio_lock(int lock);
+// The latest sample, asked for twice a second. 0 until there is one.
+int audio_status(AudioStatus *status);
 
 #endif

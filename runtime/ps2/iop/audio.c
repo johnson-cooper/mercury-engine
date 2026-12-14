@@ -1,6 +1,6 @@
 #include <loadcore.h>
 #include "irx_imports.h"
-#include "audio_rpc.h"
+#include "stream.h"
 
 IRX_ID("p2audio", 1, 0);
 
@@ -8,6 +8,8 @@ enum { CORE = 1 };
 static union {
     unsigned char adpcm[UPLOAD_BYTES];
     Playback playback;
+    StreamRequest stream;
+    LockRequest lock;
 } request __attribute__((aligned(64)));
 
 static int upload(int address, int size)
@@ -43,16 +45,27 @@ static void play(const Playback *batch)
 
 static void *dispatch(int command, void *data, int size)
 {
-    static int result[4] __attribute__((aligned(16)));
-    if (command == AUDIO_FREE) {
-        result[0] = QueryTotalFreeMemSize();
+    static union {
+        int result[4];
+        AudioStatus status;
+    } reply __attribute__((aligned(16)));
+    int *result = reply.result;
+    if (command == AUDIO_STATUS) {
+        stream_status(&reply.status);
+        reply.status.iop_free = QueryTotalFreeMemSize();
+    } else if (command == AUDIO_STREAM && size == sizeof(StreamRequest)) {
+        stream_set(data);
+        result[0] = 0;
+    } else if (command == AUDIO_LOCK && size == sizeof(LockRequest)) {
+        stream_lock(((const LockRequest *)data)->lock);
+        result[0] = 0;
     } else if (command == AUDIO_PLAY && size == sizeof(Playback)) {
         play(data);
         result[0] = 0;
     } else {
         result[0] = upload(command, size);
     }
-    return result;
+    return &reply;
 }
 
 static void serve(void *arg)
@@ -85,6 +98,7 @@ int _start(int argc, char **argv)
         sceSdSetParam(v | SD_VPARAM_ADSR1, SD_SET_ADSR1(SD_ADSR_AR_LINEARi, 0, 15, 15));
         sceSdSetParam(v | SD_VPARAM_ADSR2, SD_SET_ADSR2(SD_ADSR_SR_LINEARi, 127, SD_ADSR_RR_LINEARd, 0));
     }
+    if (!stream_init()) return MODULE_NO_RESIDENT_END;
     static iop_thread_t thread = {TH_C, 0, serve, 4096, 24};
     int id = CreateThread(&thread);
     if (id <= 0) return MODULE_NO_RESIDENT_END;

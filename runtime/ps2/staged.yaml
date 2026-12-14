@@ -12,8 +12,8 @@ targets:
     cflags: [-Wall, -Wextra, -std=c99]
   - name: p2audio
     type: iop
-    sources: [ps2/iop/audio.c]
+    sources: [ps2/iop/audio.c, ps2/iop/stream.c]
     imports_lst: ps2/iop/imports.inc
     include_dirs: [ps2/iop]
-    headers: [libsd, sifcmd, threadman, sysmem]
+    headers: [libsd, sifcmd, threadman, sysmem, ioman, sysclib]
     cflags: [-Wall, -Wextra, -std=c99]
