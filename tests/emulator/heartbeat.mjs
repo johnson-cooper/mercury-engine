@@ -1,4 +1,4 @@
-// Run after launching the starter game.elf. Use --error for missing or bad data.
+// Run after launching the starter game.elf or a fixture from cases.mjs.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -12,7 +12,8 @@ const instance = readJson(INSTANCE_FILE);
 assert(run && instance && isOurEmulator(run.pid, instance), 'Launch this worktree’s instance first');
 const elf = run.argv[run.argv.indexOf('-elf') + 1];
 assert.equal(path.basename(elf).toLowerCase(), 'game.elf');
-const expectError = process.argv.includes('--error');
+const mode = process.argv[2] ?? '--starter';
+assert(['--starter', '--vu', '--ee', '--near', '--alpha', '--error'].includes(mode));
 const ini = fs.readFileSync(path.join(EMU_DIR, 'pcsx2/inis/PCSX2.ini'), 'utf8');
 assert.match(ini, /^\s*ExtraMemory\s*=\s*false\s*$/mi, 'Expected retail memory setting');
 
@@ -26,7 +27,7 @@ while (Date.now() < deadline) {
   const start = text.lastIndexOf('ELF host:' + elf + ' with entry point');
   if (start < 0) continue;
   const current = text.slice(start);
-  if (expectError) {
+  if (mode === '--error') {
     assert.doesNotMatch(current, /P2E ready/);
     const failure = current.match(/P2E ERROR (.+)/);
     if (!failure) continue;
@@ -35,11 +36,15 @@ while (Date.now() < deadline) {
     process.exit(0);
   }
   assert.doesNotMatch(current, /P2E ERROR/);
-  const latest = [...current.matchAll(/P2E heartbeat frame=(\d+) updates=(\d+) dropped=\d+ pad=1 .*?arena=(\d+) heap=(\d+) textures=(\d+) triangles=(\d+) .*?sprites=(\d+) frame_us=(\d+)\r?\n/g)].at(-1);
+  const latest = [...current.matchAll(/P2E heartbeat frame=(\d+) updates=(\d+) dropped=\d+ pad=1 .*?arena=(\d+) heap=(\d+) textures=(\d+) triangles=(\d+) clipped=(\d+) vu=(\d+) sprites=(\d+) frame_us=(\d+)\r?\n/g)].at(-1);
   if (!latest) continue;
-  const [frame, updates, arena, heap, textures, triangles, sprites, us] = latest.slice(1).map(Number);
+  const [frame, updates, arena, heap, textures, triangles, clipped, vu, sprites, us] = latest.slice(1).map(Number);
   assert(arena > 0 && arena <= 256 * 1024 && heap <= 512 * 1024);
-  assert(textures > 0 && triangles > 2 && sprites === 1 && us > 0);
+  assert(textures > 0 && triangles > 2 && us > 0);
+  assert.equal(sprites, mode === '--alpha' ? 3 : 1);
+  if (mode === '--near') assert(clipped > 0 && vu === 0);
+  if (mode === '--ee') assert(vu === 0 && clipped === 0);
+  if (mode === '--vu') assert(vu > 0 && clipped === 0);
   // Require progress during this test. A stale log or paused guest cannot pass.
   if (previous && frame > previous.frame) {
     assert(updates > previous.updates);
