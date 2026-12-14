@@ -96,11 +96,13 @@ static unsigned micros(uint64_t ticks)
 
 static void report(unsigned frame, unsigned scene, const RenderStats *s)
 {
-    char iop[40] = "", geometry[80] = "";
+    char iop[72] = "", geometry[80] = "";
     if (!w.uncertain_counts)
         snprintf(geometry, sizeof geometry, " tris=%u clipped=%u gif_qw=%u", w.tris, w.clipped, w.gif);
-    unsigned bytes;
-    if (audio_iop_free(&bytes)) snprintf(iop, sizeof iop, " iop_free_bytes=%u", bytes);
+    AudioStatus audio;
+    if (audio_status(&audio))
+        snprintf(iop, sizeof iop, " iop_free_bytes=%u stream_underruns=%u",
+                 audio.iop_free, audio.underruns);
     // Nearest rank for exactly 60 observations, zero based.
     int len = snprintf(lines[next], sizeof lines[next],
         "P2E perf v=1 frame=%u scene=%u frames=%u late=%u frame_avg_us=%u frame_max_us=%u "
@@ -132,7 +134,6 @@ void profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t update
     int skip = !previous || saving;
     previous = end;
     if (skip) return;
-    if (w.n == SAMPLES / 2) audio_sample_iop();
     uint64_t work = elapsed - s->vsync_ticks;
     w.elapsed += elapsed;
     w.work += work;

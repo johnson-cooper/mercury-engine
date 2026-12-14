@@ -32,6 +32,10 @@ static qword_t packet[PACKET_QW] __attribute__((aligned(64)));
 static unsigned count, ad_count;
 static u64 tex0[P2E_MAX_ASSETS];
 static unsigned texture_bytes, clut_bytes, back;
+static uint32_t resident_scene = P2E_NONE;
+#if P2E_PROFILE
+static unsigned pending_upload, frames_started; // uploads between frames
+#endif
 static const char *error;
 static RenderStats *stats;
 static MeshStats meshes;
@@ -122,6 +126,7 @@ static void transfer(unsigned block, unsigned stride, unsigned psm, unsigned wid
 
 #if P2E_PROFILE
     if (stats) stats->upload_bytes += left;
+    else pending_upload += left;
 #endif
     while (left && !error) {
         unsigned bytes = left > (PACKET_QW - 1) * 16 ? (PACKET_QW - 1) * 16 : left;
@@ -165,26 +170,44 @@ static void upload(unsigned index, const P2eTextureHeader *t, unsigned page, uns
                               1, 0, clut, GS_PSM_32, 0, 0, entries != 0);
 }
 
-static const char *upload_all(const P2ePak *data)
+// Only the textures the scene draws with are in GS memory. Whole pages each,
+// then the palettes packed into pages of their own.
+const char *renderer_scene(const P2ePak *data, uint32_t scene)
 {
-    unsigned pages = 0, blocks = 0, large_blocks = 0;
+    static uint8_t used[P2E_MAX_ASSETS];
+    static char message[128];
+    // The mesh bounds decide culling and clipping: check what has just arrived.
+    const char *failure = mesh_init(data);
+    if (failure || scene == resident_scene) return failure;
+
+    p2e_pak_scene_textures(data, scene, used);
+    unsigned pages = 0, blocks = 0, large_blocks = 0, textures = 0;
     for (unsigned i = 0; i < data->header->asset_count; ++i) {
-        if (data->entries[i].type != P2E_ASSET_TEXTURE) continue;
+        if (!used[i]) continue;
         const P2eTextureHeader *t = p2e_pak_blob(data, i);
+        if (!t) return "A texture of the scene is not loaded";
+        ++textures;
         pages += P2E_TEXTURE_PAGES(t->psm, t->width, t->height);
         blocks += P2E_CLUT_BLOCKS(t->psm);
         if (t->psm == P2E_PSMT8) large_blocks += P2E_CLUT_BLOCKS(t->psm);
     }
-    texture_bytes = pages * P2E_PAGE_BYTES;
-    clut_bytes = P2E_CLUT_BYTES(blocks);
-    if (texture_bytes + clut_bytes > (512 - TEX_PAGE) * P2E_PAGE_BYTES)
-        return "Textures and palettes exceed GS memory";
+    unsigned need = pages * P2E_PAGE_BYTES + P2E_CLUT_BYTES(blocks);
+    if (need > (512 - TEX_PAGE) * P2E_PAGE_BYTES) {
+        snprintf(message, sizeof message,
+                 "Scene %u textures need %u KiB of GS memory, %u KiB are free", (unsigned)scene,
+                 need / 1024, (512 - TEX_PAGE) * P2E_PAGE_BYTES / 1024);
+        return message;
+    }
 
+    // The GS may still be reading the old set: wait for it before overwriting.
+    finish();
+    memset(tex0, 0, sizeof tex0);
+    bound_texture = P2E_NONE;
     // Put all four-block palettes first so each starts on a four-block
     // boundary without wasting space between the two palette sizes.
     unsigned page = TEX_PAGE, large = (page + pages) * 32, small = large + large_blocks;
     for (unsigned i = 0; i < data->header->asset_count && !error; ++i) {
-        if (data->entries[i].type != P2E_ASSET_TEXTURE) continue;
+        if (!used[i]) continue;
         const P2eTextureHeader *t = p2e_pak_blob(data, i);
         unsigned clut = 0;
         if (t->psm != P2E_PSMCT32) {
@@ -195,10 +218,18 @@ static const char *upload_all(const P2ePak *data)
         upload(i, t, page, clut);
         page += P2E_TEXTURE_PAGES(t->psm, t->width, t->height);
     }
-    return error;
+    if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
+    finish();
+    if (error) return error;
+    texture_bytes = pages * P2E_PAGE_BYTES;
+    clut_bytes = P2E_CLUT_BYTES(blocks);
+    resident_scene = scene;
+    printf("P2E textures scene=%u count=%u tex_bytes=%u clut_bytes=%u\n", (unsigned)scene, textures,
+           texture_bytes, clut_bytes);
+    return NULL;
 }
 
-const char *renderer_init(const P2ePak *data)
+const char *renderer_init(void)
 {
     if (dma_channel_initialize(DMA_CHANNEL_GIF, NULL, 0) < 0 ||
         graph_initialize(0, WIDTH, HEIGHT, GS_PSM_32, 0, 0) < 0)
@@ -206,14 +237,10 @@ const char *renderer_init(const P2ePak *data)
     if (graph_get_region() == GRAPH_MODE_PAL)
         graph_set_screen(0, 32, WIDTH, HEIGHT);
     back = 1;
-    const char *failure = upload_all(data);
-    if (failure) return failure;
+    targets = (MeshTargets){GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0), tex0};
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
     finish();
-    targets = (MeshTargets){GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0), tex0};
-    if (error) return error;
-    failure = vu_init();
-    return failure ? failure : mesh_init(data);
+    return vu_init();
 }
 
 static void clear(const uint8_t *color)
@@ -533,6 +560,9 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
     *stats = (RenderStats){ .textures_bytes = texture_bytes };
 #if P2E_PROFILE
     stats->clut_bytes = clut_bytes;
+    // The set of the first scene is start-up work, not a frame's.
+    if (frames_started++) stats->upload_bytes = pending_upload;
+    pending_upload = 0;
 #endif
     meshes = (MeshStats){0};
     clear(world->scene->clear_color);

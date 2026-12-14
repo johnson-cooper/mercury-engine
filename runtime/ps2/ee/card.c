@@ -1,4 +1,5 @@
 #include "card.h"
+#include "audio.h"
 #include "boot.h"
 #include "icon.h"
 
@@ -60,7 +61,7 @@ static int open_file(const char *name, int flags)
     return finish(mcOpen(0, 0, path, flags));
 }
 
-static int read_save(void *ctx, const char *name, void *data, int capacity)
+static int load_file(void *ctx, const char *name, void *data, int capacity)
 {
     (void)ctx;
     if (capacity <= 0 || capacity > (int)sizeof buffer) return -P2E_SAVE_IO_ERROR;
@@ -115,7 +116,7 @@ static int ensure_directory(int available)
     return write_file("icon.sys", &info, sizeof info);
 }
 
-static int write_save(void *ctx, const char *name, const void *data, int size)
+static int store_file(void *ctx, const char *name, const void *data, int size)
 {
     (void)ctx;
     if (size <= 0 || size > (int)sizeof buffer) return -P2E_SAVE_IO_ERROR;
@@ -125,6 +126,24 @@ static int write_save(void *ctx, const char *name, const void *data, int size)
     if (error) return error;
     memcpy(buffer, data, size);
     return write_file(name, buffer, size);
+}
+
+// When the game runs from the card, the music stream reads it too: keep it off
+// the card for the length of a save. It plays on from its buffers.
+static int read_save(void *ctx, const char *name, void *data, int capacity)
+{
+    if (boot_on_card()) audio_lock(1);
+    int result = load_file(ctx, name, data, capacity);
+    if (boot_on_card()) audio_lock(0);
+    return result;
+}
+
+static int write_save(void *ctx, const char *name, const void *data, int size)
+{
+    if (boot_on_card()) audio_lock(1);
+    int result = store_file(ctx, name, data, size);
+    if (boot_on_card()) audio_lock(0);
+    return result;
 }
 
 const P2eStorage *card_init(const P2ePakHeader *header)

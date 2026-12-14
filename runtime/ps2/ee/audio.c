@@ -1,8 +1,10 @@
 #include "audio.h"
 #include "profile.h"
-#include "../iop/audio_rpc.h"
 
+#include <stdio.h>
+#include <string.h>
 #include <kernel.h>
+#include <timer.h>
 #include <sifrpc.h>
 #include <loadfile.h>
 #include <sbv_patches.h>
@@ -13,12 +15,22 @@
 P2E_STATIC_ASSERT(sample_budget, P2E_SPU_SAMPLE_BYTES + 63 * P2E_MAX_ASSETS <= SAMPLE_END - SAMPLE_BASE);
 P2E_STATIC_ASSERT(voice_budget, EFFECT_VOICES >= P2E_MAX_SOUND_EVENTS && EFFECT_VOICES < 24);
 P2E_STATIC_ASSERT(playback_packet, sizeof(Playback) % 16 == 0);
+P2E_STATIC_ASSERT(stream_packet, sizeof(StreamRequest) % 16 == 0 && sizeof(StreamRequest) <= UPLOAD_BYTES);
+
+enum { STATUS_FRAMES = 30 };
 
 static SifRpcClientData_t client ALIGNED(64);
 static Sample samples[P2E_MAX_ASSETS];
+static struct {
+    unsigned offset, size;
+} streams[P2E_MAX_ASSETS]; // size 0: the sample is in SPU2 memory
 static Playback pending, sending ALIGNED(64);
-static volatile int busy;
-static unsigned music = P2E_NONE, next_effect;
+static StreamRequest request ALIGNED(64);
+static unsigned status_reply[16] ALIGNED(64);
+static volatile int busy, have_status, sampling;
+static int stream_queued, stream_playing, streamed, status_due;
+static const char *path;
+static unsigned music = P2E_NONE, next_effect, frames;
 
 static int load_driver(void *irx, unsigned bytes)
 {
@@ -53,18 +65,28 @@ static int upload(unsigned address, const uint8_t *data, unsigned bytes)
     return 1;
 }
 
-const char *audio_init(const P2ePak *pak)
+// Sounds are resident by contract (the cooker never puts one in a scene group),
+// so everything SPU2 needs is uploaded once.
+const char *audio_init(const P2ePak *pak, const char *pak_path)
 {
     unsigned address = SAMPLE_BASE;
+    path = pak_path;
     for (unsigned i = 0; i < pak->header->asset_count; ++i) {
         if (pak->entries[i].type != P2E_ASSET_SOUND) continue;
+        const P2eSoundHeader *sound = p2e_pak_blob(pak, i);
+        if (!sound) return "Sound data is not resident in GAME.PAK";
         if (!client.server) {
             const char *error = start_service();
             if (error) return error;
         }
-        const P2eSoundHeader *sound = p2e_pak_blob(pak, i);
         samples[i].address = address;
         samples[i].pitch = (sound->sample_rate * 4096u + 24000u) / 48000u;
+        if (sound->stream_offset) {
+            if (strlen(path) >= STREAM_PATH) return "The GAME.PAK path is too long to stream from";
+            streams[i].offset = sound->stream_offset;
+            streams[i].size = sound->data_size;
+            continue;
+        }
         if (sound->data_size > SAMPLE_END - address ||
             !upload(address, (const uint8_t *)sound + sound->data_offset, sound->data_size))
             return "SPU2 sample upload failed";
@@ -75,59 +97,102 @@ const char *audio_init(const P2ePak *pak)
 
 static void complete(void *arg)
 {
-    (void)arg;
+    if (arg) {
+        sampling = 0;
+        have_status = 1;
+    }
     busy = 0;
 }
 
-#if P2E_PROFILE
-static unsigned free_reply[16] ALIGNED(64);
-static int requested;
-
-void audio_sample_iop(void)
+// One command at a time. The DMA source stays untouched until the IOP replies.
+static int call(int command, void *data, int size, void *reply, int reply_size, void *status)
 {
-    requested = 0;
-    if (!client.server || busy) return;
     busy = 1;
-    if (sceSifCallRpc(&client, AUDIO_FREE, SIF_RPC_M_NOWAIT, NULL, 0, free_reply, 16,
-                      complete, NULL) < 0)
+    if (sceSifCallRpc(&client, command, SIF_RPC_M_NOWAIT, data, size, reply, reply_size,
+                      complete, status) < 0) {
         busy = 0;
-    else
-        requested = 1;
-}
-
-int audio_iop_free(unsigned *bytes)
-{
-    if (!requested || busy) return 0;
-    *bytes = *(volatile unsigned *)UNCACHED_SEG(free_reply);
+        return 0;
+    }
     return 1;
 }
-#endif
 
 static void submit(void)
 {
-    // Keep the DMA source immutable until the IOP replies. Retry a busy SIF
-    // next frame, retaining the latest command for each physical voice.
-    if (busy || !(pending.key_on | pending.key_off)) return;
-    sending = pending;
-    busy = 1;
-    if (sceSifCallRpc(&client, AUDIO_PLAY, SIF_RPC_M_NOWAIT, &sending, sizeof sending,
-                      NULL, 0, complete, NULL) < 0) {
-        busy = 0;
-        return;
+    // Retry a busy SIF next frame, retaining the latest command for each
+    // physical voice. A stream change goes before the key-on that follows it.
+    if (busy || !client.server) return;
+    if (stream_queued) {
+        if (call(AUDIO_STREAM, &request, sizeof request, NULL, 0, NULL)) stream_queued = 0;
+    } else if (pending.key_on | pending.key_off) {
+        sending = pending;
+        if (call(AUDIO_PLAY, &sending, sizeof sending, NULL, 0, NULL))
+            pending.key_on = pending.key_off = 0;
+    } else if (status_due) {
+        sampling = 1;
+        if (call(AUDIO_STATUS, NULL, 0, status_reply, sizeof(AudioStatus), status_reply))
+            status_due = 0;
+        else
+            sampling = 0;
     }
-    pending.key_on = pending.key_off = 0;
+}
+
+static int wait_idle(void)
+{
+    u64 deadline = GetTimerSystemTime() + kBUSCLK;
+    while (busy)
+        if (GetTimerSystemTime() >= deadline) return 0;
+    return 1;
+}
+
+void audio_flush(void)
+{
+    status_due = 0;
+    while (client.server && (stream_queued || (pending.key_on | pending.key_off))) {
+        if (!wait_idle()) return;
+        submit();
+    }
+    wait_idle();
+}
+
+void audio_lock(int lock)
+{
+    static LockRequest message ALIGNED(64);
+    if (!streamed) return;
+    audio_flush(); // the request that starts a stream must be there first
+    message.lock = lock;
+    if (!wait_idle() ||
+        sceSifCallRpc(&client, AUDIO_LOCK, 0, &message, sizeof message, NULL, 0, NULL, NULL) < 0)
+        printf("P2E ERROR audio service does not answer\n");
 }
 
 void audio_scene(const P2eWorld *world)
 {
     if (music == world->scene->music) return;
     music = world->scene->music;
-    if (music == P2E_NONE) {
+    int stream = music != P2E_NONE && streams[music].size;
+    if (stream || stream_playing) {
+        wait_idle(); // an earlier request may still be on its way
+        memset(&request, 0, sizeof request);
+        if (stream) {
+            request.offset = streams[music].offset;
+            request.size = streams[music].size;
+            request.pitch = samples[music].pitch;
+            strcpy(request.path, path); // length checked in audio_init
+            streamed = 1;
+        }
+        stream_queued = 1;
+        stream_playing = stream;
+    }
+    if (stream) {
+        // The IOP keys voice 0 off and on itself.
         pending.key_on &= ~1u;
-        pending.key_off = 1;
+        pending.key_off &= ~1u;
+    } else if (music == P2E_NONE) {
+        pending.key_on &= ~1u;
+        pending.key_off |= 1;
     } else {
         pending.voice[0] = samples[music];
-        pending.key_off = 0;
+        pending.key_off &= ~1u;
         pending.key_on |= 1;
     }
     submit();
@@ -143,5 +208,13 @@ void audio_update(P2eWorld *world)
         pending.key_on |= 1u << voice;
     }
     world->sound_count = 0;
+    if (client.server && ++frames % STATUS_FRAMES == 0) status_due = 1;
     submit();
+}
+
+int audio_status(AudioStatus *status)
+{
+    if (!have_status || sampling) return 0; // never read while the IOP writes
+    memcpy(status, UNCACHED_SEG(status_reply), sizeof *status);
+    return 1;
 }

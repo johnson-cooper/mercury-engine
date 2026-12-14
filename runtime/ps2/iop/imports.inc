@@ -2,6 +2,7 @@ DECLARE_IMPORT_TABLE(libsd, 1, 4)
 I_sceSdInit
 I_sceSdSetParam
 I_sceSdSetAddr
+I_sceSdGetAddr
 I_sceSdSetSwitch
 I_sceSdVoiceTrans
 I_sceSdVoiceTransStatus
@@ -20,8 +21,26 @@ I_StartThread
 I_DeleteThread
 I_GetThreadId
 I_DelayThread
+I_GetSystemTime
 thbase_IMPORTS_end
 
 sysmem_IMPORTS_start
 I_QueryTotalFreeMemSize
 sysmem_IMPORTS_end
+
+thsemap_IMPORTS_start
+I_CreateSema
+I_SignalSema
+I_WaitSema
+thsemap_IMPORTS_end
+
+ioman_IMPORTS_start
+I_open
+I_close
+I_read
+I_lseek
+ioman_IMPORTS_end
+
+sysclib_IMPORTS_start
+I_memcpy
+sysclib_IMPORTS_end

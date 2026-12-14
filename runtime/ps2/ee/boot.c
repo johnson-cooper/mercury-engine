@@ -178,6 +178,22 @@ const char *boot_pak_path(void)
     return pak_path;
 }
 
+const char *boot_pak_full_path(void)
+{
+    static char full[PATH_BYTES];
+    if (strchr(pak_path, ':')) return pak_path;
+    if (!getcwd(full, sizeof full)) return NULL;
+    size_t n = strlen(full);
+    const char *separator = n && strchr(":/\\", full[n - 1]) ? "" : "/";
+    int length = snprintf(full + n, sizeof full - n, "%s%s", separator, pak_path);
+    return length >= 0 && length < (int)(sizeof full - n) ? full : NULL;
+}
+
+int boot_on_card(void)
+{
+    return device == CARD;
+}
+
 const char *boot_device_name(void)
 {
     return device == USB ? "usb" : device == CARD ? "memory card" : "launcher";
