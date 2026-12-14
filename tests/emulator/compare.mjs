@@ -30,7 +30,26 @@ const views = {
   far: {at: [6.5, 1.5, -13], look: [-6, 48], camera: {far: 11}},
   // Every material flag on quads of its own, which the demo does not all use.
   materials: {at: [0, 1.5, 4], look: [-4, 0], edit: addMaterials},
+  // Two triangles 60 m wide, 2.5 m away: far past the guard band, and when
+  // turned also through the near plane behind the eye.
+  guard: {at: [0, 1.5, 4], look: [-6, 4], edit: scene => addWall(scene, 0)},
+  guardTurned: {at: [0, 1.5, 4], look: [-6, 4], edit: scene => addWall(scene, 28)},
 };
+
+function addWall(scene, turn) {
+  const renderer = name => scene.entities.find(e => e.name === name).components.meshRenderer;
+  scene.entities.push({
+    id: 'beef000000001000', name: 'Wide wall',
+    components: {
+      transform3d: {position: [0, 1.5, 1.5], rotation: [90, turn, 0], scale: [60, 1, 2.4]},
+      meshRenderer: {mesh: renderer('Coolant').mesh, texture: renderer('Dock crate').texture,
+        color: [255, 255, 255, 255],
+        // The GS interpolates fog linearly on screen, the preview does not;
+        // across one 60 m triangle that would hide what this view is for.
+        fog: false},
+    },
+  });
+}
 
 function addMaterials(scene) {
   const renderer = name => scene.entities.find(e => e.name === name).components.meshRenderer;

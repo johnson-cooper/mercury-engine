@@ -113,7 +113,10 @@ fallback for debugging, not fast enough for 60 FPS at the demo's start view.
 
 **Differences from the desktop preview.** GS interpolates colour and fog
 linearly in screen space, depth has 16 bits against 24, and filtering and
-rounding differ. Decals 2 cm above a floor can z-fight far away: with near 0.1
+rounding differ. Fog on a large unsplit triangle shows it: a 60 m test wall
+seen obliquely from 2.5 m was visibly darker than in the preview. The cooker
+splits baked geometry to 2 m edges; other large meshes should be modelled with
+enough vertices. Decals 2 cm above a floor can z-fight far away: with near 0.1
 a Z16 step at 15 m is about 3.4 cm.
 
 One `P2E render` line a second reports meshes (and `hidden` ones skipped by the
