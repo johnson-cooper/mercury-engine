@@ -1,11 +1,61 @@
 # Benchmarks
 
-**Measured in PCSX2, not on a console.** PCSX2 does not time VU1 or the GS, and its EE timing
-is an approximation: compare rows with each other and after changes, not with hardware.
+**Measured in PCSX2 only. Physical PS2 results are pending.** PCSX2 does not time
+VU1 or the GS, and its EE timing is approximate. Use these figures to compare builds
+under the same emulator settings.
 
 `node tools/benchmarks/run.mjs <p2cook>` generates the scenes, runs each in this worktree's
 private instance and prints this table (medians of eight one-second windows; "max" is the
 worst frame). The scenes are also in the hardware test package, under `P2EBENCH`.
+
+## Check a build
+
+Use the private instance with software GS, NTSC and standard EE timing. Stop the
+instance first. Build the native cooker from the same checkout and run from the
+repository root.
+
+```powershell
+node tools/benchmarks/run.mjs build/Release/p2cook.exe --windows 8 --out build/current.json
+node tools/benchmarks/check.mjs build/current.json
+```
+
+The runner discards the first one-second window in each scene. The check compares
+the next eight with [the committed PCSX2 baseline](../tools/benchmarks/baseline.json).
+It compares the median of window means and the median of window p95 work times.
+Either may rise by at most 5% or 15 microseconds, whichever is greater. The
+absolute allowance gives short scenes room for timer quantisation and logging.
+This is an engineering threshold for emulator comparisons.
+
+There is no allowance for increases in summed late frames or median window
+counters for triangles, clipping, culling, batches, binds, sprites, GIF and
+chain quadwords, uploads, texture bytes and CLUT bytes. Check changed geometry
+and pictures separately before accepting a smaller workload. A changed scene
+set or window count, a duplicate scene or a missing metric invalidates the
+comparison. Exit codes are 0 for pass, 1 for regression and 2 for invalid input.
+Only replace the baseline after reviewing and explaining differences. Generate
+candidate data in a separate file first.
+
+## Mercury Engine baseline, 2026-12-14
+
+PCSX2 only, private slot 2, software GS, retail memory, NTSC. The default
+VU1 build of `d15d791` used PS2Build GCC v2026.11.11. All 11 scenes held
+59.9 FPS and logged zero late frames. Each row summarises 480 measured
+frames. The occasional frame that prints the log can pull the mean above
+the 95th percentile.
+
+| Scene | Mean work µs | p95 work µs | Max work µs | Triangles | GIF QW | Chain QW |
+|---|---:|---:|---:|---:|---:|---:|
+| 01_baseline | 109 | 86 | 1329 | 2 | 86 | 51 |
+| 02_triangles_8k | 685 | 663 | 1918 | 3440 | 31030 | 2116 |
+| 03_triangles_23k | 1853 | 1831 | 3107 | 10815 | 97407 | 6276 |
+| 04_clipping | 461 | 439 | 1689 | 1400 | 12686 | 510 |
+| 05_fill | 109 | 90 | 1342 | 0 | 98 | 0 |
+| 06_sprites | 3401 | 3381 | 4642 | 0 | 3078 | 0 |
+| 07_textures_ct32 | 886 | 866 | 2125 | 0 | 1348 | 0 |
+| 08_textures_indexed | 888 | 869 | 2253 | 0 | 1354 | 0 |
+| 09_entities | 5758 | 5744 | 6998 | 1828 | 16540 | 3560 |
+| 10_field | 3780 | 3758 | 5076 | 22994 | 207014 | 12986 |
+| 11_field_lod | 1702 | 1680 | 2996 | 6332 | 57070 | 4490 |
 
 ## 2026-12-14, Milestone 8 against Milestone 7, NTSC, retail memory, software GS
 

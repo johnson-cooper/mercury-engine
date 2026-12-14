@@ -19,6 +19,8 @@
 | Recovery | `node tests/emulator/recovery.mjs <p2cook>` | Short card write, unavailable audio service, transient and repeated scene-group read errors, invalid PAK magic |
 | Indexed textures | `node tests/emulator/indexed.mjs <p2cook> <game.elf> <EE-only game.elf>` | T4 and T8 imported images, CLUT page accounting, exact viewport RGB comparison with CT32 on both paths |
 | Benchmarks | `node tools/benchmarks/run.mjs <p2cook>` | Eleven still scenes, one per cost; results in `docs/BENCHMARKS.md` |
+| Performance regression | `node tools/benchmarks/check.mjs <run.json>` | Compare the runner's `--out` file with [the PCSX2 baseline](BENCHMARKS.md#check-a-build) |
+| Benchmark checker | `node --test tools/benchmarks/check.test.mjs` | Pass, regression and invalid-input exit codes without launching PCSX2 |
 | Budget check | `p2cook budget <project.p2proj>` | Fails when a project cannot fit the console |
 | Hardware | `docs/HARDWARE_VALIDATION.md` | Pending; needs a console |
 
