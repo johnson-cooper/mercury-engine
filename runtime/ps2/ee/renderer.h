@@ -5,6 +5,8 @@
 
 typedef struct {
     unsigned textures_bytes, triangles, clipped, sprites, vu_batches;
+    unsigned gif_qw, tex_binds, batches;
+    uint64_t finish_ticks, vsync_ticks;
 } RenderStats;
 
 // Single GS owner. The immutable PAK must stay resident until shutdown.
