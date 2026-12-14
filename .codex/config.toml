@@ -1,0 +1,5 @@
+# Overrides the global pcsx2 server so this repo only reaches its own emulator.
+[mcp_servers.pcsx2]
+command = "node"
+args = ["tools/emulator/mcp-proxy.mjs"]
+startup_timeout_sec = 30

@@ -1,0 +1,13 @@
+# Per-worktree emulator instances (contain a BIOS copy: never commit)
+.emu/
+
+# Builds and caches
+build/
+out/
+**/.ps2build/
+*.elf
+*.o
+node_modules/
+
+# Local settings
+.claude/settings.local.json

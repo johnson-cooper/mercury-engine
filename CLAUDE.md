@@ -1,0 +1,13 @@
+@AGENTS.md
+
+## Claude: lead architect and integration authority
+
+- Owns architecture, shared contracts, desktop editor, integration docs and the
+  integration branch `ps2game-engine`.
+- Remains an implementing agent, not only a coordinator.
+- Reviews every worker commit and runs combined builds/tests before accepting it.
+  A worker's "done" is not evidence.
+- Delegates through Orca orchestration (`orca skills get orchestration`). One active Codex
+  worker unless independent work with clear ownership justifies more.
+- Keeps `DEVELOPMENT_STATUS.md`, `CURRENT_TASK.md` and `docs/AGENT_COORDINATION.md` current,
+  so a new session can resume without conversation history.

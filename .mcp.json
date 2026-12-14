@@ -1,0 +1,5 @@
+{
+  "mcpServers": {
+    "pcsx2-engine": { "command": "node", "args": ["tools/emulator/mcp-proxy.mjs"] }
+  }
+}
