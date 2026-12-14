@@ -1,0 +1,10 @@
+{
+  "api": 1,
+  "name": "Scene report",
+  "version": "1.0",
+  "description": "Counts what is in the open scene, and writes SHA-256 checksums beside every export. Needs Python 3.",
+  "commands": [
+    { "title": "Count entities and components", "run": ["{python}", "-B", "{extension}/report.py", "scene", "{scene}"] }
+  ],
+  "afterExport": [["{python}", "-B", "{extension}/report.py", "checksums", "{output}"]]
+}

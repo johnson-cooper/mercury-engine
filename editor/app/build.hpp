@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <functional>
 #include <string>
+#include <utility>
 
 #include <SDL3/SDL.h>
 
@@ -32,6 +33,8 @@ public:
 
     bool busy() const { return build_.running(); }
     bool succeeded() const { return succeeded_; }
+    // Where a game was just exported to, once; empty otherwise.
+    std::filesystem::path takeExported() { return std::exchange(exported_, {}); }
     // How often this object has started the emulator, and the log that run writes.
     unsigned launches() const { return launches_; }
     std::filesystem::path emulatorLog() const;
@@ -51,6 +54,7 @@ private:
     std::filesystem::path stage_, out_, pcsx2_;
     std::string pending_, title_;
     Export export_;
+    std::filesystem::path exported_;
     bool succeeded_ = false;
     unsigned launches_ = 0;
 };

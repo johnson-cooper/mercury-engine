@@ -39,9 +39,9 @@ else()
   target_compile_options(p2e_imgui PRIVATE -w)
 endif()
 
-add_library(p2e_document STATIC app/document.cpp)
+add_library(p2e_document STATIC app/document.cpp app/extensions.cpp)
 target_include_directories(p2e_document PUBLIC app)
-target_link_libraries(p2e_document PUBLIC p2e_cooker)
+target_link_libraries(p2e_document PUBLIC p2e_cooker PRIVATE nlohmann_json::nlohmann_json)
 
 # The commit, shown in About and the log so a report can name the build.
 execute_process(COMMAND git rev-parse --short HEAD WORKING_DIRECTORY ${PROJECT_SOURCE_DIR}
@@ -56,7 +56,9 @@ add_executable(mercury_editor
   app/build.cpp
   app/chrome.cpp
   app/editor.cpp
+  app/extensions_ui.cpp
   app/help.cpp
+  app/jobs.cpp
   app/inspector.cpp
   app/layout.cpp
   app/play.cpp
@@ -89,7 +91,8 @@ add_executable(p2e_document_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_document
 target_link_libraries(p2e_document_tests PRIVATE p2e_document)
 add_test(NAME document COMMAND p2e_document_tests)
 
-add_executable(p2e_ui_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_ui.cpp app/layout.cpp app/theme.cpp)
+add_executable(p2e_ui_tests ${PROJECT_SOURCE_DIR}/tests/unit/test_ui.cpp app/jobs.cpp app/layout.cpp app/process.cpp app/theme.cpp)
+target_compile_definitions(p2e_ui_tests PRIVATE P2E_CMAKE_COMMAND="${CMAKE_COMMAND}")
 target_link_libraries(p2e_ui_tests PRIVATE p2e_document p2e_imgui)
 add_test(NAME ui COMMAND p2e_ui_tests)
 

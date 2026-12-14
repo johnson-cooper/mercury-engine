@@ -15,6 +15,8 @@
 #include "build.hpp"
 #include "cook.hpp"
 #include "document.hpp"
+#include "extensions.hpp"
+#include "jobs.hpp"
 #include "layout.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
@@ -116,7 +118,9 @@ struct Editor {
     std::filesystem::path prefDir;
     std::ofstream logFile; // prefDir/editor.log
     unsigned logo = 0;     // texture, 0 if the image is missing
-    bool showAbout = false, showShortcuts = false;
+    bool showAbout = false, showShortcuts = false, showExtensions = false;
+    std::vector<Extension> extensions;
+    Jobs jobs; // extension programs, one at a time
     // Starts editor.log, keeping the previous run's, and says if that run did not end.
     void startLog();
     void endLog(); // a clean exit
@@ -149,6 +153,7 @@ struct Editor {
     void guarded(std::function<void()> action);
     void save();
     void importAsset(const std::filesystem::path& file);
+    void reimport(); // rescans assets/ and recooks
     void exportPak();
     void buildAndRun();
     // Asks for a destination, then builds and writes the game there.
@@ -176,6 +181,12 @@ private:
 };
 
 void viewMenu(Editor& editor, bool& askLayoutName);
+void reloadExtensions(Editor& editor);
+void extensionsMenu(Editor& editor);
+void extensionsWindow(Editor& editor);
+// True when an enabled extension imports this kind of file; its program is queued.
+bool importWithExtension(Editor& editor, const std::filesystem::path& file);
+void runExportHooks(Editor& editor, const std::filesystem::path& destination);
 void helpMenu(Editor& editor);
 void helpWindows(Editor& editor);
 void loadLogo(Editor& editor); // after the GL context exists

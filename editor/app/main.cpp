@@ -1,11 +1,13 @@
 // mercury-engine [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
 //            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]
 //            [--frames N]  capture after N frames (of play, with --play)]
-//            [--scene scenes/name.p2scene] [--show about|shortcuts]
+//            [--scene scenes/name.p2scene] [--show about|shortcuts|extensions]
 // mercury-engine project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
 // mercury-engine project.p2proj --export folder-or-file.iso   build, write the game, exit
 // [--theme graphite|midnight|light|contrast] [--layout default|outliner|viewport|profiling]
+// [--import file]    add an asset after opening
+// MERCURY_SETTINGS=folder keeps settings, logs and approved extensions there.
 // UI checks without touching the real mouse, combined with --screenshot:
 //   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
 #include <array>
@@ -79,6 +81,7 @@ int main(int argc, char** argv)
     const char* reportArg = nullptr;
     const char* sceneArg = nullptr;
     const char* show = nullptr;
+    const char* importArg = nullptr;
     bool game = false, play = false, buildOnce = false, saveAfter = false;
     const char* tool = nullptr;
     const char* themeArg = nullptr;
@@ -104,6 +107,7 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--frames") && i + 1 < argc) capture = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--scene") && i + 1 < argc) sceneArg = argv[++i];
         else if (!std::strcmp(argv[i], "--show") && i + 1 < argc) show = argv[++i];
+        else if (!std::strcmp(argv[i], "--import") && i + 1 < argc) importArg = argv[++i];
         else if (!std::strcmp(argv[i], "--drag") && i + 1 < argc) {
             std::array<float, 4> d{};
             if (std::sscanf(argv[++i], "%f,%f,%f,%f", &d[0], &d[1], &d[2], &d[3]) == 4) drags.push_back(d);
@@ -149,11 +153,20 @@ int main(int argc, char** argv)
     editor.window = window;
     static std::string iniPath;
     if (exportArg) buildOnce = true;
+    const auto path = [](const char* text) { return fs::path(std::u8string(reinterpret_cast<const char8_t*>(text))); };
+    if (const char* folder = SDL_getenv("MERCURY_SETTINGS"); folder && *folder) {
+        std::error_code ec;
+        fs::create_directories(path(folder), ec);
+        editor.prefDir = path(folder);
+    } else if (screenshot || buildOnce) {
+        // Automation leaves the user's settings alone.
+    } else if (char* pref = SDL_GetPrefPath("MercuryEngine", "editor")) {
+        editor.prefDir = path(pref);
+        SDL_free(pref);
+    }
     if (screenshot || buildOnce) {
         io.IniFilename = nullptr; // reproducible layout
-    } else if (char* pref = SDL_GetPrefPath("MercuryEngine", "editor")) {
-        editor.prefDir = fs::path(std::u8string(reinterpret_cast<const char8_t*>(pref)));
-        SDL_free(pref);
+    } else if (!editor.prefDir.empty()) {
         const auto ini = (editor.prefDir / "layout.ini").u8string();
         iniPath.assign(ini.begin(), ini.end());
         io.IniFilename = iniPath.c_str();
@@ -173,6 +186,7 @@ int main(int argc, char** argv)
     if (projectArg) editor.openProject(projectArg);
     if (sceneArg && editor.open) editor.openScene(sceneArg);
     editor.gameView = game;
+    if (importArg) editor.importAsset(path(importArg));
     if (reportArg) editor.openReport(fs::path(std::u8string(reinterpret_cast<const char8_t*>(reportArg))));
     if (tab) editor.budgetTab = tab;
     if (select)
@@ -181,6 +195,7 @@ int main(int argc, char** argv)
     if (screenshot || buildOnce) editor.askRecover = false;
     editor.showAbout = show && !std::strcmp(show, "about");
     editor.showShortcuts = show && !std::strcmp(show, "shortcuts");
+    editor.showExtensions = show && !std::strcmp(show, "extensions");
     if (tool)
         editor.tool = !std::strcmp(tool, "paint") ? p2e::Tool::Paint
                       : !std::strcmp(tool, "erase") ? p2e::Tool::Erase
@@ -266,7 +281,7 @@ int main(int argc, char** argv)
         glClearColor(clear.x, clear.y, clear.z, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if (buildOnce && !editor.build.busy()) {
+        if (buildOnce && !editor.build.busy() && !editor.jobs.busy()) {
             if (!screenshot || !editor.build.succeeded()) {
                 exitCode = editor.build.succeeded() ? 0 : 1;
                 editor.quit = true;
@@ -296,6 +311,7 @@ int main(int argc, char** argv)
         SDL_GL_SwapWindow(window);
     }
 
+    editor.jobs.shutdown();
     editor.endLog();
     editor.build.shutdown();
     editor.scripts.shutdown();

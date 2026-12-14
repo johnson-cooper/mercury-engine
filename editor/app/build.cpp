@@ -130,6 +130,7 @@ void BuildManager::poll(const Log& log)
         launch(log);
     } else {
         succeeded_ = package(log);
+        if (succeeded_) exported_ = export_.destination;
     }
 }
 

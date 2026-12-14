@@ -199,6 +199,10 @@ void menuBar(Editor& e)
         viewMenu(e, askLayoutName);
         ImGui::EndMenu();
     }
+    if (ImGui::BeginMenu("Extensions")) {
+        extensionsMenu(e);
+        ImGui::EndMenu();
+    }
     if (ImGui::BeginMenu("Help")) {
         helpMenu(e);
         ImGui::EndMenu();
@@ -419,13 +423,7 @@ void assets(Editor& e)
     static std::string filter;
     if (ImGui::Button("Import...")) showDialog(e, DialogKind::ImportAsset);
     ImGui::SameLine();
-    if (ImGui::Button("Reimport all")) {
-        e.doc.project.scanAssets();
-        e.cache.clear();
-        e.renderer.clearCache();
-        e.play.reset();
-        e.doc.bumpRevision();
-    }
+    if (ImGui::Button("Reimport all")) e.reimport();
     ImGui::SameLine();
     ImGui::SetNextItemWidth(-1);
     ImGui::InputTextWithHint("##filter", "Search (or drop files on the window)", &filter);
@@ -644,6 +642,8 @@ void Editor::openProject(const fs::path& file)
         if (!prefDir.empty()) writeFileAtomic(prefDir / "recent.txt", text);
         log("Opened " + utf8(full));
         if (!doc.notice.empty()) log(doc.notice);
+        jobs.shutdown(); // the last project's extension programs
+        reloadExtensions(*this);
     } catch (const std::exception& error) {
         log(error.what());
     }
@@ -773,9 +773,19 @@ void Editor::save()
     }
 }
 
+void Editor::reimport()
+{
+    doc.project.scanAssets();
+    cache.clear();
+    renderer.clearCache();
+    play.reset();
+    doc.bumpRevision();
+}
+
 void Editor::importAsset(const fs::path& file)
 {
     if (!open) return;
+    if (importWithExtension(*this, file)) return;
     try {
         doc.project.importAsset(file);
         doc.bumpRevision();
@@ -1019,6 +1029,8 @@ void Editor::frame(float dt)
         }
     }
     build.poll([this](const std::string& line) { log(line); });
+    if (const auto exported = build.takeExported(); !exported.empty()) runExportHooks(*this, exported);
+    jobs.poll([this](const std::string& line) { log(line); });
     scripts.poll([this](const std::string& line) { log(line); });
     if (playPending && !scripts.building()) {
         playPending = false;
@@ -1027,6 +1039,7 @@ void Editor::frame(float dt)
 
     menuBar(*this);
     helpWindows(*this);
+    extensionsWindow(*this);
     if (!open) {
         projectManager(*this);
         return;

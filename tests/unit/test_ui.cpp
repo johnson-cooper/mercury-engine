@@ -1,12 +1,17 @@
 // The editor's themes, window layouts and interface settings, without a window.
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
 #include <string>
+#include <thread>
+#include <vector>
 
 #include <imgui.h>
 
+#include "jobs.hpp"
 #include "layout.hpp"
 
 namespace fs = std::filesystem;
@@ -161,6 +166,33 @@ static void themes()
     CHECK(!presetFromKey("nope", unused));
 }
 
+// Programs run one at a time, in order, and report how they ended.
+static void jobs(const fs::path& dir)
+{
+    Jobs queue;
+    std::vector<std::string> said;
+    std::string results;
+    const auto log = [&](const std::string& line) { said.push_back(line); };
+    const std::string cmake = P2E_CMAKE_COMMAND;
+    const auto add = [&](const std::string& name, std::vector<std::string> args) {
+        CHECK(queue.add({name, std::move(args), dir, [&results, name](bool ok) { results += name + (ok ? "+" : "-"); }}));
+    };
+    add("echo", {cmake, "-E", "echo", "a b", "c\"d", "e&f"});
+    add("false", {cmake, "-E", "false"});
+    add("none", {"mercury-no-such-program"});
+    for (int i = 0; queue.busy() && i < 2000; i++) {
+        queue.poll(log);
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+    CHECK(results == "echo+false-none-");
+    CHECK(std::find(said.begin(), said.end(), "  a b c\"d e&f") != said.end()); // no shell read the arguments
+
+    add("slow", {cmake, "-E", "sleep", "30"});
+    queue.poll(log);
+    queue.cancel(log);
+    CHECK(!queue.busy() && results == "echo+false-none-");
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / "p2e_ui_tests";
@@ -172,6 +204,7 @@ int main()
     layouts(dir);
     themes();
     docking(dir);
+    jobs(dir);
     ImGui::DestroyContext();
     fs::remove_all(dir);
     std::printf(failures ? "%d failures\n" : "ui tests passed\n", failures);

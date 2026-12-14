@@ -160,6 +160,12 @@ name, which is what it named saves after). Opening a format 1 project in the edi
 after copying it to `project.p2proj.v1.bak`; `p2cook` never writes the project. A file from a
 newer format is refused with a message that says so.
 
+## Extension API
+
+API version 1, documented in [EXTENSIONS.md](EXTENSIONS.md): `extension.json`, placeholders,
+and the approval rule (SHA-256 over the whole folder). Adding optional keys or placeholders
+keeps the version; changing what an existing one means raises it.
+
 ## Build and export
 
 An export is a directory containing the ELF and `GAME.PAK`. The runtime reads `GAME.PAK`

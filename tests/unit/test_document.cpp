@@ -8,6 +8,7 @@
 #include "package.hpp"
 #include "cook.hpp"
 #include "document.hpp"
+#include "extensions.hpp"
 
 namespace fs = std::filesystem;
 
@@ -223,6 +224,82 @@ static void migration(const fs::path& dir)
     CHECK(d.project.name == "Old Game"); // the open document is left alone
 }
 
+// Extensions are read without running anything, and approval lasts exactly as
+// long as their files stay the same.
+static void extensions(const fs::path& dir)
+{
+    CHECK(p2e::sha256("") == "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+    CHECK(p2e::sha256("abc") == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    CHECK(p2e::sha256(std::string(1000000, 'a')) == "cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0");
+
+    const auto write = [](const fs::path& file, const std::string& text) {
+        fs::create_directories(file.parent_path());
+        std::ofstream(file, std::ios::binary | std::ios::trunc) << text;
+    };
+    const fs::path project = dir / "project", settings = dir / "settings";
+    const fs::path good = project / "extensions" / "good";
+    write(good / "extension.json",
+          R"({"api":1,"name":"Good","version":"2","commands":[{"title":"Count","run":["tool","{scene}","a b"]}],)"
+          R"("importers":[{"extensions":[".PPM"],"produces":".tga","run":["tool","{input}","{output}"]}],)"
+          R"("afterExport":[["tool","{output}"]]})");
+    write(good / "script.py", "print()");
+    write(project / "extensions" / "future" / "extension.json", R"({"api":2,"name":"Future"})");
+    write(project / "extensions" / "broken" / "extension.json", "{");
+    write(settings / "extensions" / "native" / "extension.json",
+          R"({"api":1,"name":"Native","importers":[{"extensions":[".png"],"produces":".tga","run":["tool"]}]})");
+    fs::create_directories(project / "extensions" / "not-one");
+
+    auto found = p2e::findExtensions(project, settings);
+    CHECK(found.size() == 4);
+    const auto named = [&](const std::string& name) -> p2e::Extension& {
+        for (auto& x : found)
+            if (x.name == name) return x;
+        static p2e::Extension none;
+        CHECK(false);
+        return none;
+    };
+    CHECK(named("broken").problem.size() && named("future").problem.find("newer") != std::string::npos);
+    CHECK(named("Native").problem.find("by the engine") != std::string::npos);
+    p2e::Extension& x = named("Good");
+    CHECK(x.problem.empty() && !x.enabled && x.version == "2" && x.commands.size() == 1 && x.afterExport.size() == 1);
+    CHECK(x.importers.size() == 1 && x.importers[0].extensions[0] == ".ppm");
+
+    p2e::enableExtension(x, settings, true);
+    bool refused = false;
+    try {
+        p2e::enableExtension(named("broken"), settings, true);
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    CHECK(refused);
+    const auto enabled = [&] {
+        for (const auto& e : p2e::findExtensions(project, settings))
+            if (e.name == "Good") return e.enabled;
+        return false;
+    };
+    CHECK(enabled() && p2e::unchanged(x));
+    write(good / "script.py", "print('changed')");
+    CHECK(!p2e::unchanged(x) && !enabled());
+    write(good / "script.py", "print()");
+    CHECK(enabled());
+    write(good / "extra.py", "");
+    CHECK(!enabled());
+
+    const std::map<std::string, std::string> values{{"scene", "C:/a dir/{output}"}, {"output", "x"}};
+    const auto args = p2e::expandCommand(x.commands[0].run, values);
+    CHECK(args.size() == 3 && args[1] == "C:/a dir/{output}" && args[2] == "a b"); // values are not expanded again
+    CHECK(p2e::expandCommand({"t", "{unknown} {scene"}, values)[1] == "{unknown} {scene");
+    for (const char* program : {"run.bat", "RUN.CMD", "x.bat.", "x.cmd "}) {
+        bool stopped = false;
+        try {
+            p2e::expandCommand({program}, values);
+        } catch (const std::exception&) {
+            stopped = true;
+        }
+        CHECK(stopped);
+    }
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -274,6 +351,7 @@ int main()
     scenes(dir);
     prefabs(dir / "prefabs");
     migration(dir / "migration");
+    extensions(dir / "extensions-test");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;
