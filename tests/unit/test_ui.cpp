@@ -1,4 +1,5 @@
 // The editor's themes, window layouts and interface settings, without a window.
+#include <array>
 #include <cstdio>
 #include <filesystem>
 #include <fstream>
@@ -79,6 +80,64 @@ static void layouts(const fs::path& dir)
     CHECK(savedLayouts(dir).size() == 1);
 }
 
+// Where each panel is drawn after a few frames of the docked editor.
+static std::array<ImVec2, kPanelCount> frames(bool (&show)[kPanelCount], const LayoutPreset* preset)
+{
+    std::array<ImVec2, kPanelCount> places{};
+    for (int frame = 0; frame < 4; frame++) {
+        ImGui::NewFrame();
+        const ImGuiID dockspace = ImGui::GetID("dock");
+        if (preset && !frame) buildLayout(dockspace, *preset, show);
+        ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
+        for (int i = 0; i < kPanelCount; i++) {
+            places[static_cast<std::size_t>(i)] = ImVec2(-1, -1);
+            if (!show[i]) continue;
+            ImGui::Begin(panelName(i));
+            places[static_cast<std::size_t>(i)] = ImGui::GetWindowPos();
+            ImGui::End();
+        }
+        ImGui::Render();
+    }
+    return places;
+}
+
+static bool same(const std::array<ImVec2, kPanelCount>& a, const std::array<ImVec2, kPanelCount>& b)
+{
+    for (std::size_t i = 0; i < a.size(); i++)
+        if (a[i].x != b[i].x || a[i].y != b[i].y) return false;
+    return true;
+}
+
+// A saved arrangement must put the panels back where they were.
+static void docking(const fs::path& dir)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
+    io.BackendFlags |= ImGuiBackendFlags_RendererHasTextures; // nothing is drawn
+    io.DisplaySize = ImVec2(1280, 800);
+    io.DeltaTime = 1.0f / 60.0f;
+
+    bool show[kPanelCount];
+    const LayoutPreset first = LayoutPreset::Outliner, other = LayoutPreset::Profiling;
+    const auto outliner = frames(show, &first);
+    CHECK(outliner[kHierarchy].x > outliner[kViewport].x); // on the right
+    saveLayout(dir, "Kept", show);
+    const auto profiling = frames(show, &other);
+    CHECK(!same(outliner, profiling));
+    loadLayout(dir, "Kept", show);
+    CHECK(same(outliner, frames(show, nullptr)));
+
+    // Which panels are hidden comes back too.
+    const LayoutPreset large = LayoutPreset::Viewport;
+    frames(show, &large);
+    CHECK(!show[kBudget]);
+    saveLayout(dir, "Large", show);
+    frames(show, &first);
+    CHECK(show[kBudget]);
+    loadLayout(dir, "Large", show);
+    CHECK(!show[kBudget]);
+}
+
 static void themes()
 {
     for (int i = 0; i < kThemeCount; i++) {
@@ -112,6 +171,7 @@ int main()
     settings(dir);
     layouts(dir);
     themes();
+    docking(dir);
     ImGui::DestroyContext();
     fs::remove_all(dir);
     std::printf(failures ? "%d failures\n" : "ui tests passed\n", failures);
