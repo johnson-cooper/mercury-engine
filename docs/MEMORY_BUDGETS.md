@@ -28,6 +28,32 @@ live bytes or a high-water mark. Project code uses no dynamic allocation
 per frame. Stack peaks, SDK/RPC peaks, free EE and IOP RAM and SPU2 use
 remain unmeasured.
 
+## Runtime memory line
+
+[memory.c](../runtime/ps2/ee/memory.c) prints one line at start-up and with each
+heartbeat (every 60 frames). `P2E_MEMSTATS=0` compiles it out.
+
+```text
+P2E mem image=10189892 text=202880 data=137216 bss=9849796 heap=5052 heap_high=5052/524288 stack_used=3024/131072 arena=1936/262144 pak=256176/9437184 scan_us=435
+```
+
+| Field | Meaning | Bound and failure |
+|---|---|---|
+| `image`, `text`, `data`, `bss` | Linker symbols: the loaded program, static buffers included | fixed at link time |
+| `heap`, `heap_high` | `_sbrk(0) - _end`, now and highest sampled / SDK limit | **fatal above 256 KiB** |
+| `stack_used` | Main thread stack, deepest painted word overwritten / size. `0/0` means unknown | **fatal with under 8 KiB free** |
+| `arena`, `pak` | Largest scene and PAK / fixed buffers | refused at load, before this line |
+| `scan_us` | Cost of the sample itself | |
+
+Samples come from the platformer in PCSX2 on 2026-12-14: stack 3,024 to 3,824
+bytes, heap 5,052 to 5,308 bytes, scan about 435 µs once a second (the emulator's
+timing, not a console's). The budgets are checked once a second, so they give
+warning, not protection: an overflow that reaches past the stack between two
+samples is not caught, and an allocation that fails outright leaves the break
+unchanged. Stack use of other threads and interrupt handlers, IOP RAM and SPU2
+use are not measured. The image grew by about 250 KiB of embedded IOP modules and
+boot code; the fixed 9 MiB PAK buffer remains most of it.
+
 ## EE envelope for the first scene
 
 The specification's initial split sums to 32 MiB. Keep it adjustable. These

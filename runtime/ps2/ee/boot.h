@@ -1,0 +1,22 @@
+#ifndef PS2_BOOT_H
+#define PS2_BOOT_H
+
+// Start-up from the device that holds the ELF (argv[0]).
+//   mass:, massN:  reset the IOP, load the embedded USB storage drivers.
+//   mc0:, mc1:     reset the IOP, load the console's ROM memory card drivers.
+//   anything else  keep the launcher's IOP. host: is served by a driver living
+//                  there (ps2link), which a reset would destroy.
+// A non-null return is a terminal error for the caller to display.
+
+// First call of main, before any file or IOP service is used.
+const char *boot_start(int argc, char **argv);
+// Open GAME.PAK beside the ELF, waiting a bounded time for a removable device.
+const char *boot_open_pak(int *fd);
+// Load SIO2MAN (once) and PADMAN.
+const char *boot_load_pad_modules(void);
+// For the error screen and log. Valid even when boot_start failed.
+const char *boot_elf_path(void);
+const char *boot_pak_path(void);
+const char *boot_device_name(void);
+
+#endif

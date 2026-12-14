@@ -1,15 +1,24 @@
 #include "audio.h"
+#include "boot.h"
+#include "memory.h"
 #include "renderer.h"
 
 #include <stdio.h>
+#include <string.h>
 #include <fcntl.h>
 #include <unistd.h>
 #include <kernel.h>
 #include <timer.h>
-#include <sifrpc.h>
-#include <loadfile.h>
+#include <iopheap.h>
 #include <libpad.h>
 #include <debug.h>
+
+// tools/hardware/package.mjs writes this header into its staged copy.
+#if __has_include("build_id.h")
+#include "build_id.h"
+#else
+#define P2E_BUILD_ID "local"
+#endif
 
 enum { STEP_TICKS = kBUSCLK / 60, MAX_STEPS = 4 };
 static unsigned char pak_data[P2E_MAX_PAK_BYTES] ALIGNED(64);
@@ -35,15 +44,18 @@ static void fatal(const char *reason)
     // Terminal only. The SDK debug console takes over GS and DMA state.
     init_scr();
     scr_printf("\n\n    PS2 Engine   /   Cannot run scene\n\n");
-    scr_printf("    %s\n\n    Check GAME.PAK beside the ELF and restart.\n", reason);
+    scr_printf("    %s\n\n    %s\n\n", reason, strstr(reason, "GAME.PAK")
+               ? "Check GAME.PAK beside the ELF and restart." : "Restart the console to try again.");
+    scr_printf("    Build:  %s\n    Device: %s\n    ELF:    %s\n    PAK:    %s\n",
+               P2E_BUILD_ID, boot_device_name(), boot_elf_path(), boot_pak_path());
     for (;;) SleepThread();
 }
 
 static size_t load_pak(void)
 {
-    // sdk-core __init_cwd selects the directory of argv[0] (host: on PCSX2).
-    int fd = open("GAME.PAK", O_RDONLY);
-    if (fd < 0) fatal("Cannot open GAME.PAK");
+    int fd;
+    const char *error = boot_open_pak(&fd);
+    if (error) fatal(error);
     off_t length = lseek(fd, 0, SEEK_END);
     if (length <= 0 || (uint64_t)length > sizeof pak_data ||
         lseek(fd, 0, SEEK_SET) != 0) {
@@ -95,8 +107,10 @@ static int poll_pad(P2eInput *input)
 
 int main(int argc, char **argv)
 {
-    sceSifInitRpc(0);
-    printf("P2E boot %s\n", argc ? argv[0] : "(no launch path)");
+    memory_init();
+    printf("P2E build %s\n", P2E_BUILD_ID);
+    const char *error = boot_start(argc, argv);
+    if (error) fatal(error);
     P2ePak pak;
     P2eWorld world;
     size_t bytes = load_pak();
@@ -108,12 +122,12 @@ int main(int argc, char **argv)
     result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
     if (result != P2E_OK) fatal(p2e_result_string(result));
 
-    if (SifLoadModule("rom0:SIO2MAN", 0, NULL) < 0 ||
-        SifLoadModule("rom0:PADMAN", 0, NULL) < 0 ||
-        padInit(0) != 1 || padPortOpen(0, 0, pad_area) <= 0)
+    error = boot_load_pad_modules();
+    if (error) fatal(error);
+    if (padInit(0) != 1 || padPortOpen(0, 0, pad_area) <= 0)
         fatal("Controller service initialization failed");
 
-    const char *error = renderer_init(&pak);
+    error = renderer_init(&pak);
     if (error) fatal(error);
     error = audio_init(&pak);
     if (error) fatal(error);
@@ -121,6 +135,9 @@ int main(int argc, char **argv)
     printf("P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
 
+    const MemoryBuffers buffers = {bytes, sizeof pak_data, used, sizeof arena};
+    error = memory_report(&buffers);
+    if (error) fatal(error);
     u64 previous = GetTimerSystemTime(), pending = 0;
     unsigned updates = 0, dropped = 0;
     for (unsigned frame = 0; ; ++frame) {
@@ -166,6 +183,8 @@ int main(int argc, char **argv)
                    frame, updates, dropped, ready, (unsigned)input.buttons, (unsigned)used,
                    heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.vu_batches,
                    stats.sprites, micros(end - start));
+            error = memory_report(&buffers);
+            if (error) fatal(error);
         }
     }
 }
