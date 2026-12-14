@@ -21,4 +21,10 @@ For booting from USB, exported ELFs embed PS2SDK's `iomanX.irx`, `bdm.irx`, `bdm
 R0.16, under a one-clause BSD-style license that binds source redistribution only. Hashes are
 in `docs/LICENSING.md`.
 
+For booting from an MMCE device, exported ELFs embed PS2SDK's `sio2man.irx`, `padman.irx`,
+`mcman.irx` and `mcserv.irx` (AFL-2.0) and `mmceman.irx` from the PS2Build package
+`world/mmceman` ([ps2-mmce/mmceman](https://github.com/ps2-mmce/mmceman), MIT, Copyright (c)
+2024 MMCE Authors), all unmodified. The mmceman license text ships with exported games. For
+disc boots they link PS2SDK's `libcdvd` (AFL-2.0). Hashes are in `docs/LICENSING.md`.
+
 No third-party source has been modified.

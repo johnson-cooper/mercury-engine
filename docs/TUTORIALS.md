@@ -214,8 +214,8 @@ Speed has no fixed limit; measure it. See [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_
 
 1. **Build > Export game folder...** (or `p2cook export <project.p2proj> <folder> --elf
    <game.elf>` after a build).
-2. Copy the four files into one folder on a FAT32 USB stick, or onto a memory card with your
-   file manager.
+2. Copy the four files into one folder on a FAT32 USB stick, onto a memory card with your
+   file manager, or onto an MMCE device's SD card (untested on any such device).
 3. Start `GAME.ELF` from your launcher. Keep `GAME.PAK` beside it.
 4. Saves go to the memory card in slot 1.
 

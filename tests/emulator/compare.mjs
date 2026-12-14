@@ -8,7 +8,7 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import zlib from 'node:zlib';
-import { capture, decodePng, emulatorArea, same } from './picture.mjs';
+import { capture, decodePng, emulatorArea } from './picture.mjs';
 
 const [cook, editor, demo, elf, eeElf] = process.argv.slice(2);
 if (!cook || !editor || !demo || !elf)
@@ -99,17 +99,6 @@ function encodePng(file, width, height, rgb) {
     chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
 }
 
-// The editor's viewport image, inside a panel of one flat colour.
-function editorArea(image) {
-  const panel = image.pixel(240, 300), differs = (x, y) => !same(image.pixel(x, y), panel);
-  let x0 = 240, x1 = 958, y0 = 66, y1 = 522; // above the bottom dock
-  while (x0 < x1 && !differs(x0, 300)) x0++;
-  while (x1 > x0 && !differs(x1, 300)) x1--;
-  while (y0 < y1 && !differs(x0 + 2, y0)) y0++;
-  while (y1 > y0 && !differs(x0 + 2, y1)) y1--;
-  return [x0, y0, x1 - x0 + 1, y1 - y0 + 1];
-}
-
 // Box-average an area down to half the 640x448 design canvas.
 const W = 320, H = 224;
 function resample(image, [left, top, width, height]) {
@@ -166,9 +155,12 @@ for (const [name, view] of Object.entries(views)) {
   view.edit?.(test);
   writeFileSync(join(out, 'scenes/main.p2scene'), JSON.stringify(test));
   execFileSync(cook, ['cook', join(out, 'project.p2proj'), join(out, 'GAME.PAK')], {stdio: ['ignore', 'ignore', 2]});
-  execFileSync(editor, [join(out, 'project.p2proj'), '--screenshot', join(out, 'ref.png'), '--game'], {stdio: ['ignore', 'ignore', 2]});
+  const printed = execFileSync(editor, [join(out, 'project.p2proj'), '--screenshot', join(out, 'ref.png'), '--game'],
+    {stdio: ['ignore', 'pipe', 2], encoding: 'utf8'});
+  const area = /^viewport (\d+) (\d+) (\d+) (\d+)/m.exec(printed)?.slice(1).map(Number);
+  assert(area && area[2] >= W, `${name}: the editor did not report a usable viewport`);
   const reference = decodePng(join(out, 'ref.png'));
-  const images = [resample(reference, editorArea(reference))];
+  const images = [resample(reference, area)];
   const result = {name};
   for (const [label, build] of [['vu', elf], ['ee', eeElf]]) {
     if (!build) continue;

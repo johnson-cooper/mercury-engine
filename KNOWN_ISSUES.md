@@ -1,6 +1,12 @@
 # Known issues
 
 - Nothing has run on a console: cache coherence, PAL, pad removal and loading from USB are unverified.
+- MMCE boot has never read a file from an MMCE device (PCSX2 emulates none). It swaps in
+  PS2SDK's SIO2, pad and memory card modules, which have not met real pads or cards either.
+  Saves go to slot 1, into whatever virtual card the device presents; no game ID is sent.
+- Every ELF carries the MMCE modules, used or not: 145 KB more stripped ELF than before.
+- Disc boot was tried with PCSX2's virtual drive only: no burned media, loader emulation,
+  disc swap or DVD-sized image.
 - PS2 audio has no volume or pan, and was checked in SPU2 memory and registers, never by ear.
 - USB and memory-card boot were only tried in PCSX2. A `host:` or unknown boot device keeps the
   launcher's IOP, where a resident `libsd` could still stop audio from starting.
@@ -31,7 +37,10 @@
 - The automated desktop/PS2 picture comparison covers the first-person demo only, not 2D.
   There is no automated editor UI test.
 - Editor verified on Windows with MSVC only.
-- The editor finds `runtime/` in its source tree; it cannot be relocated yet.
+- The packaged editor has run from an unpacked folder on the build machine only, never on a
+  clean computer. It still needs PS2Build, and a C compiler and CMake for Play with scripts.
+- The CI workflow has never run.
+- Saved editor layouts are tested without a window; the menus that use them are not.
 - Gizmo edits of rotated children under non-uniform parent scale are approximate (shear).
 - Tilemaps ignore the rotation and scale of their entity.
 - Dragging a child of a rotated or scaled parent in the 2D view moves it in the parent's axes.

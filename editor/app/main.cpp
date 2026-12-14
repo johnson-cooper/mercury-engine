@@ -251,6 +251,11 @@ int main(int argc, char** argv)
                 const bool ready = !projectArg || (editor.open && editor.preview.world() && (!play || editor.playing));
                 const bool measured = !buildOnce || !editor.capture.perf.empty();
                 exitCode = ready && saveScreenshot(window, screenshot) && measured ? 0 : 1;
+                // For tools that cut the picture out: its rectangle in the screenshot.
+                const ImVec2 pixels = io.DisplayFramebufferScale;
+                std::printf("viewport %d %d %d %d\n", static_cast<int>(editor.viewRect[0] * pixels.x),
+                            static_cast<int>(editor.viewRect[1] * pixels.y), static_cast<int>(editor.viewRect[2] * pixels.x),
+                            static_cast<int>(editor.viewRect[3] * pixels.y));
             editor.quit = true;
         }
         SDL_GL_SwapWindow(window);

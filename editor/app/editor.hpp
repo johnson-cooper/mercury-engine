@@ -124,6 +124,7 @@ struct Editor {
 
     UiSettings ui;
     float scale = 1; // the display's content scale
+    float viewRect[4] = {}; // where the viewport last drew its picture, in window coordinates
     std::optional<LayoutPreset> applyPreset;
     std::string applyLayoutName; // a saved layout, loaded before the next frame
     void setTheme(Theme theme);

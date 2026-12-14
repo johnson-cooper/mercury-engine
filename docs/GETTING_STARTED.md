@@ -109,10 +109,15 @@ running game's frame times appear in the PS2 Budget window under **Profiler**.
 `GAME.ELF` from your homebrew launcher. Running homebrew needs a way to start unsigned programs
 (for example FreeMcBoot or FreeHDBoot); setting that up is outside this project.
 
+**MMCE devices** (SD2PSX, MemCard PRO2 and similar): copy the folder to the device's SD card and
+start `mmce0:/<folder>/GAME.ELF` (slot 1) or `mmce1:/<folder>/GAME.ELF` (slot 2). Saves always
+use slot 1. **No MMCE file access has run anywhere**: PCSX2 does not emulate these devices, so
+this waits for a console.
+
 **Build > Export ISO image...** writes a bootable disc image for emulators and for consoles able
 to start burned or virtual discs.
 
-Both have been started in PCSX2 only. Before you share an exported game, read
+USB, memory card and ISO boots have been started in PCSX2 only. Before you share an exported game, read
 [LICENSING.md](LICENSING.md): `LICENSES.TXT` must travel with it.
 
 Follow [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md) for the first run on your console, and

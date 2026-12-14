@@ -610,6 +610,7 @@ void drawViewport(Editor& e, float dt)
 
     ImGui::SetCursorScreenPos(origin);
     ImGui::Image(static_cast<ImTextureID>(texture), size, ImVec2(0, 1), ImVec2(1, 0));
+    e.viewRect[0] = origin.x, e.viewRect[1] = origin.y, e.viewRect[2] = size.x, e.viewRect[3] = size.y;
     ImGui::SetCursorScreenPos(origin);
     ImGui::SetNextItemAllowOverlap();
     ImGui::InvisibleButton("canvas", size,
