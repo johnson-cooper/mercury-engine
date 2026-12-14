@@ -1,0 +1,55 @@
+// The open project and scene, with undo/redo. No UI dependencies.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "project.hpp"
+
+namespace p2e {
+
+enum class NewEntity { Empty, Cube, Sprite, Camera };
+
+class Document {
+public:
+    void open(const std::filesystem::path& projectFile);
+    void save();
+
+    Project project;
+    Scene scene;
+
+    // Call after mutating `scene`; commit() later turns the changes into one undo step.
+    void touch() { touched_ = true; ++revision_; }
+    void commit();
+    void undo();
+    void redo();
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+    bool dirty() const { return touched_ || committed_ != saved_; }
+    std::uint64_t revision() const { return revision_; }
+    void bumpRevision() { ++revision_; }
+
+    Id add(NewEntity kind, Id parent);
+    void remove(Id id);              // with descendants
+    Id duplicate(Id id);             // with descendants
+    bool reparent(Id id, Id parent); // false if it would create a cycle
+    bool isDescendant(Id id, Id ancestor) const;
+
+    // Autosave sits beside the scene; recover() replaces the scene with it.
+    void autosave() const;
+    bool hasAutosave() const;
+    void recover();
+    void discardAutosave() const;
+
+private:
+    std::filesystem::path autosavePath() const;
+    void restore(const std::string& json);
+
+    std::vector<std::string> undo_, redo_;
+    std::string committed_, saved_;
+    bool touched_ = false;
+    std::uint64_t revision_ = 1;
+};
+
+} // namespace p2e

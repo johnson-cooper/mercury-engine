@@ -297,7 +297,7 @@ std::vector<const Entity*> ordered(const Scene& scene)
 
 } // namespace
 
-CookResult cook(const Project& project, const Scene& scene)
+CookResult cook(const Project& project, const Scene& scene, CookCache* cache)
 {
     if (scene.entities.size() > P2E_MAX_ENTITIES) fail("Too many entities.");
     CookResult result;
@@ -313,10 +313,12 @@ CookResult cook(const Project& project, const Scene& scene)
         if (const auto it = entryOf.find(id); it != entryOf.end()) return it->second;
         const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
         Bytes blob;
-        if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : objVertices(readFile(std::filesystem::path(file))));
+        if (cache && cache->count(id)) blob = cache->at(id);
+        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : objVertices(readFile(std::filesystem::path(file))));
         else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
         else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
         else blob = textureBlob(loadImage(file, a->name, result.warnings));
+        if (cache) cache->emplace(id, blob);
         const auto index = static_cast<std::uint32_t>(blobs.size());
         blobs.push_back(std::move(blob));
         types.push_back(type == AssetType::Mesh ? P2E_ASSET_MESH : P2E_ASSET_TEXTURE);
@@ -337,6 +339,7 @@ CookResult cook(const Project& project, const Scene& scene)
     for (const Entity* e : ordered(scene)) {
         const auto index = static_cast<std::uint32_t>(entities.size());
         indexOf[e->id] = index;
+        result.entities.push_back(e->id);
         P2eEntity out{};
         const Transform3D t = e->transform3d.value_or(Transform3D{});
         std::copy(t.position.begin(), t.position.end(), out.position);

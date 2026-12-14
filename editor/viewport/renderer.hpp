@@ -1,0 +1,53 @@
+// OpenGL 3.3 implementation of P2eRenderer, limited to what the GS path supports.
+#pragma once
+
+#include <array>
+#include <cstdint>
+#include <unordered_map>
+
+#include "p2e/runtime.h"
+
+namespace p2e {
+
+class GlRenderer {
+public:
+    bool init(); // needs a current GL 3.3 context
+    void shutdown();
+    void clearCache(); // after assets change
+
+    // Uploads anything new in the PAK, keyed by asset ID.
+    void prepare(const P2ePak& pak);
+
+    // Renders into an internal target and returns its GL texture name.
+    // `viewOverride` non-null replaces the scene camera and draws the ground grid.
+    struct View {
+        P2eMat4 view;
+        P2eMat4 projection;
+    };
+    unsigned render(const P2eWorld* world, int width, int height, const View* viewOverride);
+
+    // The projection the last render used (for gizmos and picking).
+    const View& lastView() const { return last_; }
+    static P2eMat4 perspective(float fovY, float aspect, float nearZ, float farZ);
+
+private:
+    struct Mesh { unsigned vao = 0, vbo = 0; int count = 0; };
+    static void setCamera(void* ctx, const P2eMat4* view, float fovY, float nearZ, float farZ);
+    static void drawMesh(void* ctx, std::uint32_t mesh, std::uint32_t texture, const P2eMat4* world, const std::uint8_t color[4]);
+    static void drawSprite(void* ctx, const P2eSprite* sprite);
+    unsigned textureFor(std::uint32_t entry) const;
+    void resize(int width, int height);
+    void drawGrid();
+
+    std::unordered_map<std::uint64_t, Mesh> meshes_;
+    std::unordered_map<std::uint64_t, unsigned> textures_;
+    const P2ePak* pak_ = nullptr;
+    View last_{};
+    bool overridden_ = false;
+    unsigned program_ = 0, fbo_ = 0, color_ = 0, depth_ = 0, white_ = 0;
+    unsigned spriteVao_ = 0, spriteVbo_ = 0, gridVao_ = 0, gridVbo_ = 0;
+    int gridCount_ = 0, width_ = 0, height_ = 0;
+    int uMvp_ = -1, uColor_ = -1, uTexture_ = -1;
+};
+
+} // namespace p2e
