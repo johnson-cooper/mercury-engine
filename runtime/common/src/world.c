@@ -59,6 +59,16 @@ static int same_pose(const P2eEntity *a, const P2eEntity *b)
     return !different;
 }
 
+/* Only the rotation of a root entity differs, and its sphere is centred on the
+ * axis it turns about: the sphere stays where it was. */
+static int sphere_stays(const P2eEntity *now, const P2eEntity *before, const float local[4])
+{
+    const uint32_t *p = (const uint32_t *)now->position, *q = (const uint32_t *)before->position;
+    const uint32_t *s = (const uint32_t *)now->scale, *t = (const uint32_t *)before->scale;
+    return now->parent < 0 && before->parent < 0 && local[0] == 0.0f && local[1] == 0.0f && local[2] == 0.0f &&
+           !((p[0] ^ q[0]) | (p[1] ^ q[1]) | (p[2] ^ q[2]) | (s[0] ^ t[0]) | (s[1] ^ t[1]) | (s[2] ^ t[2]));
+}
+
 /* The instance's bounding sphere under its entity's transform. */
 static void place_bounds(P2eWorld *w, uint32_t instance, uint32_t entity)
 {
@@ -85,8 +95,11 @@ void p2e_update_transforms(P2eWorld *w)
     uint32_t i;
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_ENTITY); i++) { /* parents precede children */
         const P2eEntity *e = &w->entities[i];
+        int place;
         w->moved[i] = (uint8_t)(!same_pose(e, &w->posed[i]) || (e->parent >= 0 && w->moved[e->parent]));
         if (!w->moved[i]) continue;
+        place = w->instance_of[i] != NO_INSTANCE &&
+                          !sphere_stays(e, &w->posed[i], w->local_spheres + 4u * w->instance_of[i]);
         w->posed[i] = *e;
         p2e_mat4_from_trs(&w->matrices[i], e->position, e->rotation, e->scale);
         w->visible[i] = (uint8_t)((e->flags & P2E_ENTITY_ENABLED) != 0);
@@ -94,7 +107,7 @@ void p2e_update_transforms(P2eWorld *w)
             p2e_mat4_mul(&w->matrices[i], &w->matrices[e->parent], &w->matrices[i]);
             w->visible[i] &= w->visible[e->parent];
         }
-        if (w->instance_of[i] != NO_INSTANCE) place_bounds(w, w->instance_of[i], i);
+        if (place) place_bounds(w, w->instance_of[i], i);
     }
 }
 
@@ -115,6 +128,13 @@ static void local_bounds(const P2eWorld *w, const P2eMeshInstance *mesh, float o
         for (k = 0; k < 3; k++) d[k] = other->bounds_center[k] - out[k];
         reach = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) + other->bounds_radius;
         if (reach > out[3]) out[3] = reach;
+    }
+    { /* a centre off by rounding only goes into the radius */
+        const float off = out[0] * out[0] + out[1] * out[1] + out[2] * out[2];
+        if (off <= 1e-8f * out[3] * out[3]) {
+            out[3] += sqrtf(off);
+            out[0] = out[1] = out[2] = 0.0f;
+        }
     }
 }
 
