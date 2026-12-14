@@ -14,8 +14,9 @@ cmake --build build --config Debug
 build\editor\Debug\p2e_editor.exe
 ```
 
-Create a project (the 2D platformer template is a playable sample), edit the scene, press
-**Play** (arrows or WASD move, Space jumps, Esc stops; a gamepad works too), then
+Create a project (the 2D platformer and the 3D first-person templates are playable samples),
+edit the scene, press **Play** (Esc stops; a gamepad works too. 2D: arrows or WASD move, Space
+jumps. First person: WASD walks, arrows look, Space jumps, E uses), then
 **Build and Run**. Set the emulator with
 *Build > Set PCSX2 executable* and enable HostFs in PCSX2.
 

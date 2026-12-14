@@ -50,6 +50,7 @@ fatal, with a message on screen.
 
 - Anything on a real console, including module loading through the retail ROM.
 - Audible output: nothing was listened to or recorded.
-- Launch from a loader that leaves another `libsd` resident on the IOP. The game does not
-  reset the IOP, so loading `libsd.irx` could then fail.
+- Launch from a loader that leaves another `libsd` resident on the IOP. The game resets the IOP
+  for `mass:` and `mc:` boots, but not for `host:` or unknown devices, where loading `libsd.irx`
+  could then fail.
 - Music keeps playing under the fatal error screen.
