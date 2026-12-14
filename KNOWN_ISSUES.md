@@ -11,6 +11,7 @@
   fit 9 MiB. Each texture takes whole 8 KiB pages, so small ones are not packed.
 - Streamed music was checked by SPU2 addresses and counters in PCSX2: nobody has listened to
   it, and real USB or card seek times are untried.
+- The hardware test package has no streamed music: no sample has a looping sound that long.
 - Levels of detail are made by hand and switch abruptly; there is no automatic simplification.
 - Objects that move far make their cluster's culling box loose until the scene restarts.
 - Indexed textures are quantised per image with no dithering; the preview shows the result.

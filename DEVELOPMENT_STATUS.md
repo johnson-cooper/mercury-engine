@@ -42,3 +42,4 @@ Windows, MSVC Release, PS2Build GCC, private PCSX2 instance, software GS, retail
   playthrough, boot, memory, profiler, saves, scripted sample, and the new streaming test.
 - Benchmarks: 11 scenes (`docs/BENCHMARKS.md`).
 - Editor Build and Run of the scripted sample ran at 60 FPS.
+- Hardware package built from commit `67a41b4`; its scripted sample boots in PCSX2.
