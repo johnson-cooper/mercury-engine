@@ -1,6 +1,6 @@
 # Interface contracts
 
-Version 5 (adds native gameplay and saves; PAK format 4). Claude owns changes.
+Version 6 (adds scene groups, streamed sound, levels of detail and clusters; PAK format 5). Claude owns changes.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -110,6 +110,37 @@ collect/hazard/goal triggers, the camera, sprite animation and text layout live 
 `runtime/common/src/world.c`. Backends only draw, play sound and read the pad, so the
 console and the editor preview behave the same.
 
+## Scene groups and streamed sound
+
+`[0, resident_size)` of the PAK stays in memory: header, entry table, every scene, assets
+used by more than one scene, and sounds held in SPU2 memory. Each scene's other meshes,
+textures, tilemaps and collision form one group (`group_offset`, `group_size` in its header),
+and streamed sounds follow the groups. Groups and streamed data start on 2048-byte
+boundaries.
+
+A platform either loads the whole file (then everything below is automatic) or:
+
+1. reads the header, then exactly `resident_size` bytes, and calls `p2e_pak_open`;
+2. before `p2e_world_init` of a scene, asks `p2e_pak_scene_group`; if the group differs from
+   the loaded one, reads it over the previous one and calls `p2e_pak_load_group`;
+3. drops every pointer to the previous group's assets: `p2e_pak_blob` returns NULL for them.
+
+`p2e_world_init` fails with `P2E_ERR_NOT_LOADED` if step 2 was skipped. A restart of the same
+scene reads nothing.
+
+A sound with `stream_offset` set is scene music over 256 KiB of ADPCM: its blob is the header
+alone, its samples are `data_size` bytes at that file offset, encoded to loop, and it takes no
+SPU2 sample budget. The platform streams it with bounded buffers and without stalling a frame.
+
+## Meshes: levels of detail and clusters
+
+A mesh instance may name a `P2eLod`: up to two coarser meshes used from a distance on
+(distance from the camera to the instance's bounding sphere centre) and a cull distance. The
+mesh section is cooked in runs of up to 16 nearby instances (`P2eCluster`) with equal
+materials adjacent; the shared runtime culls a run as a whole and keeps each run's box
+current as things move. Neither changes the renderer interface: a backend just receives fewer
+and coarser `draw_mesh` calls, in that order (blended ones still last, back to front).
+
 ## Resource identifiers
 
 Editor assets have a random non-zero 64-bit ID written as 16 hex digits. IDs below 256 are
@@ -133,7 +164,8 @@ template once T-002 settles how PS2Build references sources.
 - Output: interlaced field mode, 640x448, two CT32 buffers plus a PSMZ16S depth buffer,
   4:3 framing, PAL centred. That leaves 1296 KiB for textures, counted in whole 8 KiB pages
   (`P2E_GS_TEXTURE_BYTES`).
-- `GAME.PAK` is at most 9 MiB (`P2E_MAX_PAK_BYTES`). `CookResult::blockers` lists a broken
+- The resident part of `GAME.PAK` and the largest scene group share 9 MiB
+  (`P2E_MAX_PAK_BYTES`); the file may be 256 MiB. `CookResult::blockers` lists a broken
   limit: the desktop preview still draws, but export and `p2cook cook` refuse.
 - PS2Build writes objects outside `-o` for sources reached through several `..`, so an
   export stages runtime sources beneath the build directory.

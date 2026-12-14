@@ -35,7 +35,8 @@ typedef enum P2eResult {
     P2E_ERR_FORMAT,   /* bad magic, truncated or inconsistent data */
     P2E_ERR_VERSION,
     P2E_ERR_LIMIT,    /* exceeds a P2E_MAX_* capacity */
-    P2E_ERR_MEMORY    /* arena too small */
+    P2E_ERR_MEMORY,   /* arena too small */
+    P2E_ERR_NOT_LOADED /* the scene's group is not in memory */
 } P2eResult;
 
 /* Expands a validated texture blob of any format to width*height RGBA8, alpha
@@ -48,12 +49,26 @@ typedef struct P2ePak {
     const uint8_t *data;
     const P2ePakHeader *header;
     const P2ePakEntry *entries;
+    size_t size;          /* bytes at `data` */
+    const uint8_t *group; /* the group loaded with p2e_pak_load_group, or NULL */
+    uint32_t group_offset, group_size;
 } P2ePak;
 
-/* `data` must be P2E_ALIGN aligned. Validates every offset, size and reference;
- * after P2E_OK the accessors below need no further checks. */
+/* `data` must be P2E_ALIGN aligned and hold the whole file, or exactly the
+ * resident part (header->resident_size); any other length is cut short. With the
+ * whole file no group ever needs loading. Validates every offset, size and
+ * reference of what it is given; after P2E_OK the accessors below need no
+ * further checks. */
 P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size);
+/* NULL for an asset that is not in memory: in a group that is not loaded. A
+ * streamed sound's blob is its header alone. */
 const void *p2e_pak_blob(const P2ePak *pak, uint32_t entry);
+/* The part of the file a scene needs besides the resident part; 0, 0 if none. */
+void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offset, uint32_t *size);
+/* `bytes` holds that part of the file, P2E_ALIGN aligned, and must stay until
+ * another group replaces it. Validates its assets. No world of the previous
+ * group's scene may be used afterwards. */
+P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *bytes);
 
 /* Row vectors are not used: matrices are column-major, v' = M v,
  * translation in m[12..14]. Right-handed, +Y up, -Z forward. */
@@ -150,6 +165,16 @@ typedef struct P2eWorld {
     P2eTimer timers[P2E_MAX_TIMERS];
     float fade;            /* 0 clear .. 1 black */
     uint32_t pending_scene; /* becomes next_scene when the fade-out ends */
+
+    /* Cached so that only what moved is recomputed, and culling stays cheap.
+     * World and draw code use these; nothing else should. */
+    P2eEntity *posed;      /* what each matrix was computed from */
+    uint8_t *moved;        /* per entity: recomputed by the last transform pass */
+    uint16_t *instance_of; /* per entity: its mesh instance, or 0xFFFF */
+    float *local_spheres;  /* per mesh instance: x, y, z, radius around all its levels of detail */
+    float *spheres;        /* the same in the world */
+    uint16_t *cluster_of;  /* per mesh instance */
+    float *cluster_boxes;  /* per cluster: min x,y,z, max x,y,z; they only grow */
 } P2eWorld;
 
 /* Canvas pixels, already clipped to 0..640 x 0..448. u0 > u1 mirrors. */

@@ -35,6 +35,9 @@ struct CookResult {
     std::vector<Id> entities;        // entity ID at each index of the start scene
     std::vector<CookedScene> scenes; // the start scene first
     std::set<std::string> behaviours; // script behaviour names used by any of them
+    // What the console holds in memory: the resident part, then one scene's
+    // group at a time. Streamed sounds stay in the file.
+    std::size_t residentBytes = 0, largestGroupBytes = 0, streamedBytes = 0;
 };
 
 // Cooked asset blobs by ID. Clear it when asset files change.

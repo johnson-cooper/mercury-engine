@@ -157,7 +157,7 @@ contain only 64 bytes. One through 32 blocks cost one 8 KiB page.
 
 One persistent `P2eGame` holds the 64 variables, pending action, slot, status
 and cooldown. Per-scene script and animation storage comes from the existing
-256 KiB arena. The card driver reserves one aligned 288-byte transfer buffer,
+512 KiB arena. The card driver reserves one aligned 288-byte transfer buffer,
 one 64-byte directory record and one 964-byte browser header. The 648-byte
 crystal model is constant data. SDK RPC buffers and alignment are additional.
 Card files each fit in one 1 KiB cluster. For a new directory, the driver

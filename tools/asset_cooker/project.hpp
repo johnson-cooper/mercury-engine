@@ -43,6 +43,14 @@ struct MeshRenderer {
     Blend blend = Blend::Opaque;
     bool doubleSided = false, fog = true;
     float tiling = 0; // baked only: world units per texture repeat, 0 keeps the mesh UVs
+    // Coarser meshes used from a distance on (ascending; mesh 0 ends the list),
+    // with the same texture. Beyond cullDistance, if not 0, nothing is drawn.
+    struct Level {
+        Id mesh = 0;
+        float distance = 0;
+    };
+    std::array<Level, P2E_LOD_LEVELS> lods{};
+    float cullDistance = 0;
 };
 struct PointLight { // contributes to Baked meshes only
     Color color{255, 255, 255, 255};

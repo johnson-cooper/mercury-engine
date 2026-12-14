@@ -13,7 +13,7 @@
 #define P2E_TILEMAP_MAGIC P2E_FOURCC('P', '2', 'T', 'M')
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
-#define P2E_FORMAT_VERSION 4u
+#define P2E_FORMAT_VERSION 5u
 
 #define P2E_ALIGN 16u               /* every blob and vertex stream */
 #define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no sound" */
@@ -33,7 +33,7 @@
 /* SPU2 memory budget for all samples in a PAK (of 2 MiB; the rest is the driver's). */
 #define P2E_SPU_SAMPLE_BYTES (1536u * 1024u)
 /* Memory the PS2 runtime gives one scene's mutable state. */
-#define P2E_ARENA_BYTES (256u * 1024u)
+#define P2E_ARENA_BYTES (512u * 1024u)
 /* Static collision: triangles in the world, indexed by a grid over x and z. */
 #define P2E_MAX_COLLISION_TRIANGLES 16384u
 #define P2E_MAX_COLLISION_GRID 128u
@@ -61,11 +61,20 @@ typedef enum P2eAssetType {
     P2E_ASSET_COLLISION = 6
 } P2eAssetType;
 
+/* The file has two parts. The resident part, [0, resident_size), holds the
+ * header, the entry table, every scene and whatever more than one scene uses;
+ * it stays in memory. Behind it come one group per scene, the assets only that
+ * scene uses, loaded when the scene is entered (see p2e_pak_load_group), and
+ * then streamed sounds, which are never loaded whole. */
+#define P2E_STREAM_ALIGN 2048u /* of resident_size, groups and streamed sounds */
+#define P2E_MAX_FILE_BYTES (256u * 1024u * 1024u)
+#define P2E_STREAM_SOUND_BYTES (256u * 1024u) /* music above this is streamed */
+
 typedef struct P2ePakHeader {
     uint32_t magic, version, asset_count, total_size;
     uint32_t entry_offset, startup_scene; /* index into the entry table */
     uint32_t game_id;                     /* names the game's save data */
-    uint32_t reserved;
+    uint32_t resident_size;
     char title[P2E_TITLE_CAPACITY];       /* NUL terminated */
 } P2ePakHeader;
 
@@ -151,7 +160,11 @@ typedef struct P2eTilemapHeader {
 typedef struct P2eSoundHeader {
     uint32_t magic, version, sample_rate, loop;
     uint32_t data_offset, data_size;
-    uint32_t reserved[2];
+    /* 0: the samples are at data_offset in this entry, and are loaded into SPU2
+     * memory. Otherwise they are at this offset in the file (data_offset is 0)
+     * and the platform streams them; only scene music is cooked this way. */
+    uint32_t stream_offset;
+    uint32_t reserved;
 } P2eSoundHeader;
 
 /* Scene sections: arrays of the records below, located by byte offset from the
@@ -176,6 +189,8 @@ enum {
     P2E_SEC_TAG,
     P2E_SEC_ANIMATION,
     P2E_SEC_KEY,
+    P2E_SEC_LOD,     /* P2eLod, referenced by mesh instances */
+    P2E_SEC_CLUSTER, /* P2eCluster: runs of the mesh section that lie near each other */
     P2E_SEC_COUNT
 };
 
@@ -200,6 +215,7 @@ typedef struct P2eSceneHeader {
     P2eSection section[P2E_SEC_COUNT];
     float fade_seconds;     /* fade from black on entering, to black on leaving; 0 = cut */
     uint32_t reserved;
+    uint32_t group_offset, group_size; /* this scene's part of the file; 0, 0 if none */
 } P2eSceneHeader;
 
 #define P2E_ENTITY_ENABLED 1u
@@ -231,7 +247,27 @@ typedef struct P2eMeshInstance {
     uint32_t entity, mesh, texture; /* mesh/texture are entry table indices */
     uint8_t color[4];               /* 255 is 1.0 */
     uint32_t flags;                 /* P2E_MAT_* */
+    uint32_t lod;                   /* index into P2E_SEC_LOD, or P2E_NONE */
 } P2eMeshInstance;
+
+#define P2E_LOD_LEVELS 2u
+
+/* Coarser meshes by distance from the camera: from distance[i] on, mesh[i]
+ * is drawn instead (i ascending; P2E_NONE ends the list). Beyond cull_distance,
+ * if it is not zero, nothing is drawn. */
+typedef struct P2eLod {
+    uint32_t mesh[P2E_LOD_LEVELS];
+    float distance[P2E_LOD_LEVELS];
+    float cull_distance;
+} P2eLod;
+
+/* Instances [first, first + count) of the mesh section, close together when
+ * cooked: the runtime culls them as one. Clusters cover the section in order. */
+typedef struct P2eCluster {
+    uint32_t first, count;
+} P2eCluster;
+
+#define P2E_MAX_CLUSTERS 256u
 
 /* Vertex colour = colour stream * instance colour, and for P2E_MAT_LIT also
  * * (ambient + sun_color * max(0, dot(world normal, sun_direction))), clamped.
@@ -384,10 +420,12 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 200);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 224);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
-P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 20);
+P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
+P2E_STATIC_ASSERT(lod, sizeof(P2eLod) == 20);
+P2E_STATIC_ASSERT(cluster, sizeof(P2eCluster) == 8);
 P2E_STATIC_ASSERT(sprite, sizeof(P2eSprite) == 44);
 P2E_STATIC_ASSERT(spin, sizeof(P2eSpin) == 16);
 P2E_STATIC_ASSERT(tilemap, sizeof(P2eTilemap) == 16);

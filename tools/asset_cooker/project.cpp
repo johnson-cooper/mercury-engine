@@ -445,6 +445,9 @@ std::string sceneToJson(const Scene& scene)
             if (v->doubleSided) c["meshRenderer"]["doubleSided"] = true;
             if (!v->fog) c["meshRenderer"]["fog"] = false;
             if (v->tiling != 0) c["meshRenderer"]["tiling"] = v->tiling;
+            for (const auto& level : v->lods)
+                if (level.mesh) c["meshRenderer"]["lods"].push_back({{"mesh", idToString(level.mesh)}, {"distance", level.distance}});
+            if (v->cullDistance != 0) c["meshRenderer"]["cullDistance"] = v->cullDistance;
         }
         if (const auto& v = e.sprite) {
             c["spriteRenderer"] = {{"texture", idToString(v->texture)}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}};
@@ -524,6 +527,13 @@ Scene sceneFromJson(const std::string& text)
                 m.doubleSided = v.value("doubleSided", m.doubleSided);
                 m.fog = v.value("fog", m.fog);
                 m.tiling = v.value("tiling", m.tiling);
+                if (v.contains("lods")) {
+                    const json& list = v.at("lods");
+                    if (list.size() > m.lods.size()) fail("A mesh has at most " + std::to_string(m.lods.size()) + " coarser levels.");
+                    for (std::size_t i = 0; i < list.size(); i++)
+                        m.lods[i] = {idFromString(list[i].at("mesh").get<std::string>()), list[i].value("distance", 0.0f)};
+                }
+                m.cullDistance = v.value("cullDistance", m.cullDistance);
                 e.mesh = m;
             }
             if (c.contains("spriteRenderer")) {

@@ -27,7 +27,7 @@ struct SoundUse {
     std::size_t bytes; // SPU2 memory
     std::uint32_t rate;
     float seconds;
-    bool loop;
+    bool loop, streamed; // streamed sounds take no SPU2 sample memory
 };
 struct MeshUse {
     Id id;
@@ -61,6 +61,7 @@ struct BudgetReport {
     std::vector<SceneUse> scenes;
     std::vector<Diagnostic> diagnostics; // errors first
     std::size_t textureBytes = 0, clutBytes = 0, soundBytes = 0, pakBytes = 0, arenaBytes = 0;
+    std::size_t loadedBytes = 0, streamedBytes = 0; // held in memory at once; left in the file
     bool fits() const; // no errors
 };
 

@@ -99,6 +99,8 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
     const BudgetProfile& profile = project.budget;
     BudgetReport report;
     report.pakBytes = cooked.pak.size();
+    report.loadedBytes = cooked.residentBytes + cooked.largestGroupBytes;
+    report.streamedBytes = cooked.streamedBytes;
     report.soundBytes = cooked.soundBytes;
     report.arenaBytes = p2e_pak_world_memory(&pak);
 
@@ -131,7 +133,8 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         }
         case P2E_ASSET_SOUND: {
             const auto* s = static_cast<const P2eSoundHeader*>(blob);
-            report.sounds.push_back({asset.id, name, s->data_size, s->sample_rate, s->data_size / 16 * 28.0f / s->sample_rate, s->loop != 0});
+            report.sounds.push_back({asset.id, name, s->data_size, s->sample_rate, s->data_size / 16 * 28.0f / s->sample_rate, s->loop != 0,
+                                     s->stream_offset != 0});
             break;
         }
         case P2E_ASSET_MESH:
@@ -158,7 +161,7 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
     limit("Textures and palettes (all scenes stay resident)", report.textureBytes + report.clutBytes, P2E_GS_TEXTURE_BYTES, profile.textureKiB,
           report.textures.empty() ? 0 : report.textures.front().id);
     limit("Sound samples", report.soundBytes, P2E_SPU_SAMPLE_BYTES, profile.soundKiB, report.sounds.empty() ? 0 : report.sounds.front().id);
-    limit("The files in GAME.PAK", report.pakBytes, P2E_MAX_PAK_BYTES, profile.pakKiB, 0);
+    limit("Resident data and the largest scene", report.loadedBytes, P2E_MAX_PAK_BYTES, profile.pakKiB, 0);
 
     const std::vector<Id> candidates = losslessAutoCandidates(report);
     if (candidates.size() > kListedEach) { // one line for the lot
@@ -180,7 +183,7 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
                                                  " in full colour; indexed8 takes about a quarter, with fewer colours.", {}, 0, t.id});
     }
     for (const SoundUse& s : report.sounds)
-        if (s.bytes > kLargeSound)
+        if (s.bytes > kLargeSound && !s.streamed)
             out.push_back({Severity::Advice, s.name + " takes " + kib(s.bytes) + " of SPU2 memory; a lower sample rate or a shorter loop saves it.",
                            {}, 0, s.id});
 
@@ -285,7 +288,7 @@ std::vector<EeEntry> eeLayout(const std::optional<ElfFootprint>& elf)
     if (elf) {
         out.push_back({"Program code", elf->text, "read from the built ELF"});
         out.push_back({"Initialised data", elf->data, "read from the built ELF"});
-        out.push_back({"Static buffers (PAK 9 MiB, scene arena 256 KiB, DMA)", elf->bss, "read from the built ELF"});
+        out.push_back({"Static buffers (PAK 9 MiB, scene arena 512 KiB, DMA)", elf->bss, "read from the built ELF"});
     } else {
         out.push_back({"GAME.PAK buffer", P2E_MAX_PAK_BYTES, "fixed capacity"});
         out.push_back({"Scene arena", P2E_ARENA_BYTES, "fixed capacity"});

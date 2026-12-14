@@ -7,6 +7,7 @@
 #define EDGE 0.01f
 
 #define MAX_BLENDED 64 /* blended meshes sorted per frame; later ones are not sorted */
+#define NO_INSTANCE 0xFFFFu
 
 static const P2ePlayer *player_of(const P2eWorld *w)
 {
@@ -18,12 +19,21 @@ static const P2eFpsPlayer *fps_of(const P2eWorld *w)
     return p2e_count(w->scene, P2E_SEC_FPS_PLAYER) ? (const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER) : NULL;
 }
 
+static size_t cache_memory(const P2eSceneHeader *s)
+{
+    const size_t n = s->section[P2E_SEC_ENTITY].count, m = s->section[P2E_SEC_MESH].count,
+                 c = s->section[P2E_SEC_CLUSTER].count;
+    return P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n) + P2E_ROUND_UP(n * sizeof(uint16_t)) +
+           2u * P2E_ROUND_UP(m * 4u * sizeof(float)) + P2E_ROUND_UP(m * sizeof(uint16_t)) +
+           P2E_ROUND_UP(c * 6u * sizeof(float));
+}
+
 size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
 {
     const P2eSceneHeader *s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     const size_t n = s->section[P2E_SEC_ENTITY].count;
     return P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) + P2E_ROUND_UP(n * sizeof(float)) +
-           P2E_ROUND_UP(n) + p2e_gameplay_memory(s);
+           P2E_ROUND_UP(n) + cache_memory(s) + p2e_gameplay_memory(s);
 }
 
 size_t p2e_pak_world_memory(const P2ePak *pak)
@@ -39,17 +49,90 @@ size_t p2e_pak_world_memory(const P2ePak *pak)
     return most;
 }
 
+/* Compares bit patterns: cheap, and exact. */
+static int same_pose(const P2eEntity *a, const P2eEntity *b)
+{
+    const uint32_t *x = (const uint32_t *)a, *y = (const uint32_t *)b;
+    uint32_t different = 0;
+    size_t i;
+    for (i = 0; i < sizeof *a / sizeof *x; i++) different |= x[i] ^ y[i];
+    return !different;
+}
+
+/* The instance's bounding sphere under its entity's transform. */
+static void place_bounds(P2eWorld *w, uint32_t instance, uint32_t entity)
+{
+    const float *m = w->matrices[entity].m, *local = w->local_spheres + 4u * instance;
+    float *sphere = w->spheres + 4u * instance, scale = 0.0f;
+    int k;
+    for (k = 0; k < 3; k++) {
+        const float squared = m[k * 4] * m[k * 4] + m[k * 4 + 1] * m[k * 4 + 1] + m[k * 4 + 2] * m[k * 4 + 2];
+        if (squared > scale) scale = squared;
+        sphere[k] = m[k] * local[0] + m[4 + k] * local[1] + m[8 + k] * local[2] + m[12 + k];
+    }
+    sphere[3] = local[3] * sqrtf(scale);
+    if (p2e_count(w->scene, P2E_SEC_CLUSTER)) {
+        float *box = w->cluster_boxes + 6u * w->cluster_of[instance];
+        for (k = 0; k < 3; k++) {
+            if (sphere[k] - sphere[3] < box[k]) box[k] = sphere[k] - sphere[3];
+            if (sphere[k] + sphere[3] > box[3 + k]) box[3 + k] = sphere[k] + sphere[3];
+        }
+    }
+}
+
 void p2e_update_transforms(P2eWorld *w)
 {
     uint32_t i;
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_ENTITY); i++) { /* parents precede children */
         const P2eEntity *e = &w->entities[i];
+        w->moved[i] = (uint8_t)(!same_pose(e, &w->posed[i]) || (e->parent >= 0 && w->moved[e->parent]));
+        if (!w->moved[i]) continue;
+        w->posed[i] = *e;
         p2e_mat4_from_trs(&w->matrices[i], e->position, e->rotation, e->scale);
         w->visible[i] = (uint8_t)((e->flags & P2E_ENTITY_ENABLED) != 0);
         if (e->parent >= 0) {
             p2e_mat4_mul(&w->matrices[i], &w->matrices[e->parent], &w->matrices[i]);
             w->visible[i] &= w->visible[e->parent];
         }
+        if (w->instance_of[i] != NO_INSTANCE) place_bounds(w, w->instance_of[i], i);
+    }
+}
+
+/* A sphere that holds the instance's mesh and every coarser level of it. */
+static void local_bounds(const P2eWorld *w, const P2eMeshInstance *mesh, float out[4])
+{
+    const P2eMeshHeader *h = (const P2eMeshHeader *)p2e_pak_blob(w->pak, mesh->mesh);
+    const P2eLod *lod = mesh->lod == P2E_NONE ? NULL : (const P2eLod *)p2e_section(w->scene, P2E_SEC_LOD) + mesh->lod;
+    uint32_t i;
+    memcpy(out, h->bounds_center, 3 * sizeof(float));
+    out[3] = h->bounds_radius;
+    for (i = 0; lod && i < P2E_LOD_LEVELS; i++) {
+        const P2eMeshHeader *other;
+        float d[3], reach;
+        int k;
+        if (lod->mesh[i] == P2E_NONE) continue;
+        other = (const P2eMeshHeader *)p2e_pak_blob(w->pak, lod->mesh[i]);
+        for (k = 0; k < 3; k++) d[k] = other->bounds_center[k] - out[k];
+        reach = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) + other->bounds_radius;
+        if (reach > out[3]) out[3] = reach;
+    }
+}
+
+static void init_bounds(P2eWorld *w)
+{
+    const P2eSceneHeader *s = w->scene;
+    const P2eMeshInstance *meshes = (const P2eMeshInstance *)p2e_section(s, P2E_SEC_MESH);
+    const P2eCluster *clusters = (const P2eCluster *)p2e_section(s, P2E_SEC_CLUSTER);
+    uint32_t c, i;
+    memset(w->instance_of, 0xFF, p2e_count(s, P2E_SEC_ENTITY) * sizeof(uint16_t));
+    for (c = 0; c < p2e_count(s, P2E_SEC_CLUSTER); c++) {
+        float *box = w->cluster_boxes + 6u * c;
+        for (i = 0; i < 3; i++) box[i] = 3.0e38f, box[3 + i] = -3.0e38f;
+        for (i = clusters[c].first; i < clusters[c].first + clusters[c].count; i++) w->cluster_of[i] = (uint16_t)c;
+    }
+    for (i = 0; i < p2e_count(s, P2E_SEC_MESH); i++) {
+        w->instance_of[meshes[i].entity] = (uint16_t)i;
+        local_bounds(w, &meshes[i], w->local_spheres + 4u * i);
     }
 }
 
@@ -78,6 +161,11 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     uint32_t i;
     if (scene_entry >= pak->header->asset_count || pak->entries[scene_entry].type != P2E_ASSET_SCENE) return P2E_ERR_FORMAT;
     if (!arena || (uintptr_t)arena % P2E_ALIGN) return P2E_ERR_ALIGNMENT;
+    {
+        uint32_t offset, size;
+        p2e_pak_scene_group(pak, scene_entry, &offset, &size);
+        if (size && pak->size < (size_t)offset + size && (!pak->group || pak->group_offset != offset)) return P2E_ERR_NOT_LOADED;
+    }
     if (arena_size < p2e_world_memory(pak, scene_entry)) return P2E_ERR_MEMORY;
     s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     n = s->section[P2E_SEC_ENTITY].count;
@@ -94,7 +182,24 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     w->activated = (float *)at;
     at += P2E_ROUND_UP(n * sizeof(float));
     w->visible = at;
-    p2e_gameplay_init(w, at + P2E_ROUND_UP(n));
+    at += P2E_ROUND_UP(n);
+    w->posed = (P2eEntity *)at;
+    at += P2E_ROUND_UP(n * sizeof(P2eEntity));
+    w->moved = at;
+    at += P2E_ROUND_UP(n);
+    w->instance_of = (uint16_t *)at;
+    at += P2E_ROUND_UP(n * sizeof(uint16_t));
+    w->local_spheres = (float *)at;
+    at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_MESH) * 4u * sizeof(float));
+    w->spheres = (float *)at;
+    at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_MESH) * 4u * sizeof(float));
+    w->cluster_of = (uint16_t *)at;
+    at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_MESH) * sizeof(uint16_t));
+    w->cluster_boxes = (float *)at;
+    at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_CLUSTER) * 6u * sizeof(float));
+    p2e_gameplay_init(w, at);
+    memset(w->posed, 0xFF, n * sizeof(P2eEntity)); /* everything is computed once */
+    init_bounds(w);
     for (i = 0; i < n; i++) w->activated[i] = -1.0f;
     w->view_size[0] = P2E_CANVAS_WIDTH;
     w->view_size[1] = P2E_CANVAS_HEIGHT;
@@ -125,12 +230,17 @@ void p2e_quat_mul(float out[4], const float a[4], const float b[4])
     for (i = 0; i < 4; i++) out[i] = r[i] / len;
 }
 
-void p2e_rotate_quat(float q[4], int axis, float angle)
+static void rotate_by(float q[4], int axis, float sine, float cosine)
 {
     float d[4] = {0.0f, 0.0f, 0.0f, 0.0f};
-    d[axis] = sinf(angle * 0.5f);
-    d[3] = cosf(angle * 0.5f);
+    d[axis] = sine;
+    d[3] = cosine;
     p2e_quat_mul(q, q, d);
+}
+
+void p2e_rotate_quat(float q[4], int axis, float angle)
+{
+    rotate_by(q, axis, sinf(angle * 0.5f), cosf(angle * 0.5f));
 }
 
 /* Extent of the tiles with any of `mask` that overlap the box. A one-way tile
@@ -367,6 +477,7 @@ void p2e_world_update(P2eWorld *w, float dt, const P2eInput *input)
     const uint32_t pressed = input->buttons & ~w->previous_buttons;
     uint32_t i;
     int axis;
+    float last[3] = {0.0f, 0.0f, 0.0f}, sine[3] = {0.0f, 0.0f, 0.0f}, cosine[3] = {1.0f, 1.0f, 1.0f};
     w->input = *input;
     if (w->game && w->game->save_cooldown > 0.0f) w->game->save_cooldown -= dt;
     if (w->next_scene != P2E_NONE) return; /* waiting for the platform to switch */
@@ -381,7 +492,13 @@ void p2e_world_update(P2eWorld *w, float dt, const P2eInput *input)
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SPIN); i++) {
         for (axis = 0; axis < 3; axis++) {
             const float speed = spins[i].radians_per_second[axis];
-            if (speed != 0.0f) p2e_rotate_quat(w->entities[spins[i].entity].rotation, axis, speed * dt);
+            if (speed == 0.0f) continue;
+            if (speed != last[axis]) { /* runs of equal spins share the trigonometry */
+                last[axis] = speed;
+                sine[axis] = sinf(speed * dt * 0.5f);
+                cosine[axis] = cosf(speed * dt * 0.5f);
+            }
+            rotate_by(w->entities[spins[i].entity].rotation, axis, sine[axis], cosine[axis]);
         }
     }
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_MOVER); i++) {
@@ -625,66 +742,146 @@ const P2eEnvironment *p2e_scene_environment(const P2eSceneHeader *s)
     return p2e_count(s, P2E_SEC_ENVIRONMENT) ? (const P2eEnvironment *)p2e_section(s, P2E_SEC_ENVIRONMENT) : &plain;
 }
 
-/* The bounding sphere against the six planes of the view. Returns 0 if it is
- * wholly outside; `depth` receives the distance ahead of the camera. */
-static int in_view(const P2eWorld *w, const P2eMeshInstance *mesh, const P2eView *view, float *depth)
+/* What a view needs for sphere tests, computed once. */
+typedef struct Frustum {
+    const float *v;
+    float tan_x, tan_y, k_x, k_y, near_z, far_z;
+} Frustum;
+
+enum { OUTSIDE, CROSSING, INSIDE };
+
+/* The sphere against the six planes of the view, in view space. */
+static int classify(const Frustum *f, const float sphere[4])
 {
-    const P2eMeshHeader *h = (const P2eMeshHeader *)p2e_pak_blob(w->pak, mesh->mesh);
-    const float *m = w->matrices[mesh->entity].m, *v = view->view.m;
-    const float tan_y = tanf(view->fov_y * 0.5f), tan_x = tan_y * (4.0f / 3.0f);
-    float at[3], in[3], scale = 0.0f, radius;
-    int k;
-    for (k = 0; k < 3; k++) {
-        const float squared = m[k * 4] * m[k * 4] + m[k * 4 + 1] * m[k * 4 + 1] + m[k * 4 + 2] * m[k * 4 + 2];
-        if (squared > scale) scale = squared;
-        at[k] = m[k] * h->bounds_center[0] + m[4 + k] * h->bounds_center[1] + m[8 + k] * h->bounds_center[2] + m[12 + k];
-    }
-    for (k = 0; k < 3; k++) in[k] = v[k] * at[0] + v[4 + k] * at[1] + v[8 + k] * at[2] + v[12 + k];
-    radius = h->bounds_radius * sqrtf(scale);
-    *depth = -in[2];
-    if (*depth + radius < view->near_z || *depth - radius > view->far_z) return 0;
-    if (fabsf(in[0]) - *depth * tan_x > radius * sqrtf(1.0f + tan_x * tan_x)) return 0;
-    return fabsf(in[1]) - *depth * tan_y <= radius * sqrtf(1.0f + tan_y * tan_y);
+    const float *v = f->v, radius = sphere[3];
+    const float depth = -(v[2] * sphere[0] + v[6] * sphere[1] + v[10] * sphere[2] + v[14]);
+    float x, y;
+    if (depth + radius < f->near_z || depth - radius > f->far_z) return OUTSIDE;
+    x = fabsf(v[0] * sphere[0] + v[4] * sphere[1] + v[8] * sphere[2] + v[12]) - depth * f->tan_x;
+    if (x > radius * f->k_x) return OUTSIDE;
+    y = fabsf(v[1] * sphere[0] + v[5] * sphere[1] + v[9] * sphere[2] + v[13]) - depth * f->tan_y;
+    if (y > radius * f->k_y) return OUTSIDE;
+    return depth - radius >= f->near_z && depth + radius <= f->far_z && x <= -radius * f->k_x && y <= -radius * f->k_y
+               ? INSIDE
+               : CROSSING;
 }
 
-static void draw_instance(const P2eWorld *w, const P2eRenderer *r, const P2eMeshInstance *m)
+/* Squared distance of a point from the camera. */
+static float distance_squared(const float *v, const float at[3])
+{
+    float sum = 0.0f;
+    int k;
+    for (k = 0; k < 3; k++) {
+        const float c = v[k] * at[0] + v[4 + k] * at[1] + v[8 + k] * at[2] + v[12 + k];
+        sum += c * c;
+    }
+    return sum;
+}
+
+/* The mesh to draw at the instance's distance, or P2E_NONE beyond its range. */
+static uint32_t level_of(const P2eWorld *w, const P2eMeshInstance *m, const float *sphere, const float *v)
+{
+    const P2eLod *lod;
+    uint32_t mesh = m->mesh, i;
+    float d;
+    if (m->lod == P2E_NONE) return mesh;
+    lod = (const P2eLod *)p2e_section(w->scene, P2E_SEC_LOD) + m->lod;
+    d = distance_squared(v, sphere);
+    if (lod->cull_distance > 0.0f && d > lod->cull_distance * lod->cull_distance) return P2E_NONE;
+    for (i = 0; i < P2E_LOD_LEVELS; i++)
+        if (lod->mesh[i] != P2E_NONE && d >= lod->distance[i] * lod->distance[i]) mesh = lod->mesh[i];
+    return mesh;
+}
+
+typedef struct MeshPass {
+    const P2eWorld *w;
+    const P2eRenderer *r;
+    Frustum frustum;
+    uint32_t culled, count;
+    uint32_t blended[MAX_BLENDED], blended_mesh[MAX_BLENDED];
+    float far_first[MAX_BLENDED];
+} MeshPass;
+
+static void draw_instance(const MeshPass *p, const P2eMeshInstance *m, uint32_t mesh)
 {
     P2eMeshDraw draw;
-    draw.mesh = m->mesh;
+    draw.mesh = mesh;
     draw.texture = m->texture;
     draw.flags = m->flags;
-    draw.world = &w->matrices[m->entity];
+    draw.world = &p->w->matrices[m->entity];
     draw.color = m->color;
-    r->draw_mesh(r->ctx, &draw);
+    p->r->draw_mesh(p->r->ctx, &draw);
+}
+
+/* Draws the visible opaque instances of [first, end) and collects the blended
+ * ones. `known_inside` skips the tests: their cluster is wholly in view. */
+static void draw_range(MeshPass *p, uint32_t first, uint32_t end, int known_inside)
+{
+    const P2eWorld *w = p->w;
+    const P2eMeshInstance *meshes = (const P2eMeshInstance *)p2e_section(w->scene, P2E_SEC_MESH);
+    const float *v = p->frustum.v;
+    uint32_t m, mesh;
+    for (m = first; m < end; m++) {
+        const float *sphere = w->spheres + 4u * m;
+        if (!w->visible[meshes[m].entity]) continue;
+        if ((!known_inside && classify(&p->frustum, sphere) == OUTSIDE) ||
+            (mesh = level_of(w, &meshes[m], sphere, v)) == P2E_NONE) {
+            p->culled++;
+        } else if (!(meshes[m].flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE)) || p->count >= MAX_BLENDED) {
+            draw_instance(p, &meshes[m], mesh);
+        } else { /* opaque now, blended later, farthest first */
+            const float depth = -(v[2] * sphere[0] + v[6] * sphere[1] + v[10] * sphere[2] + v[14]);
+            uint32_t at = p->count++;
+            for (; at > 0 && p->far_first[at - 1u] < depth; at--) {
+                p->blended[at] = p->blended[at - 1u];
+                p->blended_mesh[at] = p->blended_mesh[at - 1u];
+                p->far_first[at] = p->far_first[at - 1u];
+            }
+            p->blended[at] = m;
+            p->blended_mesh[at] = mesh;
+            p->far_first[at] = depth;
+        }
+    }
 }
 
 static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView *view)
 {
     const P2eSceneHeader *s = w->scene;
     const P2eMeshInstance *meshes = (const P2eMeshInstance *)p2e_section(s, P2E_SEC_MESH);
-    uint32_t blended[MAX_BLENDED], m, culled = 0, count = 0;
-    float far_first[MAX_BLENDED], depth;
+    const P2eCluster *clusters = (const P2eCluster *)p2e_section(s, P2E_SEC_CLUSTER);
+    MeshPass p;
+    uint32_t c, m;
+    p.w = w;
+    p.r = r;
+    p.culled = p.count = 0;
+    p.frustum.v = view->view.m;
+    p.frustum.tan_y = tanf(view->fov_y * 0.5f);
+    p.frustum.tan_x = p.frustum.tan_y * (4.0f / 3.0f);
+    p.frustum.k_x = sqrtf(1.0f + p.frustum.tan_x * p.frustum.tan_x);
+    p.frustum.k_y = sqrtf(1.0f + p.frustum.tan_y * p.frustum.tan_y);
+    p.frustum.near_z = view->near_z;
+    p.frustum.far_z = view->far_z;
     r->set_view(r->ctx, view);
-    for (m = 0; m < p2e_count(s, P2E_SEC_MESH); m++) { /* opaque now, blended later */
-        if (!w->visible[meshes[m].entity]) continue;
-        if (!in_view(w, &meshes[m], view, &depth)) {
-            culled++;
-        } else if (!(meshes[m].flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE))) {
-            draw_instance(w, r, &meshes[m]);
-        } else if (count < MAX_BLENDED) {
-            uint32_t at = count++;
-            for (; at > 0 && far_first[at - 1u] < depth; at--) {
-                blended[at] = blended[at - 1u];
-                far_first[at] = far_first[at - 1u];
-            }
-            blended[at] = m;
-            far_first[at] = depth;
+    for (c = 0; c < p2e_count(s, P2E_SEC_CLUSTER); c++) {
+        const float *box = w->cluster_boxes + 6u * c;
+        const uint32_t first = clusters[c].first, end = first + clusters[c].count;
+        float sphere[4], half = 0.0f;
+        int k, kind;
+        for (k = 0; k < 3; k++) {
+            sphere[k] = (box[k] + box[3 + k]) * 0.5f;
+            half += (box[3 + k] - sphere[k]) * (box[3 + k] - sphere[k]);
+        }
+        sphere[3] = sqrtf(half);
+        kind = classify(&p.frustum, sphere);
+        if (kind == OUTSIDE) {
+            for (m = first; m < end; m++) p.culled += w->visible[meshes[m].entity];
         } else {
-            draw_instance(w, r, &meshes[m]);
+            draw_range(&p, first, end, kind == INSIDE);
         }
     }
-    for (m = 0; m < count; m++) draw_instance(w, r, &meshes[blended[m]]);
-    return culled;
+    if (!p2e_count(s, P2E_SEC_CLUSTER)) draw_range(&p, 0, p2e_count(s, P2E_SEC_MESH), 0);
+    for (m = 0; m < p.count; m++) draw_instance(&p, &meshes[p.blended[m]], p.blended_mesh[m]);
+    return p.culled;
 }
 
 static uint32_t draw_meshes(const P2eWorld *w, const P2eRenderer *r)

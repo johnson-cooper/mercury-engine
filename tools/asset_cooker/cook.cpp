@@ -1,5 +1,8 @@
 #include "cook.hpp"
 
+#include <set>
+#include <tuple>
+#include <optional>
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
@@ -302,10 +305,13 @@ struct Cooker {
     std::map<Id, std::uint32_t> entryOf;            // assets, keyed like the cache
     std::map<std::string, std::uint32_t> sceneOf;   // scene path to entry
     std::vector<std::pair<std::string, std::uint32_t>> pending;
+    std::vector<std::set<std::uint32_t>> users; // per entry, the scenes that use it
+    std::uint32_t current = 0;                  // entry of the scene being cooked
 
     std::uint32_t add(std::uint32_t type, Id id, const std::string& name, Bytes blob)
     {
         const auto index = static_cast<std::uint32_t>(blobs.size());
+        users.push_back({current});
         blobs.push_back(std::move(blob));
         types.push_back(type);
         result.assets.push_back({id, name, 0});
@@ -319,7 +325,10 @@ struct Cooker {
         const char* kind = type == AssetType::Mesh ? "mesh " : type == AssetType::Sound ? "sound " : "texture ";
         if (!a || a->type != type) fail(user + " references a missing " + kind + idToString(id) + ".");
         const Id key = loop ? ~id : id; // a sound used as music needs its own, looping copy
-        if (const auto it = entryOf.find(key); it != entryOf.end()) return it->second;
+        if (const auto it = entryOf.find(key); it != entryOf.end()) {
+            users[it->second].insert(current);
+            return it->second;
+        }
         const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
         Bytes blob;
         if (cache && cache->count(key)) blob = cache->at(key);
@@ -346,12 +355,62 @@ struct Cooker {
         return index;
     }
 
+    // Orders instances so that neighbours are culled together and, among them,
+    // equal materials are drawn in a row. Ones that travel get clusters of their
+    // own: they would stretch the boxes of the rest.
+    static void arrange(std::vector<P2eMeshInstance>& meshes, std::vector<P2eCluster>& clusters, const std::vector<P2eMat4>& world,
+                        const std::vector<std::uint8_t>& travels)
+    {
+        constexpr std::size_t kLeaf = 16;
+        const auto material = [&](const P2eMeshInstance& a, const P2eMeshInstance& b) {
+            return std::tie(a.flags, a.texture, a.mesh, a.entity) < std::tie(b.flags, b.texture, b.mesh, b.entity);
+        };
+        if (meshes.size() <= kLeaf) {
+            std::sort(meshes.begin(), meshes.end(), material);
+            return;
+        }
+        std::vector<P2eMeshInstance> still, moving, out;
+        for (const auto& m : meshes) (travels[m.entity] ? moving : still).push_back(m);
+        const std::function<void(std::vector<P2eMeshInstance>&, std::size_t, std::size_t)> split =
+            [&](std::vector<P2eMeshInstance>& list, std::size_t first, std::size_t end) {
+                const auto begin = list.begin() + static_cast<std::ptrdiff_t>(first), stop = list.begin() + static_cast<std::ptrdiff_t>(end);
+                if (end - first <= kLeaf) {
+                    std::sort(begin, stop, material);
+                    clusters.push_back({static_cast<std::uint32_t>(out.size()), static_cast<std::uint32_t>(end - first)});
+                    out.insert(out.end(), begin, stop);
+                    return;
+                }
+                float lo[3] = {1e30f, 1e30f, 1e30f}, hi[3] = {-1e30f, -1e30f, -1e30f};
+                for (auto it = begin; it != stop; ++it)
+                    for (int k = 0; k < 3; k++) {
+                        lo[k] = std::min(lo[k], world[it->entity].m[12 + k]);
+                        hi[k] = std::max(hi[k], world[it->entity].m[12 + k]);
+                    }
+                int axis = 0;
+                for (int k = 1; k < 3; k++)
+                    if (hi[k] - lo[k] > hi[axis] - lo[axis]) axis = k;
+                std::sort(begin, stop, [&](const P2eMeshInstance& a, const P2eMeshInstance& b) {
+                    const float x = world[a.entity].m[12 + axis], y = world[b.entity].m[12 + axis];
+                    return x != y ? x < y : a.entity < b.entity;
+                });
+                // Halves in whole leaves, so few clusters are left partly empty.
+                const std::size_t middle = first + (end - first + kLeaf - 1) / kLeaf / 2 * kLeaf;
+                split(list, first, middle);
+                split(list, middle, end);
+            };
+        if (!still.empty()) split(still, 0, still.size());
+        if (!moving.empty()) split(moving, 0, moving.size());
+        meshes = std::move(out);
+    }
+
     Bytes scene(const Scene& source, std::vector<Id>* entityIds)
     {
         if (source.entities.size() > P2E_MAX_ENTITIES) fail("Too many entities.");
         std::vector<P2eEntity> entities;
         std::vector<P2eCamera> cameras;
         std::vector<P2eMeshInstance> meshes;
+        std::vector<P2eLod> lods;
+        std::vector<std::uint8_t> travels; // per entity: may leave where it is cooked
         std::vector<P2eSprite> sprites;
         std::vector<P2eSpin> spins;
         std::vector<P2eTilemap> maps;
@@ -416,6 +475,8 @@ struct Cooker {
             world.push_back(matrix);
 
             sources.push_back(e);
+            travels.push_back(e->mover || e->keyframes || e->script || e->player || e->fpsPlayer ||
+                              (out.parent >= 0 && travels[static_cast<std::size_t>(out.parent)]));
             // A script can move a box collider; a mesh collider stays where it is cooked.
             moves.push_back(e->mover || e->spin || e->keyframes || (e->script && e->collider && e->collider->box) ||
                             (out.parent >= 0 && moves[out.parent]));
@@ -664,16 +725,36 @@ struct Cooker {
                 out.entity = index;
                 mesh = asset(v->mesh, AssetType::Mesh, e.name);
                 out.mesh = mesh;
+                out.lod = P2E_NONE;
                 out.texture = asset(v->texture, AssetType::Texture, e.name);
                 std::copy(v->color.begin(), v->color.end(), out.color);
                 out.flags = (v->lighting == Lighting::Lit ? P2E_MAT_LIT : 0u) | (v->blend == Blend::Cutout ? P2E_MAT_ALPHA_TEST : 0u) |
                             (v->blend == Blend::Alpha ? P2E_MAT_BLEND : 0u) | (v->blend == Blend::Additive ? P2E_MAT_ADDITIVE : 0u) |
                             (v->doubleSided || mirrored ? P2E_MAT_DOUBLE_SIDED : 0u) | (v->fog ? 0u : P2E_MAT_NO_FOG);
+                // A baked instance gets its own copy of each mesh, lit where it stands.
+                const auto lit = [&](std::uint32_t plain, const std::string& what) {
+                    if (v->lighting != Lighting::Baked) return plain;
+                    return add(P2E_ASSET_MESH, e.id, e.name + what, meshBlob(bake(meshVertices(blobs[plain]), matrix, baking), true));
+                };
                 if (v->lighting == Lighting::Baked) {
                     if (moves[i]) result.warnings.push_back(e.name + ": baked light stays as it was at the start position.");
                     baking.tiling = v->tiling;
-                    // This instance gets its own copy of the geometry, lit where it stands.
-                    out.mesh = add(P2E_ASSET_MESH, e.id, e.name + " (baked)", meshBlob(bake(meshVertices(blobs[mesh]), matrix, baking), true));
+                }
+                out.mesh = lit(mesh, " (baked)");
+                range(v->cullDistance, 0, 1000000, e.name + " cull distance");
+                P2eLod lod{{P2E_NONE, P2E_NONE}, {0, 0}, v->cullDistance};
+                float previous = 0;
+                for (std::size_t level = 0; level < v->lods.size() && v->lods[level].mesh; level++) {
+                    range(v->lods[level].distance, previous, 1000000, e.name + " level of detail distance (ascending)");
+                    previous = v->lods[level].distance;
+                    lod.mesh[level] = lit(asset(v->lods[level].mesh, AssetType::Mesh, e.name), " (baked, level " + std::to_string(level + 1) + ")");
+                    lod.distance[level] = previous;
+                }
+                for (std::size_t level = 0; level < P2E_LOD_LEVELS; level++)
+                    if (lod.mesh[level] == P2E_NONE) lod.distance[level] = previous;
+                if (lod.mesh[0] != P2E_NONE || lod.cull_distance > 0) {
+                    out.lod = static_cast<std::uint32_t>(lods.size());
+                    lods.push_back(lod);
                 }
                 meshes.push_back(out);
             }
@@ -720,6 +801,8 @@ struct Cooker {
                 }
             }
         }
+        std::vector<P2eCluster> clusters;
+        arrange(meshes, clusters, world, travels);
         h.collision = solid.empty() ? P2E_NONE : add(P2E_ASSET_COLLISION, 0, source.name + " (collision)", collisionBlob(solid));
         std::vector<P2eEnvironment> environments;
         if (!meshes.empty()) environments.push_back(environment);
@@ -768,6 +851,8 @@ struct Cooker {
         section(P2E_SEC_TAG, tags);
         section(P2E_SEC_ANIMATION, tracks);
         section(P2E_SEC_KEY, keys);
+        section(P2E_SEC_LOD, lods);
+        section(P2E_SEC_CLUSTER, clusters);
         put(b, 0, h);
         return b;
     }
@@ -787,19 +872,34 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     for (std::size_t i = 0; i < c.pending.size(); i++) {
         const auto [path, index] = c.pending[i];
         std::vector<Id> entities;
+        c.current = index;
         Bytes blob = c.scene(loadScene(project, path), &entities);
         c.blobs[index] = std::move(blob);
         c.result.scenes.push_back({static_cast<std::uint32_t>(index), path, std::move(entities)});
     }
 
     CookResult& result = c.result;
+    if (c.blobs.size() > P2E_MAX_ASSETS) fail("Too many assets in one PAK.");
+    const std::size_t count = c.blobs.size();
+    const auto streamed = [&](std::size_t i) {
+        if (c.types[i] != P2E_ASSET_SOUND) return false;
+        const auto* h = reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data());
+        return h->loop != 0 && h->data_size > P2E_STREAM_SOUND_BYTES;
+    };
+    // The scene whose group an entry belongs to, or none: it is resident.
+    const auto owner = [&](std::size_t i) -> std::optional<std::uint32_t> {
+        const std::uint32_t type = c.types[i];
+        if (type == P2E_ASSET_SCENE || type == P2E_ASSET_SOUND || c.users[i].size() != 1) return std::nullopt;
+        return *c.users[i].begin();
+    };
+
     std::size_t soundBytes = 0, clutBlocks = 0;
-    for (std::size_t i = 0; i < c.blobs.size(); i++) {
+    for (std::size_t i = 0; i < count; i++) {
         if (c.types[i] == P2E_ASSET_TEXTURE) {
             const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
             result.textureBytes += P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
             clutBlocks += P2E_CLUT_BLOCKS(t->psm);
-        } else if (c.types[i] == P2E_ASSET_SOUND) {
+        } else if (c.types[i] == P2E_ASSET_SOUND && !streamed(i)) {
             soundBytes += reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data())->data_size;
         }
     }
@@ -812,32 +912,70 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
         result.blockers.push_back("Sounds need " + std::to_string(soundBytes / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_SPU_SAMPLE_BYTES / 1024) + " KiB of SPU2 memory available.");
 
-    if (c.blobs.size() > P2E_MAX_ASSETS) fail("Too many assets in one PAK.");
-    std::vector<P2ePakEntry> entries(c.blobs.size());
+    std::vector<P2ePakEntry> entries(count);
     Bytes pak(sizeof(P2ePakHeader), 0);
     const std::uint32_t entryOffset = append(pak, entries.data(), entries.size());
-    for (std::size_t i = 0; i < c.blobs.size(); i++) {
+    const auto place = [&](std::size_t i, const std::uint8_t* bytes, std::size_t size) {
         entries[i].asset_id = result.assets[i].id;
         entries[i].type = c.types[i];
-        entries[i].offset = append(pak, c.blobs[i].data(), c.blobs[i].size());
-        entries[i].size = static_cast<std::uint32_t>(c.blobs[i].size());
-        result.assets[i].bytes = c.blobs[i].size();
+        entries[i].offset = append(pak, bytes, size);
+        entries[i].size = static_cast<std::uint32_t>(size);
+        result.assets[i].bytes = size;
+    };
+    const auto pad = [&] { pak.resize((pak.size() + P2E_STREAM_ALIGN - 1) / P2E_STREAM_ALIGN * P2E_STREAM_ALIGN, 0); };
+    bool later = false; // anything behind the resident part
+    for (std::size_t i = 0; i < count; i++) {
+        later |= owner(i).has_value() || streamed(i);
+        if (owner(i)) continue;
+        place(i, c.blobs[i].data(), streamed(i) ? sizeof(P2eSoundHeader) : c.blobs[i].size());
     }
     align(pak);
+    if (later) pad();
+    const std::size_t resident = pak.size();
+
+    for (const CookedScene& cooked : result.scenes) {
+        const std::size_t start = pak.size();
+        for (std::size_t i = 0; i < count; i++)
+            if (owner(i) == cooked.entry) place(i, c.blobs[i].data(), c.blobs[i].size());
+        if (pak.size() == start) continue;
+        pad();
+        auto* h = reinterpret_cast<P2eSceneHeader*>(pak.data() + entries[cooked.entry].offset);
+        h->group_offset = static_cast<std::uint32_t>(start);
+        h->group_size = static_cast<std::uint32_t>(pak.size() - start);
+        result.largestGroupBytes = std::max(result.largestGroupBytes, pak.size() - start);
+    }
+    for (std::size_t i = 0; i < count; i++) {
+        if (!streamed(i)) continue;
+        Bytes& blob = c.blobs[i];
+        P2eSoundHeader sound;
+        std::memcpy(&sound, blob.data(), sizeof sound);
+        const std::size_t at = pak.size();
+        pak.insert(pak.end(), blob.begin() + sound.data_offset, blob.begin() + sound.data_offset + sound.data_size);
+        pad();
+        sound.stream_offset = static_cast<std::uint32_t>(at);
+        sound.data_offset = 0;
+        std::memcpy(pak.data() + entries[i].offset, &sound, sizeof sound);
+        result.streamedBytes += sound.data_size;
+    }
+
     std::memcpy(pak.data() + entryOffset, entries.data(), entries.size() * sizeof(P2ePakEntry));
     P2ePakHeader ph{};
     ph.magic = P2E_PAK_MAGIC;
     ph.version = P2E_FORMAT_VERSION;
-    ph.asset_count = static_cast<std::uint32_t>(c.blobs.size());
+    ph.asset_count = static_cast<std::uint32_t>(count);
     ph.total_size = static_cast<std::uint32_t>(pak.size());
     ph.entry_offset = entryOffset;
     ph.startup_scene = 0;
     ph.game_id = p2e_hash((project.gameId.empty() ? project.name : project.gameId).c_str());
+    ph.resident_size = static_cast<std::uint32_t>(resident);
     project.name.copy(ph.title, sizeof ph.title - 1);
     put(pak, 0, ph);
-    if (pak.size() > P2E_MAX_PAK_BYTES)
-        result.blockers.push_back("GAME.PAK is " + std::to_string((pak.size() + 1023) / 1024) + " KiB, more than the " +
-                                  std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime can load.");
+    result.residentBytes = resident;
+    if (resident + result.largestGroupBytes > P2E_MAX_PAK_BYTES)
+        result.blockers.push_back("The resident data and the largest scene need " +
+                                  std::to_string((resident + result.largestGroupBytes + 1023) / 1024) + " KiB, more than the " +
+                                  std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime has for them.");
+    if (pak.size() > P2E_MAX_FILE_BYTES) result.blockers.push_back("GAME.PAK is over the 256 MiB limit.");
     result.pak = std::move(pak);
     {
         // The runtime would refuse a scene that needs more than its arena.
