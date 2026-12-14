@@ -1,4 +1,4 @@
-/* Cooked data format, version 3. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 4. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -13,7 +13,7 @@
 #define P2E_TILEMAP_MAGIC P2E_FOURCC('P', '2', 'T', 'M')
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
-#define P2E_FORMAT_VERSION 3u
+#define P2E_FORMAT_VERSION 4u
 
 #define P2E_ALIGN 16u               /* every blob and vertex stream */
 #define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no sound" */
@@ -39,6 +39,18 @@
 #define P2E_MAX_COLLISION_GRID 128u
 #define P2E_MAX_COLLISION_INDICES 131072u
 #define P2E_MAX_COLLIDERS 64u /* moving boxes per scene */
+#define P2E_MAX_SCRIPTS 256u    /* scripted entities per scene */
+#define P2E_MAX_ANIMATIONS 128u /* keyframe animations per scene */
+#define P2E_MAX_KEYS 2048u      /* keyframes per scene */
+#define P2E_TITLE_CAPACITY 32u  /* including the terminating NUL */
+
+/* FNV-1a. Behaviour, tag and event names travel as this hash. */
+static inline uint32_t p2e_hash(const char *name)
+{
+    uint32_t h = 2166136261u;
+    while (*name) h = (h ^ (uint8_t)*name++) * 16777619u;
+    return h;
+}
 
 typedef enum P2eAssetType {
     P2E_ASSET_SCENE = 1,
@@ -52,9 +64,12 @@ typedef enum P2eAssetType {
 typedef struct P2ePakHeader {
     uint32_t magic, version, asset_count, total_size;
     uint32_t entry_offset, startup_scene; /* index into the entry table */
-    uint32_t reserved[2];
+    uint32_t game_id;                     /* names the game's save data */
+    uint32_t reserved;
+    char title[P2E_TITLE_CAPACITY];       /* NUL terminated */
 } P2ePakHeader;
 
+/* A scene's `asset_id` is a stable hash of its project path: saves refer to it. */
 typedef struct P2ePakEntry {
     uint64_t asset_id;
     uint32_t type, offset, size, reserved;
@@ -157,6 +172,10 @@ enum {
     P2E_SEC_ENVIRONMENT, /* at most one */
     P2E_SEC_FPS_PLAYER,  /* at most one, and not together with P2E_SEC_PLAYER */
     P2E_SEC_COLLIDER,
+    P2E_SEC_SCRIPT,
+    P2E_SEC_TAG,
+    P2E_SEC_ANIMATION,
+    P2E_SEC_KEY,
     P2E_SEC_COUNT
 };
 
@@ -179,6 +198,8 @@ typedef struct P2eSceneHeader {
     uint32_t music;         /* looping sound entry, or P2E_NONE */
     uint32_t collision;     /* collision entry, or P2E_NONE */
     P2eSection section[P2E_SEC_COUNT];
+    float fade_seconds;     /* fade from black on entering, to black on leaving; 0 = cut */
+    uint32_t reserved;
 } P2eSceneHeader;
 
 #define P2E_ENTITY_ENABLED 1u
@@ -269,7 +290,8 @@ typedef struct P2ePlayer {
     uint32_t jump_sound, hurt_sound; /* entry index or P2E_NONE */
 } P2ePlayer;
 
-enum { P2E_TRIGGER_COLLECT = 1, P2E_TRIGGER_HAZARD = 2, P2E_TRIGGER_GOAL = 3, P2E_TRIGGER_SWITCH = 4 };
+/* SCRIPT has no built-in effect: it only reports contact to the entity's script. */
+enum { P2E_TRIGGER_COLLECT = 1, P2E_TRIGGER_HAZARD = 2, P2E_TRIGGER_GOAL = 3, P2E_TRIGGER_SWITCH = 4, P2E_TRIGGER_SCRIPT = 5 };
 
 #define P2E_TRIGGER_USE 1u       /* fires only when the player presses square inside it */
 #define P2E_TRIGGER_NEEDS_ALL 2u /* ignored until every collectible is taken */
@@ -313,9 +335,41 @@ typedef struct P2eCollider {
     float center[3], half[3];
 } P2eCollider;
 
+/* What `P2eScriptInstance.ref` points at. */
+enum { P2E_REF_NONE, P2E_REF_ENTITY, P2E_REF_SCENE, P2E_REF_SOUND };
+
+/* Attaches the behaviour whose name hashes to `behaviour` to an entity. `ref`
+ * is an entity index or an entry index, by `ref_kind`, else P2E_NONE. */
+typedef struct P2eScriptInstance {
+    uint32_t entity, behaviour, ref, ref_kind;
+    float param[4];
+} P2eScriptInstance;
+
+typedef struct P2eTag {
+    uint32_t entity, tag; /* p2e_hash of the tag name */
+} P2eTag;
+
+#define P2E_ANIMATION_LOOP 1u
+#define P2E_ANIMATION_AUTOPLAY 2u
+
+/* Keys [first_key, first_key + key_count) of P2E_SEC_KEY, times ascending from
+ * 0. Each is relative to the authored transform: offset is added, rotation is
+ * applied after it, scale multiplies it. */
+typedef struct P2eAnimation {
+    uint32_t entity, first_key, key_count, flags;
+} P2eAnimation;
+
+typedef struct P2eKey {
+    float time; /* seconds */
+    float offset[3];
+    float rotation[4]; /* unit quaternion */
+    float scale[3];
+} P2eKey;
+
 /* Fixed-width bitmap text. The font texture holds ASCII 32..95 as 16 columns by
  * 4 rows; lower case is drawn as upper case. "{c}" expands to the number of
- * collectibles taken and "{t}" to the number in the scene. */
+ * collectibles taken, "{t}" to the number in the scene and "{vN}" to game
+ * variable N. */
 typedef struct P2eText {
     uint32_t entity, texture, flags;
     float glyph_size; /* canvas pixels, square */
@@ -324,13 +378,13 @@ typedef struct P2eText {
 } P2eText;
 
 #define P2E_STATIC_ASSERT(name, cond) typedef char p2e_assert_##name[(cond) ? 1 : -1]
-P2E_STATIC_ASSERT(pak_header, sizeof(P2ePakHeader) == 32);
+P2E_STATIC_ASSERT(pak_header, sizeof(P2ePakHeader) == 64);
 P2E_STATIC_ASSERT(pak_entry, sizeof(P2ePakEntry) == 24);
 P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 160);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 200);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 20);
@@ -346,5 +400,9 @@ P2E_STATIC_ASSERT(collision_header, sizeof(P2eCollisionHeader) == 48);
 P2E_STATIC_ASSERT(environment, sizeof(P2eEnvironment) == 48);
 P2E_STATIC_ASSERT(fps_player, sizeof(P2eFpsPlayer) == 48);
 P2E_STATIC_ASSERT(collider, sizeof(P2eCollider) == 28);
+P2E_STATIC_ASSERT(script, sizeof(P2eScriptInstance) == 32);
+P2E_STATIC_ASSERT(tag, sizeof(P2eTag) == 8);
+P2E_STATIC_ASSERT(animation, sizeof(P2eAnimation) == 16);
+P2E_STATIC_ASSERT(key, sizeof(P2eKey) == 44);
 
 #endif

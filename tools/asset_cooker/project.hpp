@@ -95,7 +95,7 @@ struct Player {
     bool topDown = false;
     Id jumpSound = 0, hurtSound = 0;
 };
-enum class TriggerKind { Collect = 1, Hazard = 2, Goal = 3, Switch = 4 };
+enum class TriggerKind { Collect = 1, Hazard = 2, Goal = 3, Switch = 4, Script = 5 };
 struct Trigger {
     TriggerKind kind = TriggerKind::Collect;
     std::array<float, 2> halfSize{12, 12};
@@ -120,6 +120,28 @@ struct Text {
 };
 struct CameraFollow {};
 
+// Attaches a behaviour from the project's scripts/ (p2e/game.h). At most one of
+// target, scene and sound is set: it becomes the script's `ref`.
+struct Script {
+    std::string behaviour;
+    std::array<float, 4> params{0, 0, 0, 0};
+    Id target = 0;     // an entity of this scene
+    std::string scene; // a scene path
+    Id sound = 0;
+};
+// Keyframes relative to the authored transform: offset added, rotation (degrees)
+// applied after it, scale multiplied.
+struct Keyframe {
+    float time = 0; // seconds; the first key is at 0
+    std::array<float, 3> offset{0, 0, 0};
+    std::array<float, 3> rotation{0, 0, 0};
+    std::array<float, 3> scale{1, 1, 1};
+};
+struct KeyframeAnimation {
+    bool loop = true, autoplay = true;
+    std::vector<Keyframe> keys;
+};
+
 struct Entity {
     Id id = 0;
     Id parent = 0; // 0 = root
@@ -141,6 +163,10 @@ struct Entity {
     std::optional<PointLight> light;
     std::optional<FpsPlayer> fpsPlayer;
     std::optional<Collider> collider;
+    std::optional<Script> script;
+    std::optional<KeyframeAnimation> keyframes;
+    std::string tag;    // scripts find and spawn entities by tag
+    std::string prefab; // on the root of a prefab instance: its file
 
     // 2D entities live on the canvas: they use transform2d, not transform3d.
     bool is2D() const;
@@ -161,6 +187,7 @@ struct Scene {
     Color clearColor{24, 28, 48, 255};
     Id music = 0;
     std::vector<Entity> entities;
+    float fade = 0; // seconds to fade in from and out to black
 
     Entity* find(Id id);
     const Entity* find(Id id) const;
@@ -201,6 +228,7 @@ struct Project {
     BudgetProfile budget;
     std::filesystem::path root;
     std::string name = "Untitled";
+    std::string gameId; // stable; names the game's save data. Older projects use the name.
     std::string startupScene = "scenes/main.p2scene";
     std::vector<Asset> assets; // built-ins first, then assets/ with .meta sidecars
 

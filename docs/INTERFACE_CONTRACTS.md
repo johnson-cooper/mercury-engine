@@ -1,10 +1,12 @@
 # Interface contracts
 
-Version 4 (adds indexed textures and runtime telemetry). Claude owns changes.
+Version 5 (adds native gameplay and saves; PAK format 4). Claude owns changes.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
 - Runtime, math, input, renderer: `runtime/common/include/p2e/runtime.h`
+- Gameplay API for project scripts: `runtime/common/include/p2e/game.h`
+- Save data and platform storage: `runtime/common/include/p2e/save.h`
 
 ## Ownership
 
@@ -32,11 +34,13 @@ lands in the cooker through a format change agreed here.
 
 ## Frame
 
-The platform owns the loop, in this order:
+The platform owns the loop. After every `p2e_world_init` it calls
+`p2e_world_bind(world, p2e_behaviours, p2e_behaviour_count, &game)`, `game` being one
+`P2eGame` zeroed at boot. Then, per frame:
 
 1. Poll input.
 2. `p2e_world_update` at a fixed 1/60 s step, at most 4 catch-up steps (excess time is
-   dropped).
+   dropped), each followed by `p2e_save_service`.
 3. Start the sounds in `world->sounds[0..sound_count)`, then set `sound_count` to 0.
 4. If `world->next_scene != P2E_NONE`, load that entry with `p2e_world_init` (it may equal
    the current one: a restart). Do this after step 3, which holds the exit's own sound.
@@ -128,11 +132,32 @@ template once T-002 settles how PS2Build references sources.
   backend pads sub-quadword transfers in staging and reorders 256-entry CLUTs to CSM1.
 - Output: interlaced field mode, 640x448, two CT32 buffers plus a PSMZ16S depth buffer,
   4:3 framing, PAL centred. That leaves 1296 KiB for textures, counted in whole 8 KiB pages
-  (`P2E_CT32_TEXTURE_BYTES`).
+  (`P2E_GS_TEXTURE_BYTES`).
 - `GAME.PAK` is at most 9 MiB (`P2E_MAX_PAK_BYTES`). `CookResult::blockers` lists a broken
   limit: the desktop preview still draws, but export and `p2cook cook` refuse.
 - PS2Build writes objects outside `-o` for sources reached through several `..`, so an
   export stages runtime sources beneath the build directory.
+
+## Native gameplay
+
+A project's `scripts/*.c` (C99) register behaviours with `P2E_REGISTER`. They are compiled,
+unchanged, into the PS2 ELF and into a host library the editor preview loads. A staged PS2
+build has `scripts/` beside `common/` and `ps2/`, holding the project's sources or, for a
+project without any, `runtime/scripts/default.c`; `ps2.yaml` lists `scripts/*.c`.
+
+The cooked scene names behaviours, tags and events by `p2e_hash`. Scripts have no heap: 64
+bytes of state per scripted entity, 32 events and 32 timers per scene, entities fixed at
+cook time (spawning enables a disabled one). A full queue counts into `dropped_events`; a
+timer waits instead. `P2eGame` (64 variables) is the only state that outlives a scene.
+
+## Saves
+
+`p2e_save_service` carries out what scripts ask for. A platform implements `P2eStorage`:
+`read` (bytes, 0 for a missing file, or a negated `P2E_SAVE_*`) and `write` (create or
+replace). Names are like `slot0a.sav`, inside a directory the platform derives from the PAK
+header's `game_id`; `title` is for whatever the system browser shows. Layout, CRC, the two
+alternating files per slot and read-back verification are in `runtime/common/src/save.c`.
+Saves happen only on request and at most once a second.
 
 ## Indexed textures
 

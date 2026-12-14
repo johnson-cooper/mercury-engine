@@ -3,6 +3,8 @@
 
 #include <cstdint>
 #include <map>
+#include <set>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -32,6 +34,7 @@ struct CookResult {
     std::size_t soundBytes = 0;      // SPU2 memory
     std::vector<Id> entities;        // entity ID at each index of the start scene
     std::vector<CookedScene> scenes; // the start scene first
+    std::set<std::string> behaviours; // script behaviour names used by any of them
 };
 
 // Cooked asset blobs by ID. Clear it when asset files change.

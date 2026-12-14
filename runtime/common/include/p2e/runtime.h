@@ -81,7 +81,38 @@ typedef struct P2ePlayerState {
     float yaw, pitch, spawn_yaw, rise;
 } P2ePlayerState;
 
+/* State that outlives a scene. The platform owns one, zeroed at boot. */
+#define P2E_VARS 64u
+typedef struct P2eGame {
+    int32_t var[P2E_VARS];
+    uint32_t request, slot; /* P2E_REQUEST_* from scripts; p2e_save_service clears it */
+    uint32_t status;        /* P2E_SAVE_* result of the last request */
+    float save_cooldown;    /* seconds before another save is accepted */
+} P2eGame;
+
+#define P2E_MAX_EVENTS 32u
+#define P2E_MAX_TIMERS 32u
+
+/* Sent with p2e_send or by a timer; delivered at the end of a step. */
+typedef struct P2eEvent {
+    uint32_t name;   /* p2e_hash */
+    uint32_t target; /* entity, or P2E_NONE for every script */
+    int32_t value;
+} P2eEvent;
+
+typedef struct P2eTimer {
+    uint32_t name, entity; /* name 0 = free */
+    float remaining, period; /* period 0 = once */
+} P2eTimer;
+
+typedef struct P2eAnimationState {
+    float time;
+    uint32_t playing;
+} P2eAnimationState;
+
 struct P2eView;
+struct P2eBehaviour;
+struct P2eScript;
 typedef struct P2eWorld {
     const P2ePak *pak;
     const P2eSceneHeader *scene;
@@ -105,6 +136,20 @@ typedef struct P2eWorld {
     uint32_t next_scene;
     uint32_t sounds[P2E_MAX_SOUND_EVENTS];
     uint32_t sound_count;
+
+    /* Gameplay: see p2e/game.h. */
+    P2eGame *game;         /* may be NULL */
+    const struct P2eBehaviour *behaviours;
+    uint32_t behaviour_count;
+    struct P2eScript *scripts;
+    P2eAnimationState *animations;
+    uint8_t *clips;        /* per entity: 1 + forced sprite clip, or 0 */
+    P2eInput input;        /* of the current step */
+    P2eEvent events[P2E_MAX_EVENTS];
+    uint32_t event_count, dropped_events; /* dropped: the queue or timer table was full */
+    P2eTimer timers[P2E_MAX_TIMERS];
+    float fade;            /* 0 clear .. 1 black */
+    uint32_t pending_scene; /* becomes next_scene when the fade-out ends */
 } P2eWorld;
 
 /* Canvas pixels, already clipped to 0..640 x 0..448. u0 > u1 mirrors. */

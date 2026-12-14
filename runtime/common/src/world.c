@@ -2,8 +2,6 @@
 #include <string.h>
 #include "internal.h"
 
-#define ROUND_UP(n) (((n) + (size_t)(P2E_ALIGN - 1u)) & ~(size_t)(P2E_ALIGN - 1u))
-
 #define JUMP_GRACE 0.1f /* seconds a jump stays possible after leaving a ledge, or queued before landing */
 #define COLLISION_STEP 4.0f
 #define EDGE 0.01f
@@ -24,7 +22,8 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
 {
     const P2eSceneHeader *s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     const size_t n = s->section[P2E_SEC_ENTITY].count;
-    return ROUND_UP(n * sizeof(P2eEntity)) + ROUND_UP(n * sizeof(P2eMat4)) + ROUND_UP(n * sizeof(float)) + ROUND_UP(n);
+    return P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) + P2E_ROUND_UP(n * sizeof(float)) +
+           P2E_ROUND_UP(n) + p2e_gameplay_memory(s);
 }
 
 size_t p2e_pak_world_memory(const P2ePak *pak)
@@ -88,12 +87,13 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     w->scene_entry = scene_entry;
     w->next_scene = P2E_NONE;
     w->entities = (P2eEntity *)at;
-    at += ROUND_UP(n * sizeof(P2eEntity));
+    at += P2E_ROUND_UP(n * sizeof(P2eEntity));
     w->matrices = (P2eMat4 *)at;
-    at += ROUND_UP(n * sizeof(P2eMat4));
+    at += P2E_ROUND_UP(n * sizeof(P2eMat4));
     w->activated = (float *)at;
-    at += ROUND_UP(n * sizeof(float));
+    at += P2E_ROUND_UP(n * sizeof(float));
     w->visible = at;
+    p2e_gameplay_init(w, at + P2E_ROUND_UP(n));
     for (i = 0; i < n; i++) w->activated[i] = -1.0f;
     w->view_size[0] = P2E_CANVAS_WIDTH;
     w->view_size[1] = P2E_CANVAS_HEIGHT;
@@ -112,23 +112,24 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     return P2E_OK;
 }
 
-static void rotate(float q[4], int axis, float angle)
+void p2e_quat_mul(float out[4], const float a[4], const float b[4])
 {
-    float d[4] = {0.0f, 0.0f, 0.0f, 0.0f}, r[4], len;
+    float r[4], len;
     int i;
-    d[axis] = sinf(angle * 0.5f);
-    d[3] = cosf(angle * 0.5f);
-    r[0] = q[3] * d[0] + q[0] * d[3] + q[1] * d[2] - q[2] * d[1];
-    r[1] = q[3] * d[1] - q[0] * d[2] + q[1] * d[3] + q[2] * d[0];
-    r[2] = q[3] * d[2] + q[0] * d[1] - q[1] * d[0] + q[2] * d[3];
-    r[3] = q[3] * d[3] - q[0] * d[0] - q[1] * d[1] - q[2] * d[2];
+    r[0] = a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1];
+    r[1] = a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0];
+    r[2] = a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3];
+    r[3] = a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2];
     len = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2] + r[3] * r[3]);
-    for (i = 0; i < 4; i++) q[i] = r[i] / len;
+    for (i = 0; i < 4; i++) out[i] = r[i] / len;
 }
 
-void p2e_play_sound(P2eWorld *w, uint32_t sound)
+void p2e_rotate_quat(float q[4], int axis, float angle)
 {
-    if (sound != P2E_NONE && w->sound_count < P2E_MAX_SOUND_EVENTS) w->sounds[w->sound_count++] = sound;
+    float d[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    d[axis] = sinf(angle * 0.5f);
+    d[3] = cosf(angle * 0.5f);
+    p2e_quat_mul(q, q, d);
 }
 
 /* Extent of the tiles with any of `mask` that overlap the box. A one-way tile
@@ -282,6 +283,31 @@ static void update_player(P2eWorld *w, const P2ePlayer *p, float dt, const P2eIn
     s->clip = clip;
 }
 
+uint32_t p2e_player(const P2eWorld *w)
+{
+    const P2ePlayer *p = player_of(w);
+    const P2eFpsPlayer *f = fps_of(w);
+    return p ? p->entity : f ? f->entity : P2E_NONE;
+}
+
+void p2e_hurt_player(P2eWorld *w)
+{
+    if (player_of(w)) respawn(w, player_of(w));
+    else if (fps_of(w)) p2e_fps_respawn(w, fps_of(w));
+}
+
+void p2e_checkpoint(P2eWorld *w)
+{
+    const uint32_t entity = p2e_player(w);
+    const float *position;
+    if (entity == P2E_NONE) return;
+    position = w->entities[entity].position;
+    w->player.spawn[0] = position[0];
+    w->player.spawn[1] = position[1];
+    memcpy(w->player.spawn3, position, sizeof w->player.spawn3);
+    w->player.spawn_yaw = w->player.yaw;
+}
+
 static int inside_trigger(const P2eWorld *w, const P2eTrigger *t)
 {
     const P2ePlayer *p = player_of(w);
@@ -302,9 +328,13 @@ static void update_triggers(P2eWorld *w, uint32_t pressed)
 {
     const P2eTrigger *triggers = (const P2eTrigger *)p2e_section(w->scene, P2E_SEC_TRIGGER);
     uint32_t i;
-    for (i = 0; i < p2e_count(w->scene, P2E_SEC_TRIGGER) && w->next_scene == P2E_NONE; i++) {
+    for (i = 0; i < p2e_count(w->scene, P2E_SEC_TRIGGER) && w->next_scene == P2E_NONE && w->pending_scene == P2E_NONE; i++) {
         const P2eTrigger *t = &triggers[i];
-        if (!w->visible[t->entity] || !inside_trigger(w, t)) continue;
+        int inside;
+        if (!w->visible[t->entity]) continue;
+        inside = inside_trigger(w, t);
+        if (w->clips[t->entity] & P2E_SCRIPTED) p2e_scripts_contact(w, t->entity, inside);
+        if (!inside || t->kind == P2E_TRIGGER_SCRIPT || !p2e_enabled(w, t->entity)) continue;
         if ((t->flags & P2E_TRIGGER_USE) && !(pressed & P2E_PAD_SQUARE)) continue;
         if ((t->flags & P2E_TRIGGER_NEEDS_ALL) && w->collected < w->collectibles) continue;
         if (t->kind == P2E_TRIGGER_COLLECT) {
@@ -314,15 +344,14 @@ static void update_triggers(P2eWorld *w, uint32_t pressed)
             p2e_play_sound(w, t->sound);
         } else if (t->kind == P2E_TRIGGER_HAZARD) {
             p2e_play_sound(w, t->sound);
-            if (player_of(w)) respawn(w, player_of(w));
-            else p2e_fps_respawn(w, fps_of(w));
+            p2e_hurt_player(w);
         } else if (t->kind == P2E_TRIGGER_SWITCH) {
             if (w->activated[t->target] >= 0.0f) continue; /* once */
             w->activated[t->target] = w->time;
             p2e_play_sound(w, t->sound);
         } else {
             p2e_play_sound(w, t->sound);
-            w->next_scene = t->target == P2E_NONE ? w->scene_entry : t->target;
+            p2e_load_scene(w, t->target);
         }
     }
 }
@@ -337,12 +366,21 @@ void p2e_world_update(P2eWorld *w, float dt, const P2eInput *input)
     const uint32_t pressed = input->buttons & ~w->previous_buttons;
     uint32_t i;
     int axis;
+    w->input = *input;
+    if (w->game && w->game->save_cooldown > 0.0f) w->game->save_cooldown -= dt;
     if (w->next_scene != P2E_NONE) return; /* waiting for the platform to switch */
+    if (w->pending_scene != P2E_NONE) { /* fading out: gameplay is frozen */
+        w->fade = p2e_clamp(w->fade + dt / w->scene->fade_seconds, 0.0f, 1.0f);
+        if (w->fade >= 1.0f) w->next_scene = w->pending_scene;
+        w->previous_buttons = input->buttons;
+        return;
+    }
+    if (w->fade > 0.0f) w->fade = p2e_clamp(w->fade - dt / w->scene->fade_seconds, 0.0f, 1.0f);
     w->time += dt;
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SPIN); i++) {
         for (axis = 0; axis < 3; axis++) {
             const float speed = spins[i].radians_per_second[axis];
-            if (speed != 0.0f) rotate(w->entities[spins[i].entity].rotation, axis, speed * dt);
+            if (speed != 0.0f) p2e_rotate_quat(w->entities[spins[i].entity].rotation, axis, speed * dt);
         }
     }
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_MOVER); i++) {
@@ -357,13 +395,19 @@ void p2e_world_update(P2eWorld *w, float dt, const P2eInput *input)
         }
         for (axis = 0; axis < 3; axis++) w->entities[e].position[axis] = authored[e].position[axis] + movers[i].offset[axis] * k;
     }
+    p2e_animate(w, dt);
     p2e_update_transforms(w); /* tile, collider and trigger tests read world positions */
+    p2e_scripts_start(w);
     if ((player && w->visible[player->entity]) || (fps && w->visible[fps->entity])) {
         if (player) update_player(w, player, dt, input);
         else p2e_fps_update(w, fps, dt, input);
         p2e_update_transforms(w);
         update_triggers(w, pressed);
         p2e_update_transforms(w); /* a trigger may have moved the player */
+    }
+    if (p2e_count(w->scene, P2E_SEC_SCRIPT)) {
+        p2e_scripts_update(w, dt);
+        p2e_update_transforms(w);
     }
     update_camera(w);
     w->previous_buttons = input->buttons;
@@ -422,7 +466,8 @@ static void draw_sprite_item(const P2eWorld *w, Batch *b, const P2eSprite *s)
     memcpy(uv, s->uv, sizeof uv);
     if (s->animator != P2E_NONE) {
         const P2eAnimator *a = (const P2eAnimator *)p2e_section(w->scene, P2E_SEC_ANIMATOR) + s->animator;
-        uint32_t clip = is_player ? w->player.clip : (uint32_t)P2E_CLIP_IDLE;
+        const uint32_t forced = w->clips[s->entity] & ~P2E_SCRIPTED;
+        uint32_t clip = forced ? forced - 1u : is_player ? w->player.clip : (uint32_t)P2E_CLIP_IDLE;
         const float time = is_player ? w->player.animation_time : w->time;
         uint32_t frame;
         if (!a->count[clip]) clip = P2E_CLIP_IDLE;
@@ -534,10 +579,18 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     const float inset_u = 0.5f / (float)font->width, inset_v = 0.5f / (float)font->height;
     int n = 0, i;
     if (!w->visible[t->entity]) return;
-    for (i = 0; t->text[i] && n + 10 < (int)sizeof line; i++) {
+    for (i = 0; t->text[i] && n + 11 < (int)sizeof line; i++) {
         if (t->text[i] == '{' && (t->text[i + 1] == 'c' || t->text[i + 1] == 't') && t->text[i + 2] == '}') {
             n += number(line + n, t->text[i + 1] == 'c' ? w->collected : w->collectibles);
             i += 2;
+        } else if (t->text[i] == '{' && t->text[i + 1] == 'v' && t->text[i + 2] >= '0' && t->text[i + 2] <= '9' &&
+                   (t->text[i + 3] == '}' || (t->text[i + 3] >= '0' && t->text[i + 3] <= '9' && t->text[i + 4] == '}'))) {
+            const int two = t->text[i + 3] != '}';
+            const int32_t value = p2e_var(w, (uint32_t)(two ? (t->text[i + 2] - '0') * 10 + t->text[i + 3] - '0'
+                                                            : t->text[i + 2] - '0'));
+            if (value < 0) line[n++] = '-';
+            n += number(line + n, value < 0 ? 0u - (uint32_t)value : (uint32_t)value);
+            i += two ? 4 : 3;
         } else {
             line[n++] = t->text[i];
         }
@@ -673,6 +726,13 @@ uint32_t p2e_world_draw(const P2eWorld *w, const P2eRenderer *r)
         if (P2E_DRAW_KIND(items[i]) == P2E_DRAW_SPRITE) draw_sprite_item(w, &batch, &sprites[index]);
         else if (P2E_DRAW_KIND(items[i]) == P2E_DRAW_TILEMAP) draw_tilemap_item(w, &batch, &maps[index]);
         else draw_text_item(w, &batch, &texts[index]);
+    }
+    if (w->fade > 0.0f) {
+        const uint8_t black[4] = {0, 0, 0, (uint8_t)(w->fade * 255.0f + 0.5f)};
+        flush(&batch);
+        begin(&batch, P2E_NONE, black);
+        quad(&batch, 0.0f, 0.0f, batch.width, batch.height, 0.0f, 0.0f, 0.0f, 0.0f);
+        flush(&batch); /* before `black` goes out of scope */
     }
     flush(&batch);
     return culled;

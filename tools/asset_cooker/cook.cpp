@@ -221,6 +221,14 @@ std::vector<const Entity*> ordered(const Scene& scene)
     return out;
 }
 
+// A save names its scene by this, so it survives reordering the PAK.
+Id sceneId(const std::string& path)
+{
+    Id h = 14695981039346656037ull;
+    for (const char c : path) h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+    return h;
+}
+
 } // namespace
 
 namespace {
@@ -332,7 +340,7 @@ struct Cooker {
     {
         if (const auto it = sceneOf.find(path); it != sceneOf.end()) return it->second;
         if (!std::filesystem::exists(project.root / path)) fail(user + " leads to a missing scene: " + path);
-        const std::uint32_t index = add(P2E_ASSET_SCENE, 0, path, {});
+        const std::uint32_t index = add(P2E_ASSET_SCENE, sceneId(path), path, {});
         sceneOf[path] = index;
         pending.emplace_back(path, index);
         return index;
@@ -355,6 +363,10 @@ struct Cooker {
         std::vector<std::pair<int, std::uint32_t>> draw; // layer, item
         std::vector<P2eFpsPlayer> walkers;
         std::vector<P2eCollider> colliders;
+        std::vector<P2eScriptInstance> scripts;
+        std::vector<P2eTag> tags;
+        std::vector<P2eAnimation> tracks;
+        std::vector<P2eKey> keys;
         std::vector<Triangle> solid;
         std::vector<const Entity*> sources; // document entity of each cooked one
         std::vector<std::uint8_t> moves;    // it or an ancestor changes place
@@ -365,6 +377,8 @@ struct Cooker {
         h.version = P2E_FORMAT_VERSION;
         h.camera_follow = -1;
         std::copy(source.clearColor.begin(), source.clearColor.end(), h.clear_color);
+        range(source.fade, 0, 10, source.name + ": fade time");
+        h.fade_seconds = source.fade;
 
         for (const Entity* e : ordered(source)) {
             const auto index = static_cast<std::uint32_t>(entities.size());
@@ -402,7 +416,60 @@ struct Cooker {
             world.push_back(matrix);
 
             sources.push_back(e);
-            moves.push_back(e->mover || e->spin || (out.parent >= 0 && moves[out.parent]));
+            // A script can move a box collider; a mesh collider stays where it is cooked.
+            moves.push_back(e->mover || e->spin || e->keyframes || (e->script && e->collider && e->collider->box) ||
+                            (out.parent >= 0 && moves[out.parent]));
+            if (!e->tag.empty()) tags.push_back({index, p2e_hash(e->tag.c_str())});
+            if (const auto& v = e->keyframes) {
+                if (e->player || e->fpsPlayer || e->mover || e->spin)
+                    fail(name + ": keyframes cannot be combined with a player, mover or spin.");
+                if (v->keys.empty() || v->keys.front().time != 0) fail(name + ": the first keyframe must be at time 0.");
+                if (tracks.size() >= P2E_MAX_ANIMATIONS) fail("Too many keyframe animations in one scene.");
+                if (keys.size() + v->keys.size() > P2E_MAX_KEYS) fail("Too many keyframes in one scene.");
+                tracks.push_back({index, static_cast<std::uint32_t>(keys.size()), static_cast<std::uint32_t>(v->keys.size()),
+                                  (v->loop ? P2E_ANIMATION_LOOP : 0u) | (v->autoplay ? P2E_ANIMATION_AUTOPLAY : 0u)});
+                float previous = 0;
+                for (const auto& k : v->keys) {
+                    range(k.time, previous, 3600, name + " keyframe time (keys must be in order)");
+                    previous = k.time;
+                    P2eKey key{};
+                    key.time = k.time;
+                    for (int i = 0; i < 3; i++) {
+                        range(k.offset[i], -100000, 100000, name + " keyframe offset");
+                        range(k.scale[i], -1000, 1000, name + " keyframe scale");
+                        range(k.rotation[i], -100000, 100000, name + " keyframe rotation");
+                        key.offset[i] = k.offset[i];
+                        key.scale[i] = k.scale[i];
+                    }
+                    quaternion({k.rotation[0], k.rotation[1], k.rotation[2]}, key.rotation);
+                    keys.push_back(key);
+                }
+            }
+            if (const auto& v = e->script) {
+                if (v->behaviour.empty()) fail(name + ": choose a behaviour for the script.");
+                if ((v->target != 0) + !v->scene.empty() + (v->sound != 0) > 1)
+                    fail(name + ": a script takes one reference: an entity, a scene or a sound.");
+                if (scripts.size() >= P2E_MAX_SCRIPTS) fail("Too many scripted entities in one scene.");
+                P2eScriptInstance s{};
+                s.entity = index;
+                s.behaviour = p2e_hash(v->behaviour.c_str());
+                s.ref = P2E_NONE;
+                for (int i = 0; i < 4; i++) {
+                    range(v->params[i], -1e9f, 1e9f, name + " script parameter");
+                    s.param[i] = v->params[i];
+                }
+                if (v->target) s.ref_kind = P2E_REF_ENTITY; // resolved below
+                if (!v->scene.empty()) {
+                    s.ref_kind = P2E_REF_SCENE;
+                    s.ref = sceneEntry(v->scene, name);
+                }
+                if (v->sound) {
+                    s.ref_kind = P2E_REF_SOUND;
+                    s.ref = asset(v->sound, AssetType::Sound, name);
+                }
+                scripts.push_back(s);
+                result.behaviours.insert(v->behaviour);
+            }
             if (e->camera) cameras.push_back({index, e->camera->fovY * kRadians, e->camera->nearZ, e->camera->farZ});
             if (const auto& v = e->fpsPlayer) {
                 if (flat) fail(name + ": a first-person player needs a 3D transform.");
@@ -541,6 +608,14 @@ struct Cooker {
             if (it == indexOf.end() || !sources[it->second]->mover || !sources[it->second]->mover->triggered)
                 fail(by.name + ": a switch needs a target with a triggered mover.");
             t.target = it->second;
+        }
+
+        for (auto& s : scripts) {
+            if (s.ref_kind != P2E_REF_ENTITY) continue;
+            const Entity& by = *sources[s.entity];
+            const auto it = indexOf.find(by.script->target);
+            if (it == indexOf.end()) fail(by.name + ": the script's target entity is missing.");
+            s.ref = it->second;
         }
 
         const Environment& sky = source.environment;
@@ -689,6 +764,10 @@ struct Cooker {
         section(P2E_SEC_ENVIRONMENT, environments);
         section(P2E_SEC_FPS_PLAYER, walkers);
         section(P2E_SEC_COLLIDER, colliders);
+        section(P2E_SEC_SCRIPT, scripts);
+        section(P2E_SEC_TAG, tags);
+        section(P2E_SEC_ANIMATION, tracks);
+        section(P2E_SEC_KEY, keys);
         put(b, 0, h);
         return b;
     }
@@ -700,7 +779,7 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
 {
     Cooker c{project, cache};
     const std::string startPath = scenePath.empty() ? project.startupScene : scenePath;
-    c.add(P2E_ASSET_SCENE, 0, scene.name, {});
+    c.add(P2E_ASSET_SCENE, sceneId(startPath), scene.name, {});
     c.sceneOf[startPath] = 0;
     c.blobs[0] = c.scene(scene, &c.result.entities);
     c.result.scenes.push_back({0, startPath, c.result.entities});
@@ -753,6 +832,8 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     ph.total_size = static_cast<std::uint32_t>(pak.size());
     ph.entry_offset = entryOffset;
     ph.startup_scene = 0;
+    ph.game_id = p2e_hash((project.gameId.empty() ? project.name : project.gameId).c_str());
+    project.name.copy(ph.title, sizeof ph.title - 1);
     put(pak, 0, ph);
     if (pak.size() > P2E_MAX_PAK_BYTES)
         result.blockers.push_back("GAME.PAK is " + std::to_string((pak.size() + 1023) / 1024) + " KiB, more than the " +

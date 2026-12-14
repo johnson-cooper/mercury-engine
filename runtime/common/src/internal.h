@@ -2,7 +2,12 @@
 #ifndef P2E_INTERNAL_H
 #define P2E_INTERNAL_H
 
-#include "p2e/runtime.h"
+#include "p2e/game.h"
+#include "p2e/save.h"
+
+#define P2E_ROUND_UP(n) (((size_t)(n) + (size_t)(P2E_ALIGN - 1u)) & ~(size_t)(P2E_ALIGN - 1u))
+/* Top bit of a `clips` byte: the entity has a script. */
+#define P2E_SCRIPTED 0x80u
 
 static inline const void *p2e_section(const P2eSceneHeader *s, int which)
 {
@@ -13,8 +18,18 @@ static inline uint32_t p2e_count(const P2eSceneHeader *s, int which) { return s-
 
 static inline float p2e_clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
-void p2e_play_sound(P2eWorld *w, uint32_t sound);
 void p2e_update_transforms(P2eWorld *w);
+/* Rotates a quaternion about one of its local axes. */
+void p2e_rotate_quat(float q[4], int axis, float radians);
+void p2e_quat_mul(float out[4], const float a[4], const float b[4]); /* out = a*b; out may alias */
+
+/* Gameplay (gameplay.c). */
+size_t p2e_gameplay_memory(const P2eSceneHeader *scene);
+void p2e_gameplay_init(P2eWorld *w, uint8_t *arena);
+void p2e_animate(P2eWorld *w, float dt);
+void p2e_scripts_start(P2eWorld *w);
+void p2e_scripts_contact(P2eWorld *w, uint32_t entity, int inside);
+void p2e_scripts_update(P2eWorld *w, float dt); /* timers, update, events */
 
 /* First-person character (fps.c). */
 void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p);

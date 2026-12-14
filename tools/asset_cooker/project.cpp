@@ -78,7 +78,7 @@ Id readId(const json& v, const char* key, Id fallback)
     return idFromString(text);
 }
 
-const char* const kTriggerNames[] = {"", "collect", "hazard", "goal", "switch"};
+const char* const kTriggerNames[] = {"", "collect", "hazard", "goal", "switch", "script"};
 const char* const kLightingNames[] = {"unlit", "lit", "baked"};
 const char* const kBlendNames[] = {"opaque", "cutout", "alpha", "additive"};
 
@@ -134,6 +134,19 @@ void componentsToJson(const Entity& e, json& c)
     if (const auto& v = e.text)
         c["text"] = {{"text", v->text}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}, {"world", v->world}};
     if (e.cameraFollow) c["cameraFollow"] = json::object();
+    if (const auto& v = e.script) {
+        c["script"] = {{"behaviour", v->behaviour}};
+        if (v->params != std::array<float, 4>{}) c["script"]["params"] = v->params;
+        if (v->target) c["script"]["target"] = idToString(v->target);
+        if (!v->scene.empty()) c["script"]["scene"] = v->scene;
+        if (v->sound) c["script"]["sound"] = idToString(v->sound);
+    }
+    if (const auto& v = e.keyframes) {
+        json keys = json::array();
+        for (const auto& k : v->keys)
+            keys.push_back({{"time", k.time}, {"offset", k.offset}, {"rotation", k.rotation}, {"scale", k.scale}});
+        c["keyframes"] = {{"loop", v->loop}, {"autoplay", v->autoplay}, {"keys", keys}};
+    }
 }
 
 void componentsFromJson(const json& c, Entity& e)
@@ -195,6 +208,7 @@ void componentsFromJson(const json& c, Entity& e)
         else if (kind == "hazard") t.kind = TriggerKind::Hazard;
         else if (kind == "goal") t.kind = TriggerKind::Goal;
         else if (kind == "switch") t.kind = TriggerKind::Switch;
+        else if (kind == "script") t.kind = TriggerKind::Script;
         else fail("Unknown trigger kind: " + kind);
         t.halfSize = v.value("halfSize", t.halfSize);
         t.scene = v.value("scene", t.scene);
@@ -226,6 +240,31 @@ void componentsFromJson(const json& c, Entity& e)
         x.layer = v.value("layer", x.layer);
         x.world = v.value("world", x.world);
         e.text = x;
+    }
+    if (c.contains("script")) {
+        const json& v = c.at("script");
+        Script x;
+        x.behaviour = v.value("behaviour", x.behaviour);
+        x.params = v.value("params", x.params);
+        x.target = readId(v, "target", 0);
+        x.scene = v.value("scene", x.scene);
+        x.sound = readId(v, "sound", 0);
+        e.script = std::move(x);
+    }
+    if (c.contains("keyframes")) {
+        const json& v = c.at("keyframes");
+        KeyframeAnimation a;
+        a.loop = v.value("loop", a.loop);
+        a.autoplay = v.value("autoplay", a.autoplay);
+        for (const auto& k : v.value("keys", json::array())) {
+            Keyframe key;
+            key.time = k.value("time", key.time);
+            key.offset = k.value("offset", key.offset);
+            key.rotation = k.value("rotation", key.rotation);
+            key.scale = k.value("scale", key.scale);
+            a.keys.push_back(key);
+        }
+        e.keyframes = std::move(a);
     }
     if (c.contains("cameraFollow")) e.cameraFollow = CameraFollow{};
     if (c.contains("pointLight")) {
@@ -380,6 +419,7 @@ std::string sceneToJson(const Scene& scene)
 {
     json j = {{"format", "p2scene"}, {"version", kVersion}, {"name", scene.name}, {"clearColor", scene.clearColor}};
     if (scene.music) j["music"] = idToString(scene.music);
+    if (scene.fade > 0) j["fade"] = scene.fade;
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
     if (three) {
         const Environment& v = scene.environment;
@@ -391,6 +431,8 @@ std::string sceneToJson(const Scene& scene)
         json o = {{"id", idToString(e.id)}, {"name", e.name}};
         if (e.parent) o["parent"] = idToString(e.parent);
         if (!e.enabled) o["enabled"] = false;
+        if (!e.tag.empty()) o["tag"] = e.tag;
+        if (!e.prefab.empty()) o["prefab"] = e.prefab;
         json c = json::object();
         if (const auto& t = e.transform3d) c["transform3d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
         if (const auto& t = e.transform2d) c["transform2d"] = {{"position", t->position}, {"rotation", t->rotation}, {"scale", t->scale}};
@@ -423,6 +465,7 @@ Scene sceneFromJson(const std::string& text)
         scene.name = j.value("name", scene.name);
         scene.clearColor = j.value("clearColor", scene.clearColor);
         scene.music = readId(j, "music", 0);
+        scene.fade = j.value("fade", scene.fade);
         if (j.contains("environment")) {
             const json& v = j.at("environment");
             Environment& x = scene.environment;
@@ -440,6 +483,8 @@ Scene sceneFromJson(const std::string& text)
             e.name = o.value("name", "Entity");
             if (o.contains("parent")) e.parent = idFromString(o.at("parent").get<std::string>());
             e.enabled = o.value("enabled", true);
+            e.tag = o.value("tag", e.tag);
+            e.prefab = o.value("prefab", e.prefab);
             const json c = o.value("components", json::object());
             for (const char* key : {"transform3d", "transform2d"}) {
                 if (!c.contains(key)) continue;
@@ -519,8 +564,9 @@ void saveProject(const Project& project)
                          {"meshTriangles", b.meshTriangles}, {"textureBinds", b.textureBinds},
                          {"transparentMeshes", b.transparentMeshes}, {"overdraw", b.overdraw}, {"textureKiB", b.textureKiB},
                          {"soundKiB", b.soundKiB}, {"pakKiB", b.pakKiB}, {"eeReserveKiB", b.eeReserveKiB}};
-    const json j = {{"format", "p2proj"}, {"version", kVersion}, {"name", project.name}, {"startupScene", project.startupScene},
-                    {"budget", budget}};
+    json j = {{"format", "p2proj"}, {"version", kVersion}, {"name", project.name}, {"startupScene", project.startupScene},
+              {"budget", budget}};
+    if (!project.gameId.empty()) j["id"] = project.gameId;
     writeFileAtomic(project.root / "project.p2proj", j.dump(2) + "\n");
 }
 
@@ -642,6 +688,7 @@ Project loadProject(const fs::path& projectFile)
     Project p;
     p.root = fs::absolute(projectFile).parent_path();
     p.name = j.value("name", p.name);
+    p.gameId = j.value("id", p.gameId);
     p.startupScene = j.value("startupScene", p.startupScene);
     if (j.contains("budget")) {
         const json& b = j.at("budget");
@@ -694,6 +741,7 @@ Project createProject(const fs::path& folder, const std::string& name)
     Project p;
     p.root = fs::absolute(folder);
     p.name = name;
+    p.gameId = idToString(newId());
     saveProject(p);
     saveScene(p, starterScene());
     writeFileAtomic(p.root / ".gitignore", ".build/\n*.tmp\n*.autosave\n");

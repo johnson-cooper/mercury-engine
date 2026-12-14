@@ -39,8 +39,10 @@ FetchContent_MakeAvailable(json stb cgltf)
 add_library(p2e_runtime STATIC
   runtime/common/src/collision.c
   runtime/common/src/fps.c
+  runtime/common/src/gameplay.c
   runtime/common/src/math.c
   runtime/common/src/pak.c
+  runtime/common/src/save.c
   runtime/common/src/world.c)
 target_include_directories(p2e_runtime PUBLIC runtime/common/include)
 if(NOT MSVC)

@@ -186,7 +186,8 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eEntity),  sizeof(P2eCamera),   sizeof(P2eMeshInstance), sizeof(P2eSprite),
         sizeof(P2eSpin),    sizeof(P2eTilemap),  sizeof(P2eAnimator),     sizeof(P2ePlayer),
         sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t),
-        sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider)};
+        sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
+        sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -199,12 +200,14 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         at[k] = blob + s->section[k].offset;
     }
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
-        n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS)
+        n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
+        n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS)
         return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
 
     if (s->camera_follow < -1 || s->camera_follow >= (int32_t)entities || !finite_floats(s->camera_bounds, 4) ||
-        !optional_asset(pak, s->music, P2E_ASSET_SOUND) || !optional_asset(pak, s->collision, P2E_ASSET_COLLISION))
+        !optional_asset(pak, s->music, P2E_ASSET_SOUND) || !optional_asset(pak, s->collision, P2E_ASSET_COLLISION) ||
+        !in_range(s->fade_seconds, 0.0f, 10.0f))
         return P2E_ERR_FORMAT;
 
     for (i = 0; i < entities; i++) {
@@ -262,7 +265,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     }
     for (i = 0; i < n[P2E_SEC_TRIGGER]; i++) {
         const P2eTrigger *t = (const P2eTrigger *)at[P2E_SEC_TRIGGER] + i;
-        if (t->entity >= entities || t->kind < P2E_TRIGGER_COLLECT || t->kind > P2E_TRIGGER_SWITCH ||
+        if (t->entity >= entities || t->kind < P2E_TRIGGER_COLLECT || t->kind > P2E_TRIGGER_SCRIPT ||
             t->flags > (P2E_TRIGGER_USE | P2E_TRIGGER_NEEDS_ALL) || !in_range(t->half[0], 0.0f, 4096.0f) ||
             !in_range(t->half[1], 0.0f, 4096.0f) || !in_range(t->half[2], 0.0f, 4096.0f) ||
             !optional_asset(pak, t->sound, P2E_ASSET_SOUND))
@@ -294,6 +297,36 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const P2eCollider *c = (const P2eCollider *)at[P2E_SEC_COLLIDER] + i;
         if (c->entity >= entities || !finite_floats(c->center, 6)) return P2E_ERR_FORMAT;
     }
+    for (i = 0; i < n[P2E_SEC_SCRIPT]; i++) {
+        const P2eScriptInstance *c = (const P2eScriptInstance *)at[P2E_SEC_SCRIPT] + i;
+        if (c->entity >= entities || !finite_floats(c->param, 4)) return P2E_ERR_FORMAT;
+        if (c->ref_kind == P2E_REF_NONE ? c->ref != P2E_NONE
+            : c->ref_kind == P2E_REF_ENTITY ? c->ref >= entities
+            : c->ref_kind == P2E_REF_SCENE ? !is_asset(pak, c->ref, P2E_ASSET_SCENE)
+            : c->ref_kind == P2E_REF_SOUND ? !is_asset(pak, c->ref, P2E_ASSET_SOUND)
+                                           : 1)
+            return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_TAG]; i++) {
+        const P2eTag *t = (const P2eTag *)at[P2E_SEC_TAG] + i;
+        if (t->entity >= entities) return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < n[P2E_SEC_ANIMATION]; i++) {
+        const P2eAnimation *a = (const P2eAnimation *)at[P2E_SEC_ANIMATION] + i;
+        const P2eKey *keys = (const P2eKey *)at[P2E_SEC_KEY];
+        float previous = 0.0f;
+        if (a->entity >= entities || a->flags > (P2E_ANIMATION_LOOP | P2E_ANIMATION_AUTOPLAY) || !a->key_count ||
+            a->first_key > n[P2E_SEC_KEY] || a->key_count > n[P2E_SEC_KEY] - a->first_key)
+            return P2E_ERR_FORMAT;
+        for (k = a->first_key; k < a->first_key + a->key_count; k++) {
+            const float *q = keys[k].rotation;
+            const float length = q[0] * q[0] + q[1] * q[1] + q[2] * q[2] + q[3] * q[3];
+            if (!in_range(keys[k].time, previous, 3600.0f) || (k == a->first_key && keys[k].time != 0.0f) ||
+                !finite_floats(keys[k].offset, 3) || !finite_floats(keys[k].scale, 3) || !(length > 0.9f && length < 1.1f))
+                return P2E_ERR_FORMAT;
+            previous = keys[k].time;
+        }
+    }
     for (i = 0; i < n[P2E_SEC_TEXT]; i++) {
         const P2eText *t = (const P2eText *)at[P2E_SEC_TEXT] + i;
         if (t->entity >= entities || !is_asset(pak, t->texture, P2E_ASSET_TEXTURE) || !in_range(t->glyph_size, 1.0f, 128.0f) ||
@@ -318,6 +351,7 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
     total = h->total_size;
     if (total > size || h->asset_count > P2E_MAX_ASSETS) return total > size ? P2E_ERR_FORMAT : P2E_ERR_LIMIT;
+    if (!memchr(h->title, 0, sizeof h->title)) return P2E_ERR_FORMAT;
     if (h->entry_offset % P2E_ALIGN || !fits(h->entry_offset, h->asset_count, sizeof(P2ePakEntry), total)) return P2E_ERR_FORMAT;
 
     pak->data = (const uint8_t *)data;
