@@ -55,6 +55,8 @@
   undone by Undo.
 - Saves keep the 64 variables and the scene, not positions or spawned entities. There is one
   save directory per game, no deletion from the game, and no card in slot 2.
+- A save blocks the game while the card is written: the first one took about 0.6 s in PCSX2.
+  How the save looks in the console's browser, and a card pulled mid-write, are untested.
 - Cooking runs on the UI thread; large imports will stall the editor.
 - PNG, BMP and JPEG import have no automated test.
 - Emulator tooling is Windows-only.

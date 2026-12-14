@@ -91,7 +91,8 @@ in the sample do. The result comes back as `P2E_EVENT_SAVED` or `P2E_EVENT_NOT_L
 
 On PS2 the save goes to the memory card in slot 1; in Play mode to `.build/saves/` in the
 project. Each slot is two files written alternately, so an interrupted write leaves the previous
-save. Save only at deliberate points: a card write stalls the game.
+save. Save only at deliberate points: a card write stalls the game (about 0.6 s for the first one
+in PCSX2). On the card the folder is `P2E-` and the game ID in hexadecimal.
 
 Changing the order of variables or removing a scene breaks existing saves. Renaming the project
 does not; `"id"` in `project.p2proj` names the save data.

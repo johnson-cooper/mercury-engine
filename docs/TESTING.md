@@ -9,6 +9,7 @@
 | Emulator | `tests/emulator/*.mjs` with the private instance | Proxy isolation, scene heartbeat, VU/EE/clipping/bad-PAK cases (`cases.mjs`), 2D transforms, dense batches and replayed level changes (`platformer.mjs`); see `docs/HARDWARE_VALIDATION.md` |
 | 3D picture | `node tests/emulator/compare.mjs <p2cook> <p2e_editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 13 viewpoints; VU1 against the EE path |
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
+| Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |
 | PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents and excluded saves |

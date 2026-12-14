@@ -25,6 +25,7 @@ other's uncommitted changes.
 | T-006 | Claude worker | `708b76a` | PS2 USB/card boot, memory tracking, hardware package; `runtime/ps2/` except renderer, `tools/hardware/` | T-005 | Boot and memory cases pass in PCSX2 | Done; reviewed, merged `ae26368` |
 | T-007 | Claude worker | `515b2d6`, then merges `ae26368` | PS2 renderer for cooked format 3; `runtime/ps2/ee/{renderer,vu}.*`, `*.vcl`, `tests/emulator/`, its docs and benchmarks | format 3 | Demo lit and fogged without clipping faults, 60 FPS in PCSX2, VU1 vs EE measured | Done; reviewed, merged `c34a875`, rebuilt and retested by Claude |
 | T-008 | Codex worker | `162d844` | PS2 telemetry, `P2EPERF.TXT`, PSMT4/PSMT8 upload; `runtime/ps2/`, `tests/emulator/` | telemetry and texture contracts | Perf lines and report written; indexed and CT32 pictures identical; warning-free builds | Done; reviewed, merged `5aaed43`, rebuilt and retested by Claude |
+| T-009 | Codex worker | `02d01d2` | PS2 gameplay linking and memory card saves; `runtime/ps2/`, `tests/emulator/`, its docs | Milestone 7 contract | Scripts run on PS2; saves survive cold boots and card faults; warning-free builds | Done; reviewed (one finding, fixed by the worker), merged, rebuilt and retested by Claude |
 
 ## Failing workers
 
