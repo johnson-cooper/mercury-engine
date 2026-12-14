@@ -14,15 +14,17 @@
 
 namespace p2e {
 
+// Where to write a finished game. Without a destination the build is run in PCSX2.
+struct ExportTarget {
+    std::filesystem::path destination; // a folder, or the ISO file
+    bool iso = false;
+};
+
 class BuildManager {
 public:
     using Log = std::function<void(const std::string&)>;
 
-    // Where to write a finished game. Without a destination the build is run in PCSX2.
-    struct Export {
-        std::filesystem::path destination; // a folder, or the ISO file
-        bool iso = false;
-    };
+    using Export = ExportTarget;
 
     // Throws if the scene does not cook or files cannot be staged.
     void start(const Project& project, const Scene& scene, const std::string& scenePath, const std::filesystem::path& pcsx2, const Log& log,
