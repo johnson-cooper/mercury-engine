@@ -9,7 +9,8 @@ results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 4 | Tested on desktop (`ctest`, core tests under ASan) |
+| Shared runtime, cooked format 5 (scene groups, LODs, clusters) | Tested on desktop (`ctest`, core tests under ASan); emulator suite passes with whole-file loading |
+| PS2 streaming of scene groups and music, per-scene textures, faster submission | In progress (T-010, T-011) |
 | Native C scripts, events, timers, pools, keyframes, fades | Tested on desktop; the sample is played on the PS2 build in PCSX2 |
 | Memory card saves (two files per slot, CRC, recovery) | Tested on desktop with injected faults, and in PCSX2 over cold boots and card errors |
 | Prefabs (editor-side instances) | Tested on desktop |
