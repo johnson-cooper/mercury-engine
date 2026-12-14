@@ -79,6 +79,7 @@ struct Editor {
     Tool tool = Tool::Select;
     std::uint16_t brush = 1; // tile painted by Paint and Rect
     bool showCollision = true;
+    bool showVolumes = true; // 3D: colliders, triggers, lights and the player
 
     PlayDevices play;
 

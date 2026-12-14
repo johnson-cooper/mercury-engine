@@ -412,6 +412,10 @@ void toolbar(Editor& e)
         return;
     }
     ImGui::Checkbox("2D", &e.view2D);
+    if (!e.view2D) {
+        ImGui::SameLine();
+        ImGui::Checkbox("Volumes", &e.showVolumes);
+    }
     if (e.view2D) {
         const Entity* selected = e.doc.scene.find(e.selected);
         ImGui::SameLine();
@@ -430,6 +434,92 @@ void toolbar(Editor& e)
         for (int i = 0; i < 3; i++) {
             ImGui::SameLine();
             if (ImGui::RadioButton(tools[i], e.gizmo == i)) e.gizmo = i;
+        }
+    }
+}
+
+// Wireframes of what the 3D scene does not show: colliders, triggers, lights and
+// the first-person body.
+void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRenderer::View& view)
+{
+    const P2eWorld* w = e.preview.world();
+    if (w->scene_entry != 0) return;
+    P2eMat4 viewProjection;
+    p2e_mat4_mul(&viewProjection, &view.projection, &view.view);
+    const auto line = [&](const float* a, const float* b, ImU32 color, float width) {
+        float p[2][4];
+        for (int i = 0; i < 4; i++) {
+            const float* m = viewProjection.m;
+            p[0][i] = m[i] * a[0] + m[4 + i] * a[1] + m[8 + i] * a[2] + m[12 + i];
+            p[1][i] = m[i] * b[0] + m[4 + i] * b[1] + m[8 + i] * b[2] + m[12 + i];
+        }
+        constexpr float kNear = 0.05f;
+        if (p[0][3] < kNear && p[1][3] < kNear) return;
+        for (int end = 0; end < 2; end++) { // cut at the camera plane
+            if (p[end][3] >= kNear) continue;
+            const float t = (kNear - p[end][3]) / (p[1 - end][3] - p[end][3]);
+            for (int i = 0; i < 4; i++) p[end][i] += (p[1 - end][i] - p[end][i]) * t;
+        }
+        ImVec2 s[2];
+        for (int end = 0; end < 2; end++)
+            s[end] = ImVec2(f.origin.x + (p[end][0] / p[end][3] * 0.5f + 0.5f) * f.size.x,
+                            f.origin.y + (0.5f - p[end][1] / p[end][3] * 0.5f) * f.size.y);
+        draw->AddLine(s[0], s[1], color, width);
+    };
+    // Corners of a box given by centre and half size, through a transform.
+    const auto box = [&](const float* m, const float* centre, const float* half, ImU32 color, float width) {
+        float corner[8][3];
+        for (int c = 0; c < 8; c++) {
+            float local[3];
+            for (int k = 0; k < 3; k++) local[k] = centre[k] + ((c >> k) & 1 ? half[k] : -half[k]);
+            for (int k = 0; k < 3; k++)
+                corner[c][k] = m ? m[k] * local[0] + m[4 + k] * local[1] + m[8 + k] * local[2] + m[12 + k] : local[k];
+        }
+        for (int c = 0; c < 8; c++)
+            for (int k = 0; k < 3; k++)
+                if (!((c >> k) & 1)) line(corner[c], corner[c | (1 << k)], color, width);
+    };
+    const auto& ids = e.preview.cooked().entities;
+    for (std::size_t i = 0; i < ids.size(); i++) {
+        const Entity* entity = e.doc.scene.find(ids[i]);
+        if (!entity || entity->is2D() || !w->visible[i]) continue;
+        const bool selected = entity->id == e.selected;
+        const float width = selected ? 2.0f : 1.0f;
+        const float* m = w->matrices[i].m;
+        const float* at = m + 12;
+        if (const auto& c = entity->collider; c && c->box) {
+            box(m, c->center.data(), c->half.data(), IM_COL32(90, 220, 255, 220), width);
+        } else if (c && selected && entity->mesh) { // the triangles are the mesh: outline its bounds
+            const float zero[3] = {0, 0, 0}, half[3] = {0.5f, 0.5f, 0.5f};
+            if (entity->mesh->mesh == kBuiltinCube) box(m, zero, half, IM_COL32(90, 220, 255, 220), width);
+        }
+        if (const auto& t = entity->trigger) {
+            const float half[3] = {t->halfSize[0], t->halfSize[1], t->halfDepth};
+            box(nullptr, at, half, t->kind == TriggerKind::Hazard ? IM_COL32(255, 90, 80, 220) : IM_COL32(255, 210, 60, 220), width);
+        }
+        if (const auto& p = entity->fpsPlayer) {
+            const float centre[3] = {at[0], at[1] - p->eyeHeight + p->height * 0.5f, at[2]};
+            const float half[3] = {p->radius, p->height * 0.5f, p->radius};
+            box(nullptr, centre, half, IM_COL32(120, 255, 120, 220), width);
+        }
+        if (const auto& v = entity->mover) {
+            const float to[3] = {at[0] + v->offset[0], at[1] + v->offset[1], at[2] + v->offset[2]};
+            if (selected) line(at, to, IM_COL32(230, 120, 255, 255), 2.0f);
+        }
+        if (const auto& l = entity->light) {
+            const ImU32 color = IM_COL32(l->color[0], l->color[1], l->color[2], 255);
+            const float radius = selected ? l->range : 0.2f;
+            for (int axis = 0; axis < 3; axis++) { // three circles
+                float previous[3] = {0, 0, 0};
+                for (int step = 0; step <= 24; step++) {
+                    const float angle = step * 2.0f * kPi / 24;
+                    float point[3] = {at[0], at[1], at[2]};
+                    point[(axis + 1) % 3] += std::cos(angle) * radius;
+                    point[(axis + 2) % 3] += std::sin(angle) * radius;
+                    if (step) line(previous, point, color, width);
+                    std::copy(point, point + 3, previous);
+                }
+            }
         }
     }
 }
@@ -531,6 +621,7 @@ void drawViewport(Editor& e, float dt)
         gizmoBusy = ImGuizmo::IsUsing() || ImGuizmo::IsOver();
     }
     if (flat && !e.playing) overlays(e, frame, draw, camera);
+    if (orbiting && !e.playing && e.showVolumes) overlays3D(e, frame, draw, view);
 
     const bool painting = flat && !e.playing && e.tool != Tool::Select && selected && selected->tilemap;
     static Id dragging = 0;

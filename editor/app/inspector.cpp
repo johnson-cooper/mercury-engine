@@ -18,6 +18,14 @@ bool colorEdit(const char* label, Color& color)
     return true;
 }
 
+template <class E> bool enumCombo(const char* label, E& value, const char* const* names, int count)
+{
+    int index = static_cast<int>(value);
+    if (!ImGui::Combo(label, &index, names, count)) return false;
+    value = static_cast<E>(index);
+    return true;
+}
+
 // Header with a remove button; returns false once removed.
 template <class T> bool component(Editor& e, const char* title, std::optional<T>& value)
 {
@@ -139,6 +147,52 @@ bool entityComponents(Editor& e, Entity& entity)
         changed |= assetCombo(e, "Mesh", AssetType::Mesh, m.mesh);
         changed |= assetCombo(e, "Texture##mesh", AssetType::Texture, m.texture);
         changed |= colorEdit("Tint##mesh", m.color);
+        static const char* const lighting[] = {"Unlit", "Lit (sun and ambient)", "Baked (static)"};
+        static const char* const blend[] = {"Opaque", "Cutout", "Alpha blend", "Additive"};
+        changed |= enumCombo("Lighting", m.lighting, lighting, 3);
+        if (m.lighting == Lighting::Baked) {
+            changed |= ImGui::DragFloat("Tiling (m)", &m.tiling, 0.05f, 0.0f, 64.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+            ImGui::TextDisabled("0 keeps the mesh UVs. Point lights reach baked meshes only.");
+        }
+        changed |= enumCombo("Blending", m.blend, blend, 4);
+        changed |= ImGui::Checkbox("Both sides", &m.doubleSided);
+        ImGui::SameLine();
+        changed |= ImGui::Checkbox("Fog", &m.fog);
+    }
+    if (component(e, "PointLight", entity.light)) {
+        PointLight& l = *entity.light;
+        changed |= colorEdit("Color##light", l.color);
+        changed |= ImGui::DragFloat("Intensity", &l.intensity, 0.02f, 0.0f, 16.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Range (m)", &l.range, 0.1f, 0.1f, 1000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+    }
+    if (component(e, "FpsPlayer", entity.fpsPlayer)) {
+        FpsPlayer& p = *entity.fpsPlayer;
+        changed |= ImGui::DragFloat("Radius", &p.radius, 0.01f, 0.05f, 2.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Height", &p.height, 0.02f, p.radius * 2, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Eye height", &p.eyeHeight, 0.02f, 0.05f, p.height, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Step height", &p.stepHeight, 0.01f, 0.0f, p.height * 0.5f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Walk speed", &p.moveSpeed, 0.05f, 0.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Turn speed", &p.turnSpeed, 0.05f, 0.0f, 20.0f, "%.1f rad/s", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Jump speed##fps", &p.jumpSpeed, 0.05f, 0.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Gravity##fps", &p.gravity, 0.1f, 0.0f, 200.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Fall limit##fps", &p.maxFall, 0.1f, 0.0f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        if (p.gravity > 0) ImGui::TextDisabled("Full jump: %.2f m", p.jumpSpeed * p.jumpSpeed / (2 * p.gravity));
+        changed |= assetCombo(e, "Jump sound##fps", AssetType::Sound, p.jumpSound);
+        changed |= assetCombo(e, "Hurt sound##fps", AssetType::Sound, p.hurtSound);
+        ImGui::TextDisabled("The entity is the eye; give it a Camera.");
+    }
+    if (component(e, "Collider", entity.collider)) {
+        Collider& c = *entity.collider;
+        int shape = c.box ? 1 : 0;
+        if (ImGui::Combo("Shape", &shape, "Mesh triangles\0Box\0")) {
+            c.box = shape == 1;
+            changed = true;
+        }
+        if (c.box) {
+            changed |= ImGui::DragFloat3("Centre", c.center.data(), 0.02f);
+            changed |= ImGui::DragFloat3("Half size##collider", c.half.data(), 0.02f, 0.0f, 1000.0f);
+        }
+        ImGui::TextDisabled("A collider that moves is always a box.");
     }
     if (component(e, "SpriteRenderer", entity.sprite)) {
         SpriteRenderer& s = *entity.sprite;
@@ -174,18 +228,46 @@ bool entityComponents(Editor& e, Entity& entity)
     }
     if (component(e, "Trigger", entity.trigger)) {
         Trigger& t = *entity.trigger;
-        static const char* const kinds[] = {"Collectible", "Hazard", "Level exit"};
+        static const char* const kinds[] = {"Collectible", "Hazard", "Level exit", "Switch"};
         int kind = static_cast<int>(t.kind) - 1;
-        if (ImGui::Combo("Kind", &kind, kinds, 3)) {
+        if (ImGui::Combo("Kind", &kind, kinds, 4)) {
             t.kind = static_cast<TriggerKind>(kind + 1);
             changed = true;
         }
-        changed |= ImGui::DragFloat2("Half size##trigger", t.halfSize.data(), 0.5f, 1.0f, 512.0f);
+        if (entity.transform3d) {
+            float half[3] = {t.halfSize[0], t.halfSize[1], t.halfDepth};
+            if (ImGui::DragFloat3("Half size##trigger3d", half, 0.02f, 0.0f, 1000.0f)) {
+                t.halfSize = {half[0], half[1]};
+                t.halfDepth = half[2];
+                changed = true;
+            }
+        } else {
+            changed |= ImGui::DragFloat2("Half size##trigger", t.halfSize.data(), 0.5f, 1.0f, 512.0f);
+        }
+        changed |= ImGui::Checkbox("Needs the use button", &t.use);
+        changed |= ImGui::Checkbox("Needs every collectible", &t.needsAll);
         changed |= assetCombo(e, "Sound", AssetType::Sound, t.sound);
+        if (t.kind == TriggerKind::Switch) {
+            const Entity* target = e.doc.scene.find(t.target);
+            if (ImGui::BeginCombo("Opens", target ? target->name.c_str() : "(choose a triggered mover)")) {
+                for (const auto& other : e.doc.scene.entities) {
+                    if (!other.mover || !other.mover->triggered) continue;
+                    ImGui::PushID(static_cast<int>(other.id));
+                    if (ImGui::Selectable(other.name.c_str(), other.id == t.target)) {
+                        t.target = other.id;
+                        changed = true;
+                    }
+                    ImGui::PopID();
+                }
+                ImGui::EndCombo();
+            }
+        }
         if (t.kind == TriggerKind::Goal) changed |= sceneCombo(e, "Next scene", t.scene);
     }
     if (component(e, "Mover", entity.mover)) {
-        changed |= ImGui::DragFloat2("Travel (px)", entity.mover->offset.data(), 1.0f);
+        if (entity.transform3d) changed |= ImGui::DragFloat3("Travel (m)", entity.mover->offset.data(), 0.05f);
+        else changed |= ImGui::DragFloat2("Travel (px)", entity.mover->offset.data(), 1.0f);
+        changed |= ImGui::Checkbox("Waits for a switch", &entity.mover->triggered);
         changed |= ImGui::DragFloat("Period (s)", &entity.mover->period, 0.05f, 0.1f, 60.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
     }
     if (component(e, "Text", entity.text)) {
@@ -243,6 +325,19 @@ void drawInspector(Editor& e)
         changed |= ImGui::InputText("Name", &e.doc.scene.name);
         changed |= colorEdit("Clear color", e.doc.scene.clearColor);
         changed |= assetCombo(e, "Music", AssetType::Sound, e.doc.scene.music);
+        const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
+                                       [](const Entity& each) { return each.mesh.has_value(); });
+        if (three) {
+            Environment& sky = e.doc.scene.environment;
+            ImGui::SeparatorText("3D light and fog");
+            changed |= colorEdit("Ambient", sky.ambient);
+            changed |= colorEdit("Sun", sky.sunColor);
+            changed |= ImGui::DragFloat3("Sun from", sky.sunDirection.data(), 0.02f, -1.0f, 1.0f);
+            changed |= colorEdit("Fog color", sky.fogColor);
+            changed |= ImGui::DragFloat("Fog start", &sky.fogStart, 0.2f, 0.0f, 100000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::DragFloat("Fog end", &sky.fogEnd, 0.2f, 0.0f, 100000.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+            if (sky.fogEnd <= sky.fogStart) ImGui::TextDisabled("No fog: the end is not past the start.");
+        }
         if (e.doc.scenePath == e.doc.project.startupScene) {
             ImGui::TextDisabled("This is the startup scene.");
         } else if (ImGui::Button("Make this the startup scene")) {
@@ -279,6 +374,9 @@ void drawInspector(Editor& e)
             item("Text", entity->text);
             item("CameraFollow", entity->cameraFollow);
             item("Spin", entity->spin);
+            item("PointLight", entity->light);
+            item("FpsPlayer", entity->fpsPlayer);
+            item("Collider", entity->collider);
             ImGui::EndPopup();
         }
     }

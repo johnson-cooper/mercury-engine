@@ -412,7 +412,11 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
         viewSize_[0] = world->view_size[0];
         viewSize_[1] = world->view_size[1];
         environment_ = *p2e_scene_environment(world->scene);
-        const P2eRenderer table{this, &GlRenderer::setView, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite};
+        P2eRenderer table{this, &GlRenderer::setView, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite};
+        if (viewOverride) { // the HUD belongs to the game camera, not the editor's
+            table.draw_quads = [](void*, std::uint32_t, const P2eQuad*, std::uint32_t, const std::uint8_t*) {};
+            table.draw_sprite = [](void*, const P2eSpriteDraw*) {};
+        }
         P2eWorld copy = *world;
         P2eView view{};
         P2eEnvironment clearAir = environment_;
