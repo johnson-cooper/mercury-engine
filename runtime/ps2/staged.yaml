@@ -5,7 +5,15 @@ targets:
     type: ee
     sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c]
     include_dirs: [common/include]
-    libs: [graph, dma, pad, debug, m]
+    libs: [graph, dma, pad, debug, patches, m]
+    embed_irx: [libsd, p2audio]
     debug: true
     ldflags: ["-Wl,--defsym=_heap_size=524288"]
+    cflags: [-Wall, -Wextra, -std=c99]
+  - name: p2audio
+    type: iop
+    sources: [ps2/iop/audio.c]
+    imports_lst: ps2/iop/imports.inc
+    include_dirs: [ps2/iop]
+    headers: [libsd, sifcmd, threadman]
     cflags: [-Wall, -Wextra, -std=c99]
