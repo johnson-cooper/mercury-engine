@@ -26,7 +26,11 @@ console, and no one has yet listened to the PS2 audio or played it with a real p
 | macOS, Linux | Not built |
 | Physical hardware | Not tested |
 
-Last check (Windows, MSVC Debug, PS2Build GCC, merge `1b8ccab`): `ctest` 2/2; PS2 build from the
+Latest check (2026-12-14, `4be9dfb`, format 3 and T-006, before the new 3D renderer): staged PS2
+build with 0 warnings; in PCSX2 the platformer, starter, VU, alpha, rotate, near, missing and
+corrupt PAK, transforms, dense, round trip and restart cases all passed.
+
+Earlier full check (Windows, MSVC Debug, PS2Build GCC, merge `1b8ccab`): `ctest` 2/2; PS2 build from the
 staged template; emulator cases platformer, starter, VU, alpha, rotate, near, missing and corrupt
 PAK, transforms, dense, round trip and restart all passed (the EE-only build was not rerun);
 all five platformer sounds found in SPU2 memory; editor Build and Run without runtime errors.
