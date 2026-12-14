@@ -1,0 +1,43 @@
+// Export and test: cook, stage the PS2 runtime, run PS2Build, launch PCSX2.
+// Non-blocking: call poll() once per frame.
+#pragma once
+
+#include <filesystem>
+#include <functional>
+#include <string>
+
+#include <SDL3/SDL.h>
+
+#include "cook.hpp"
+
+namespace p2e {
+
+class BuildManager {
+public:
+    using Log = std::function<void(const std::string&)>;
+
+    // Throws if the scene does not cook or files cannot be staged.
+    void start(const Project& project, const Scene& scene, const std::filesystem::path& pcsx2, const Log& log);
+    void poll(const Log& log);
+    void cancel(const Log& log);
+    void shutdown(); // stops a running build; leaves the emulator alone
+
+    bool busy() const { return build_ != nullptr; }
+    bool succeeded() const { return succeeded_; }
+
+    // Folder holding runtime/: $P2E_ENGINE_ROOT, else the source tree this was built from.
+    static std::filesystem::path engineRoot();
+    // $P2E_PCSX2, else the saved setting, else this checkout's private instance. Empty if none.
+    static std::filesystem::path findPcsx2(const std::filesystem::path& saved);
+
+private:
+    void launch(const Log& log);
+
+    SDL_Process* build_ = nullptr;
+    SDL_Process* emulator_ = nullptr; // only ever a process this object started
+    std::filesystem::path stage_, out_, pcsx2_;
+    std::string pending_;
+    bool succeeded_ = false;
+};
+
+} // namespace p2e

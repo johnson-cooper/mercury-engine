@@ -1,4 +1,5 @@
 // p2e_editor [project.p2proj] [--screenshot out.png [--game] [--select name]]
+// p2e_editor project.p2proj --build      build and run once, then exit
 #include <cstring>
 #include <string>
 #include <vector>
@@ -33,11 +34,12 @@ int main(int argc, char** argv)
     const char* projectArg = nullptr;
     const char* screenshot = nullptr;
     const char* select = nullptr;
-    bool game = false;
+    bool game = false, buildOnce = false;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
         else if (!std::strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
         else if (!std::strcmp(argv[i], "--game")) game = true;
+        else if (!std::strcmp(argv[i], "--build")) buildOnce = true;
         else projectArg = argv[i];
     }
 
@@ -75,7 +77,7 @@ int main(int argc, char** argv)
     static p2e::Editor editor;
     editor.window = window;
     static std::string iniPath;
-    if (screenshot) {
+    if (screenshot || buildOnce) {
         io.IniFilename = nullptr; // reproducible layout
     } else if (char* pref = SDL_GetPrefPath("p2e", "editor")) {
         editor.prefDir = fs::path(std::u8string(reinterpret_cast<const char8_t*>(pref)));
@@ -94,7 +96,17 @@ int main(int argc, char** argv)
     if (select)
         for (const auto& e : editor.doc.scene.entities)
             if (e.name == select) editor.selected = e.id;
-    if (screenshot) editor.askRecover = false;
+    if (screenshot || buildOnce) editor.askRecover = false;
+    if (buildOnce) {
+        if (!editor.open) return 1;
+        const auto report = [](const std::string& line) { editor.log(line); };
+        try {
+            editor.build.start(editor.doc.project, editor.doc.scene, p2e::BuildManager::findPcsx2(editor.pcsx2Setting()), report);
+        } catch (const std::exception& error) {
+            editor.log(error.what());
+            return 1;
+        }
+    }
 
     Uint64 last = SDL_GetTicksNS();
     float sinceAutosave = 0;
@@ -134,6 +146,10 @@ int main(int argc, char** argv)
         glClearColor(0.08f, 0.08f, 0.09f, 1.0f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+        if (buildOnce && !editor.build.busy()) {
+            exitCode = editor.build.succeeded() ? 0 : 1;
+            editor.quit = true;
+        }
         if (screenshot && ++frames == 12) {
             exitCode = editor.open && editor.preview.world() && saveScreenshot(window, screenshot) ? 0 : 1;
             editor.quit = true;
@@ -141,6 +157,7 @@ int main(int argc, char** argv)
         SDL_GL_SwapWindow(window);
     }
 
+    editor.build.shutdown();
     editor.renderer.shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

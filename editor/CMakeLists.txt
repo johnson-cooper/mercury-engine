@@ -45,11 +45,14 @@ target_link_libraries(p2e_document PUBLIC p2e_cooker)
 
 add_executable(p2e_editor
   app/main.cpp
+  app/build.cpp
   app/editor.cpp
   app/stb_write.cpp
   viewport/renderer.cpp
   viewport/viewport.cpp)
 target_include_directories(p2e_editor PRIVATE viewport)
+file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" P2E_SOURCE_PATH)
+target_compile_definitions(p2e_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}")
 target_include_directories(p2e_editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
 target_link_libraries(p2e_editor PRIVATE p2e_document p2e_imgui)
 

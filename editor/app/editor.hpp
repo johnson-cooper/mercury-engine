@@ -8,6 +8,7 @@
 
 #include <SDL3/SDL.h>
 
+#include "build.hpp"
 #include "cook.hpp"
 #include "document.hpp"
 #include "renderer.hpp"
@@ -40,7 +41,7 @@ struct OrbitCamera {
     P2eMat4 world() const;
 };
 
-enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset };
+enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2 };
 
 struct Editor {
     SDL_Window* window = nullptr;
@@ -77,6 +78,9 @@ struct Editor {
     void save();
     void importAsset(const std::filesystem::path& file);
     void exportPak();
+    void buildAndRun();
+    BuildManager build;
+    std::filesystem::path pcsx2Setting() const;
     void requestQuit();
     void loadRecent();
 

@@ -40,6 +40,8 @@ void showDialog(Editor& e, DialogKind kind)
     } else if (kind == DialogKind::OpenProject) {
         static const SDL_DialogFileFilter filters[] = {{"Project", "p2proj"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
+    } else if (kind == DialogKind::Pcsx2) {
+        SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
     } else {
         static const SDL_DialogFileFilter filters[] = {{"Images and meshes", "png;bmp;tga;jpg;jpeg;obj"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
@@ -63,6 +65,7 @@ void shortcuts(Editor& e)
     if (!e.open || ImGui::GetIO().WantTextInput) return;
     const auto pressed = [](ImGuiKeyChord chord) { return ImGui::IsKeyChordPressed(chord); };
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_S)) e.save();
+    if (pressed(ImGuiKey_F5)) e.buildAndRun();
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_Z)) e.doc.undo();
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_Y) || pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)) e.doc.redo();
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicateSelected(e);
@@ -107,7 +110,11 @@ void menuBar(Editor& e)
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Build", e.open)) {
+        if (ImGui::MenuItem("Build and Run in PCSX2", "F5", false, !e.build.busy())) e.buildAndRun();
+        if (ImGui::MenuItem("Cancel build", nullptr, false, e.build.busy())) e.build.cancel([&e](const std::string& l) { e.log(l); });
         if (ImGui::MenuItem("Export cooked data (GAME.PAK)")) e.exportPak();
+        ImGui::Separator();
+        if (ImGui::MenuItem("Set PCSX2 executable...")) showDialog(e, DialogKind::Pcsx2);
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
@@ -123,6 +130,9 @@ void menuBar(Editor& e)
             if (!e.playing) e.cookedRevision = 0; // rebuild to the authored state
             else e.gameView = true;
         }
+        ImGui::BeginDisabled(e.build.busy());
+        if (ImGui::MenuItem(e.build.busy() ? "Building..." : "Build and Run")) e.buildAndRun();
+        ImGui::EndDisabled();
         ImGui::Separator();
         ImGui::TextUnformatted(e.doc.project.name.c_str());
         if (e.doc.dirty()) ImGui::TextUnformatted("(unsaved)");
@@ -686,6 +696,29 @@ void Editor::exportPak()
     }
 }
 
+fs::path Editor::pcsx2Setting() const
+{
+    if (prefDir.empty()) return {};
+    try {
+        return fromUtf8(readFile(prefDir / "pcsx2.txt"));
+    } catch (const std::exception&) {
+        return {};
+    }
+}
+
+void Editor::buildAndRun()
+{
+    if (build.busy()) return;
+    const auto report = [this](const std::string& line) { log(line); };
+    try {
+        save(); // the build must match what is on disk
+        if (doc.dirty()) return;
+        build.start(doc.project, doc.scene, BuildManager::findPcsx2(pcsx2Setting()), report);
+    } catch (const std::exception& error) {
+        log(std::string("Build failed: ") + error.what());
+    }
+}
+
 void Editor::requestQuit()
 {
     if (open && doc.dirty()) confirmQuit = true;
@@ -706,6 +739,17 @@ void Editor::frame(float dt)
     for (const auto& [kind, path] : results) {
         if (kind == DialogKind::OpenProject) openProject(fromUtf8(path));
         if (kind == DialogKind::ImportAsset) importAsset(fromUtf8(path));
+        if (kind == DialogKind::Pcsx2 && !prefDir.empty()) {
+            try {
+                writeFileAtomic(prefDir / "pcsx2.txt", path);
+                log("PCSX2 set to " + path);
+            } catch (const std::exception& error) {
+                log(error.what());
+            }
+        }
+    }
+    build.poll([this](const std::string& line) { log(line); });
+    {
     }
 
     menuBar(*this);
