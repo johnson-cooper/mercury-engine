@@ -444,6 +444,11 @@ holds the two warning pictures after update 125 for window capture.
 - If the audio modules cannot start, the game shows NO AUDIO for 180 frames
   and continues without sound. No playback or stream RPC is sent. Invalid
   sound data and sample upload failures are still terminal.
+- A separate staged build fails the RPC thread start after both stream
+  workers have started. The workers wait for the startup decision before
+  touching their semaphores. On failure they exit themselves. The module
+  remains resident so its code is valid until they exit. The EE gives up
+  after at most 128 bind attempts and runs silently.
 - A failed group read closes the file and tries twice more at the same
   offset. On the third failure, the error screen asks for a restart.
   The old scene cannot safely resume after its group has been overwritten.

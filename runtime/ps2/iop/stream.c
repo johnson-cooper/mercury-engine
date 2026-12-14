@@ -16,6 +16,7 @@ static unsigned wraps[STREAM_SLOTS];
 
 // `state` guards everything below, `device` is held around every file call.
 static int state, device, voice_id, reader_id;
+static volatile int startup;
 static StreamRequest request;
 static unsigned generation, produced, consumed;
 static int playing;
@@ -93,9 +94,18 @@ static void step(void)
     switched = time;
 }
 
+// Do not touch either semaphore until all three threads have started.
+// On failure let running workers delete themselves at a known safe point.
+static void await_startup(void)
+{
+    while (!startup) DelayThread(1000);
+    if (startup < 0) ExitDeleteThread();
+}
+
 static void voice_thread(void *arg)
 {
     (void)arg;
+    await_startup();
     for (;;) {
         DelayThread(5000); // a half lasts at least 0.29 s
         WaitSema(state);
@@ -114,6 +124,7 @@ static void count_handle(unsigned *counter)
 static void reader_thread(void *arg)
 {
     (void)arg;
+    await_startup();
     static StreamRequest mine;
     unsigned serving = 0, position = 0, failures = 0;
     int fd = -1;
@@ -237,22 +248,20 @@ int stream_init(void)
     device = semaphore();
     voice_id = CreateThread(&voice);
     reader_id = CreateThread(&reader);
-    return state > 0 && device > 0 && voice_id > 0 && reader_id > 0 &&
-           StartThread(voice_id, NULL) >= 0 && StartThread(reader_id, NULL) >= 0;
+    if (state <= 0 || device <= 0 || voice_id <= 0 || reader_id <= 0) return 0;
+    if (StartThread(voice_id, NULL) < 0) return 0;
+    voice_id = 0; // no longer dormant
+    if (StartThread(reader_id, NULL) < 0) return 0;
+    reader_id = 0;
+    return 1;
 }
 
-// A module returning NO_RESIDENT must leave no thread running in its image.
-// At startup both workers are idle and neither can have opened a file.
-void stream_abort_init(void)
+void stream_finish_init(int ok)
 {
-    if (reader_id > 0) {
-        TerminateThread(reader_id);
-        DeleteThread(reader_id);
-    }
-    if (voice_id > 0) {
-        TerminateThread(voice_id);
-        DeleteThread(voice_id);
-    }
+    startup = ok ? 1 : -1;
+    if (ok) return;
+    if (reader_id > 0) DeleteThread(reader_id);
+    if (voice_id > 0) DeleteThread(voice_id);
     if (state > 0) DeleteSema(state);
     if (device > 0) DeleteSema(device);
 }

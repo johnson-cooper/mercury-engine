@@ -27,15 +27,19 @@ export function prepare(name, sources, wraps, defines = []) {
   const flags = wraps.map(w => '"-Wl,--wrap=' + w + '", ').join('');
   writeFileSync(join(root, 'ps2.yaml'), template.replace('ldflags: [', 'defines: [' + defines.join(', ') +
     ']\n    ldflags: [' + flags));
-  const built = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, encoding: 'utf8'});
-  assert.doesNotMatch(built, /\bwarning:/i);
   fixture(root, {long: 14, quads: 8, textureSize: 32});
   const pak = join(root, 'GAME.PAK');
   execFileSync(cook, ['cook', join(root, 'project.p2proj'), pak]);
   const gameId = readFileSync(pak).readUInt32LE(24).toString(16).toUpperCase().padStart(8, '0');
   const elf = join(root, gameId + '.elf');
-  copyFileSync(join(root, 'build/bin/game.elf'), elf);
+  rebuild({root, elf});
   return {elf, root, pak};
+}
+
+export function rebuild({root, elf}) {
+  const built = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, encoding: 'utf8'});
+  assert.doesNotMatch(built, /\bwarning:/i);
+  copyFileSync(join(root, 'build/bin/game.elf'), elf);
 }
 
 export async function run({elf, root}, name, finished, seconds, capture = false) {

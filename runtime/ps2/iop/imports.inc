@@ -18,7 +18,7 @@ sifcmd_IMPORTS_end
 thbase_IMPORTS_start
 I_CreateThread
 I_StartThread
-I_TerminateThread
+I_ExitDeleteThread
 I_DeleteThread
 I_GetThreadId
 I_DelayThread

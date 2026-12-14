@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {readFileSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
-import {prepare, run} from './diagnostics.mjs';
+import {prepare, rebuild, run} from './diagnostics.mjs';
 import {decodePng, emulatorArea} from './picture.mjs';
 
 const game = prepare('recovery', ['recovery.c', 'faults.c'],
@@ -55,4 +55,18 @@ for (const name of ['Save', 'Audio', 'Retry', 'Group', 'Damaged']) {
   }
   console.log('PASS', name);
 }
+pak.write('P', 32);
 writeFileSync(game.pak, pak);
+
+// Simulate the last StartThread failing after both workers started. The
+// earlier Audio case never actually executes the module's startup code.
+const iop = join(game.root, 'ps2/iop/audio.c');
+const source = readFileSync(iop, 'utf8');
+const failed = source.replace('StartThread(id, NULL) >= 0', '0');
+assert.notEqual(failed, source, 'Update the staged RPC startup injection');
+writeFileSync(iop, failed);
+rebuild(game);
+const partial = await run(game, 'Partial', /P2E heartbeat frame=240 /, 30);
+assert.match(partial, /P2E WARNING audio disabled: Cannot bind audio service/);
+assert.doesNotMatch(partial, /P2E (ERROR|CRASH|audio frame)|R3000A Exception/);
+console.log('PASS partial module startup');
