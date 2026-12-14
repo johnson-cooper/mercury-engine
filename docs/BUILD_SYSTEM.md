@@ -131,6 +131,22 @@ Both configurations use `graph`, `dma`, `pad`, `mc`, `cdvd`, `debug`, `patches` 
 `defines: [P2E_MEMSTATS=0]` to the EE target to compile out
 [memory tracking](MEMORY_BUDGETS.md#runtime-memory-line).
 
+### Smaller exports for games that will never boot from MMCE
+
+Universal boot stays enabled by default. To opt out, add `P2E_MMCE=0` to
+the EE target's `defines` in the staged YAML. Keep the `embed_irx` list.
+The compiler removes references to MMCEMAN, SIO2MAN, PADMAN, MCMAN and
+MCSERV, then section garbage collection drops their data. These versions
+of the last four are only needed for MMCE. Other devices still use ROM
+services. A disabled build reports an error if launched from an MMCE path.
+
+On 2026-12-14, PS2Build GCC, VU1, default scripts, `debug: false`,
+`P2E_PROFILE=0` and `P2E_MEMSTATS=0`, the stripped ELF was 550,848 bytes
+with MMCE and 410,432 bytes without it (140,416 bytes saved). The EE size
+tool reported 140,568 fewer bytes of text plus data and unchanged BSS.
+The smaller build reached frame 240 with streamed music on `host:` in
+private PCSX2. Real MMCE access remains untested.
+
 ### Profiles are editor inputs
 
 There is no `profiles` key or `--profile` flag here. Materialize options for

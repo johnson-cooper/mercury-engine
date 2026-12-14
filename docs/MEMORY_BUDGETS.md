@@ -228,6 +228,12 @@ This uses deliberately small groups (10 to 24 KiB, at most 1,522 microseconds
 to load here). It does not measure large level transitions or physical storage.
 Saves still stall play and are excluded from frame timing.
 
+These absolute numbers describe the test ELF at the time of the long run.
+After the audio startup failure fix, a 36.478-second repeat with 48
+transitions and 18 idle seconds also held steady at 3,868 heap bytes,
+1,433,088 IOP bytes free and 26 live EE semaphores. The heap measurement
+includes allocator slack and changes with image alignment.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
