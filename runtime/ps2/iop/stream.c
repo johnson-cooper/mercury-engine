@@ -104,6 +104,13 @@ static void voice_thread(void *arg)
     }
 }
 
+static void count_handle(unsigned *counter)
+{
+    WaitSema(state);
+    ++*counter;
+    SignalSema(state);
+}
+
 static void reader_thread(void *arg)
 {
     (void)arg;
@@ -125,7 +132,7 @@ static void reader_thread(void *arg)
             failures = 0;
             if (fd >= 0) {
                 WaitSema(device);
-                close(fd);
+                if (close(fd) >= 0) count_handle(&counters.closes);
                 SignalSema(device);
                 fd = -1;
             }
@@ -139,8 +146,9 @@ static void reader_thread(void *arg)
         WaitSema(device);
         if (fd < 0) {
             fd = open(mine.path, FIO_O_RDONLY);
+            if (fd >= 0) count_handle(&counters.opens);
             if (fd >= 0 && lseek(fd, mine.offset + at, 0) != (int)(mine.offset + at)) {
-                close(fd);
+                if (close(fd) >= 0) count_handle(&counters.closes);
                 fd = -1;
             }
         }
@@ -157,7 +165,7 @@ static void reader_thread(void *arg)
             }
         }
         if (filled != STREAM_HALF && fd >= 0) {
-            close(fd); // reopened at `position` on the next attempt
+            if (close(fd) >= 0) count_handle(&counters.closes); // reopened on the next attempt
             fd = -1;
         }
         SignalSema(device);

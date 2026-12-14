@@ -242,9 +242,9 @@ int main(int argc, char **argv)
             AudioStatus audio;
             if (audio_status(&audio) && audio.starts)
                 printf("P2E audio frame=%u scene=%u starts=%u played=%u loops=%u underruns=%u "
-                       "read_errors=%u iop_free=%u\n",
+                       "read_errors=%u iop_free=%u opens=%u closes=%u\n",
                        frame, (unsigned)scene, audio.starts, audio.played, audio.loops,
-                       audio.underruns, audio.read_errors, audio.iop_free);
+                       audio.underruns, audio.read_errors, audio.iop_free, audio.opens, audio.closes);
             error = memory_report(&buffers);
             if (error) fatal(error);
         }

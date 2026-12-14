@@ -29,7 +29,7 @@ export function prepare(name, sources, wraps, defines = []) {
     ']\n    ldflags: [' + flags));
   const built = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, encoding: 'utf8'});
   assert.doesNotMatch(built, /\bwarning:/i);
-  fixture(root, {long: 14, quads: 10});
+  fixture(root, {long: 14, quads: 8, textureSize: 32});
   const pak = join(root, 'GAME.PAK');
   execFileSync(cook, ['cook', join(root, 'project.p2proj'), pak]);
   const gameId = readFileSync(pak).readUInt32LE(24).toString(16).toUpperCase().padStart(8, '0');
