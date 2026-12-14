@@ -136,6 +136,10 @@ int main(int argc, char **argv)
     const char *path = boot_pak_full_path();
     error = audio_init(&pak, path ? path : boot_pak_path());
     if (error) fatal(error);
+    if (audio_silent_reason()) {
+        printf("P2E WARNING audio disabled: %s\n", audio_silent_reason());
+        renderer_warning(WARNING_SILENT);
+    }
     crash.subsystem = CR_CARD;
     const P2eStorage *storage = card_init(pak.header);
     crash.subsystem = CR_AUDIO;
@@ -176,6 +180,8 @@ int main(int argc, char **argv)
             if (request != P2E_REQUEST_NONE) {
                 printf("P2E %s slot=%u status=%u\n", request == P2E_REQUEST_SAVE ? "save" : "load",
                        (unsigned)game.slot, (unsigned)game.status);
+                if (game.status != P2E_SAVE_OK && game.status != P2E_SAVE_EMPTY)
+                    renderer_warning(request == P2E_REQUEST_SAVE ? WARNING_SAVE : WARNING_LOAD);
                 // Exclude synchronous I/O from simulation debt and present-to-present timing.
                 previous = GetTimerSystemTime();
 #if P2E_PROFILE

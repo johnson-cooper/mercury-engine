@@ -98,12 +98,15 @@ int _start(int argc, char **argv)
         sceSdSetParam(v | SD_VPARAM_ADSR1, SD_SET_ADSR1(SD_ADSR_AR_LINEARi, 0, 15, 15));
         sceSdSetParam(v | SD_VPARAM_ADSR2, SD_SET_ADSR2(SD_ADSR_SR_LINEARi, 127, SD_ADSR_RR_LINEARd, 0));
     }
-    if (!stream_init()) return MODULE_NO_RESIDENT_END;
+    if (!stream_init()) {
+        stream_abort_init();
+        return MODULE_NO_RESIDENT_END;
+    }
     static iop_thread_t thread = {TH_C, 0, serve, 4096, 24};
     int id = CreateThread(&thread);
-    if (id <= 0) return MODULE_NO_RESIDENT_END;
-    if (StartThread(id, NULL) < 0) {
-        DeleteThread(id);
+    if (id <= 0 || StartThread(id, NULL) < 0) {
+        if (id > 0) DeleteThread(id);
+        stream_abort_init();
         return MODULE_NO_RESIDENT_END;
     }
     return MODULE_RESIDENT_END;

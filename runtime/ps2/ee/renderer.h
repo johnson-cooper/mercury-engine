@@ -19,6 +19,8 @@ typedef struct {
 // Single GS owner. The immutable PAK must stay resident until shutdown.
 // A non-null return string is a terminal error for the caller to display.
 const char *renderer_init(void);
+enum { WARNING_SILENT, WARNING_SAVE, WARNING_LOAD };
+void renderer_warning(unsigned kind);
 // Between frames, once the scene's group is loaded: put its textures in GS
 // memory in place of the previous scene's, and check its meshes.
 const char *renderer_scene(const P2ePak *pak, uint32_t scene_entry);

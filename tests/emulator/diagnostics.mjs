@@ -61,9 +61,10 @@ export async function run({elf, root}, name, finished, seconds, capture = false)
     }
     console.log(name, (Date.now() - start) / 1000, 'wall seconds from launch');
     if (capture) {
-      await delay(1000);
+      await delay(300);
       execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tests/emulator/capture.ps1',
         '-ProcessId', String(readJson(RUN_FILE).pid), '-Out', join(root, name + '.png')]);
+      text = readFileSync(log, 'utf8');
     }
   } finally {
     instance('stop');

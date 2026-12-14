@@ -431,6 +431,28 @@ frames. Frame 120 showed zero dropped updates. The test inspects the
 Shift-JIS title, filenames and model data. Actual browser presentation
 still needs a console.
 
+## Mercury Engine failure checks
+
+Use `node tests/emulator/recovery.mjs build/Release/p2cook.exe` with the
+private instance stopped. Only the staged test links wrappers around file
+reads, card writes, module loading and the game loop. It uses a temporary
+folder card, saves screen captures and logs in the printed directory and
+holds the two warning pictures after update 125 for window capture.
+
+- A short card write leaves half the second save file. The game reports
+  status 6, shows SAVE FAILED and can load the previous complete copy.
+- If the audio modules cannot start, the game shows NO AUDIO for 180 frames
+  and continues without sound. No playback or stream RPC is sent. Invalid
+  sound data and sample upload failures are still terminal.
+- A failed group read closes the file and tries twice more at the same
+  offset. On the third failure, the error screen asks for a restart.
+  The old scene cannot safely resume after its group has been overwritten.
+- Invalid PAK magic stops before play with the reason and file paths.
+
+The tests inject returned errors. They do not simulate a permanently hung
+kernel or IOP call, physical card removal or power loss. The
+[EE exception report](CRASH_DIAGNOSTICS.md) has a separate test ELF.
+
 ## Pending physical validation
 
 Record date, operator, Fat or Slim SCPH model, region, display connection,

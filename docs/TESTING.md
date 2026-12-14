@@ -16,6 +16,7 @@
 | Streaming | `node tests/emulator/streaming.mjs <p2cook>` | Two scenes swapped back and forth from `host:`, USB and memory card: group loads and releases, per-scene textures, looping streamed music without underruns, saves meanwhile, damaged files |
 | EE crash | `node tests/emulator/crash.mjs <p2cook>` | Test-only BREAK, serial fields, seven screen rows, [EPC to source](CRASH_DIAGNOSTICS.md) |
 | Stability | `node tests/emulator/soak.mjs <p2cook> [cycles] [idle seconds]` | 60 cycles by default, each with five group changes and a restart, then 300 seconds of idle streaming |
+| Recovery | `node tests/emulator/recovery.mjs <p2cook>` | Short card write, unavailable audio service, transient and repeated scene-group read errors, invalid PAK magic |
 | Indexed textures | `node tests/emulator/indexed.mjs <p2cook> <game.elf> <EE-only game.elf>` | T4 and T8 imported images, CLUT page accounting, exact viewport RGB comparison with CT32 on both paths |
 | Benchmarks | `node tools/benchmarks/run.mjs <p2cook>` | Eleven still scenes, one per cost; results in `docs/BENCHMARKS.md` |
 | Budget check | `p2cook budget <project.p2proj>` | Fails when a project cannot fit the console |

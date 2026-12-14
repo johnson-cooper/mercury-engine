@@ -143,6 +143,11 @@ each build in its own staged project and output directory. Suggested policies
 | Release | tested `opt`, `debug: false` | matching link map, hashes and manifest |
 
 The game uses the EE default `-O2` with debug info. IOP defaults to `-Os`.
+Both templates retain `game.map` in the PS2Build output directory. Keep
+the unstripped ELF, map and source revision together for [EE crash
+diagnostics](CRASH_DIAGNOSTICS.md). The installed GCC toolchain strips
+the ELF with `debug: false`. For release symbolication, build once with
+debug information and strip a separate copy of that ELF.
 Serialize a map flag as **one quoted argument**
 (`ldflags: ["-Wl,-Map=game.map"]`). Optional `pack: true` adds
 `<name>-packed.elf` and `output_bin: true` adds a flat binary. Neither was tested.

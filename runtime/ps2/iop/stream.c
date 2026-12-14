@@ -15,7 +15,7 @@ static unsigned char silence[STREAM_HALF] __attribute__((aligned(64)));
 static unsigned wraps[STREAM_SLOTS];
 
 // `state` guards everything below, `device` is held around every file call.
-static int state, device;
+static int state, device, voice_id, reader_id;
 static StreamRequest request;
 static unsigned generation, produced, consumed;
 static int playing;
@@ -235,7 +235,24 @@ int stream_init(void)
     static iop_thread_t reader = {TH_C, 0, reader_thread, 8192, 40};
     state = semaphore();
     device = semaphore();
-    int a = CreateThread(&voice), b = CreateThread(&reader);
-    return state > 0 && device > 0 && a > 0 && b > 0 && StartThread(a, NULL) >= 0 &&
-           StartThread(b, NULL) >= 0;
+    voice_id = CreateThread(&voice);
+    reader_id = CreateThread(&reader);
+    return state > 0 && device > 0 && voice_id > 0 && reader_id > 0 &&
+           StartThread(voice_id, NULL) >= 0 && StartThread(reader_id, NULL) >= 0;
+}
+
+// A module returning NO_RESIDENT must leave no thread running in its image.
+// At startup both workers are idle and neither can have opened a file.
+void stream_abort_init(void)
+{
+    if (reader_id > 0) {
+        TerminateThread(reader_id);
+        DeleteThread(reader_id);
+    }
+    if (voice_id > 0) {
+        TerminateThread(voice_id);
+        DeleteThread(voice_id);
+    }
+    if (state > 0) DeleteSema(state);
+    if (device > 0) DeleteSema(device);
 }

@@ -11,6 +11,8 @@
 // Once, after the PAK is validated. `path` is GAME.PAK as the IOP must open it.
 // A non-null return is a terminal error.
 const char *audio_init(const P2ePak *pak, const char *path);
+// Module startup failed before playback. No audio RPCs will be submitted.
+const char *audio_silent_reason(void);
 // After a world is loaded: start the scene's music, or keep it if unchanged.
 void audio_scene(const P2eWorld *world);
 // After the update steps of a frame: start world->sounds and set sound_count to 0.
