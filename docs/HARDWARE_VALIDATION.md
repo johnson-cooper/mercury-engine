@@ -122,6 +122,118 @@ red-over-blue and blue-only samples. The log reported three sprites and 18
 triangles. After the final test the instance script reported stopped with
 both listener lists empty.
 
+## 2D renderer run (PCSX2 only, 2026-12-14)
+
+Everything here is an emulator observation. No console was used.
+
+Source: branch `codex-ps2-runtime` on merge `a837efd`, PS2Build v2026.11.11,
+GCC 15.3.1, private PCSX2 instance slot 2, `ExtraMemory = false`, software
+renderer as shown in the emulator status bar. The audio backend was still the
+silent placeholder. Every build finished without warnings.
+
+### Emulator cases
+
+Cook the platformer and starter templates into fresh directories, build the
+in-tree and staged ELFs as above, then
+
+```powershell
+$cases = node tests/emulator/cases.mjs $app $demo runtime/ps2/build/bin/game.elf
+$replay = node tests/emulator/platformer.mjs $app $platformer runtime/ps2/build/bin/game.elf
+Test-PrivateScene "$cases/rotate" '--rotate'
+foreach($m in 'roundtrip','restart','dense','transforms') { Test-PrivateScene "$replay/$m" "--$m" }
+# The unmodified platformer directory with game.elf beside its PAK:
+Test-PrivateScene $platformer '--platformer'
+```
+
+`platformer.mjs` needs `ps2build` on PATH. It builds a separate test ELF that
+links [replay.c](../tests/emulator/replay.c) with `--wrap=p2e_world_update`, so
+scripted pad input reaches the unchanged game without touching the host's
+controller devices. The jump timings belong to the current template levels.
+
+| Mode | Observed |
+|---|---|
+| `--platformer` | 66 sprites, 5 batches, 4 binds, 171 GIF QW |
+| `--roundtrip` | Level 1 to level 2 and back in 571 updates each; 4 and 3 coins taken, then counters reset to 0/9 and 0/10; heap 4,604 after both loads |
+| `--restart` | Same scene reloaded twice; 0/10 after each; arena 1,936 and heap 4,604 unchanged |
+| `--dense` | 4,480 quads, 70 batches, 9,056 QW across several DMA packets |
+| `--transforms` | Mirrored X and Y, rotated, mirrored and rotated, canvas-crossing and fractional positions; 57 sprites, 10 triangles, 3 clipped |
+| `--rotate` | Quad, clipped rotated sprite, quad with VU1 cube; 2 batches, 2 binds |
+| `--vu`, `--ee`, `--alpha`, `--near`, `--starter`, both `--error` | Passed on the merged source |
+
+The heap figure is the SDK break, so it shows no growth across these two scene
+loads, not the absence of every possible leak. The runtime allocates nothing per
+scene.
+
+### Desktop comparison
+
+PCSX2 window captures were resampled to 640x448 and compared with
+`p2e_editor <project> --screenshot out.png --game [--play]`.
+
+| Scene | Mean absolute channel difference (of 255) | Pixels differing by more than 30 |
+|---|---|---|
+| Platformer level 1 | 1.17 | 4,335 |
+| Level 2 | 1.31 | 3,856 |
+| Starter, spin stopped | 0.68 | 1,764 |
+
+Geometry, mirroring, rotation and clipping agreed visually. The differences sit
+on sprite and tile edges (filtering and rescaling), on coins caught in another
+animation frame, and on translucent texels: the PS2 cloud pixel was
+(198,222,249), which matches source-over of (236,244,255) at alpha 190/255 on
+the sky colour, while the editor capture showed (168,187,208). No sky-coloured
+gaps appeared between tiles.
+
+### Batched 2D path against the previous renderer
+
+Baseline is `0b31d8f`, which is `37a93e6` plus timing counters only. Both ELFs
+loaded the same PAKs. Values are medians of one sample per second over about
+14 s. They are PCSX2 timings and say nothing about console speed.
+
+| Scene | GIF QW before / after | Texture binds | `submit_us` before / after |
+|---|---|---|---|
+| Platformer level 1 | 1,228 / 171 | 5 / 4 | 1,078 / 118 |
+| Level 2 | 1,426 / 193 | 5 / 4 | 1,246 / 128 |
+| Dense, 4,480 quads | 80,959 / 9,056 | 70 / 1 | 69,977 / 4,659 |
+| Transforms | 1,109 / 229 | 9 / 3 | 947 / 161 |
+| Starter (3D cube and badge) | 48 / 35 | 2 / 2 | 57 / 43 |
+
+The dense baseline missed VSync badly (about 12 presents per second, so only one
+sample); the batched path held one present per field.
+
+## Hardware test build (untested on hardware)
+
+Build from the [staged template](BUILD_SYSTEM.md#staged-template) and cook the
+game. Put the two files together in one folder on a FAT32 USB stick:
+
+```powershell
+$out = 'E:\P2E'   # the USB stick
+New-Item -ItemType Directory -Force $out | Out-Null
+Copy-Item "$stage/build/gcc/bin/game.elf" $out
+& $app cook "$platformer/project.p2proj" "$out/GAME.PAK"
+Get-FileHash "$out/game.elf","$out/GAME.PAK"
+```
+
+Then start `mass:/P2E/game.elf` from a homebrew launcher installed on a memory
+card. The launcher itself is not part of this repository.
+
+This may well fail, for these reasons:
+
+1. The runtime opens `GAME.PAK` relative to the directory in `argv[0]`. A
+   launcher that passes no path, or a path for a device that is gone after the
+   ELF starts, gives the `Cannot open GAME.PAK` screen.
+2. The game loads no USB storage modules (`usbd`, `bdm`, `bdmfs_fatfs`,
+   `usbmass_bd`) and neither resets the IOP nor reloads the launcher's drivers.
+   Reading `mass:` depends entirely on what the launcher leaves resident. The
+   same applies to `mc0:`, for which the game loads no memory card modules.
+3. It loads `rom0:SIO2MAN` and `rom0:PADMAN` without resetting the IOP, so
+   modules left by the launcher may conflict and stop at `Controller service
+   initialization failed`.
+
+A network loader that serves `host:` (ps2link) matches the path used under
+PCSX2 more closely and avoids the storage drivers; it has not been tried either.
+Making USB booting dependable means resetting the IOP, embedding the storage
+modules and waiting for the device before opening the PAK. That is not
+implemented.
+
 ## Pending physical validation
 
 Record date, operator, Fat or Slim SCPH model, region, display connection,

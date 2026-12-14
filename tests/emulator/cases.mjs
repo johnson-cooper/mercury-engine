@@ -10,7 +10,7 @@ const scene = JSON.parse(readFileSync(join(demo, 'scenes/main.p2scene'), 'utf8')
 const components = name => scene.entities.find(e => e.name === name).components;
 components('Cube').spin.degreesPerSecond = [0, 0, 0];
 const root = mkdtempSync('runtime/ps2/build/cases-');
-for (const name of ['missing', 'corrupt', 'still', 'near', 'alpha']) {
+for (const name of ['missing', 'corrupt', 'still', 'near', 'alpha', 'rotate']) {
   const out = join(root, name);
   mkdirSync(join(out, 'scenes'), {recursive: true});
   copyFileSync(elf, join(out, 'game.elf'));
@@ -24,6 +24,19 @@ for (const name of ['missing', 'corrupt', 'still', 'near', 'alpha']) {
   copyFileSync(join(demo, 'project.p2proj'), project);
   const test = structuredClone(scene);
   if (name === 'near') test.entities.find(e => e.name === 'Camera').components.camera.near = 4;
+  if (name === 'rotate') {
+    // Quad -> rotated and clipped sprite -> quad, same texture and tint.
+    // The rotated badge points right and the final one must still point up.
+    for (const i of [1, 2]) {
+      const badge = structuredClone(scene.entities.find(e => e.name === 'Badge'));
+      badge.id = 'abce00000000000' + i;
+      badge.name = 'Badge ' + i;
+      badge.components.transform2d.position = i === 1 ? [622, 80] : [510, 80];
+      badge.components.transform2d.rotation = i === 1 ? 65 : 0;
+      badge.components.spriteRenderer.layer = i;
+      test.entities.push(badge);
+    }
+  }
   if (name === 'alpha') {
     // Red first in source, blue first after cooking by layer. Overlap must be red over blue.
     for (const i of [0, 1]) {

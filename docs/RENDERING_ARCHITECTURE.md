@@ -17,8 +17,9 @@ one world and one renderer. Startup loads ROM SIO2MAN and PADMAN for port 1.
 
 Each present samples the pad once. Digital bits become active-high and the
 four analog axes use a 12-count dead zone around 128. An unstable or absent
-pad gives neutral input. The code requests analog mode if needed. The common
-v1 update accepts `P2eInput` but has no input-driven components yet.
+pad gives neutral input. The code requests analog mode if needed. The shared
+update drives the player, triggers and scene changes from `P2eInput`; a scene
+change reuses the arena and keeps the PAK and uploaded textures.
 
 A 64-bit SDK bus timer advances the simulation by integer steps of
 `kBUSCLK / 60` ticks. Up to four `p2e_world_update` calls receive 1/60 s
@@ -29,8 +30,8 @@ and excludes the subsequent log call.
 
 [renderer.c](../runtime/ps2/ee/renderer.c) clears the back buffer to scene RGB
 and depth zero, then passes a `P2eRenderer` table to `p2e_world_draw`. The
-first visible invertible camera selects the view. Meshes and then sprites
-arrive in stored order. The renderer latches errors and stops packet emission.
+first visible invertible camera selects the view. Meshes are drawn first, then
+the 2D items in cooked draw order. The renderer latches errors and stops packet emission.
 After GS FINISH and vertical blank it switches the filtered display to the
 completed buffer. A returned failure prints the reason and transfers control
 to the SDK debug screen until restart. SDK calls that hang or a failed GS
@@ -102,9 +103,22 @@ final quadword is zero-padded in staging. TEXFLUSH and FINISH precede
 sampling. The allocator reserves whole pages within the remaining 1,296 KiB
 and fails visibly on overflow. There is no eviction, CLUT or mip chain.
 
-Bilinear repeat uses straight alpha, GS alpha 0–128 and textured tint unity
-128. Zero alpha fails before depth writes. Each sprite is a rotated pair
-of triangles with +Y and +V down from the top left, always-pass depth,
-masked Z writes and source-over blending. The GS also supports untextured
-draws here. See the [source audit](research/ps2-references.md) for SDK
-dependencies and alternative renderer designs.
+Bilinear repeat uses straight alpha, GS alpha 0-128 and textured tint unity
+128. Zero alpha fails before depth writes. 2D items use +Y and +V down from the
+top left, always-pass depth, masked Z writes and source-over blending. The GS
+also supports untextured draws here. See the
+[source audit](research/ps2-references.md) for SDK dependencies.
+
+## 2D path
+
+The shared code clips axis-aligned quads to the canvas and hands the backend
+batches of up to 64 with one texture and tint. Each quad is one GS sprite: two
+`ST`/`XYZ2` pairs in a REGLIST with Q fixed at 1. Depth, texture, primitive and
+colour registers are written only when they change. Corners use the same
+half-pixel origin as the triangle path, so shared tile edges round identically.
+Mirroring is `u0 > u1`, or `v0 > v1` for a negative Y scale.
+
+A rotated sprite is one four-vertex outline clipped against the four XY planes
+and drawn as a triangle fan, so no diagonal is clipped twice. `sprites` counts
+quads and rotated sprites, `batches` counts `draw_quads` calls, and `triangles`
+includes the rotated sprites' triangles.
