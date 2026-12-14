@@ -1,124 +1,133 @@
 #include "vu.h"
 
 #include <string.h>
-#include <math.h>
 #include <dma.h>
-#include <gif_tags.h>
-#include <vif_codes.h>
+#include <kernel.h>
+#include <timer.h>
 #include <vif_registers.h>
 
-// One VIF packet in flight. Wait for FLUSHA before another PATH3 submission.
-// QW 0..152 input, 160..376 output in VU1 data memory (inside.vcl).
-enum { MAX = P2E_MAX_BATCH_VERTICES, HEADER = 9, TIMEOUT = 10000000 };
-P2E_STATIC_ASSERT(vu_slot, HEADER + 2 * MAX <= 160 && 161 + 3 * MAX <= 1024);
-static qword_t vif[1 + HEADER + 2 * MAX + 1] __attribute__((aligned(64)));
-extern unsigned char inside_CodeStart[], inside_CodeEnd[];
+enum { TIMEOUT = 10000000, TAG_CNT = 1, TAG_REF = 3, TAG_END = 7, MPG_MAX = 256 };
 
-typedef struct {
-    float lo[3], hi[3];
-    int valid;
-} Bounds;
-static Bounds bounds[P2E_MAX_ASSETS];
+static qword_t chain[2][VU_CHAIN_QW] __attribute__((aligned(64)));
+static unsigned segment, used, total, kicks;
+static uint64_t waited;
+static const char *error;
 
-static const char *submit(unsigned n)
+extern unsigned char draw_CodeStart[], draw_CodeEnd[];
+
+static void tag(qword_t *q, unsigned qwc, unsigned id, const void *address,
+                uint32_t code0, uint32_t code1)
 {
-    // MARK acts as a completion token after the VIF fence. Pick a different
-    // value from the current one so a previous submission cannot release us.
-    unsigned token = (VIF1_MARK + 1) & 0xffff;
-    vif[n-1].sw[2] = VIF_CODE(token, 0, VIF_CMD_MARK, 0);
-    if (dma_channel_send_normal(DMA_CHANNEL_VIF1, vif, n, 0, 0) < 0 ||
-        dma_channel_wait(DMA_CHANNEL_VIF1, TIMEOUT) < 0)
-        return "VIF1 DMA timeout";
-    for (int i = 0; i < TIMEOUT; ++i)
-        if ((VIF1_MARK & 0xffff) == token) return NULL;
-    return "VU1 completion timeout";
+    q->dw[0] = (u64)qwc | ((u64)id << 28) | ((u64)((uintptr_t)address & 0x7fffffff) << 32);
+    q->sw[2] = code0;
+    q->sw[3] = code1;
 }
 
-// Derive bounds from the validated stream. A bad authored radius must never
-// bypass clipping. The packed STQ path requires the cooker's UV.z = 1.
-static void measure(Bounds *b, const P2eMeshHeader *h)
+static void wait_dma(void)
 {
-    const uint8_t *base = (const uint8_t *)h;
-    const float *p = (const float *)(base + h->position_offset);
-    const float *uv = (const float *)(base + h->uv_offset);
-    if (!h->vertex_count) return;
-    for (unsigned i = 0; i < h->vertex_count; ++i, p += 4, uv += 4) {
-        if (uv[2] != 1.0f) return;
-        for (int k = 0; k < 3; ++k) {
-            if (!i || p[k] < b->lo[k]) b->lo[k] = p[k];
-            if (!i || p[k] > b->hi[k]) b->hi[k] = p[k];
-        }
+    uint64_t start = GetTimerSystemTime();
+    if (dma_channel_wait(DMA_CHANNEL_VIF1, TIMEOUT) < 0 && !error)
+        error = "VIF1 DMA timeout";
+    waited += GetTimerSystemTime() - start;
+}
+
+// Terminates the filling segment, sends it and switches to the other one.
+static void kick(uint32_t code0, uint32_t code1)
+{
+    tag(&chain[segment][used++], 0, TAG_END, 0, code0, code1);
+    wait_dma();
+    total += used;
+    ++kicks;
+    if (!error) {
+        FlushCache(0); // the segment and anything it references
+        if (dma_channel_send_chain(DMA_CHANNEL_VIF1, chain[segment], 0,
+                                   DMA_FLAG_TRANSFERTAG, 0) < 0)
+            error = "VIF1 chain failed";
     }
-    b->valid = 1;
+    segment ^= 1;
+    used = 0;
 }
 
-const char *vu_init(const P2ePak *pak)
+void vu_reserve(unsigned qwc)
 {
-#ifdef P2E_EE_ONLY
-    (void)pak;
-    (void)measure;
-    return NULL;
-#else
-    for (unsigned i = 0; i < pak->header->asset_count; ++i)
-        if (pak->entries[i].type == P2E_ASSET_MESH)
-            measure(&bounds[i], p2e_pak_blob(pak, i));
+    // One quadword stays free for the END tag.
+    if (qwc >= VU_CHAIN_QW) {
+        error = "VIF1 chain item too large";
+        return;
+    }
+    if (used + qwc >= VU_CHAIN_QW) kick(VIF_NOP, VIF_NOP);
+}
 
-    unsigned bytes = (uintptr_t)inside_CodeEnd - (uintptr_t)inside_CodeStart;
-    if (!bytes || bytes % 16 || bytes > 256 * 8 || bytes > sizeof vif - 32)
-        return "Invalid VU1 microprogram size";
+qword_t *vu_data(unsigned qwc, uint32_t code0, uint32_t code1)
+{
+    vu_reserve(qwc + 1);
+    if (error) used = 0; // keep writes inside the segment; vu_end reports it
+    qword_t *q = &chain[segment][used];
+    tag(q, qwc, TAG_CNT, 0, code0, code1);
+    used += qwc + 1;
+    return q + 1;
+}
+
+void vu_ref(const void *data, unsigned qwc, uint32_t code0, uint32_t code1)
+{
+    vu_reserve(1);
+    if (error) used = 0;
+    tag(&chain[segment][used++], qwc, TAG_REF, data, code0, code1);
+}
+
+void vu_begin(void)
+{
+    used = total = kicks = 0;
+    waited = 0;
+}
+
+uint64_t vu_waited(void)
+{
+    return waited;
+}
+
+const char *vu_end(VuChainStats *stats)
+{
+    // MARK is a completion token behind the VIF fence. It must differ from the
+    // current value, or an earlier frame could release us.
+    unsigned token = (VIF1_MARK + 1) & 0xffff;
+    kick(VIF_FLUSHA, 0x07000000u | token);
+    wait_dma();
+    uint64_t start = GetTimerSystemTime();
+    int n = TIMEOUT;
+    while (!error && (VIF1_MARK & 0xffff) != token)
+        if (!--n) error = "VU1 completion timeout";
+    waited += GetTimerSystemTime() - start;
+    if (stats) *stats = (VuChainStats){total, kicks, waited};
+    return error;
+}
+
+const uint32_t *vu_memory(unsigned address)
+{
+    return (const uint32_t *)(0x1100c000u + address * 16);
+}
+
+const char *vu_init(void)
+{
     if (dma_channel_initialize(DMA_CHANNEL_VIF1, NULL, 0) < 0)
         return "VIF1 initialization failed";
-    unsigned qwc = bytes / 16;
-    memset(vif, 0, sizeof vif);
-    vif[0].sw[3] = VIF_CODE(0, bytes / 8, VIF_CMD_MPG, 0);
-    memcpy(vif + 1, inside_CodeStart, bytes);
-    vif[qwc + 1].sw[1] = VIF_CODE(0, 0, VIF_CMD_FLUSHA, 0);
-    return submit(qwc + 2);
-#endif
-}
-
-int vu_inside(uint32_t mesh, const P2eMat4 *mvp)
-{
-    const Bounds *b = &bounds[mesh];
-    if (!b->valid) return 0;
-    const float *m = mvp->m;
-    for (int corner = 0; corner < 8; ++corner) {
-        float x = (corner & 1) ? b->hi[0] : b->lo[0];
-        float y = (corner & 2) ? b->hi[1] : b->lo[1];
-        float z = (corner & 4) ? b->hi[2] : b->lo[2];
-        float w = m[3]*x + m[7]*y + m[11]*z + m[15];
-        if (w <= 1e-5f) return 0;
-        for (int k = 0; k < 3; ++k) {
-            float a = m[k]*x + m[4+k]*y + m[8+k]*z + m[12+k];
-            if (fabsf(a) >= w * 0.99999f) return 0;
-        }
+#ifndef P2E_EE_ONLY
+    unsigned bytes = (uintptr_t)draw_CodeEnd - (uintptr_t)draw_CodeStart;
+    if (!bytes || bytes % 8 || bytes > 2048 * 8) return "Invalid VU1 microprogram size";
+    vu_begin();
+    for (unsigned at = 0; at < bytes / 8 && !error;) {
+        unsigned n = bytes / 8 - at;
+        if (n > MPG_MAX) n = MPG_MAX;
+        unsigned qwc = (n + 1) / 2;
+        // The MPG code is the last word of the tag, so the program data starts
+        // on a 64-bit boundary. NUM 0 means 256.
+        qword_t *q = vu_data(qwc, VIF_NOP, 0x4a000000u | ((n & 255) << 16) | at);
+        memset(q, 0, qwc * 16);
+        memcpy(q, draw_CodeStart + at * 8, n * 8);
+        at += n;
     }
-    return 1;
-}
-
-const char *vu_batch(const P2eMat4 *mvp, const float *position, const float *uv,
-                     unsigned count, uint32_t tint)
-{
-    if (!count || count > MAX || count % 3) return "Invalid VU1 batch";
-    const unsigned payload = HEADER + 2 * count;
-    const float viewport[8] = {
-        320*16, -224*16, -32767.5f, 0,
-        (2048+320)*16-7.5f, (2048+224)*16-7.5f, 32768, 0
-    };
-    vif[0].sw[0] = VIF_CODE(0x0101, 0, VIF_CMD_STCYCL, 0);
-    vif[0].sw[1] = VIF_CODE(0, 0, VIF_CMD_STMOD, 0);
-    vif[0].sw[2] = 0;
-    vif[0].sw[3] = VIF_CODE(0, payload, 0x6c, 0); // UNPACK V4_32
-    memcpy(vif + 1, mvp->m, 64);
-    memcpy(vif + 5, viewport, 32);
-    for (int k = 0; k < 4; ++k) vif[7].sw[k] = (tint >> (8*k)) & 255;
-    vif[8].sw[0] = count;
-    vif[9].dw[0] = GIF_SET_TAG(count, 1, 0, 0, GIF_FLG_PACKED, 3);
-    vif[9].dw[1] = GIF_REG_ST | (GIF_REG_RGBAQ << 4) | (GIF_REG_XYZ2 << 8);
-    memcpy(vif + 10, position, count * 16);
-    memcpy(vif + 10 + count, uv, count * 16);
-    vif[payload + 1].sw[0] = VIF_CODE(0, 0, VIF_CMD_MSCAL, 0);
-    vif[payload + 1].sw[1] = VIF_CODE(0, 0, VIF_CMD_FLUSHA, 0);
-    vif[payload + 1].sw[3] = 0;
-    return submit(payload + 2);
+    return vu_end(NULL);
+#else
+    return NULL;
+#endif
 }

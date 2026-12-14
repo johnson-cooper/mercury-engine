@@ -1,5 +1,7 @@
 #include "renderer.h"
-#include "vu.h"
+#include "mesh.h"
+
+#include <stdio.h>
 
 #include <math.h>
 #include <string.h>
@@ -13,7 +15,10 @@
 
 enum {
     WIDTH = P2E_CANVAS_WIDTH, HEIGHT = P2E_CANVAS_HEIGHT, TIMEOUT = 10000000,
-    PACKET_QW = 4096, OFFSET = 2048 * 16,
+    PACKET_QW = 4096,
+    // GS coordinates of the canvas origin. The canvas is centred on 2048 so the
+    // 3D guard band reaches equally far on every side.
+    ORIGIN_X = (2048 - WIDTH / 2) * 16, ORIGIN_Y = (2048 - HEIGHT / 2) * 16,
     COLOR_PAGES = WIDTH / 64 * (HEIGHT / 32),
     Z_PAGE = 2 * COLOR_PAGES, TEX_PAGE = Z_PAGE + WIDTH / 64 * (HEIGHT / 64)
 };
@@ -27,9 +32,11 @@ static unsigned count, ad_count;
 static u64 tex0[P2E_MAX_ASSETS];
 static unsigned texture_bytes, back;
 static const char *error;
-static const P2ePak *pak;
-static P2eMat4 vp;
 static RenderStats *stats;
+static MeshStats meshes;
+static MeshTargets targets;
+static int in_3d;
+static unsigned frames;
 static uint32_t bound_texture, overlay_prim, quad_tint;
 
 static void send_packet(unsigned size)
@@ -139,7 +146,6 @@ static void upload(unsigned index, const P2eTextureHeader *t, unsigned *page)
 
 const char *renderer_init(const P2ePak *data)
 {
-    pak = data;
     if (dma_channel_initialize(DMA_CHANNEL_GIF, NULL, 0) < 0 ||
         graph_initialize(0, WIDTH, HEIGHT, GS_PSM_32, 0, 0) < 0)
         return "Video initialization failed";
@@ -153,7 +159,10 @@ const char *renderer_init(const P2ePak *data)
     texture_bytes = (page - TEX_PAGE) * 8192;
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
     finish();
-    return error ? error : vu_init(pak);
+    targets = (MeshTargets){GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0), tex0};
+    if (error) return error;
+    const char *failure = vu_init();
+    return failure ? failure : mesh_init(data);
 }
 
 static void clear(const uint8_t *color)
@@ -163,7 +172,7 @@ static void clear(const uint8_t *color)
     if (!reserve(20)) return;
     reg(GS_REG_FRAME, GS_SET_FRAME(back * COLOR_PAGES, WIDTH / 64, GS_PSM_32, 0));
     reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0));
-    reg(GS_REG_XYOFFSET, GS_SET_XYOFFSET(OFFSET, OFFSET));
+    reg(GS_REG_XYOFFSET, GS_SET_XYOFFSET(ORIGIN_X, ORIGIN_Y));
     reg(GS_REG_SCISSOR, GS_SET_SCISSOR(0, WIDTH - 1, 0, HEIGHT - 1));
     reg(GS_REG_PRMODECONT, 1);
     reg(GS_REG_DTHE, 0);
@@ -174,8 +183,8 @@ static void clear(const uint8_t *color)
     reg(GS_REG_TEST, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
     reg(GS_REG_PRIM, GIF_PRIM_SPRITE);
     reg(GS_REG_RGBAQ, GS_SET_RGBAQ(color[0], color[1], color[2], 128, 0x3f800000));
-    reg(GS_REG_XYZ2, GS_SET_XYZ(OFFSET, OFFSET, 0));
-    reg(GS_REG_XYZ2, GS_SET_XYZ(OFFSET + WIDTH * 16, OFFSET + HEIGHT * 16, 0));
+    reg(GS_REG_XYZ2, GS_SET_XYZ(ORIGIN_X, ORIGIN_Y, 0));
+    reg(GS_REG_XYZ2, GS_SET_XYZ(ORIGIN_X + WIDTH * 16, ORIGIN_Y + HEIGHT * 16, 0));
     reg(GS_REG_TEX1, GS_SET_TEX1(1, 0, 1, 1, 0, 0, 0));
     reg(GS_REG_CLAMP, 0);
     reg(GS_REG_ALPHA, GS_SET_ALPHA(0, 1, 0, 1, 0));
@@ -186,15 +195,17 @@ static unsigned unity(unsigned c)
     return (c * 128 + 127) / 255;
 }
 
-enum { MESH, ROTATED, QUADS };
+enum { ROTATED, QUADS };
 
 static u32 material(uint32_t texture, const uint8_t *color, int kind)
 {
     int textured = texture != P2E_NONE;
-    // Meshes precede all 2D calls. Enter always-pass, masked depth only once.
+    // Meshes precede all 2D calls. Enter always-pass, masked depth only once,
+    // and undo what an additive mesh left in the blend equation.
     if (!overlay_prim) {
-        reg(GS_REG_TEST, GS_SET_TEST(1, 6, 0, 0, 0, 0, 1, kind == MESH ? 3 : 1));
-        reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, kind != MESH));
+        reg(GS_REG_TEST, GS_SET_TEST(1, 6, 0, 0, 0, 0, 1, 1));
+        reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 1));
+        reg(GS_REG_ALPHA, GS_SET_ALPHA(0, 1, 0, 1, 0));
     }
     if (textured && texture != bound_texture) {
         reg(GS_REG_TEX0, tex0[texture]);
@@ -215,7 +226,7 @@ static u32 material(uint32_t texture, const uint8_t *color, int kind)
         reg(GS_REG_RGBAQ, tint | ((u64)0x3f800000 << 32)); // Q = 1
         quad_tint = tint;
     }
-    if (kind != MESH) overlay_prim = prim;
+    overlay_prim = prim;
     return tint;
 }
 
@@ -235,8 +246,8 @@ static void emit(const Vertex *p, u32 color)
 {
     float q = 1.0f / p->w;
     // GL samples at half-integer pixel centers. GS samples at integer centers.
-    unsigned x = OFFSET - 8 + (unsigned)((1 + clamp_ndc(p->x * q)) * (WIDTH * 8) + 0.5f);
-    unsigned y = OFFSET - 8 + (unsigned)((1 - clamp_ndc(p->y * q)) * (HEIGHT * 8) + 0.5f);
+    unsigned x = ORIGIN_X - 8 + (unsigned)((1 + clamp_ndc(p->x * q)) * (WIDTH * 8) + 0.5f);
+    unsigned y = ORIGIN_Y - 8 + (unsigned)((1 - clamp_ndc(p->y * q)) * (HEIGHT * 8) + 0.5f);
     unsigned z = (unsigned)((1 - clamp_ndc(p->z * q)) * 32767.5f + 0.5f);
     reg(GS_REG_ST, GS_SET_ST(bits(p->u * q), bits(p->v * q)));
     reg(GS_REG_RGBAQ, color | ((u64)bits(q) << 32));
@@ -258,17 +269,17 @@ static Vertex intersect(Vertex a, Vertex b, float t)
     };
 }
 
-// Homogeneous Sutherland-Hodgman, including the near plane before division.
-// A mesh triangle gains at most six vertices. A rotated quad only needs
-// the four XY planes. Clip the outline once, without a shared diagonal.
-static void polygon(const Vertex *vertices, int n, u32 color)
+// Sutherland-Hodgman for a rotated quad against the four XY planes. Clip the
+// outline once, without a shared diagonal.
+static void polygon(const Vertex *vertices, u32 color)
 {
     enum { CAP = 9 };
+    int n = 4;
     Vertex scratch[2][CAP];
     Vertex *in = scratch[0], *out = scratch[1];
     memcpy(in, vertices, n * sizeof *in);
     int clipped = 0;
-    for (int plane = n == 4 ? 2 : 0; plane < 6; ++plane) {
+    for (int plane = 2; plane < 6; ++plane) {
         int m = 0;
         Vertex prev = in[n - 1];
         float d0 = distance_to_plane(&prev, plane);
@@ -307,62 +318,34 @@ static void polygon(const Vertex *vertices, int n, u32 color)
 static void set_view(void *ctx, const P2eView *view)
 {
     (void)ctx;
-    const float fov = view->fov_y, near_z = view->near_z, far_z = view->far_z;
-    P2eMat4 p = {0};
-    p.m[5] = 1.0f / tanf(fov * 0.5f);
-    p.m[0] = p.m[5] * 0.75f;
-    p.m[10] = (far_z + near_z) / (near_z - far_z);
-    p.m[11] = -1;
-    p.m[14] = 2 * near_z * far_z / (near_z - far_z);
-    p2e_mat4_mul(&vp, &p, &view->view);
+    mesh_view(view);
 }
 
-// Material flags, vertex colours, lighting and fog are not implemented yet.
 static void mesh(void *ctx, const P2eMeshDraw *draw)
 {
     (void)ctx;
-    const uint32_t index = draw->mesh, texture = draw->texture;
-    const P2eMat4 *world = draw->world;
-    const uint8_t *color = draw->color;
-    const P2eMeshHeader *h = p2e_pak_blob(pak, index);
-    const uint8_t *base = (const uint8_t *)h;
-    const float *pos = (const float *)(base + h->position_offset);
-    const float *uv = (const float *)(base + h->uv_offset);
-    if (!reserve(4)) return;
-    u32 tint = material(texture, color, MESH);
-    P2eMat4 mvp;
-    p2e_mat4_mul(&mvp, &vp, world);
-    if (vu_inside(index, &mvp)) {
-        finish(); // PATH3 state and previous primitives must precede XGKICK.
-        for (unsigned i = 0; i < h->vertex_count && !error; ) {
-            unsigned n = h->vertex_count - i;
-            if (n > h->batch_vertex_count) n = h->batch_vertex_count;
-            error = vu_batch(&mvp, pos + 4*i, uv + 4*i, n, tint);
-            if (error) return;
-            stats->triangles += n / 3;
-            ++stats->vu_batches;
-            i += n;
-        }
-        return;
-    }
-    const float *m = mvp.m;
-    for (unsigned i = 0; i < h->vertex_count && !error; i += 3) {
-        Vertex v[3];
-        for (int j = 0; j < 3; ++j, pos += 4, uv += 4) {
-            float p[4];
-            for (int k = 0; k < 4; ++k)
-                p[k] = m[k] * pos[0] + m[4+k] * pos[1] + m[8+k] * pos[2] + m[12+k];
-            v[j] = (Vertex){p[0], p[1], p[2], p[3], uv[0], uv[1]};
-        }
-        polygon(v, 3, tint);
-    }
+    if (error) return;
+    if (!in_3d) flush(); // PATH3 must be idle before the chain starts
+    in_3d = 1;
+    mesh_draw(&targets, draw);
+}
+
+// Waits for VU1 before 2D items, or the end of the frame, use the GIF again.
+static void end_3d(void)
+{
+    if (!in_3d) return;
+    in_3d = 0;
+    const char *failure = mesh_end(&meshes);
+    if (failure) error = failure;
+    bound_texture = P2E_NONE;
+    overlay_prim = 0;
 }
 
 // Same half-pixel origin as emit(). Adjacent edges round identically.
 static u64 corner(float x, float y)
 {
-    unsigned sx = OFFSET - 8 + (unsigned)(x * 16 + 0.5f);
-    unsigned sy = OFFSET - 8 + (unsigned)(y * 16 + 0.5f);
+    unsigned sx = ORIGIN_X - 8 + (unsigned)(x * 16 + 0.5f);
+    unsigned sy = ORIGIN_Y - 8 + (unsigned)(y * 16 + 0.5f);
     return GS_SET_XYZ(sx, sy, 0);
 }
 
@@ -372,10 +355,11 @@ static void quads(void *ctx, uint32_t texture, const P2eQuad *q, uint32_t n,
                   const uint8_t color[4])
 {
     (void)ctx;
+    end_3d();
     if (!n || n > P2E_MAX_QUADS_PER_DRAW) { error = "Invalid quad batch"; return; }
     int textured = texture != P2E_NONE;
-    // Five state writes at most, then a tag and one or two QWs per sprite.
-    if (!reserve(6 + n * (textured ? 2 : 1))) return;
+    // Six state writes at most, then a tag and one or two QWs per sprite.
+    if (!reserve(8 + n * (textured ? 2 : 1))) return;
     material(texture, color, QUADS);
     end_ad();
     qword_t *tag = packet + count++;
@@ -401,7 +385,8 @@ static void quads(void *ctx, uint32_t texture, const P2eQuad *q, uint32_t n,
 static void sprite(void *ctx, const P2eSpriteDraw *s)
 {
     (void)ctx;
-    if (!reserve(4)) return;
+    end_3d();
+    if (!reserve(8)) return;
     u32 tint = material(s->texture, s->color, ROTATED);
     float c = cosf(s->rotation), n = sinf(s->rotation);
     Vertex v[4];
@@ -414,8 +399,34 @@ static void sprite(void *ctx, const P2eSpriteDraw *s)
             0, 1, s->uv[2*right], s->uv[2*bottom + 1]
         };
     }
-    polygon(v, 4, tint);
+    polygon(v, tint);
     ++stats->sprites;
+}
+
+// Adds the 3D pass to the frame counters and reports it once a second.
+static void account_3d(uint32_t hidden)
+{
+#ifdef P2E_EE_ONLY
+    static const char path[] = "ee";
+#else
+    static const char path[] = "vu1";
+    stats->vu_batches = meshes.inside + meshes.clipping;
+    stats->gif_qw += meshes.triangles * 9; // XGKICK
+#endif
+    stats->triangles += meshes.triangles;
+    stats->clipped += meshes.clipped;
+    stats->tex_binds += meshes.tex_binds;
+    stats->gif_qw += meshes.direct_qw;
+    stats->finish_ticks += meshes.chain.wait_ticks;
+    if (frames++ % 60 || !meshes.meshes) return;
+    printf("P2E render frame=%u path=%s meshes=%u hidden=%u batches=%u culled=%u inside=%u "
+           "clip=%u tris_in=%u tris_out=%u tris_clipped=%u chain_qw=%u kicks=%u "
+           "ee_us=%u wait_us=%u\n",
+           frames - 1, path, meshes.meshes, (unsigned)hidden, meshes.batches, meshes.culled,
+           meshes.inside, meshes.clipping, meshes.input_triangles, meshes.triangles,
+           meshes.clipped, meshes.chain.qw, meshes.chain.kicks,
+           (unsigned)(meshes.build_ticks * 1000000 / kBUSCLK),
+           (unsigned)(meshes.chain.wait_ticks * 1000000 / kBUSCLK));
 }
 
 const char *renderer_frame(const P2eWorld *world, RenderStats *out)
@@ -423,10 +434,13 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
     const P2eRenderer renderer = {NULL, set_view, mesh, quads, sprite};
     stats = out;
     *stats = (RenderStats){ .textures_bytes = texture_bytes };
+    meshes = (MeshStats){0};
     clear(world->scene->clear_color);
-    p2e_world_draw(world, &renderer);
+    uint32_t hidden = p2e_world_draw(world, &renderer);
+    end_3d();
     finish();
     if (error) return error;
+    account_3d(hidden);
     u64 start = GetTimerSystemTime();
     *GS_REG_CSR = 8;
     if (!wait_event(8)) return "GS vertical sync timeout";

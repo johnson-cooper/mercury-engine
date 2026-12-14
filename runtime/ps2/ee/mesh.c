@@ -1,0 +1,460 @@
+#include "mesh.h"
+#include "vu_layout.h"
+
+#include <math.h>
+#include <string.h>
+#include <timer.h>
+#include <gif_tags.h>
+#include <gs_gp.h>
+
+enum {
+    MAX_BATCH = P2E_MAX_BATCH_VERTICES,
+    HEADER_QW = 2, // batch header, then MSCAL
+    BATCH_QW = 4 + 1 + HEADER_QW // REF tags, CNT tag and its data
+};
+P2E_STATIC_ASSERT(batch_fits, MAX_BATCH == VU_IN_UV - VU_IN_POSITION &&
+                                  VU_BASE + 2 * VU_IN_QW <= VU_POLY_A &&
+                                  VU_OUT_B + 1 + 3 * VU_OUT_VERTICES <= 1024);
+
+typedef union {
+    float f[4];
+    uint32_t i[4];
+} Quad;
+
+static const P2ePak *pak;
+static P2eMat4 view_projection;
+static const P2eEnvironment *environment;
+static const Quad planes[6] = {
+    {{0, 0, 1, 1}}, {{0, 0, -1, 1}},
+    {{1, 0, 0, GUARD_X}}, {{-1, 0, 0, GUARD_X}},
+    {{0, 1, 0, GUARD_Y}}, {{0, -1, 0, GUARD_Y}}
+};
+static int open;
+static MeshStats frame;
+static uint64_t state_key, state_tex0;
+static Quad constants[VU_INSTANCE_QW];
+
+// The batch spheres decide what is culled or clipped, so they must be true.
+const char *mesh_init(const P2ePak *data)
+{
+    pak = data;
+    for (unsigned a = 0; a < data->header->asset_count; ++a) {
+        if (data->entries[a].type != P2E_ASSET_MESH) continue;
+        const P2eMeshHeader *h = p2e_pak_blob(data, a);
+        const uint8_t *base = (const uint8_t *)h;
+        const float *p = (const float *)(base + h->position_offset);
+        const float *s = (const float *)(base + h->batch_bounds_offset);
+        for (unsigned i = 0; i < h->vertex_count; ++i, p += 4) {
+            const float *b = s + 4 * (i / h->batch_vertex_count);
+            float x = p[0] - b[0], y = p[1] - b[1], z = p[2] - b[2];
+            float r = b[3] * 1.001f + 0.001f;
+            if (!(x * x + y * y + z * z <= r * r) || p[3] != 1.0f)
+                return "Mesh batch bounds do not contain the vertices";
+        }
+    }
+    return NULL;
+}
+
+void mesh_view(const P2eView *view)
+{
+    environment = view->environment;
+    P2eMat4 p = {0};
+    p.m[5] = 1.0f / tanf(view->fov_y * 0.5f);
+    p.m[0] = p.m[5] * 0.75f;
+    p.m[10] = (view->far_z + view->near_z) / (view->near_z - view->far_z);
+    p.m[11] = -1;
+    p.m[14] = 2 * view->near_z * view->far_z / (view->near_z - view->far_z);
+    p2e_mat4_mul(&view_projection, &p, &view->view);
+}
+
+static void begin(void)
+{
+    open = 1;
+    frame = (MeshStats){0};
+    state_key = ~0ull;
+    vu_begin();
+    vu_data(0, VIF_FLUSHA, VIF_STCYCL_1_1);
+#ifndef P2E_EE_ONLY
+    vu_data(0, VIF_BASE(VU_BASE), VIF_OFFSET(VU_IN_QW));
+    Quad *q = (Quad *)vu_data(VU_FRAME_QW, VIF_NOP,
+                              VIF_UNPACK_V4_32(VU_PLANES, VU_FRAME_QW, 0));
+    memset(q, 0, VU_FRAME_QW * sizeof *q);
+    memcpy(q, planes, sizeof planes);
+    Quad *tag = &q[VU_GIFTAG - VU_PLANES];
+    u64 gif = GIF_SET_TAG(0, 0, 0, 0, GIF_FLG_PACKED, 3);
+    u64 regs = GIF_REG_ST | (GIF_REG_RGBAQ << 4) | (GIF_REG_XYZF2 << 8);
+    memcpy(&tag->i[0], &gif, 8);
+    memcpy(&tag->i[2], &regs, 8);
+    q[VU_ONE_EOP - VU_PLANES].i[0] = 0x8000;
+    for (int k = 0; k < 4; ++k) {
+        q[VU_HALF - VU_PLANES].f[k] = 0.5f;
+        q[VU_WHITE - VU_PLANES].i[k] = 255;
+    }
+    q[VU_GUARD - VU_PLANES] = (Quad){{GUARD_X, GUARD_X, GUARD_Y, GUARD_Y}};
+    q[VU_COLX - VU_PLANES] = (Quad){{1, -1, 0, 0}};
+    q[VU_COLY - VU_PLANES] = (Quad){{0, 0, 1, -1}};
+    q = (Quad *)vu_data(2, VIF_NOP, VIF_UNPACK_V4_32(VU_COUNTERS, 2, 0));
+    memset(q, 0, 2 * sizeof *q);
+#endif
+}
+
+static void direct(const void *data, unsigned qwc)
+{
+    qword_t *q = vu_data(qwc, VIF_FLUSH, VIF_DIRECT(qwc));
+    memcpy(q, data, qwc * 16);
+    frame.direct_qw += qwc;
+}
+
+// GS registers of a material. Everything queued before is finished first.
+static void material(const MeshTargets *targets, const P2eMeshDraw *draw, int fog)
+{
+    uint32_t flags = draw->flags;
+    int textured = draw->texture != P2E_NONE;
+    int test = (flags & P2E_MAT_ALPHA_TEST) != 0;
+    int additive = (flags & P2E_MAT_ADDITIVE) != 0;
+    int blended = (flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE)) != 0;
+    // Texels below half alpha, scaled by the instance alpha the GS also sees.
+    unsigned ref = test ? (draw->color[3] * 64u + 127) / 255 : 0;
+    u64 tex0 = textured ? targets->tex0[draw->texture] : 0;
+    u64 key = (u64)textured | (test << 1) | (blended << 2) | (additive << 3) |
+              ((u64)fog << 4) | ((u64)ref << 8);
+    if (key == state_key && tex0 == state_tex0) return;
+    if (textured && (tex0 != state_tex0 || state_key == ~0ull)) ++frame.tex_binds;
+    state_key = key;
+    state_tex0 = tex0;
+
+    struct { u64 data, address; } packet[8] __attribute__((aligned(16)));
+    unsigned n = 1;
+#define REG(a, v) (packet[n].data = (v), packet[n++].address = (a))
+    if (textured) REG(GS_REG_TEX0, tex0);
+    REG(GS_REG_TEST, GS_SET_TEST(1, test && ref ? 5 : 6, ref, 0, 0, 0, 1, 3));
+    REG(GS_REG_ZBUF, targets->zbuf | ((u64)blended << 32));
+    REG(GS_REG_ALPHA, additive ? GS_SET_ALPHA(0, 2, 0, 1, 0) : GS_SET_ALPHA(0, 1, 0, 1, 0));
+    const uint8_t *c = environment->fog_color;
+    REG(GS_REG_FOGCOL, additive ? 0 : c[0] | (c[1] << 8) | ((u64)c[2] << 16));
+    // Gouraud, alpha blending on: source over unless additive, as the preview.
+    REG(GS_REG_PRIM, GS_SET_PRIM(GIF_PRIM_TRIANGLE, 1, textured, fog, 1, 0, 0, 0, 0));
+#undef REG
+    packet[0].data = GIF_SET_TAG(n - 1, 1, 0, 0, GIF_FLG_PACKED, 1);
+    packet[0].address = GIF_REG_AD;
+    direct(packet, n);
+}
+
+static void instance_constants(const P2eMeshDraw *draw, const P2eMat4 *mvp, int fog)
+{
+    const P2eEnvironment *e = environment;
+    int textured = draw->texture != P2E_NONE;
+    float unity = textured ? 128.0f : 255.0f;
+    Quad *q = constants;
+    memset(q, 0, sizeof constants);
+    memcpy(q + VU_MVP, mvp->m, 64);
+    q[VU_SCALE] = (Quad){{320, -224, -32767.5f, 0}};
+    // GS samples at integer pixel centres, GL at half: hence 2047.5. The 1/32
+    // makes the truncation to 12.4 round.
+    q[VU_OFFSET] = (Quad){{2047.53125f, 2047.53125f, 32768, 0}};
+    q[VU_FLAGS].i[0] = !(draw->flags & P2E_MAT_DOUBLE_SIDED);
+    q[VU_FLAGS].i[1] = (draw->flags & P2E_MAT_LIT) != 0;
+    for (int k = 0; k < 4; ++k) {
+        q[VU_TINT].f[k] = draw->color[k] * (k < 3 ? unity : 128.0f) / (255.0f * 255.0f);
+        q[VU_CMAX].f[k] = k < 3 ? unity : 128.0f;
+    }
+    memcpy(q + VU_WORLD, draw->world->m, 48);
+    for (int k = 0; k < 3; ++k) {
+        q[VU_AMBIENT].f[k] = e->ambient[k];
+        q[VU_SUN].f[k] = e->sun_color[k];
+        q[VU_SUNDIR].f[k] = e->sun_direction[k];
+    }
+    q[VU_FOG] = fog ? (Quad){{e->fog_end, 255.0f / (e->fog_end - e->fog_start), 0, 255}}
+                    : (Quad){{0, 0, 255, 255}};
+}
+
+// Clip planes of the frustum (6) then the guard band (4) in object space, unit
+// normals, so a sphere test is one dot product.
+static void object_planes(Quad out[10], const P2eMat4 *mvp)
+{
+    static const float clip[10][4] = {
+        {1, 0, 0, 1}, {-1, 0, 0, 1}, {0, 1, 0, 1}, {0, -1, 0, 1},
+        {0, 0, 1, 1}, {0, 0, -1, 1},
+        {1, 0, 0, GUARD_X}, {-1, 0, 0, GUARD_X}, {0, 1, 0, GUARD_Y}, {0, -1, 0, GUARD_Y}
+    };
+    for (int p = 0; p < 10; ++p) {
+        for (int j = 0; j < 4; ++j)
+            out[p].f[j] = clip[p][0] * mvp->m[4*j] + clip[p][1] * mvp->m[4*j+1] +
+                          clip[p][2] * mvp->m[4*j+2] + clip[p][3] * mvp->m[4*j+3];
+        float length = sqrtf(out[p].f[0] * out[p].f[0] + out[p].f[1] * out[p].f[1] +
+                             out[p].f[2] * out[p].f[2]);
+        if (length > 0)
+            for (int j = 0; j < 4; ++j) out[p].f[j] /= length;
+    }
+}
+
+enum { CULLED, INSIDE, CLIPPING };
+
+static int classify(const Quad p[10], const float *sphere)
+{
+    float r = sphere[3] * 1.001f + 0.001f;
+    int result = INSIDE;
+    for (int i = 0; i < 10; ++i) {
+        float d = p[i].f[0] * sphere[0] + p[i].f[1] * sphere[1] + p[i].f[2] * sphere[2] + p[i].f[3];
+        if (i < 6 && d < -r) return CULLED;
+        if (i >= 4 && d < r) result = CLIPPING; // near, far and the guard band
+    }
+    return result;
+}
+
+#ifdef P2E_EE_ONLY
+
+// The EE reference: the same steps in the same order as draw.vcl.
+typedef struct {
+    Quad clip, stq, color;
+} Corner;
+
+static Quad staging[1 + 3 * VU_OUT_VERTICES] __attribute__((aligned(16)));
+static unsigned staged;
+
+static void flush_triangles(void)
+{
+    if (!staged) return;
+    u64 gif = GIF_SET_TAG(staged, 1, 0, 0, GIF_FLG_PACKED, 3);
+    u64 regs = GIF_REG_ST | (GIF_REG_RGBAQ << 4) | (GIF_REG_XYZF2 << 8);
+    memcpy(&staging[0].i[0], &gif, 8);
+    memcpy(&staging[0].i[2], &regs, 8);
+    direct(staging, 1 + 3 * staged);
+    staged = 0;
+}
+
+static float dot4(const float *a, const float *b)
+{
+    return a[0]*b[0] + a[1]*b[1] + a[2]*b[2] + a[3]*b[3];
+}
+
+static float limit(float v, float lo, float hi)
+{
+    return v < lo ? lo : v > hi ? hi : v;
+}
+
+static void transform(Quad *out, const float *p)
+{
+    const float *m = constants[VU_MVP].f;
+    for (int k = 0; k < 4; ++k)
+        out->f[k] = m[k] * p[0] + m[4+k] * p[1] + m[8+k] * p[2] + m[12+k];
+}
+
+// Bit per plane the point is outside of: frustum x/y, near/far, guard band.
+static unsigned outside(const float *c, float gx, float gy)
+{
+    float w = c[3];
+    return (w + c[0] < 0) | (w - c[0] < 0) << 1 | (w + c[1] < 0) << 2 | (w - c[1] < 0) << 3 |
+           (w + c[2] < 0) << 4 | (w - c[2] < 0) << 5 |
+           (gx * w + c[0] < 0) << 6 | (gx * w - c[0] < 0) << 7 |
+           (gy * w + c[1] < 0) << 8 | (gy * w - c[1] < 0) << 9;
+}
+
+static void shade(Corner *v, const float *uv, const float *normal, const uint8_t *color)
+{
+    const float *tint = constants[VU_TINT].f, *cmax = constants[VU_CMAX].f;
+    float light[3] = {1, 1, 1};
+    if (constants[VU_FLAGS].i[1]) {
+        float n[3];
+        for (int k = 0; k < 3; ++k)
+            n[k] = constants[VU_WORLD].f[k] * normal[0] + constants[VU_WORLD+1].f[k] * normal[1] +
+                   constants[VU_WORLD+2].f[k] * normal[2];
+        const float *s = constants[VU_SUNDIR].f;
+        float length = n[0]*n[0] + n[1]*n[1] + n[2]*n[2];
+        float d = (n[0]*s[0] + n[1]*s[1] + n[2]*s[2]) * (length > 0 ? 1.0f / sqrtf(length) : 0);
+        if (d < 0) d = 0;
+        for (int k = 0; k < 3; ++k)
+            light[k] = constants[VU_AMBIENT].f[k] + constants[VU_SUN].f[k] * d;
+    }
+    for (int k = 0; k < 4; ++k) {
+        float c = (color ? color[k] : 255) * tint[k];
+        if (k < 3) c *= light[k];
+        v->color.f[k] = c < cmax[k] ? c : cmax[k];
+    }
+    const float *fog = constants[VU_FOG].f;
+    v->stq = (Quad){{uv[0], uv[1], 1,
+                     limit((fog[0] - v->clip.f[3]) * fog[1] + fog[2], 0, fog[3])}};
+}
+
+static int clip_polygon(Corner work[2][VU_POLY_VERTICES], const Corner **result)
+{
+    Corner *in = work[0], *out = work[1];
+    int n = 3;
+    for (int plane = 0; plane < 6; ++plane) {
+        int m = 0;
+        const Corner *previous = &in[n - 1];
+        float d0 = dot4(planes[plane].f, previous->clip.f);
+        for (int i = 0; i < n; ++i) {
+            const Corner *current = &in[i];
+            float d1 = dot4(planes[plane].f, current->clip.f);
+            if ((d0 < 0) != (d1 < 0) && m < VU_POLY_VERTICES) {
+                // From the inside end, so shared edges agree.
+                const Corner *a = d0 < 0 ? current : previous, *b = d0 < 0 ? previous : current;
+                float t = d0 < 0 ? d1 / (d1 - d0) : d0 / (d0 - d1);
+                const float *from = a->clip.f, *to = b->clip.f;
+                float *dest = out[m++].clip.f;
+                for (int k = 0; k < 12; ++k) dest[k] = from[k] + (to[k] - from[k]) * t;
+            }
+            if (!(d1 < 0) && m < VU_POLY_VERTICES) out[m++] = *current;
+            previous = current;
+            d0 = d1;
+        }
+        if (m < 3) return 0;
+        n = m;
+        Corner *swap = in;
+        in = out;
+        out = swap;
+    }
+    *result = in;
+    return n;
+}
+
+static void emit_vertex(const Corner *v)
+{
+    float q = 1.0f / v->clip.f[3];
+    const float *scale = constants[VU_SCALE].f, *origin = constants[VU_OFFSET].f;
+    Quad *out = &staging[1 + 3 * staged++];
+    out[0] = (Quad){{v->stq.f[0] * q, v->stq.f[1] * q, q, 0}};
+    for (int k = 0; k < 4; ++k) out[1].i[k] = (uint32_t)(v->color.f[k] + 0.5f);
+    for (int k = 0; k < 3; ++k)
+        out[2].i[k] = (uint32_t)(int32_t)((origin[k] + scale[k] * (v->clip.f[k] * q)) * 16);
+    out[2].i[3] = (uint32_t)(int32_t)(v->stq.f[3] * 16);
+}
+
+static void triangle(const float *position, const float *uv, const float *normal,
+                     const uint8_t *color, int full)
+{
+    Corner work[2][VU_POLY_VERTICES];
+    Corner *v = work[0];
+    unsigned all = 0x3f, any = 0;
+    for (int i = 0; i < 3; ++i) {
+        transform(&v[i].clip, position + 4*i);
+        if (!full) continue;
+        unsigned code = outside(v[i].clip.f, GUARD_X, GUARD_Y);
+        all &= code;
+        any |= code & 0x3f0;
+    }
+    if (full && all) return;
+    if (constants[VU_FLAGS].i[0]) { // homogeneous back-face test on (x, y, w)
+        const float *a = v[0].clip.f, *b = v[1].clip.f, *c = v[2].clip.f;
+        float det = a[0] * (b[1]*c[3] - b[3]*c[1]) + a[1] * (b[3]*c[0] - b[0]*c[3]) +
+                    a[3] * (b[0]*c[1] - b[1]*c[0]);
+        if (det < 0) return;
+    }
+    for (int i = 0; i < 3; ++i)
+        shade(&v[i], uv + 4*i, normal + 4*i, color ? color + 4*i : NULL);
+    const Corner *polygon = v;
+    int n = 3;
+    if (any) {
+        n = clip_polygon(work, &polygon);
+        if (!n) return;
+        ++frame.clipped;
+    }
+    if (staged + 3 * (n - 2) > VU_OUT_VERTICES) flush_triangles();
+    for (int i = 2; i < n; ++i) {
+        emit_vertex(&polygon[0]);
+        emit_vertex(&polygon[i - 1]);
+        emit_vertex(&polygon[i]);
+        ++frame.triangles;
+    }
+}
+
+static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
+{
+    const uint8_t *base = (const uint8_t *)h;
+    const float *position = (const float *)(base + h->position_offset) + 4*first;
+    const float *uv = (const float *)(base + h->uv_offset) + 4*first;
+    const float *normal = (const float *)(base + h->normal_offset) + 4*first;
+    const uint8_t *color = h->color_offset ? base + h->color_offset + 4*first : NULL;
+    for (unsigned i = 0; i < count; i += 3)
+        triangle(position + 4*i, uv + 4*i, normal + 4*i, color ? color + 4*i : NULL, full);
+    flush_triangles();
+}
+
+#else
+
+static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
+{
+    const uint8_t *base = (const uint8_t *)h;
+    int lit = constants[VU_FLAGS].i[1];
+    vu_reserve(BATCH_QW);
+    vu_ref(base + h->position_offset + 16*first, count, VIF_NOP,
+           VIF_UNPACK_V4_32(VU_IN_POSITION, count, VIF_TOPS));
+    vu_ref(base + h->uv_offset + 16*first, count, VIF_NOP,
+           VIF_UNPACK_V4_32(VU_IN_UV, count, VIF_TOPS));
+    if (lit)
+        vu_ref(base + h->normal_offset + 16*first, count, VIF_NOP,
+               VIF_UNPACK_V4_32(VU_IN_NORMAL, count, VIF_TOPS));
+    if (h->color_offset) {
+        // Whole quadwords: up to three unused colours may follow the last one.
+        unsigned rounded = (count + 3) & ~3u;
+        vu_ref(base + h->color_offset + 4*first, rounded / 4, VIF_NOP,
+               VIF_UNPACK_V4_8(VU_IN_COLOR, rounded, VIF_TOPS));
+    }
+    Quad *q = (Quad *)vu_data(HEADER_QW, VIF_NOP, VIF_UNPACK_V4_32(VU_IN_HEADER, 1, VIF_TOPS));
+    q[0] = (Quad){.i = {count, full, h->color_offset != 0, 0}};
+    q[1] = (Quad){.i = {VIF_MSCAL_0, VIF_NOP, VIF_NOP, VIF_NOP}};
+}
+
+#endif
+
+void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
+{
+    u64 start = GetTimerSystemTime();
+    if (!open) begin();
+    uint64_t waited = vu_waited();
+    const P2eMeshHeader *h = p2e_pak_blob(pak, draw->mesh);
+    const float *spheres = (const float *)((const uint8_t *)h + h->batch_bounds_offset);
+    P2eMat4 mvp;
+    p2e_mat4_mul(&mvp, &view_projection, draw->world);
+    Quad object[10];
+    object_planes(object, &mvp);
+    ++frame.meshes;
+
+    int fog = !(draw->flags & P2E_MAT_NO_FOG) && environment->fog_end > environment->fog_start;
+    int ready = 0;
+    for (unsigned first = 0, b = 0; first < h->vertex_count; first += h->batch_vertex_count, ++b) {
+        unsigned count = h->vertex_count - first;
+        if (count > h->batch_vertex_count) count = h->batch_vertex_count;
+        ++frame.batches;
+        int kind = classify(object, spheres + 4*b);
+        if (kind == CULLED) {
+            ++frame.culled;
+            continue;
+        }
+        if (kind == INSIDE) ++frame.inside;
+        else ++frame.clipping;
+        if (!ready) { // state and constants only for meshes that draw something
+            material(targets, draw, fog);
+            instance_constants(draw, &mvp, fog);
+#ifndef P2E_EE_ONLY
+            Quad *q = (Quad *)vu_data(VU_INSTANCE_QW, VIF_FLUSHE,
+                                      VIF_UNPACK_V4_32(VU_MVP, VU_INSTANCE_QW, 0));
+            memcpy(q, constants, sizeof constants);
+#endif
+            ready = 1;
+        }
+        frame.input_triangles += count / 3;
+        batch(h, first, count, kind == CLIPPING);
+    }
+    frame.build_ticks += GetTimerSystemTime() - start - (vu_waited() - waited);
+}
+
+const char *mesh_end(MeshStats *stats)
+{
+    if (!open) {
+        *stats = (MeshStats){0};
+        return NULL;
+    }
+    open = 0;
+    const char *error = vu_end(&frame.chain);
+    if (!error) {
+#ifndef P2E_EE_ONLY
+        const uint32_t *counters = vu_memory(VU_COUNTERS);
+        frame.triangles = counters[0] & 0xffff; // 16-bit VU integers
+        frame.clipped = counters[1] & 0xffff;
+#endif
+    }
+    *stats = frame;
+    return error;
+}
