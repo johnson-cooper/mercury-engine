@@ -24,6 +24,11 @@ static unsigned heap_bytes(void)
     return (uintptr_t)_sbrk(0) - (uintptr_t)&_end;
 }
 
+static unsigned micros(u64 ticks)
+{
+    return (unsigned)(ticks * 1000000 / kBUSCLK);
+}
+
 static void fatal(const char *reason)
 {
     printf("P2E ERROR %s\n", reason);
@@ -139,19 +144,28 @@ int main(int argc, char **argv)
             result = p2e_world_init(&world, &pak, scene, arena, sizeof arena);
             if (result != P2E_OK) fatal(p2e_result_string(result));
             audio_scene(&world);
-            printf("P2E scene entry=%u\n", (unsigned)scene);
+            printf("P2E scene entry=%u frame=%u collected=%u/%u arena=%u heap=%u\n",
+                   (unsigned)scene, frame, (unsigned)world.collected, (unsigned)world.collectibles,
+                   (unsigned)p2e_world_memory(&pak, scene), heap_bytes());
             pending = 0;
         }
         RenderStats stats;
+        u64 draw_start = GetTimerSystemTime();
         error = renderer_frame(&world, &stats);
         if (error) fatal(error);
         if (frame % 60 == 0) {
-            unsigned us = (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK);
+            u64 end = GetTimerSystemTime();
+            u64 submit = end - draw_start - stats.finish_ticks - stats.vsync_ticks;
+            printf("P2E draw frame=%u scene=%u collected=%u/%u batches=%u binds=%u gif_qw=%u "
+                   "update_us=%u submit_us=%u gs_wait_us=%u vsync_us=%u\n",
+                   frame, (unsigned)scene, (unsigned)world.collected, (unsigned)world.collectibles,
+                   stats.batches, stats.tex_binds, stats.gif_qw, micros(draw_start - start),
+                   micros(submit), micros(stats.finish_ticks), micros(stats.vsync_ticks));
             printf("P2E heartbeat frame=%u updates=%u dropped=%u pad=%d buttons=%04x "
                    "arena=%u heap=%u textures=%u triangles=%u clipped=%u vu=%u sprites=%u frame_us=%u\n",
                    frame, updates, dropped, ready, (unsigned)input.buttons, (unsigned)used,
                    heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.vu_batches,
-                   stats.sprites, us);
+                   stats.sprites, micros(end - start));
         }
     }
 }

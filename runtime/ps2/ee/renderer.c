@@ -3,6 +3,7 @@
 
 #include <math.h>
 #include <string.h>
+#include <timer.h>
 #include <dma.h>
 #include <graph.h>
 #include <gs_gp.h>
@@ -32,6 +33,7 @@ static RenderStats *stats;
 
 static void send_packet(unsigned size)
 {
+    if (stats) stats->gif_qw += size;
     if (dma_channel_send_normal(DMA_CHANNEL_GIF, packet, size, 0, 0) < 0 ||
         dma_channel_wait(DMA_CHANNEL_GIF, TIMEOUT) < 0)
         error = "GIF DMA timeout";
@@ -77,7 +79,9 @@ static void finish(void)
     *GS_REG_CSR = 2;
     reg(GS_REG_FINISH, 0);
     flush();
+    u64 start = GetTimerSystemTime();
     if (!error && !wait_event(2)) error = "GS FINISH timeout";
+    if (stats) stats->finish_ticks += GetTimerSystemTime() - start;
 }
 
 static unsigned exponent(unsigned dimension)
@@ -175,7 +179,10 @@ static u32 material(uint32_t texture, const uint8_t *color, int sprite)
     // Reject alpha zero before depth writes. Reversed depth, clear=0, nearer wins.
     reg(GS_REG_TEST, GS_SET_TEST(1, 6, 0, 0, 0, 0, 1, sprite ? 1 : 3));
     reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, sprite));
-    if (textured) reg(GS_REG_TEX0, tex0[texture]);
+    if (textured) {
+        reg(GS_REG_TEX0, tex0[texture]);
+        ++stats->tex_binds;
+    }
     reg(GS_REG_PRIM, GS_SET_PRIM(GIF_PRIM_TRIANGLE, 0, textured, 0, 1, 0, 0, 0, 0));
     unsigned r = color[0], g = color[1], b = color[2];
     if (textured) {
@@ -329,6 +336,7 @@ static void quads(void *ctx, uint32_t texture, const P2eQuad *q, uint32_t n,
     (void)ctx;
     if (!reserve(4)) return;
     u32 tint = material(texture, color, 1);
+    ++stats->batches;
     for (uint32_t i = 0; i < n && !error; ++i, ++q) {
         float x0 = q->x0 * (2.0f / WIDTH) - 1, x1 = q->x1 * (2.0f / WIDTH) - 1;
         float y0 = 1 - q->y0 * (2.0f / HEIGHT), y1 = 1 - q->y1 * (2.0f / HEIGHT);
@@ -372,9 +380,12 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
     p2e_world_draw(world, &renderer);
     finish();
     if (error) return error;
+    u64 start = GetTimerSystemTime();
     *GS_REG_CSR = 8;
     if (!wait_event(8)) return "GS vertical sync timeout";
+    stats->vsync_ticks = GetTimerSystemTime() - start;
     graph_set_framebuffer_filtered(back * COLOR_PAGES * 2048, WIDTH, GS_PSM_32, 0, 0);
     back ^= 1;
+    stats = NULL;
     return NULL;
 }
