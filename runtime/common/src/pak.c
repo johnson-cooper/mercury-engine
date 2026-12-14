@@ -1,3 +1,4 @@
+#include <string.h>
 #include "p2e/runtime.h"
 
 const char *p2e_result_string(P2eResult r)
@@ -29,20 +30,36 @@ static int aligned_array(uint32_t offset, uint32_t count, uint32_t stride, uint3
     return (offset % 4u) == 0 && fits(offset, count, stride, size);
 }
 
+/* Tests the bit pattern: the EE FPU has no NaN or infinity to compare against. */
+static int finite_floats(const float *values, size_t count)
+{
+    size_t i;
+    for (i = 0; i < count; i++) {
+        uint32_t bits;
+        memcpy(&bits, &values[i], sizeof bits);
+        if ((bits & 0x7F800000u) == 0x7F800000u) return 0;
+    }
+    return 1;
+}
+
 static int is_pow2(uint32_t v) { return v != 0 && (v & (v - 1u)) == 0; }
 
 static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
 {
     const P2eMeshHeader *m = (const P2eMeshHeader *)blob;
-    const uint32_t *offsets;
+    uint32_t offsets[3];
     int i;
     if (size < sizeof *m || m->magic != P2E_MESH_MAGIC) return P2E_ERR_FORMAT;
     if (m->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
-    if (m->vertex_count > P2E_MAX_MESH_VERTICES) return P2E_ERR_LIMIT;
+    if (m->vertex_count > P2E_MAX_MESH_VERTICES || m->batch_vertex_count > P2E_MAX_BATCH_VERTICES) return P2E_ERR_LIMIT;
     if (m->vertex_count % 3u || !m->batch_vertex_count || m->batch_vertex_count % 3u) return P2E_ERR_FORMAT;
-    offsets = &m->position_offset;
+    if (!finite_floats(m->bounds_center, 3) || !finite_floats(&m->bounds_radius, 1)) return P2E_ERR_FORMAT;
+    offsets[0] = m->position_offset;
+    offsets[1] = m->uv_offset;
+    offsets[2] = m->normal_offset;
     for (i = 0; i < 3; i++) {
         if (offsets[i] % P2E_ALIGN || !fits(offsets[i], m->vertex_count, 16u, size)) return P2E_ERR_FORMAT;
+        if (!finite_floats((const float *)(blob + offsets[i]), (size_t)m->vertex_count * 4u)) return P2E_ERR_FORMAT;
     }
     return P2E_OK;
 }
@@ -87,10 +104,17 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
 
     entities = (const P2eEntity *)(blob + s->entity_offset);
     for (i = 0; i < s->entity_count; i++) {
-        if (entities[i].parent < -1 || entities[i].parent >= (int32_t)i) return P2E_ERR_FORMAT;
+        const P2eEntity *e = &entities[i];
+        float length;
+        if (e->parent < -1 || e->parent >= (int32_t)i) return P2E_ERR_FORMAT;
+        if (!finite_floats(e->position, 3) || !finite_floats(e->rotation, 4) || !finite_floats(e->scale, 3)) return P2E_ERR_FORMAT;
+        length = e->rotation[0] * e->rotation[0] + e->rotation[1] * e->rotation[1] + e->rotation[2] * e->rotation[2] +
+                 e->rotation[3] * e->rotation[3];
+        if (!(length > 0.9f && length < 1.1f)) return P2E_ERR_FORMAT; /* not a unit quaternion */
     }
     cameras = (const P2eCamera *)(blob + s->camera_offset);
     for (i = 0; i < s->camera_count; i++) {
+        if (!finite_floats(&cameras[i].fov_y, 3)) return P2E_ERR_FORMAT;
         if (cameras[i].entity >= s->entity_count || !(cameras[i].near_z > 0.0f) || !(cameras[i].far_z > cameras[i].near_z) ||
             !(cameras[i].fov_y > 0.0f && cameras[i].fov_y < 3.14f))
             return P2E_ERR_FORMAT;
@@ -103,13 +127,16 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     }
     sprites = (const P2eSprite *)(blob + s->sprite_offset);
     for (i = 0; i < s->sprite_count; i++) {
+        if (!finite_floats(sprites[i].center, 2) || !finite_floats(sprites[i].size, 2) || !finite_floats(&sprites[i].rotation, 1) ||
+            !finite_floats(sprites[i].uv, 4))
+            return P2E_ERR_FORMAT;
         if (sprites[i].entity >= s->entity_count ||
             (sprites[i].texture != P2E_NONE && !is_asset(pak, sprites[i].texture, P2E_ASSET_TEXTURE)))
             return P2E_ERR_FORMAT;
     }
     spins = (const P2eSpin *)(blob + s->spin_offset);
     for (i = 0; i < s->spin_count; i++) {
-        if (spins[i].entity >= s->entity_count) return P2E_ERR_FORMAT;
+        if (spins[i].entity >= s->entity_count || !finite_floats(spins[i].radians_per_second, 3)) return P2E_ERR_FORMAT;
     }
     return P2E_OK;
 }

@@ -18,7 +18,9 @@
 #define P2E_MAX_ENTITIES 2048u
 #define P2E_MAX_MESH_VERTICES 65535u
 #define P2E_MAX_TEXTURE_SIZE 512u
-#define P2E_DEFAULT_BATCH_VERTICES 72u /* provisional until VU1 layout is measured */
+#define P2E_MAX_BATCH_VERTICES 72u  /* one VU1 batch: 3 streams of 16 bytes per vertex */
+/* GS memory left for textures with 640x448 double CT32 + Z16S, before page overhead. */
+#define P2E_GS_TEXTURE_BYTES (1296u * 1024u)
 
 typedef enum P2eAssetType { P2E_ASSET_SCENE = 1, P2E_ASSET_MESH = 2, P2E_ASSET_TEXTURE = 3 } P2eAssetType;
 
@@ -34,7 +36,8 @@ typedef struct P2ePakEntry {
 } P2ePakEntry;
 
 /* Vertex streams are non-indexed triangle lists, 16 bytes per vertex:
- * position (x,y,z,1), texcoord (u,v,1,0), normal (x,y,z,0). */
+ * position (x,y,z,1), texcoord (u,v,1,0), normal (x,y,z,0): 48 bytes per vertex
+ * across three separate arrays. Unlit renderers may skip the normals. */
 typedef struct P2eMeshHeader {
     uint32_t magic, version, vertex_count, batch_vertex_count;
     uint32_t position_offset, uv_offset, normal_offset, reserved;

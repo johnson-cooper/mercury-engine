@@ -1,6 +1,6 @@
 # Interface contracts
 
-Version 1, **provisional until the PS2 side (T-002) has reviewed it**. Claude owns changes.
+Version 1, reviewed by the PS2 side (T-002). Claude owns changes.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -25,6 +25,7 @@ lands in the cooker through a format change agreed here.
 - 2D: pixels on a 640x448 design canvas, origin top-left, +Y down. A PAL or other output
   mode scales or letterboxes this canvas; that is the platform's job.
 - Vertex and tint colours: 255 = 1.0. Texture alpha in cooked data: 128 = opaque (GS native).
+- Textures are sampled bilinear with repeat.
 - Triangles are counter-clockwise seen from the front. Version 1 draws both sides.
 - 3D aspect ratio is 4:3 regardless of framebuffer pixel dimensions.
 
@@ -55,8 +56,13 @@ from the directory it was booted from (`host:` under PCSX2). The editor generate
 project that compiles `runtime/common` and `runtime/ps2`; Codex supplies the `ps2.yaml`
 template once T-002 settles how PS2Build references sources.
 
-## Open questions for the PS2 side
+## PS2 targets agreed with T-002 (pending hardware validation)
 
-1. VU1 batch size and whether 16-byte float streams are the right input layout.
-2. Whether textures should be cooked swizzled or palettised for the first slice.
-3. Output mode defaults and depth format.
+- VU1 input is three 16-byte float streams (48 bytes per vertex), at most 72 vertices per
+  batch; normals are skipped for unlit drawing.
+- Textures: linear, power of two, PSMCT32, at most 512x512, GS alpha. The backend pads
+  sub-quadword transfers in staging.
+- Output: interlaced field mode, 640x448, two CT32 buffers plus a PSMZ16S depth buffer,
+  4:3 framing, PAL centred. That leaves 1296 KiB for textures before page overhead.
+- PS2Build writes objects outside `-o` for sources reached through several `..`, so an
+  export stages runtime sources beneath the build directory.

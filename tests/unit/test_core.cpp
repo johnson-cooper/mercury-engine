@@ -1,5 +1,6 @@
 // Project round trip, cooking, runtime loading and corrupt-input handling.
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -92,6 +93,23 @@ int main()
     threw = false;
     try { p2e::cook(project, bad); } catch (const std::exception&) { threw = true; }
     CHECK(threw);
+
+    // Non-finite floats and degenerate quaternions are rejected at load.
+    {
+        const auto* header = reinterpret_cast<const P2ePakHeader*>(data.data());
+        const auto* entry = reinterpret_cast<const P2ePakEntry*>(cooked.pak.data() + header->entry_offset);
+        const auto* sh = reinterpret_cast<const P2eSceneHeader*>(cooked.pak.data() + entry[0].offset);
+        const std::size_t entity = entry[0].offset + sh->entity_offset;
+        const std::uint32_t nan = 0x7FC00000u;
+        std::vector<std::uint8_t> copy = cooked.pak;
+        std::memcpy(copy.data() + entity + offsetof(P2eEntity, position), &nan, 4);
+        auto block = aligned(copy);
+        CHECK(p2e_pak_open(&pak, block.data(), copy.size()) == P2E_ERR_FORMAT);
+        copy = cooked.pak;
+        std::memset(copy.data() + entity + offsetof(P2eEntity, rotation), 0, 16);
+        block = aligned(copy);
+        CHECK(p2e_pak_open(&pak, block.data(), copy.size()) == P2E_ERR_FORMAT);
+    }
 
     // Math: a matrix times its inverse is the identity.
     P2eMat4 m, inv, id;

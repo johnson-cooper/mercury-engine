@@ -60,7 +60,7 @@ Bytes meshBlob(const std::vector<Vertex>& vertices)
     h.magic = P2E_MESH_MAGIC;
     h.version = P2E_FORMAT_VERSION;
     h.vertex_count = static_cast<std::uint32_t>(vertices.size());
-    h.batch_vertex_count = P2E_DEFAULT_BATCH_VERTICES;
+    h.batch_vertex_count = P2E_MAX_BATCH_VERTICES;
     for (int i = 0; i < 3; i++) h.bounds_center[i] = (lo[i] + hi[i]) * 0.5f;
     for (const auto& v : vertices) {
         float d = 0;
@@ -382,6 +382,12 @@ CookResult cook(const Project& project, const Scene& scene)
             spins.push_back(sp);
         }
     }
+    std::size_t textureBytes = 0;
+    for (std::size_t i = 0; i < blobs.size(); i++)
+        if (types[i] == P2E_ASSET_TEXTURE) textureBytes += reinterpret_cast<const P2eTextureHeader*>(blobs[i].data())->pixel_size;
+    if (textureBytes > P2E_GS_TEXTURE_BYTES)
+        result.warnings.push_back("Textures total " + std::to_string(textureBytes / 1024) + " KiB, more than the " +
+                                  std::to_string(P2E_GS_TEXTURE_BYTES / 1024) + " KiB of GS memory left beside the frame buffers.");
     if (!meshes.empty() && cameras.empty()) result.warnings.push_back("No camera: meshes will not be drawn.");
     std::stable_sort(sprites.begin(), sprites.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
     std::vector<P2eSprite> sortedSprites;
