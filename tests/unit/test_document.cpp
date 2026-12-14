@@ -44,6 +44,51 @@ static void gsBudget(const fs::path& dir)
     CHECK(r.textureBytes == 2 * 1024 * 1024 && r.blockers.size() == 1 && !r.pak.empty());
 }
 
+static void scenes(const fs::path& dir)
+{
+    p2e::createProject(dir, "Scenes");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    CHECK(d.scenePath == "scenes/main.p2scene");
+    d.add(p2e::NewEntity::Cube, 0);
+    const std::size_t mainCount = d.scene.entities.size();
+    d.save();
+
+    d.newScene("level", true);
+    CHECK(d.scenePath == "scenes/level.p2scene" && d.scene.entities.empty() && !d.dirty() && !d.canUndo());
+    d.add(p2e::NewEntity::Player, 0);
+    d.add(p2e::NewEntity::Tilemap, 0);
+    d.add(p2e::NewEntity::Collectible, 0);
+    d.add(p2e::NewEntity::Goal, 0);
+    d.add(p2e::NewEntity::Text, 0);
+    d.autosave(); // beside this scene, not the startup scene
+    CHECK(fs::exists(dir / "scenes" / "level.p2scene.autosave") && !fs::exists(dir / "scenes" / "main.p2scene.autosave"));
+    d.save();
+    CHECK(!d.hasAutosave());
+    const p2e::CookResult cooked = p2e::cook(d.project, d.scene, nullptr, d.scenePath);
+    CHECK(cooked.blockers.empty() && !cooked.pak.empty());
+
+    d.openScene("scenes/main.p2scene");
+    CHECK(d.scene.entities.size() == mainCount);
+    d.openScene("scenes/level.p2scene");
+    CHECK(d.scene.entities.size() == 5);
+    d.makeStartupScene();
+    p2e::Document again;
+    again.open(dir / "project.p2proj");
+    CHECK(again.scenePath == "scenes/level.p2scene" && again.scene.entities.size() == 5);
+
+    for (const char* bad : {"", "level", "../out", "a/b", "c:d", ".hidden"}) {
+        bool refused = false;
+        try {
+            d.newScene(bad, true);
+        } catch (const std::exception&) {
+            refused = true;
+        }
+        CHECK(refused);
+    }
+    CHECK(d.scenePath == "scenes/level.p2scene" && d.scene.entities.size() == 5);
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -89,6 +134,8 @@ int main()
 
     fs::remove_all(dir);
     gsBudget(dir);
+    fs::remove_all(dir);
+    scenes(dir);
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

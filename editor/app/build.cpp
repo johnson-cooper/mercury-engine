@@ -68,14 +68,14 @@ fs::path BuildManager::findPcsx2(const fs::path& saved)
     return fs::exists(instance) ? instance : fs::path();
 }
 
-void BuildManager::start(const Project& project, const Scene& scene, const fs::path& pcsx2, const Log& log)
+void BuildManager::start(const Project& project, const Scene& scene, const std::string& scenePath, const fs::path& pcsx2, const Log& log)
 {
     if (busy()) return;
     succeeded_ = false;
     pending_.clear();
     pcsx2_ = pcsx2;
 
-    const CookResult cooked = cook(project, scene);
+    const CookResult cooked = cook(project, scene, nullptr, scenePath);
     for (const auto& w : cooked.warnings) log("warning: " + w);
     for (const auto& b : cooked.blockers) log("error: " + b);
     if (!cooked.blockers.empty()) throw std::runtime_error("The scene exceeds PS2 limits; nothing was built.");

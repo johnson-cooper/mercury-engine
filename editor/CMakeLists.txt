@@ -47,6 +47,8 @@ add_executable(p2e_editor
   app/main.cpp
   app/build.cpp
   app/editor.cpp
+  app/inspector.cpp
+  app/play.cpp
   app/stb_write.cpp
   viewport/renderer.cpp
   viewport/viewport.cpp)

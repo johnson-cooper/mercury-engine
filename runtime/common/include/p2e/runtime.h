@@ -84,6 +84,7 @@ typedef struct P2eWorld {
     float time;            /* seconds since the scene started */
     float camera[2];       /* canvas position of the view's top-left, whole pixels */
     float view_size[2];    /* clip size for 2D drawing; the canvas unless an editor zooms out */
+    float screen_origin[2]; /* where screen-space items start; 0 unless an editor moves them */
     uint32_t previous_buttons;
     P2ePlayerState player;
     uint32_t collected, collectibles;

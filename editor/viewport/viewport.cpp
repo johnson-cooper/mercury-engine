@@ -1,4 +1,5 @@
-// Scene view (editor camera, gizmos, picking) and Game view (what the console shows).
+// Scene view (editor camera, gizmos, picking, tile painting) and Game view (what
+// the console shows).
 #include <algorithm>
 #include <cmath>
 
@@ -13,10 +14,11 @@ namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
 constexpr float kFov = 1.05f;
+constexpr float kCanvasW = P2E_CANVAS_WIDTH, kCanvasH = P2E_CANVAS_HEIGHT;
 
-template <class T> const T* sceneArray(const P2eWorld* w, std::uint32_t offset)
+template <class T> const T* sceneArray(const P2eWorld* w, int section)
 {
-    return reinterpret_cast<const T*>(reinterpret_cast<const std::uint8_t*>(w->scene) + offset);
+    return reinterpret_cast<const T*>(reinterpret_cast<const std::uint8_t*>(w->scene) + w->scene->section[section].offset);
 }
 
 int cookedIndex(const Editor& e, Id id)
@@ -26,21 +28,110 @@ int cookedIndex(const Editor& e, Id id)
     return it == ids.end() ? -1 : static_cast<int>(it - ids.begin());
 }
 
-// Entity under a point in the view; `canvas` is in 640x448 design pixels, `ndc` in -1..1.
-Id pick(const Editor& e, ImVec2 canvas, ImVec2 ndc)
+// Where the image of the current frame is, and which part of the canvas it shows.
+struct Frame {
+    ImVec2 origin, size;       // screen rectangle
+    float view[2] = {0, 0};    // canvas position at its top-left
+    float hud[2] = {0, 0};     // canvas position of the console screen's top-left
+    float zoom = 1;            // screen pixels per canvas pixel
+
+    // `screen` items ignore the camera: their position is relative to the console screen.
+    ImVec2 toScreen(float x, float y, bool screen = false) const
+    {
+        return {origin.x + (x + (screen ? hud[0] : 0) - view[0]) * zoom, origin.y + (y + (screen ? hud[1] : 0) - view[1]) * zoom};
+    }
+    ImVec2 toWorld(ImVec2 mouse) const { return {view[0] + (mouse.x - origin.x) / zoom, view[1] + (mouse.y - origin.y) / zoom}; }
+};
+
+// Canvas rectangle of a 2D entity, from the document and the cooked transforms.
+struct Box {
+    float lo[2], hi[2];
+    bool screen = false;
+    int layer = 0;
+};
+
+void position2D(const Editor& e, const Entity& entity, float out[2], float scale[2])
+{
+    const int index = e.preview.world() && e.preview.world()->scene_entry == 0 ? cookedIndex(e, entity.id) : -1;
+    if (index >= 0) {
+        const float* m = e.preview.world()->matrices[index].m;
+        out[0] = m[12];
+        out[1] = m[13];
+        scale[0] = std::sqrt(m[0] * m[0] + m[1] * m[1]);
+        scale[1] = std::sqrt(m[4] * m[4] + m[5] * m[5]);
+    } else {
+        const Transform2D t = entity.transform2d.value_or(Transform2D{});
+        out[0] = t.position[0];
+        out[1] = t.position[1];
+        scale[0] = std::fabs(t.scale[0]);
+        scale[1] = std::fabs(t.scale[1]);
+    }
+}
+
+bool box2D(const Editor& e, const Entity& entity, Box& box)
+{
+    if (!entity.is2D()) return false;
+    float p[2], scale[2];
+    position2D(e, entity, p, scale);
+    float half[2] = {8, 8};
+    if (entity.tilemap) {
+        const Tilemap& map = *entity.tilemap;
+        box = {{p[0], p[1]},
+               {p[0] + static_cast<float>(map.width * map.tileSize[0]), p[1] + static_cast<float>(map.height * map.tileSize[1])},
+               false,
+               map.layer};
+        return true;
+    }
+    if (entity.text) {
+        const Text& t = *entity.text;
+        box = {{p[0], p[1]},
+               {p[0] + t.size * static_cast<float>(std::max<std::size_t>(t.text.size(), 1)), p[1] + t.size},
+               !t.world,
+               t.layer};
+        return true;
+    }
+    if (entity.sprite) {
+        half[0] = entity.sprite->size[0] * scale[0] * 0.5f;
+        half[1] = entity.sprite->size[1] * scale[1] * 0.5f;
+    } else if (entity.trigger) {
+        half[0] = entity.trigger->halfSize[0];
+        half[1] = entity.trigger->halfSize[1];
+    } else if (entity.player) {
+        half[0] = entity.player->halfSize[0];
+        half[1] = entity.player->halfSize[1];
+    }
+    box = {{p[0] - half[0], p[1] - half[1]}, {p[0] + half[0], p[1] + half[1]},
+           entity.sprite && entity.sprite->screen, entity.sprite ? entity.sprite->layer : 1000};
+    return true;
+}
+
+// Topmost 2D entity under the mouse; tilemaps only where a tile is painted.
+Id pick2D(const Editor& e, const Frame& f, ImVec2 mouse)
+{
+    Id best = 0;
+    int layer = INT32_MIN;
+    for (const auto& entity : e.doc.scene.entities) {
+        Box box;
+        if (!entity.enabled || !box2D(e, entity, box) || box.layer < layer) continue;
+        const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
+        if (mouse.x < lo.x || mouse.y < lo.y || mouse.x >= hi.x || mouse.y >= hi.y) continue;
+        if (entity.tilemap) {
+            const ImVec2 w = f.toWorld(mouse);
+            const int x = static_cast<int>(std::floor((w.x - box.lo[0]) / static_cast<float>(entity.tilemap->tileSize[0])));
+            const int y = static_cast<int>(std::floor((w.y - box.lo[1]) / static_cast<float>(entity.tilemap->tileSize[1])));
+            if (x < 0 || y < 0 || x >= entity.tilemap->width || y >= entity.tilemap->height || !entity.tilemap->cell(x, y)) continue;
+        }
+        best = entity.id;
+        layer = box.layer;
+    }
+    return best;
+}
+
+Id pickMesh(const Editor& e, ImVec2 ndc)
 {
     const P2eWorld* w = e.preview.world();
     const auto& ids = e.preview.cooked().entities;
-    const auto* sprites = sceneArray<P2eSprite>(w, w->scene->sprite_offset);
-    for (std::uint32_t i = w->scene->sprite_count; i-- > 0;) { // topmost first
-        const P2eSprite& s = sprites[i];
-        if (!w->visible[s.entity]) continue;
-        const float c = std::cos(s.rotation), n = std::sin(s.rotation), dx = canvas.x - s.center[0], dy = canvas.y - s.center[1];
-        if (std::fabs(c * dx + n * dy) <= std::fabs(s.size[0]) * 0.5f && std::fabs(-n * dx + c * dy) <= std::fabs(s.size[1]) * 0.5f)
-            return ids[s.entity];
-    }
-    if (e.gameView) return 0;
-
+    if (w->scene_entry != 0) return 0;
     const P2eMat4 cam = e.camera.world();
     const float th = std::tan(kFov * 0.5f);
     const float local[3] = {ndc.x * th * 4.0f / 3.0f, ndc.y * th, -1.0f};
@@ -51,8 +142,8 @@ Id pick(const Editor& e, ImVec2 canvas, ImVec2 ndc)
     }
     Id best = 0;
     float nearest = INFINITY;
-    const auto* meshes = sceneArray<P2eMeshInstance>(w, w->scene->mesh_offset);
-    for (std::uint32_t i = 0; i < w->scene->mesh_count; i++) {
+    const auto* meshes = sceneArray<P2eMeshInstance>(w, P2E_SEC_MESH);
+    for (std::uint32_t i = 0; i < w->scene->section[P2E_SEC_MESH].count; i++) {
         const std::uint32_t entity = meshes[i].entity;
         P2eMat4 inverse;
         if (!w->visible[entity] || !p2e_mat4_inverse_affine(&inverse, &w->matrices[entity])) continue;
@@ -124,57 +215,297 @@ void orbit(Editor& e)
     if (io.MouseWheel != 0) c.distance = std::clamp(c.distance * std::pow(0.9f, io.MouseWheel), 0.5f, 100.0f);
 }
 
-} // namespace
-
-void drawViewport(Editor& e, float dt)
+void pan2D(Editor& e, const Frame& f)
 {
-    ImGui::Begin("Viewport");
+    const ImGuiIO& io = ImGui::GetIO();
+    FlatCamera& c = e.flat;
+    if (ImGui::IsMouseDragging(ImGuiMouseButton_Right, 0.0f) || ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f)) {
+        c.pan[0] -= io.MouseDelta.x / c.zoom;
+        c.pan[1] -= io.MouseDelta.y / c.zoom;
+    }
+    if (io.MouseWheel != 0) { // zoom about the cursor
+        const ImVec2 mouse = ImGui::GetMousePos(), at = f.toWorld(mouse);
+        c.zoom = std::clamp(c.zoom * std::pow(1.15f, io.MouseWheel), 0.2f, 8.0f);
+        c.pan[0] = at.x - (mouse.x - f.origin.x) / c.zoom;
+        c.pan[1] = at.y - (mouse.y - f.origin.y) / c.zoom;
+    }
+}
+
+// Paint, erase and rectangle fill on the selected tilemap. One stroke, one undo step.
+void paint(Editor& e, const Frame& f, ImDrawList* draw, bool hovered)
+{
+    Entity* entity = e.doc.scene.find(e.selected);
+    if (!entity || !entity->tilemap) return;
+    Tilemap& map = *entity->tilemap;
+    float p[2], scale[2];
+    position2D(e, *entity, p, scale);
+    const float tw = static_cast<float>(map.tileSize[0]), th = static_cast<float>(map.tileSize[1]);
+    const ImVec2 world = f.toWorld(ImGui::GetMousePos());
+    const int x = static_cast<int>(std::floor((world.x - p[0]) / tw)), y = static_cast<int>(std::floor((world.y - p[1]) / th));
+    const bool inside = x >= 0 && y >= 0 && x < map.width && y < map.height;
+
+    static int last[2], anchor[2];
+    static bool stroke = false;
+    if (hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        if (ImGui::GetIO().KeyAlt) { // eyedropper
+            if (inside && map.cell(x, y)) {
+                e.brush = map.cell(x, y);
+                e.tool = Tool::Paint;
+            }
+        } else {
+            stroke = true;
+            last[0] = anchor[0] = x;
+            last[1] = anchor[1] = y;
+        }
+    }
+    const std::uint16_t value = e.tool == Tool::Erase ? 0 : e.brush;
+    const auto set = [&](int cx, int cy) {
+        if (cx >= 0 && cy >= 0 && cx < map.width && cy < map.height && map.cell(cx, cy) != value) {
+            map.setCell(cx, cy, value);
+            e.doc.touch();
+        }
+    };
+    if (stroke && ImGui::IsMouseDown(ImGuiMouseButton_Left) && e.tool != Tool::Rect) {
+        // Fill the gap a fast mouse leaves between two frames.
+        const int steps = std::min(512, std::max({std::abs(x - last[0]), std::abs(y - last[1]), 1}));
+        for (int i = 0; i <= steps; i++)
+            set(last[0] + static_cast<int>(std::lround((x - last[0]) * static_cast<float>(i) / steps)),
+                last[1] + static_cast<int>(std::lround((y - last[1]) * static_cast<float>(i) / steps)));
+        last[0] = x;
+        last[1] = y;
+    }
+
+    int x0 = x, y0 = y, x1 = x, y1 = y;
+    if (stroke && e.tool == Tool::Rect) {
+        x0 = std::min(x, anchor[0]);
+        y0 = std::min(y, anchor[1]);
+        x1 = std::max(x, anchor[0]);
+        y1 = std::max(y, anchor[1]);
+    }
+    if (stroke && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
+        if (e.tool == Tool::Rect)
+            for (int cy = std::max(y0, 0); cy <= std::min(y1, map.height - 1); cy++)
+                for (int cx = std::max(x0, 0); cx <= std::min(x1, map.width - 1); cx++) set(cx, cy);
+        stroke = false;
+    }
+    if ((hovered && inside) || stroke)
+        draw->AddRect(f.toScreen(p[0] + x0 * tw, p[1] + y0 * th), f.toScreen(p[0] + (x1 + 1) * tw, p[1] + (y1 + 1) * th),
+                      e.tool == Tool::Erase ? IM_COL32(255, 110, 90, 255) : IM_COL32(255, 255, 255, 255), 0, 0, 2.0f);
+}
+
+void overlays(Editor& e, const Frame& f, ImDrawList* draw, const float camera[2])
+{
+    const P2eWorld* world = e.preview.world();
+    for (const auto& entity : e.doc.scene.entities) {
+        Box box;
+        if (!entity.enabled || !box2D(e, entity, box)) continue;
+        const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
+        float p[2], scale[2];
+        position2D(e, entity, p, scale);
+        if (entity.tilemap && e.showCollision) {
+            const Tilemap& map = *entity.tilemap;
+            const float tw = static_cast<float>(map.tileSize[0]), th = static_cast<float>(map.tileSize[1]);
+            const int x0 = std::max(0, static_cast<int>((f.view[0] - p[0]) / tw));
+            const int y0 = std::max(0, static_cast<int>((f.view[1] - p[1]) / th));
+            const int x1 = std::min(map.width - 1, static_cast<int>((f.view[0] + f.size.x / f.zoom - p[0]) / tw));
+            const int y1 = std::min(map.height - 1, static_cast<int>((f.view[1] + f.size.y / f.zoom - p[1]) / th));
+            for (int y = y0; y <= y1; y++) {
+                for (int x = x0; x <= x1; x++) {
+                    const std::uint16_t tile = map.cell(x, y);
+                    const std::uint8_t flags = tile && tile <= map.flags.size() ? map.flags[tile - 1] : 0;
+                    if (!flags) continue;
+                    const ImVec2 a = f.toScreen(p[0] + x * tw, p[1] + y * th), b = f.toScreen(p[0] + (x + 1) * tw, p[1] + (y + 1) * th);
+                    if (flags & P2E_TILE_SOLID) draw->AddRect(a, b, IM_COL32(255, 80, 80, 130));
+                    if (flags & P2E_TILE_PLATFORM) draw->AddLine(a, ImVec2(b.x, a.y), IM_COL32(255, 220, 60, 255), 2);
+                    if (flags & P2E_TILE_HAZARD) draw->AddRectFilled(a, b, IM_COL32(255, 40, 200, 80));
+                }
+            }
+        }
+        if (entity.trigger) {
+            const ImU32 colour = entity.trigger->kind == TriggerKind::Collect ? IM_COL32(120, 255, 120, 180)
+                                 : entity.trigger->kind == TriggerKind::Hazard ? IM_COL32(255, 90, 90, 200)
+                                                                               : IM_COL32(120, 170, 255, 220);
+            draw->AddRect(f.toScreen(p[0] - entity.trigger->halfSize[0], p[1] - entity.trigger->halfSize[1]),
+                          f.toScreen(p[0] + entity.trigger->halfSize[0], p[1] + entity.trigger->halfSize[1]), colour);
+        }
+        if (entity.player)
+            draw->AddRect(f.toScreen(p[0] - entity.player->halfSize[0], p[1] - entity.player->halfSize[1]),
+                          f.toScreen(p[0] + entity.player->halfSize[0], p[1] + entity.player->halfSize[1]), IM_COL32(80, 240, 255, 220));
+        if (entity.mover)
+            draw->AddLine(f.toScreen(p[0], p[1]), f.toScreen(p[0] + entity.mover->offset[0], p[1] + entity.mover->offset[1]),
+                          IM_COL32(255, 180, 60, 220), 2);
+        if (entity.id == e.selected) {
+            draw->AddRect(lo, hi, IM_COL32(255, 230, 60, 255), 0, 0, 2.0f);
+            if (entity.tilemap && e.tool != Tool::Select) {
+                const Tilemap& map = *entity.tilemap;
+                const ImU32 line = IM_COL32(255, 255, 255, 45);
+                for (int x = 1; x < map.width; x++)
+                    draw->AddLine(f.toScreen(box.lo[0] + x * map.tileSize[0], box.lo[1]),
+                                  f.toScreen(box.lo[0] + x * map.tileSize[0], box.hi[1]), line);
+                for (int y = 1; y < map.height; y++)
+                    draw->AddLine(f.toScreen(box.lo[0], box.lo[1] + y * map.tileSize[1]),
+                                  f.toScreen(box.hi[0], box.lo[1] + y * map.tileSize[1]), line);
+            }
+        }
+    }
+    // What the console shows when the scene starts, and the limits of its camera.
+    draw->AddRect(f.toScreen(camera[0], camera[1]), f.toScreen(camera[0] + kCanvasW, camera[1] + kCanvasH), IM_COL32(255, 255, 255, 170));
+    const float* bounds = world->scene->camera_bounds;
+    if (bounds[2] > bounds[0] && bounds[3] > bounds[1])
+        draw->AddRect(f.toScreen(bounds[0], bounds[1]), f.toScreen(bounds[2], bounds[3]), IM_COL32(255, 255, 255, 60));
+}
+
+void drag2D(Editor& e, Id dragging, float zoom)
+{
+    Entity* entity = e.doc.scene.find(dragging);
+    if (!entity || !entity->transform2d) return;
+    // Accumulate unsnapped, so Ctrl snapping can be toggled mid-drag.
+    static Id active = 0;
+    static float free[2];
+    if (active != dragging || ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        active = dragging;
+        free[0] = entity->transform2d->position[0];
+        free[1] = entity->transform2d->position[1];
+    }
+    if (!ImGui::IsMouseDragging(ImGuiMouseButton_Left)) return;
+    const ImVec2 delta = ImGui::GetIO().MouseDelta;
+    free[0] += delta.x / zoom;
+    free[1] += delta.y / zoom;
+    const float snap = ImGui::GetIO().KeyCtrl ? 16.0f : 1.0f;
+    entity->transform2d->position[0] = std::round(free[0] / snap) * snap;
+    entity->transform2d->position[1] = std::round(free[1] / snap) * snap;
+    e.doc.touch();
+}
+
+void step(Editor& e, float dt)
+{
+    P2eWorld* world = e.preview.mutableWorld();
+    if (!world) return;
+    // Same stepping rule as the console: fixed 1/60 s, at most 4 catch-up steps.
+    constexpr float kStep = 1.0f / 60.0f;
+    e.accumulator = std::min(e.accumulator + dt, kStep * 4);
+    const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput);
+    while (e.accumulator >= kStep) {
+        p2e_world_update(world, kStep, &input);
+        e.accumulator -= kStep;
+    }
+    e.play.update(*world);
+    if (world->next_scene != P2E_NONE) {
+        if (e.preview.load(world->next_scene)) e.play.scene(*e.preview.world());
+        else e.log("The next scene could not be loaded.");
+    }
+}
+
+void toolbar(Editor& e)
+{
     if (ImGui::RadioButton("Scene", !e.gameView)) e.gameView = false;
     ImGui::SameLine();
     if (ImGui::RadioButton("Game", e.gameView)) e.gameView = true;
     ImGui::SameLine();
-    ImGui::Checkbox("640x448", &e.nativeResolution);
-    if (!e.gameView) {
+    if (e.gameView) {
+        ImGui::Checkbox("640x448", &e.nativeResolution);
+        if (e.playing) {
+            ImGui::SameLine();
+            ImGui::TextDisabled("Arrows/WASD move, Space jumps, Esc stops");
+        }
+        return;
+    }
+    ImGui::Checkbox("2D", &e.view2D);
+    if (e.view2D) {
+        const Entity* selected = e.doc.scene.find(e.selected);
+        ImGui::SameLine();
+        ImGui::Checkbox("Collision", &e.showCollision);
+        ImGui::SameLine();
+        if (ImGui::Button("Frame")) e.flat.fit = true;
+        if (selected && selected->tilemap) {
+            static const char* const tools[] = {"Select (V)", "Paint (B)", "Erase (E)", "Fill rect (R)"};
+            for (int i = 0; i < 4; i++) {
+                ImGui::SameLine();
+                if (ImGui::RadioButton(tools[i], static_cast<int>(e.tool) == i)) e.tool = static_cast<Tool>(i);
+            }
+        }
+    } else {
         static const char* const tools[] = {"Move (W)", "Rotate (E)", "Scale (R)"};
         for (int i = 0; i < 3; i++) {
             ImGui::SameLine();
             if (ImGui::RadioButton(tools[i], e.gizmo == i)) e.gizmo = i;
         }
     }
+}
 
-    if (e.playing && e.preview.mutableWorld()) {
-        // Same stepping rule as the console: fixed 1/60 s, at most 4 catch-up steps.
-        constexpr float step = 1.0f / 60.0f;
-        e.accumulator = std::min(e.accumulator + dt, step * 4);
-        const P2eInput input{};
-        while (e.accumulator >= step) {
-            p2e_world_update(e.preview.mutableWorld(), step, &input);
-            e.accumulator -= step;
-        }
-    }
+} // namespace
+
+void drawViewport(Editor& e, float dt)
+{
+    ImGui::Begin("Viewport");
+    toolbar(e);
+    if (e.playing) step(e, dt);
 
     const ImVec2 available = ImGui::GetContentRegionAvail();
+    const bool flat = !e.gameView && e.view2D;
     ImVec2 size(available.x, available.x * 0.75f); // 4:3, as on a television
     if (size.y > available.y) size = ImVec2(available.y / 0.75f, available.y);
-    if (size.x < 32 || !e.preview.world()) {
+    if (flat) size = available; // the 2D editor uses the whole panel
+    if (size.x < 32 || size.y < 32 || !e.preview.world()) {
         if (!e.preview.world()) ImGui::TextWrapped("The scene cannot be cooked. See the console.");
         ImGui::End();
         return;
     }
+    P2eWorld* world = e.preview.mutableWorld();
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     const ImVec2 origin(cursor.x + (available.x - size.x) * 0.5f, cursor.y);
+    const float camera[2] = {world->camera[0], world->camera[1]};
+
+    Frame frame;
+    frame.origin = origin;
+    frame.size = size;
+    if (flat) {
+        if (e.flat.fit) {
+            e.flat.zoom = std::clamp(std::min(size.x / (kCanvasW + 96), size.y / (kCanvasH + 96)), 0.2f, 8.0f);
+            e.flat.pan[0] = camera[0] - (size.x / e.flat.zoom - kCanvasW) * 0.5f;
+            e.flat.pan[1] = camera[1] - (size.y / e.flat.zoom - kCanvasH) * 0.5f;
+            // Keep framing until the panel's size settles (docking takes a few frames).
+            static ImVec2 previous;
+            e.flat.fit = previous.x != size.x || previous.y != size.y;
+            previous = size;
+        }
+        frame.zoom = e.flat.zoom;
+        frame.view[0] = std::floor(e.flat.pan[0]);
+        frame.view[1] = std::floor(e.flat.pan[1]);
+        frame.hud[0] = camera[0]; // the HUD is shown inside the camera frame
+        frame.hud[1] = camera[1];
+    } else {
+        frame.zoom = size.x / kCanvasW;
+        frame.view[0] = frame.hud[0] = camera[0];
+        frame.view[1] = frame.hud[1] = camera[1];
+    }
 
     GlRenderer::View view{};
-    if (!e.gameView) {
+    const bool orbiting = !e.gameView && !e.view2D;
+    if (orbiting) {
         const P2eMat4 cam = e.camera.world();
         p2e_mat4_inverse_affine(&view.view, &cam);
         view.projection = GlRenderer::perspective(kFov, 4.0f / 3.0f, 0.1f, 500.0f);
     }
     const ImVec2 scale = ImGui::GetIO().DisplayFramebufferScale;
-    const int w = e.nativeResolution ? 640 : static_cast<int>(size.x * scale.x);
-    const int h = e.nativeResolution ? 448 : static_cast<int>(size.y * scale.y);
+    const bool native = e.gameView && e.nativeResolution;
+    const int w = native ? 640 : static_cast<int>(size.x * scale.x);
+    const int h = native ? 448 : static_cast<int>(size.y * scale.y);
+    if (flat) { // borrow the runtime's camera for the editor view
+        world->camera[0] = frame.view[0];
+        world->camera[1] = frame.view[1];
+        world->view_size[0] = size.x / frame.zoom;
+        world->view_size[1] = size.y / frame.zoom;
+        world->screen_origin[0] = frame.hud[0] - frame.view[0];
+        world->screen_origin[1] = frame.hud[1] - frame.view[1];
+    }
     e.renderer.prepare(*e.preview.pak());
-    const unsigned texture = e.renderer.render(e.preview.world(), w, h, e.gameView ? nullptr : &view);
+    const unsigned texture = e.renderer.render(world, w, h, orbiting ? &view : nullptr);
+    world->camera[0] = camera[0];
+    world->camera[1] = camera[1];
+    world->view_size[0] = kCanvasW;
+    world->view_size[1] = kCanvasH;
+    world->screen_origin[0] = world->screen_origin[1] = 0;
 
     ImGui::SetCursorScreenPos(origin);
     ImGui::Image(static_cast<ImTextureID>(texture), size, ImVec2(0, 1), ImVec2(1, 0));
@@ -183,39 +514,45 @@ void drawViewport(Editor& e, float dt)
     ImGui::InvisibleButton("canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
     const bool hovered = ImGui::IsItemHovered();
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
 
     bool gizmoBusy = false;
-    const int index = cookedIndex(e, e.selected);
+    const int index = world->scene_entry == 0 ? cookedIndex(e, e.selected) : -1;
     const Entity* selected = e.doc.scene.find(e.selected);
-    if (!e.gameView && !e.playing && index >= 0 && selected && selected->transform3d) {
+    if (orbiting && !e.playing && index >= 0 && selected && selected->transform3d) {
         ImGuizmo::SetOrthographic(false);
         ImGuizmo::SetDrawlist();
         ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
-        P2eMat4 model = e.preview.world()->matrices[index];
+        P2eMat4 model = world->matrices[index];
         const ImGuizmo::OPERATION op = e.gizmo == 0 ? ImGuizmo::TRANSLATE : e.gizmo == 1 ? ImGuizmo::ROTATE : ImGuizmo::SCALE;
         if (ImGuizmo::Manipulate(view.view.m, view.projection.m, op, ImGuizmo::LOCAL, model.m)) applyGizmo(e, model, index);
         gizmoBusy = ImGuizmo::IsUsing() || ImGuizmo::IsOver();
     }
+    if (flat && !e.playing) overlays(e, frame, draw, camera);
 
-    const ImVec2 mouse = ImGui::GetMousePos();
-    const ImVec2 canvas((mouse.x - origin.x) / size.x * 640.0f, (mouse.y - origin.y) / size.y * 448.0f);
+    const bool painting = flat && !e.playing && e.tool != Tool::Select && selected && selected->tilemap;
     static Id dragging = 0;
-    if (hovered && !gizmoBusy && ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
-        const ImVec2 ndc(canvas.x / 320.0f - 1.0f, 1.0f - canvas.y / 224.0f);
-        e.selected = pick(e, canvas, ndc);
-        const Entity* hit = e.doc.scene.find(e.selected);
-        dragging = hit && hit->sprite && hit->transform2d && !hit->parent && !e.playing ? e.selected : 0;
-    }
-    if (dragging && ImGui::IsMouseDragging(ImGuiMouseButton_Left)) {
-        if (Entity* entity = e.doc.scene.find(dragging)) {
-            const ImVec2 delta = ImGui::GetIO().MouseDelta;
-            entity->transform2d->position[0] += delta.x / size.x * 640.0f;
-            entity->transform2d->position[1] += delta.y / size.y * 448.0f;
-            e.doc.touch();
+    if (painting) {
+        paint(e, frame, draw, hovered);
+        dragging = 0;
+    } else if (hovered && !gizmoBusy && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !e.playing) {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        Id hit = orbiting ? 0 : pick2D(e, frame, mouse);
+        if (orbiting) {
+            const ImVec2 ndc((mouse.x - origin.x) / size.x * 2 - 1, 1 - (mouse.y - origin.y) / size.y * 2);
+            hit = pickMesh(e, ndc);
         }
+        e.selected = hit;
+        const Entity* entity = e.doc.scene.find(hit);
+        // A tilemap only moves once it is already selected, not on the first click.
+        dragging = !orbiting && entity && entity->transform2d && (!entity->tilemap || entity == selected) ? hit : 0;
     }
+    if (dragging) drag2D(e, dragging, frame.zoom);
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragging = 0;
-    if (hovered && !e.gameView) orbit(e);
+    draw->PopClipRect();
+    if (hovered && orbiting) orbit(e);
+    if (hovered && flat) pan2D(e, frame);
     ImGui::End();
 }
 

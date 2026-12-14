@@ -1,5 +1,10 @@
-// p2e_editor [project.p2proj] [--screenshot out.png [--game] [--select name]]
+// p2e_editor [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]]
 // p2e_editor project.p2proj --build      build and run once, then exit
+// UI checks without touching the real mouse, combined with --screenshot:
+//   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
+#include <array>
+#include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <string>
 #include <vector>
@@ -29,17 +34,47 @@ static bool saveScreenshot(SDL_Window* window, const char* file)
     return stbi_write_png(file, w, h, 3, pixels.data(), w * 3) != 0;
 }
 
+// Feeds scripted left-button drags to the UI, one after another from frame 8.
+// Returns the frame at which the last one has been released.
+static int dragEvents(const std::vector<std::array<float, 4>>& drags, int frame)
+{
+    constexpr int first = 8, length = 14, held = 10;
+    const int at = frame - first;
+    if (at >= 0 && at / length < static_cast<int>(drags.size())) {
+        const auto& d = drags[static_cast<std::size_t>(at / length)];
+        const int step = at % length;
+        const float t = step < 2 ? 0.0f : step > held ? 1.0f : static_cast<float>(step - 2) / (held - 2);
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(d[0] + (d[2] - d[0]) * t, d[1] + (d[3] - d[1]) * t);
+        if (step == 1) io.AddMouseButtonEvent(0, true);
+        if (step == held + 1) io.AddMouseButtonEvent(0, false);
+    }
+    return first + length * static_cast<int>(drags.size());
+}
+
 int main(int argc, char** argv)
 {
     const char* projectArg = nullptr;
     const char* screenshot = nullptr;
     const char* select = nullptr;
-    bool game = false, buildOnce = false;
+    bool game = false, play = false, buildOnce = false, saveAfter = false;
+    const char* tool = nullptr;
+    int brush = 0, undo = 0;
+    std::vector<std::array<float, 4>> drags;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
         else if (!std::strcmp(argv[i], "--select") && i + 1 < argc) select = argv[++i];
         else if (!std::strcmp(argv[i], "--game")) game = true;
+        else if (!std::strcmp(argv[i], "--play")) play = true;
         else if (!std::strcmp(argv[i], "--build")) buildOnce = true;
+        else if (!std::strcmp(argv[i], "--save")) saveAfter = true;
+        else if (!std::strcmp(argv[i], "--tool") && i + 1 < argc) tool = argv[++i];
+        else if (!std::strcmp(argv[i], "--brush") && i + 1 < argc) brush = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--undo") && i + 1 < argc) undo = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--drag") && i + 1 < argc) {
+            std::array<float, 4> d{};
+            if (std::sscanf(argv[++i], "%f,%f,%f,%f", &d[0], &d[1], &d[2], &d[3]) == 4) drags.push_back(d);
+        }
         else projectArg = argv[i];
     }
 
@@ -47,6 +82,9 @@ int main(int argc, char** argv)
         SDL_Log("SDL_Init: %s", SDL_GetError());
         return 1;
     }
+    // Play mode works without them, so failure is not fatal.
+    if (!SDL_InitSubSystem(SDL_INIT_AUDIO)) SDL_Log("no audio: %s", SDL_GetError());
+    if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) SDL_Log("no gamepad support: %s", SDL_GetError());
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 3);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
@@ -97,11 +135,18 @@ int main(int argc, char** argv)
         for (const auto& e : editor.doc.scene.entities)
             if (e.name == select) editor.selected = e.id;
     if (screenshot || buildOnce) editor.askRecover = false;
+    if (tool)
+        editor.tool = !std::strcmp(tool, "paint") ? p2e::Tool::Paint
+                      : !std::strcmp(tool, "erase") ? p2e::Tool::Erase
+                      : !std::strcmp(tool, "rect")  ? p2e::Tool::Rect
+                                                    : p2e::Tool::Select;
+    if (brush > 0) editor.brush = static_cast<std::uint16_t>(brush);
     if (buildOnce) {
         if (!editor.open) return 1;
         const auto report = [](const std::string& line) { editor.log(line); };
         try {
-            editor.build.start(editor.doc.project, editor.doc.scene, p2e::BuildManager::findPcsx2(editor.pcsx2Setting()), report);
+            editor.build.start(editor.doc.project, editor.doc.scene, editor.doc.scenePath,
+                               p2e::BuildManager::findPcsx2(editor.pcsx2Setting()), report);
         } catch (const std::exception& error) {
             editor.log(error.what());
             return 1;
@@ -110,7 +155,7 @@ int main(int argc, char** argv)
 
     Uint64 last = SDL_GetTicksNS();
     float sinceAutosave = 0;
-    int frames = 0, exitCode = 0;
+    int frames = 0, exitCode = 0, gesturesDone = 0;
     while (!editor.quit) {
         SDL_Event event;
         while (SDL_PollEvent(&event)) {
@@ -135,9 +180,11 @@ int main(int argc, char** argv)
 
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL3_NewFrame();
+        if (screenshot) gesturesDone = dragEvents(drags, frames);
         ImGui::NewFrame();
         ImGuizmo::BeginFrame();
         editor.frame(dt);
+        if (play && frames == 1) editor.setPlaying(true);
         ImGui::Render();
 
         int w = 0, h = 0;
@@ -150,7 +197,14 @@ int main(int argc, char** argv)
             exitCode = editor.build.succeeded() ? 0 : 1;
             editor.quit = true;
         }
-        if (screenshot && ++frames == 12) {
+        ++frames;
+        if (screenshot && !drags.empty() && frames == gesturesDone + 1) {
+            editor.doc.commit();
+            for (int i = 0; i < undo; i++) editor.doc.undo();
+            if (saveAfter) editor.save();
+        }
+        const int captureAt = std::max(play ? 60 : 12, drags.empty() ? 0 : gesturesDone + 4);
+        if (screenshot && frames == captureAt) {
             exitCode = editor.open && editor.preview.world() && saveScreenshot(window, screenshot) ? 0 : 1;
             editor.quit = true;
         }
@@ -158,6 +212,7 @@ int main(int argc, char** argv)
     }
 
     editor.build.shutdown();
+    editor.play.shutdown();
     editor.renderer.shutdown();
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplSDL3_Shutdown();

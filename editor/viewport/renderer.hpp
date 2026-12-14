@@ -29,6 +29,12 @@ public:
 
     // The projection the last render used (for gizmos and picking).
     const View& lastView() const { return last_; }
+    // GL texture of an uploaded asset (0 if not uploaded), for palettes.
+    unsigned assetTexture(std::uint64_t id) const
+    {
+        const auto it = textures_.find(id);
+        return it == textures_.end() ? 0 : it->second;
+    }
     static P2eMat4 perspective(float fovY, float aspect, float nearZ, float farZ);
 
 private:

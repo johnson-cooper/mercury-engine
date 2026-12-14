@@ -17,7 +17,7 @@ public:
     using Log = std::function<void(const std::string&)>;
 
     // Throws if the scene does not cook or files cannot be staged.
-    void start(const Project& project, const Scene& scene, const std::filesystem::path& pcsx2, const Log& log);
+    void start(const Project& project, const Scene& scene, const std::string& scenePath, const std::filesystem::path& pcsx2, const Log& log);
     void poll(const Log& log);
     void cancel(const Log& log);
     void shutdown(); // stops a running build; leaves the emulator alone

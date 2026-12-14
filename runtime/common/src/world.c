@@ -423,6 +423,9 @@ static void draw_sprite_item(const P2eWorld *w, Batch *b, const P2eSprite *s)
     if (!(s->flags & P2E_SCREEN_SPACE)) {
         cx -= w->camera[0];
         cy -= w->camera[1];
+    } else {
+        cx += w->screen_origin[0];
+        cy += w->screen_origin[1];
     }
     width = s->size[0] * sqrtf(m[0] * m[0] + m[1] * m[1]);
     height = s->size[1] * sqrtf(m[4] * m[4] + m[5] * m[5]);
@@ -514,6 +517,9 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     if (!(t->flags & P2E_SCREEN_SPACE)) {
         x -= w->camera[0];
         y -= w->camera[1];
+    } else {
+        x += w->screen_origin[0];
+        y += w->screen_origin[1];
     }
     x = floorf(x + 0.5f);
     y = floorf(y + 0.5f);

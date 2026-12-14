@@ -43,7 +43,7 @@ void showDialog(Editor& e, DialogKind kind)
     } else if (kind == DialogKind::Pcsx2) {
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
     } else {
-        static const SDL_DialogFileFilter filters[] = {{"Images and meshes", "png;bmp;tga;jpg;jpeg;obj"}};
+        static const SDL_DialogFileFilter filters[] = {{"Images, meshes and sounds", "png;bmp;tga;jpg;jpeg;obj;wav"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
     }
 }
@@ -63,6 +63,10 @@ void duplicateSelected(Editor& e)
 void shortcuts(Editor& e)
 {
     if (!e.open || ImGui::GetIO().WantTextInput) return;
+    if (e.playing) { // the keyboard is the pad
+        if (ImGui::IsKeyPressed(ImGuiKey_Escape)) e.setPlaying(false);
+        return;
+    }
     const auto pressed = [](ImGuiKeyChord chord) { return ImGui::IsKeyChordPressed(chord); };
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_S)) e.save();
     if (pressed(ImGuiKey_F5)) e.buildAndRun();
@@ -70,17 +74,58 @@ void shortcuts(Editor& e)
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_Y) || pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)) e.doc.redo();
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicateSelected(e);
     if (pressed(ImGuiKey_Delete)) deleteSelected(e);
-    if (pressed(ImGuiKey_W)) e.gizmo = 0;
-    if (pressed(ImGuiKey_E)) e.gizmo = 1;
-    if (pressed(ImGuiKey_R)) e.gizmo = 2;
+    if (e.view2D) {
+        if (pressed(ImGuiKey_V)) e.tool = Tool::Select;
+        if (pressed(ImGuiKey_B)) e.tool = Tool::Paint;
+        if (pressed(ImGuiKey_E)) e.tool = Tool::Erase;
+        if (pressed(ImGuiKey_R)) e.tool = Tool::Rect;
+    } else {
+        if (pressed(ImGuiKey_W)) e.gizmo = 0;
+        if (pressed(ImGuiKey_E)) e.gizmo = 1;
+        if (pressed(ImGuiKey_R)) e.gizmo = 2;
+    }
 }
 
 void addMenu(Editor& e, Id parent)
 {
-    if (ImGui::MenuItem("Empty")) e.selected = e.doc.add(NewEntity::Empty, parent);
-    if (ImGui::MenuItem("Cube")) e.selected = e.doc.add(NewEntity::Cube, parent);
-    if (ImGui::MenuItem("Sprite")) e.selected = e.doc.add(NewEntity::Sprite, parent);
-    if (ImGui::MenuItem("Camera")) e.selected = e.doc.add(NewEntity::Camera, parent);
+    struct Item { const char* name; NewEntity kind; };
+    static constexpr Item items[] = {
+        {"Empty", NewEntity::Empty},       {"Cube", NewEntity::Cube},          {"Camera", NewEntity::Camera},
+        {"Sprite", NewEntity::Sprite},     {"Tilemap", NewEntity::Tilemap},    {"Player", NewEntity::Player},
+        {"Collectible", NewEntity::Collectible}, {"Hazard", NewEntity::Hazard}, {"Level exit", NewEntity::Goal},
+        {"Text", NewEntity::Text},
+    };
+    for (const auto& item : items) {
+        if (item.kind == NewEntity::Sprite) ImGui::SeparatorText("2D");
+        if (ImGui::MenuItem(item.name)) e.addEntity(item.kind, parent);
+    }
+}
+
+void sceneMenu(Editor& e, bool& askName, bool& twoD)
+{
+    if (ImGui::BeginMenu("Add")) {
+        addMenu(e, 0);
+        ImGui::EndMenu();
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("New 2D scene...")) askName = twoD = true;
+    if (ImGui::MenuItem("New 3D scene...")) {
+        askName = true;
+        twoD = false;
+    }
+    if (ImGui::BeginMenu("Open scene")) {
+        for (const auto& path : e.doc.project.sceneFiles())
+            if (ImGui::MenuItem(path.c_str(), nullptr, path == e.doc.scenePath))
+                e.guarded([&e, path] { e.openScene(path); });
+        ImGui::EndMenu();
+    }
+    if (ImGui::MenuItem("Make this the startup scene", nullptr, false, e.doc.scenePath != e.doc.project.startupScene)) {
+        try {
+            e.doc.makeStartupScene();
+        } catch (const std::exception& error) {
+            e.log(error.what());
+        }
+    }
 }
 
 void menuBar(Editor& e)
@@ -105,8 +150,10 @@ void menuBar(Editor& e)
         if (ImGui::MenuItem("Delete", "Del", false, e.selected != 0)) deleteSelected(e);
         ImGui::EndMenu();
     }
+    bool askName = false;
+    static bool twoD = true;
     if (ImGui::BeginMenu("Scene", e.open)) {
-        addMenu(e, 0);
+        sceneMenu(e, askName, twoD);
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Build", e.open)) {
@@ -124,20 +171,35 @@ void menuBar(Editor& e)
     }
     if (e.open) {
         ImGui::Separator();
-        if (ImGui::MenuItem(e.playing ? "Stop" : "Play")) {
-            e.playing = !e.playing;
-            e.accumulator = 0;
-            if (!e.playing) e.cookedRevision = 0; // rebuild to the authored state
-            else e.gameView = true;
-        }
+        if (ImGui::MenuItem(e.playing ? "Stop" : "Play")) e.setPlaying(!e.playing);
         ImGui::BeginDisabled(e.build.busy());
         if (ImGui::MenuItem(e.build.busy() ? "Building..." : "Build and Run")) e.buildAndRun();
         ImGui::EndDisabled();
         ImGui::Separator();
-        ImGui::TextUnformatted(e.doc.project.name.c_str());
+        ImGui::Text("%s - %s", e.doc.project.name.c_str(), e.doc.scenePath.c_str());
         if (e.doc.dirty()) ImGui::TextUnformatted("(unsaved)");
     }
     ImGui::EndMainMenuBar();
+
+    static std::string sceneName;
+    if (askName) {
+        sceneName.clear();
+        ImGui::OpenPopup("New scene");
+    }
+    if (ImGui::BeginPopupModal("New scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::InputText("Name", &sceneName);
+        ImGui::BeginDisabled(sceneName.empty());
+        if (ImGui::Button("Create")) {
+            const std::string name = sceneName;
+            const bool flat = twoD;
+            e.guarded([&e, name, flat] { e.newScene(name, flat); });
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
 }
 
 void projectManager(Editor& e)
@@ -163,8 +225,12 @@ void projectManager(Editor& e)
             }
         }
     }
+    static int kind = 1;
+    ImGui::RadioButton("2D platformer (sample game)", &kind, 1);
+    ImGui::SameLine();
+    ImGui::RadioButton("Empty 3D scene", &kind, 0);
     ImGui::BeginDisabled(name.empty() || folder.empty());
-    if (ImGui::Button("Create")) e.newProject(fromUtf8(folder), name);
+    if (ImGui::Button("Create")) e.newProject(fromUtf8(folder), name, kind == 1);
     ImGui::EndDisabled();
     ImGui::SeparatorText("Open");
     if (ImGui::Button("Open project file...")) showDialog(e, DialogKind::OpenProject);
@@ -276,127 +342,6 @@ void hierarchy(Editor& e)
     ImGui::End();
 }
 
-bool assetCombo(Editor& e, const char* label, AssetType type, Id& value)
-{
-    const Asset* current = e.doc.project.findAsset(value);
-    const std::string preview = current ? current->name : value ? "Missing: " + idToString(value) : "None";
-    bool changed = false;
-    if (ImGui::BeginCombo(label, preview.c_str())) {
-        if (type == AssetType::Texture && ImGui::Selectable("None", value == 0)) {
-            value = 0;
-            changed = true;
-        }
-        for (const auto& a : e.doc.project.assets) {
-            if (a.type != type) continue;
-            ImGui::PushID(static_cast<int>(a.id));
-            if (ImGui::Selectable(a.name.c_str(), a.id == value)) {
-                value = a.id;
-                changed = true;
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndCombo();
-    }
-    return changed;
-}
-
-bool colorEdit(const char* label, Color& color)
-{
-    float f[4];
-    for (int i = 0; i < 4; i++) f[i] = color[i] / 255.0f;
-    if (!ImGui::ColorEdit4(label, f, ImGuiColorEditFlags_Uint8)) return false;
-    for (int i = 0; i < 4; i++) color[i] = static_cast<std::uint8_t>(f[i] * 255.0f + 0.5f);
-    return true;
-}
-
-// Header with a remove button; returns false once removed.
-template <class T> bool component(Editor& e, const char* title, std::optional<T>& value)
-{
-    if (!value) return false;
-    ImGui::PushID(title);
-    bool keep = true;
-    const bool isOpen = ImGui::CollapsingHeader(title, &keep, ImGuiTreeNodeFlags_DefaultOpen);
-    ImGui::PopID();
-    if (!keep) {
-        value.reset();
-        e.doc.touch();
-        return false;
-    }
-    return isOpen;
-}
-
-void inspector(Editor& e)
-{
-    ImGui::Begin("Inspector");
-    Entity* entity = e.doc.scene.find(e.selected);
-    bool changed = false;
-    if (!entity) {
-        ImGui::SeparatorText("Scene");
-        changed |= ImGui::InputText("Name", &e.doc.scene.name);
-        changed |= colorEdit("Clear color", e.doc.scene.clearColor);
-        if (changed) e.doc.touch();
-        ImGui::End();
-        return;
-    }
-    ImGui::PushItemWidth(-ImGui::GetFontSize() * 7);
-    changed |= ImGui::InputText("Name", &entity->name);
-    changed |= ImGui::Checkbox("Enabled", &entity->enabled);
-
-    if (component(e, "Transform3D", entity->transform3d)) {
-        Transform3D& t = *entity->transform3d;
-        changed |= ImGui::DragFloat3("Position", t.position.data(), 0.05f);
-        changed |= ImGui::DragFloat3("Rotation", t.rotation.data(), 1.0f);
-        changed |= ImGui::DragFloat3("Scale", t.scale.data(), 0.02f);
-    }
-    if (component(e, "Transform2D", entity->transform2d)) {
-        Transform2D& t = *entity->transform2d;
-        changed |= ImGui::DragFloat2("Position##2d", t.position.data(), 1.0f);
-        changed |= ImGui::DragFloat("Rotation##2d", &t.rotation, 1.0f);
-        changed |= ImGui::DragFloat2("Scale##2d", t.scale.data(), 0.02f);
-    }
-    if (component(e, "Camera", entity->camera)) {
-        Camera& c = *entity->camera;
-        changed |= ImGui::SliderFloat("Field of view", &c.fovY, 20, 120, "%.0f deg", ImGuiSliderFlags_AlwaysClamp);
-        changed |= ImGui::DragFloat("Near", &c.nearZ, 0.01f, 0.01f, 10, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        changed |= ImGui::DragFloat("Far", &c.farZ, 1, 11, 10000, "%.0f", ImGuiSliderFlags_AlwaysClamp);
-    }
-    if (component(e, "MeshRenderer", entity->mesh)) {
-        MeshRenderer& m = *entity->mesh;
-        changed |= assetCombo(e, "Mesh", AssetType::Mesh, m.mesh);
-        changed |= assetCombo(e, "Texture##mesh", AssetType::Texture, m.texture);
-        changed |= colorEdit("Tint##mesh", m.color);
-    }
-    if (component(e, "SpriteRenderer", entity->sprite)) {
-        SpriteRenderer& s = *entity->sprite;
-        changed |= assetCombo(e, "Texture##sprite", AssetType::Texture, s.texture);
-        changed |= ImGui::DragFloat2("Size (px)", s.size.data(), 1.0f, 1.0f, 2048.0f);
-        changed |= colorEdit("Tint##sprite", s.color);
-        changed |= ImGui::DragInt("Layer", &s.layer);
-    }
-    if (component(e, "Spin", entity->spin)) changed |= ImGui::DragFloat3("Degrees/s", entity->spin->degreesPerSecond.data(), 1.0f);
-    ImGui::PopItemWidth();
-
-    ImGui::Separator();
-    if (ImGui::Button("Add component")) ImGui::OpenPopup("component");
-    if (ImGui::BeginPopup("component")) {
-        const auto item = [&](const char* name, auto& slot) {
-            if (ImGui::MenuItem(name, nullptr, false, !slot)) {
-                slot.emplace();
-                changed = true;
-            }
-        };
-        item("Transform3D", entity->transform3d);
-        item("Transform2D", entity->transform2d);
-        item("Camera", entity->camera);
-        item("MeshRenderer", entity->mesh);
-        item("SpriteRenderer", entity->sprite);
-        item("Spin", entity->spin);
-        ImGui::EndPopup();
-    }
-    if (changed) e.doc.touch();
-    ImGui::End();
-}
-
 void assets(Editor& e)
 {
     ImGui::Begin("Assets");
@@ -407,6 +352,7 @@ void assets(Editor& e)
         e.doc.project.scanAssets();
         e.cache.clear();
         e.renderer.clearCache();
+        e.play.reset();
         e.doc.bumpRevision();
     }
     ImGui::SameLine();
@@ -427,12 +373,14 @@ void assets(Editor& e)
                 if (entity && a.type == AssetType::Mesh && entity->mesh) entity->mesh->mesh = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->mesh) entity->mesh->texture = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->sprite) entity->sprite->texture = a.id;
+                else if (entity && a.type == AssetType::Texture && entity->tilemap) entity->tilemap->tileset = a.id;
+                else if (!entity && a.type == AssetType::Sound) e.doc.scene.music = a.id;
                 else e.log("Select an entity that can use this asset, then double-click it.");
                 e.doc.touch();
             }
             ImGui::PopID();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(a.type == AssetType::Mesh ? "Mesh" : "Texture");
+            ImGui::TextUnformatted(a.type == AssetType::Mesh ? "Mesh" : a.type == AssetType::Sound ? "Sound" : "Texture");
         }
         ImGui::EndTable();
     }
@@ -483,16 +431,18 @@ void budget(Editor& e)
     };
     ImGui::SeparatorText("GS memory (4 MiB, 640x448 CT32 double buffer, Z16S)");
     bar("Frame and depth buffers", 2800.0 * 1024, 4096.0 * 1024);
-    bar("Scene textures, if all resident", static_cast<double>(textures), static_cast<double>(P2E_GS_TEXTURE_BYTES));
+    bar("Textures of every scene, if all resident", static_cast<double>(textures), static_cast<double>(P2E_GS_TEXTURE_BYTES));
     if (textures > P2E_GS_TEXTURE_BYTES) ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "Textures cannot all stay resident.");
     ImGui::SeparatorText("EE memory (32 MiB, shared with code and everything else)");
     bar("Cooked PAK", static_cast<double>(pak->header->total_size), static_cast<double>(P2E_MAX_PAK_BYTES));
     if (pak->header->total_size > P2E_MAX_PAK_BYTES) ImGui::TextColored(ImVec4(1, 0.5f, 0.3f, 1), "Too large for the PS2 runtime.");
-    bar("Runtime scene arena", static_cast<double>(p2e_world_memory(pak, pak->header->startup_scene)), 32.0 * 1024 * 1024);
+    bar("Runtime scene arena (largest scene)", static_cast<double>(p2e_pak_world_memory(pak)), 32.0 * 1024 * 1024);
+    ImGui::SeparatorText("SPU2 memory (2 MiB)");
+    bar("Sound samples", static_cast<double>(e.preview.cooked().soundBytes), static_cast<double>(P2E_SPU_SAMPLE_BYTES));
     ImGui::SeparatorText("Geometry");
     ImGui::Text("Mesh data: %.1f KiB (%zu vertices)", meshes / 1024.0, vertices);
     ImGui::Text("Enabled mesh triangles, before culling: %zu", triangles);
-    ImGui::SeparatorText("Frame time, IOP, SPU2");
+    ImGui::SeparatorText("Frame time, IOP");
     ImGui::TextUnformatted("Not measured: no runtime telemetry yet.");
     ImGui::End();
 }
@@ -519,24 +469,27 @@ void buildDefaultLayout(ImGuiID dockspace)
 
 void popups(Editor& e)
 {
-    if (e.confirmQuit) ImGui::OpenPopup("Unsaved changes");
+    if (e.afterUnsaved) ImGui::OpenPopup("Unsaved changes");
     if (ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::TextUnformatted("Save the scene before quitting?");
+        ImGui::Text("Save changes to %s?", e.doc.scenePath.c_str());
+        const auto proceed = [&e] {
+            const auto action = std::move(e.afterUnsaved);
+            e.afterUnsaved = nullptr;
+            ImGui::CloseCurrentPopup();
+            if (action) action();
+        };
         if (ImGui::Button("Save")) {
             e.save();
-            e.quit = !e.doc.dirty();
-            e.confirmQuit = false;
-            ImGui::CloseCurrentPopup();
+            if (!e.doc.dirty()) proceed();
         }
         ImGui::SameLine();
         if (ImGui::Button("Discard")) {
             e.doc.discardAutosave();
-            e.quit = true;
-            ImGui::CloseCurrentPopup();
+            proceed();
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel")) {
-            e.confirmQuit = false;
+            e.afterUnsaved = nullptr;
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndPopup();
@@ -571,13 +524,13 @@ void popups(Editor& e)
 std::string Preview::rebuild(const Document& doc, CookCache& cache)
 {
     try {
-        CookResult cooked = cook(doc.project, doc.scene, &cache);
+        CookResult cooked = cook(doc.project, doc.scene, &cache, doc.scenePath);
         std::vector<Block> data((cooked.pak.size() + 15) / 16);
         std::memcpy(data.data(), cooked.pak.data(), cooked.pak.size());
         P2ePak pak{};
         P2eResult r = p2e_pak_open(&pak, data.data(), cooked.pak.size());
         if (r != P2E_OK) return std::string("Runtime rejected the cooked data: ") + p2e_result_string(r);
-        std::vector<Block> arena(p2e_world_memory(&pak, pak.header->startup_scene) / 16 + 1);
+        std::vector<Block> arena(p2e_pak_world_memory(&pak) / 16 + 1);
         P2eWorld world{};
         r = p2e_world_init(&world, &pak, pak.header->startup_scene, arena.data(), arena.size() * 16);
         if (r != P2E_OK) return std::string("Runtime could not load the scene: ") + p2e_result_string(r);
@@ -592,6 +545,15 @@ std::string Preview::rebuild(const Document& doc, CookCache& cache)
     } catch (const std::exception& error) {
         return error.what();
     }
+}
+
+bool Preview::load(std::uint32_t entry)
+{
+    if (!valid_) return false;
+    P2eWorld world{};
+    if (p2e_world_init(&world, &pak_, entry, arena_.data(), arena_.size() * 16) != P2E_OK) return false;
+    world_ = world;
+    return true;
 }
 
 P2eMat4 OrbitCamera::world() const
@@ -631,13 +593,10 @@ void Editor::openProject(const fs::path& file)
     try {
         doc.open(file);
         open = true;
-        selected = 0;
-        playing = false;
         cache.clear();
         renderer.clearCache();
-        preview.reset();
-        cookedRevision = 0;
-        askRecover = doc.hasAutosave();
+        play.reset();
+        sceneChanged();
         const fs::path full = fs::absolute(file);
         std::erase(recent, full);
         recent.insert(recent.begin(), full);
@@ -651,13 +610,87 @@ void Editor::openProject(const fs::path& file)
     }
 }
 
-void Editor::newProject(const fs::path& folder, const std::string& name)
+void Editor::sceneChanged()
+{
+    if (playing) setPlaying(false);
+    selected = 0;
+    preview.reset();
+    cookedRevision = 0;
+    askRecover = doc.hasAutosave();
+    // Choose the view that suits the content.
+    bool has2D = false, solid = false;
+    for (const auto& entity : doc.scene.entities) {
+        has2D = has2D || entity.is2D();
+        solid = solid || entity.mesh.has_value();
+    }
+    view2D = (has2D || doc.scene.entities.empty()) && !solid;
+    flat.fit = true;
+    tool = Tool::Select;
+}
+
+void Editor::openScene(const std::string& path)
 {
     try {
-        createProject(folder, name);
+        doc.openScene(path);
+        sceneChanged();
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+void Editor::newScene(const std::string& name, bool twoD)
+{
+    try {
+        doc.newScene(name, twoD);
+        sceneChanged();
+        view2D = twoD;
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
+void Editor::newProject(const fs::path& folder, const std::string& name, bool platformer)
+{
+    try {
+        if (platformer) createPlatformerProject(folder, name);
+        else createProject(folder, name);
         openProject(folder / "project.p2proj");
     } catch (const std::exception& error) {
         log(error.what());
+    }
+}
+
+void Editor::setPlaying(bool start)
+{
+    ImGuiIO& io = ImGui::GetIO();
+    if (start && preview.world() && !playing) {
+        playing = true;
+        gameView = true;
+        accumulator = 0;
+        io.ConfigFlags &= ~ImGuiConfigFlags_NavEnableKeyboard;
+        play.scene(*preview.world());
+    } else if (!start && playing) {
+        playing = false;
+        io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
+        play.stop();
+        cookedRevision = 0; // rebuild to the authored state
+    }
+}
+
+void Editor::addEntity(NewEntity kind, Id parent)
+{
+    selected = doc.add(kind, parent);
+    Entity* entity = doc.scene.find(selected);
+    if (!entity || !entity->transform2d) return;
+    view2D = true;
+    gameView = false;
+    if (kind != NewEntity::Tilemap && !flat.fit) {
+        // The middle of what is in view, on a 16 pixel grid.
+        for (int i = 0; i < 2; i++) {
+            const float middle = flat.pan[i] + (i ? 224.0f : 320.0f) / flat.zoom;
+            entity->transform2d->position[i] = 16.0f * static_cast<float>(static_cast<int>(middle / 16.0f));
+        }
+        doc.touch();
     }
 }
 
@@ -686,7 +719,7 @@ void Editor::importAsset(const fs::path& file)
 void Editor::exportPak()
 {
     try {
-        const CookResult r = cook(doc.project, doc.scene);
+        const CookResult r = cook(doc.project, doc.scene, nullptr, doc.scenePath);
         for (const auto& b : r.blockers) log("error: " + b);
         if (!r.blockers.empty()) throw std::runtime_error("The scene exceeds PS2 limits.");
         const fs::path dir = doc.project.root / ".build" / "export";
@@ -716,16 +749,22 @@ void Editor::buildAndRun()
     try {
         save(); // the build must match what is on disk
         if (doc.dirty()) return;
-        build.start(doc.project, doc.scene, BuildManager::findPcsx2(pcsx2Setting()), report);
+        build.start(doc.project, doc.scene, doc.scenePath, BuildManager::findPcsx2(pcsx2Setting()), report);
     } catch (const std::exception& error) {
         log(std::string("Build failed: ") + error.what());
     }
 }
 
+void Editor::guarded(std::function<void()> action)
+{
+    doc.commit();
+    if (open && doc.dirty()) afterUnsaved = std::move(action);
+    else action();
+}
+
 void Editor::requestQuit()
 {
-    if (open && doc.dirty()) confirmQuit = true;
-    else quit = true;
+    guarded([this] { quit = true; });
 }
 
 void Editor::frame(float dt)
@@ -752,8 +791,6 @@ void Editor::frame(float dt)
         }
     }
     build.poll([this](const std::string& line) { log(line); });
-    {
-    }
 
     menuBar(*this);
     if (!open) {
@@ -767,7 +804,7 @@ void Editor::frame(float dt)
     ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
 
     hierarchy(*this);
-    inspector(*this);
+    drawInspector(*this);
     assets(*this);
     consolePanel(*this);
 
@@ -776,6 +813,10 @@ void Editor::frame(float dt)
         cookedRevision = doc.revision();
         static std::string lastError;
         const std::string error = preview.rebuild(doc, cache);
+        if (playing && error.empty()) { // an edit during Play restarts the scene
+            play.reset();
+            play.scene(*preview.world());
+        }
         if (!error.empty() && error != lastError) log(error);
         if (error.empty()) {
             const auto logOnce = [&](const std::string& line) {

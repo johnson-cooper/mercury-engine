@@ -9,15 +9,19 @@
 
 namespace p2e {
 
-enum class NewEntity { Empty, Cube, Sprite, Camera };
+enum class NewEntity { Empty, Cube, Sprite, Camera, Tilemap, Player, Collectible, Hazard, Goal, Text };
 
 class Document {
 public:
-    void open(const std::filesystem::path& projectFile);
+    void open(const std::filesystem::path& projectFile); // loads the startup scene
+    void openScene(const std::string& path);             // drops unsaved edits and history
+    void newScene(const std::string& name, bool twoD);   // creates scenes/<name>.p2scene
+    void makeStartupScene();
     void save();
 
     Project project;
     Scene scene;
+    std::string scenePath; // of `scene`, relative to the project root
 
     // Call after mutating `scene`; commit() later turns the changes into one undo step.
     void touch() { touched_ = true; ++revision_; }
@@ -44,6 +48,7 @@ public:
 
 private:
     std::filesystem::path autosavePath() const;
+    void adopt(Scene loaded, std::string path);
     void restore(const std::string& json);
 
     std::vector<std::string> undo_, redo_;

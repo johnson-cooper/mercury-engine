@@ -2,6 +2,7 @@
 #pragma once
 
 #include <filesystem>
+#include <functional>
 #include <mutex>
 #include <string>
 #include <vector>
@@ -11,6 +12,7 @@
 #include "build.hpp"
 #include "cook.hpp"
 #include "document.hpp"
+#include "play.hpp"
 #include "renderer.hpp"
 
 namespace p2e {
@@ -20,6 +22,8 @@ class Preview {
 public:
     // Recooks from the document. Keeps the previous state and returns the error text on failure.
     std::string rebuild(const Document& doc, CookCache& cache);
+    // Restarts from another scene of the cooked PAK.
+    bool load(std::uint32_t entry);
     void reset() { valid_ = false; }
     const P2eWorld* world() const { return valid_ ? &world_ : nullptr; }
     P2eWorld* mutableWorld() { return valid_ ? &world_ : nullptr; }
@@ -41,6 +45,16 @@ struct OrbitCamera {
     P2eMat4 world() const;
 };
 
+// Scene view of 2D content: canvas position at the view's top-left, and screen
+// pixels per canvas pixel. `fit` asks for a fresh framing.
+struct FlatCamera {
+    float pan[2] = {0, 0};
+    float zoom = 1;
+    bool fit = true;
+};
+
+enum class Tool { Select, Paint, Erase, Rect };
+
 enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2 };
 
 struct Editor {
@@ -54,11 +68,19 @@ struct Editor {
     CookCache cache;
     std::uint64_t cookedRevision = 0;
     OrbitCamera camera;
+    FlatCamera flat;
+    bool view2D = false;
     bool gameView = false;
     bool nativeResolution = true;
     bool playing = false;
     float accumulator = 0;
     int gizmo = 0; // 0 move, 1 rotate, 2 scale
+
+    Tool tool = Tool::Select;
+    std::uint16_t brush = 1; // tile painted by Paint and Rect
+    bool showCollision = true;
+
+    PlayDevices play;
 
     std::vector<std::string> console;
     std::vector<std::filesystem::path> recent;
@@ -69,24 +91,36 @@ struct Editor {
     std::vector<std::pair<DialogKind, std::string>> dialogResults;
 
     bool quit = false;
-    bool confirmQuit = false;
+    std::function<void()> afterUnsaved; // waiting for Save / Discard / Cancel
     bool askRecover = false;
 
     void log(const std::string& line);
     void openProject(const std::filesystem::path& file);
-    void newProject(const std::filesystem::path& folder, const std::string& name);
+    void newProject(const std::filesystem::path& folder, const std::string& name, bool platformer);
+    void openScene(const std::string& path);
+    void newScene(const std::string& name, bool twoD);
+    // Runs `action` now, or after asking about unsaved changes.
+    void guarded(std::function<void()> action);
     void save();
     void importAsset(const std::filesystem::path& file);
     void exportPak();
     void buildAndRun();
+    void setPlaying(bool play);
+    // Adds an entity where the current view can see it, and selects it.
+    void addEntity(NewEntity kind, Id parent);
     BuildManager build;
     std::filesystem::path pcsx2Setting() const;
     void requestQuit();
     void loadRecent();
 
     void frame(float dt); // builds the whole UI
+
+private:
+    void sceneChanged();
 };
 
 void drawViewport(Editor& editor, float dt);
+void drawInspector(Editor& editor);
+bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value);
 
 } // namespace p2e

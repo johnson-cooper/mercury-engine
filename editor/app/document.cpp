@@ -15,7 +15,13 @@ void Document::open(const fs::path& projectFile)
     Project loaded = loadProject(projectFile);
     Scene loadedScene = loadScene(loaded); // load both before changing state
     project = std::move(loaded);
-    scene = std::move(loadedScene);
+    adopt(std::move(loadedScene), project.startupScene);
+}
+
+void Document::adopt(Scene loaded, std::string path)
+{
+    scene = std::move(loaded);
+    scenePath = std::move(path);
     undo_.clear();
     redo_.clear();
     committed_ = saved_ = sceneToJson(scene);
@@ -23,10 +29,38 @@ void Document::open(const fs::path& projectFile)
     ++revision_;
 }
 
+void Document::openScene(const std::string& path) { adopt(loadScene(project, path), path); }
+
+void Document::newScene(const std::string& name, bool twoD)
+{
+    if (name.empty() || name.find_first_of("/\\:*?\"<>|") != std::string::npos || name[0] == '.')
+        throw std::runtime_error("A scene name is a plain file name.");
+    const std::string path = "scenes/" + name + ".p2scene";
+    const std::u8string u8(path.begin(), path.end());
+    if (fs::exists(project.root / fs::path(u8))) throw std::runtime_error(path + " already exists.");
+    Scene fresh;
+    if (twoD) {
+        fresh.clearColor = {92, 160, 232, 255};
+    } else {
+        fresh = starterScene();
+    }
+    fresh.name = name;
+    saveScene(project, fresh, path);
+    adopt(std::move(fresh), path);
+}
+
+void Document::makeStartupScene()
+{
+    Project changed = project;
+    changed.startupScene = scenePath;
+    saveProject(changed);
+    project = std::move(changed);
+}
+
 void Document::save()
 {
     commit();
-    saveScene(project, scene);
+    saveScene(project, scene, scenePath);
     saved_ = committed_;
     discardAutosave();
 }
@@ -96,6 +130,40 @@ Id Document::add(NewEntity kind, Id parent)
         e.transform3d = Transform3D{{0, 1.5f, 4}, {-20, 0, 0}, {1, 1, 1}};
         e.camera = Camera{};
         break;
+    default: break;
+    }
+    if (kind >= NewEntity::Tilemap) {
+        e.transform2d = Transform2D{{320, 224}, 0, {1, 1}};
+        switch (kind) {
+        case NewEntity::Tilemap:
+            e.name = "Tilemap";
+            e.tilemap.emplace();
+            e.transform2d->position = {0, 0};
+            break;
+        case NewEntity::Player:
+            e.name = "Player";
+            e.sprite = SpriteRenderer{};
+            e.sprite->size = {32, 32};
+            e.sprite->layer = 10;
+            e.player.emplace();
+            e.cameraFollow.emplace();
+            break;
+        case NewEntity::Collectible:
+        case NewEntity::Hazard:
+        case NewEntity::Goal:
+            e.name = kind == NewEntity::Collectible ? "Collectible" : kind == NewEntity::Hazard ? "Hazard" : "Goal";
+            e.sprite = SpriteRenderer{};
+            e.sprite->size = {24, 24};
+            e.trigger.emplace();
+            e.trigger->kind = kind == NewEntity::Collectible ? TriggerKind::Collect
+                              : kind == NewEntity::Hazard    ? TriggerKind::Hazard
+                                                             : TriggerKind::Goal;
+            break;
+        default:
+            e.name = "Text";
+            e.text.emplace();
+            break;
+        }
     }
     const Id id = e.id;
     scene.entities.push_back(std::move(e));
@@ -153,7 +221,12 @@ bool Document::reparent(Id id, Id parent)
     return true;
 }
 
-fs::path Document::autosavePath() const { return (project.root / project.startupScene).string() + ".autosave"; }
+fs::path Document::autosavePath() const
+{
+    fs::path file = project.root / fs::path(std::u8string(scenePath.begin(), scenePath.end()));
+    file += ".autosave";
+    return file;
+}
 
 void Document::autosave() const
 {
