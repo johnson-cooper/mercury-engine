@@ -36,6 +36,7 @@ Sizes from the sources; PCSX2 runs of Relay Station on 2026-12-14.
 |---|---:|---|
 | VIF1 chain | 2 × 4,096 quadwords | VU1: 2,440 quadwords at the start view, one send. EE only: 19,934, five sends. A full segment is sent early; an item larger than a segment or a DMA timeout stops with an error |
 | Vertex data | none | DMA reads the PAK through REF tags |
+| Mesh batch lists | 4,096 quadwords (64 KiB) plus 4 KiB of offsets, static | Built on first use, at most 7 quadwords a batch; a mesh that does not fit is emitted into the chain each frame |
 | EE staging (EE only) | 2,464 bytes | One output packet of 51 vertices |
 | EE clip scratch (EE only) | 960 bytes on the stack | Two polygons of ten vertices |
 | VU1 data | 1,024 quadwords | Fixed layout, see the rendering document |
