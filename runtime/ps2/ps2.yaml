@@ -7,7 +7,7 @@ targets:
     libs: [graph, dma, pad, mc, cdvd, debug, patches, m]
     embed_irx: [libsd, p2audio, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd, sio2man, padman, mcman, mcserv, mmceman]
     debug: true
-    ldflags: ["-Wl,--defsym=_heap_size=524288"]
+    ldflags: ["-Wl,--defsym=_heap_size=524288", "-Wl,-Map=game.map"]
     cflags: [-Wall, -Wextra, -std=c99]
   - name: p2audio
     type: iop

@@ -1,3 +1,4 @@
+#include "crash.h"
 #include "loader.h"
 #include "audio.h"
 #include "boot.h"
@@ -125,6 +126,7 @@ const char *loader_scene(P2ePak *pak, uint32_t scene_entry)
     group_offset = offset;
     group_size = size;
     group_scene = scene_entry;
+    crash.asset = scene_entry;
     if (size)
         printf("P2E group load scene=%u offset=%u bytes=%u us=%u\n", (unsigned)scene_entry,
                (unsigned)offset, (unsigned)size,

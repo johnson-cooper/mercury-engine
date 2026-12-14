@@ -43,7 +43,7 @@ typedef struct {
 // the loop ends among them, `underruns` halves it had to replace with silence.
 typedef struct {
     unsigned iop_free, starts, played, loops;
-    unsigned underruns, read_errors, reserved[2];
+    unsigned underruns, read_errors, opens, closes;
 } AudioStatus;
 
 #endif

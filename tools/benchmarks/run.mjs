@@ -3,6 +3,7 @@
 // and stopped:  node tools/benchmarks/run.mjs <p2cook> [--windows N] [--out file.json]
 // The numbers are PCSX2's, not a console's.
 import { execFileSync } from 'node:child_process';
+import assert from 'node:assert/strict';
 import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
@@ -17,7 +18,15 @@ const option = (name, fallback) => {
 const windows = Number(option('--windows', 8));
 const outFile = option('--out', null);
 const [cook] = args;
-if (!cook || !(windows > 0)) throw new Error('Usage: node tools/benchmarks/run.mjs <p2cook> [--windows N] [--out file.json]');
+if (!cook || !Number.isSafeInteger(windows) || windows < 1)
+  throw new Error('Usage: node tools/benchmarks/run.mjs <p2cook> [--windows N] [--out file.json]');
+
+const instance = (...words) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...words], {encoding: 'utf8'});
+assert.equal(JSON.parse(instance('status')).running, false, 'Stop the private instance first');
+const ini = readFileSync(join(EMU_DIR, 'pcsx2/inis/PCSX2.ini'), 'utf8');
+assert.match(ini, /^ExtraMemory\s*=\s*false\s*$/mi);
+assert.match(ini, /^EECycleRate\s*=\s*0\s*$/mi);
+assert.match(ini, /^EECycleSkip\s*=\s*0\s*$/mi);
 
 mkdirSync('runtime/ps2/build', {recursive: true});
 const root = mkdtempSync('runtime/ps2/build/bench-');
@@ -30,7 +39,6 @@ const project = join(root, 'project');
 execFileSync(resolve(cook), ['new', project, 'Benchmarks', 'benchmark'], {stdio: ['ignore', 2, 2]});
 const scenes = readdirSync(join(project, 'scenes')).filter(f => /^\d\d_.*\.p2scene$/.test(f)).sort();
 
-const instance = (...words) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...words], {stdio: ['ignore', 'ignore', 2]});
 const log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
 const fields = line => Object.fromEntries([...line.matchAll(/(\w+)=(\d+)(?=\s|$)/g)].map(m => [m[1], Number(m[2])]));
 const median = values => values.sort((a, b) => a - b)[Math.floor(values.length / 2)];
@@ -55,8 +63,8 @@ for (const file of scenes) {
       let text;
       try { text = readFileSync(log, 'utf8'); } catch { continue; }
       if (!text.replaceAll('\\', '/').includes(marker)) continue; // still the previous run's log
-      failure = text.match(/P2E ERROR (.+)/)?.[1].trim() ?? null;
-      samples = [...text.matchAll(/P2E perf (v=1 [^\r\n]*)/g)].map(m => fields(m[1]));
+      failure = text.match(/P2E (?:ERROR|CRASH) (.+)/)?.[1].trim() ?? null;
+      samples = [...text.matchAll(/P2E perf (v=1 [^\r\n]*)\r?\n/g)].map(m => fields(m[1]));
     }
   } finally {
     instance('stop');
@@ -64,10 +72,15 @@ for (const file of scenes) {
   if (failure) throw new Error(`${name}: ${failure}`);
   if (samples.length <= windows) throw new Error(`${name}: only ${samples.length} measurement windows arrived`);
   samples = samples.slice(1, windows + 1); // the first second includes start-up
+  for (const [i, sample] of samples.entries()) {
+    assert.equal(sample.frames, 60, name);
+    assert.equal(sample.frame, 60 * (i + 2), name);
+  }
   const summary = {scene: name, windows: samples.length};
   for (const key of Object.keys(samples[0])) {
     if (['v', 'frame', 'scene', 'frames'].includes(key)) continue;
     const values = samples.map(s => s[key]).filter(v => v !== undefined);
+    assert.equal(values.length, windows, name + ' incomplete ' + key);
     summary[key] = key === 'late' ? values.reduce((a, b) => a + b, 0)
       : key.endsWith('max_us') ? Math.max(...values) : median(values);
   }

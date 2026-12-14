@@ -25,6 +25,12 @@
 #include "mcserv_irx.h"
 #include "mmceman_irx.h"
 
+// A distribution targeting only other devices can let the linker discard
+// MMCEMAN and the four replacement SIO2 modules. Keep universal boot by default.
+#ifndef P2E_MMCE
+#define P2E_MMCE 1
+#endif
+
 enum { RESET_SECONDS = 5, DEVICE_SECONDS = 10, DISC_SECONDS = 20, RETRY_US = 100000,
        PATH_BYTES = 256,
        CDVD_INIT_SERVER = 0x80000592 }; // CDVDFSV's RPC number for sceCdInit
@@ -126,7 +132,7 @@ static int load_embedded(void *irx, unsigned bytes)
 // the ROM PADMAN and MCMAN the pad stayed silent and a save hung in PCSX2.
 static int load_sio2_module(const char *rom, void *irx, unsigned bytes)
 {
-    return device == MMCE ? load_embedded(irx, bytes) : SifLoadModule(rom, 0, NULL) >= 0;
+    return P2E_MMCE && device == MMCE ? load_embedded(irx, bytes) : SifLoadModule(rom, 0, NULL) >= 0;
 }
 
 static int load_sio2(void)
@@ -159,7 +165,7 @@ static const char *load_storage(void)
     if (sbv_patch_enable_lmb() < 0) return "Cannot enable IOP module loading";
     if (!load_embedded(iomanx_irx, size_iomanx_irx))
         return "Cannot load the IOP file manager";
-    if (device == MMCE) {
+    if (P2E_MMCE && device == MMCE) {
         if (!load_sio2()) return "Cannot load the SIO2 driver for MMCE";
         if (!load_embedded(mmceman_irx, size_mmceman_irx)) return "Cannot load the MMCE driver";
         return NULL;
@@ -216,6 +222,7 @@ const char *boot_start(int argc, char **argv)
     elf_argument = argv[0];
     device = classify(argv[0]);
     printf("P2E boot %s device=%s\n", argv[0], boot_device_name());
+    if (!P2E_MMCE && device == MMCE) return "This build does not include MMCE support";
     // Resident devices open GAME.PAK relative to the SDK's argv[0] directory.
     if (device == RESIDENT) return NULL;
     if (!build_paths(argv[0])) return "Launch path is too long";

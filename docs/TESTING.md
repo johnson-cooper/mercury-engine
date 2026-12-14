@@ -14,11 +14,35 @@
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |
 | PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents and excluded saves |
 | Streaming | `node tests/emulator/streaming.mjs <p2cook>` | Two scenes swapped back and forth from `host:`, USB and memory card: group loads and releases, per-scene textures, looping streamed music without underruns, saves meanwhile, damaged files |
+| EE crash | `node tests/emulator/crash.mjs <p2cook>` | Test-only BREAK, serial fields, seven screen rows, [EPC to source](CRASH_DIAGNOSTICS.md) |
+| Stability | `node tests/emulator/soak.mjs <p2cook> [cycles] [idle seconds]` | 60 cycles by default, each with five group changes and a restart, then 300 seconds of idle streaming |
+| Recovery | `node tests/emulator/recovery.mjs <p2cook>` | Short card write, unavailable audio service, transient and repeated scene-group read errors, invalid PAK magic |
 | Indexed textures | `node tests/emulator/indexed.mjs <p2cook> <game.elf> <EE-only game.elf>` | T4 and T8 imported images, CLUT page accounting, exact viewport RGB comparison with CT32 on both paths |
 | Benchmarks | `node tools/benchmarks/run.mjs <p2cook>` | Eleven still scenes, one per cost; results in `docs/BENCHMARKS.md` |
+| Performance regression | `node tools/benchmarks/check.mjs <run.json>` | Compare the runner's `--out` file with [the PCSX2 baseline](BENCHMARKS.md#check-a-build) |
+| Benchmark checker | `node --test tools/benchmarks/check.test.mjs` | Pass, regression and invalid-input exit codes without launching PCSX2 |
 | Budget check | `p2cook budget <project.p2proj>` | Fails when a project cannot fit the console |
 | Hardware | `docs/HARDWARE_VALIDATION.md` | Pending; needs a console |
 
 With MSVC, ASan executables need the compiler's `bin/Hostx64/x64` directory on `PATH`.
+
+The diagnostic tests need the [private instance](EMULATOR_INSTANCES.md) set up and stopped,
+the Windows PS2Build GCC tools and a native build of `p2cook`. Run them one at a time from
+the repository root. Each prints the path to its staged build and log under
+`runtime/ps2/build/`, uses a fresh temporary folder card and restores the private INI.
+
+The soak uses small groups on `host:` so every scene load remains in the measured
+frame. The usual profiler excludes synchronous save frames. One save every four
+cycles overwrites the alternating files. The test checks each scene's arena,
+the heap break and sampled high-water mark, IOP free bytes, active EE semaphores,
+open IOP stream files, playback progress, underruns, read errors, dropped updates
+and late frames. It also checks resource use while the same track loops unattended.
+The semaphore counts come from test-only wrappers around successful CreateSema and
+DeleteSema calls. The IOP counts successful stream opens and closes in the last
+two words of the existing audio status reply. These observations can detect
+growth across cycles. They cannot rule out transient allocations between samples
+or leaks inside an allocator's existing blocks.
+Recheck a saved run with `node tests/emulator/soak.mjs --log 60 300 <soak.log>`,
+substituting the original cycle and idle counts.
 
 Gaps: no CI, no 2D picture comparison, no automated editor UI test.

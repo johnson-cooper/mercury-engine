@@ -48,7 +48,7 @@ function grid(n) {
 
 // Scenes A..E with their own texture and mesh; see streaming.c for the walk.
 // `long` seconds of 48 kHz music make the file larger than the 9 MiB buffer.
-export function fixture(folder, {long, quads}) {
+export function fixture(folder, {long, quads, textureSize = 256}) {
   const assets = join(folder, 'assets');
   mkdirSync(join(folder, 'scenes'), {recursive: true});
   mkdirSync(assets, {recursive: true});
@@ -66,7 +66,7 @@ export function fixture(folder, {long, quads}) {
   const music = {a: big, b: big, c: short, d: loop};
   const colours = [[40, 40, 220], [40, 220, 40], [220, 40, 40], [40, 220, 220], [220, 40, 220]];
   ['a', 'b', 'c', 'd', 'e'].forEach((name, i) => {
-    const texture = add(`${name}.tga`, tga(256, colours[i]), 0x10 + i);
+    const texture = add(`${name}.tga`, tga(textureSize, colours[i]), 0x10 + i);
     const mesh = add(`${name}.obj`, grid(quads - i), 0x20 + i); // meshes differ, so groups do
     const entity = (n, label, components) => ({id: id(0x1000 * (i + 1) + n), name: label, components});
     const entities = [

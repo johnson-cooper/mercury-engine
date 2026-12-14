@@ -206,6 +206,34 @@ break held at 5,436 / 524,288 bytes through the first save and frame 120.
 Stack paint showed 4,896 / 131,072 bytes used after saving. These samples
 include the SDK and profiling. They do not measure peak IOP usage.
 
+## Stability sample in PCSX2
+
+On 2026-12-14 the [soak test](TESTING.md) ran for 411.337 wall seconds,
+including 300.967 seconds between the idle and done markers. The private
+NTSC instance ran with software GS and retail memory. It loaded 301 groups
+from `host:` including startup, restarted 60 times and saved 15 times.
+The last heartbeat was frame 23,760. These are emulator measurements only.
+
+| Sample | Result |
+|---|---|
+| EE heap break and sampled high-water | Both held at 5,148 bytes of 524,288 |
+| Arena per scene | Entry 0 used 1,104 bytes and the other four each used 448, constant on re-entry |
+| IOP free memory | 1,433,344 bytes at every audio sample |
+| EE semaphores | 26 live at every cycle check, 7,358 created and 7,332 deleted at the last check |
+| IOP streaming files | 121 opened, 120 closed, one still playing |
+| Stream | 9,371,648 bytes played, 21 loops, zero underruns and read errors |
+| Frame loop | 396 windows, zero late frames and zero dropped updates |
+
+This uses deliberately small groups (10 to 24 KiB, at most 1,522 microseconds
+to load here). It does not measure large level transitions or physical storage.
+Saves still stall play and are excluded from frame timing.
+
+These absolute numbers describe the test ELF at the time of the long run.
+After the audio startup failure fix, a 36.478-second repeat with 48
+transitions and 18 idle seconds also held steady at 3,868 heap bytes,
+1,433,088 IOP bytes free and 26 live EE semaphores. The heap measurement
+includes allocator slack and changes with image alignment.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

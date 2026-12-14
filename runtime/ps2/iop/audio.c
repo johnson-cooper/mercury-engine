@@ -98,13 +98,13 @@ int _start(int argc, char **argv)
         sceSdSetParam(v | SD_VPARAM_ADSR1, SD_SET_ADSR1(SD_ADSR_AR_LINEARi, 0, 15, 15));
         sceSdSetParam(v | SD_VPARAM_ADSR2, SD_SET_ADSR2(SD_ADSR_SR_LINEARi, 127, SD_ADSR_RR_LINEARd, 0));
     }
-    if (!stream_init()) return MODULE_NO_RESIDENT_END;
     static iop_thread_t thread = {TH_C, 0, serve, 4096, 24};
     int id = CreateThread(&thread);
     if (id <= 0) return MODULE_NO_RESIDENT_END;
-    if (StartThread(id, NULL) < 0) {
-        DeleteThread(id);
-        return MODULE_NO_RESIDENT_END;
-    }
+    int ok = stream_init() && StartThread(id, NULL) >= 0;
+    if (!ok) DeleteThread(id);
+    stream_finish_init(ok);
+    // A worker may still be exiting. Keep its code resident even on failure.
+    // Without an RPC server the EE's bounded bind loop selects silent mode.
     return MODULE_RESIDENT_END;
 }

@@ -1,3 +1,4 @@
+#include "crash.h"
 #include "audio.h"
 #include "profile.h"
 
@@ -29,7 +30,7 @@ static StreamRequest request ALIGNED(64);
 static unsigned status_reply[16] ALIGNED(64);
 static volatile int busy, have_status, sampling;
 static int stream_queued, stream_playing, streamed, status_due;
-static const char *path;
+static const char *path, *silent;
 static unsigned music = P2E_NONE, next_effect, frames;
 
 static int load_driver(void *irx, unsigned bytes)
@@ -76,8 +77,11 @@ const char *audio_init(const P2ePak *pak, const char *pak_path)
         const P2eSoundHeader *sound = p2e_pak_blob(pak, i);
         if (!sound) return "Sound data is not resident in GAME.PAK";
         if (!client.server) {
-            const char *error = start_service();
-            if (error) return error;
+            silent = start_service();
+            if (silent) {
+                client.server = NULL;
+                return NULL;
+            }
         }
         samples[i].address = address;
         samples[i].pitch = (sound->sample_rate * 4096u + 24000u) / 48000u;
@@ -90,9 +94,15 @@ const char *audio_init(const P2ePak *pak, const char *pak_path)
         if (sound->data_size > SAMPLE_END - address ||
             !upload(address, (const uint8_t *)sound + sound->data_offset, sound->data_size))
             return "SPU2 sample upload failed";
+        crash.asset = i;
         address += (sound->data_size + 63u) & ~63u;
     }
     return NULL;
+}
+
+const char *audio_silent_reason(void)
+{
+    return silent;
 }
 
 static void complete(void *arg)
@@ -167,6 +177,7 @@ void audio_lock(int lock)
 
 void audio_scene(const P2eWorld *world)
 {
+    if (!client.server) return;
     if (music == world->scene->music) return;
     music = world->scene->music;
     int stream = music != P2E_NONE && streams[music].size;
@@ -200,6 +211,10 @@ void audio_scene(const P2eWorld *world)
 
 void audio_update(P2eWorld *world)
 {
+    if (!client.server) {
+        world->sound_count = 0;
+        return;
+    }
     // Round-robin steals the least recently started effect, never the music.
     for (unsigned i = 0; i < world->sound_count; ++i) {
         unsigned voice = 1 + next_effect;

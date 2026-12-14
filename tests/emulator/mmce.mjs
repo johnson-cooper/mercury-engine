@@ -3,13 +3,14 @@
 //   slot1, slot2  the path is handled, the IOP stack starts, the wait ends with
 //                 a clear error naming the slot.
 //   driver        mmceman failing to load is reported.
+//   disabled      a build with P2E_MMCE=0 rejects the path before resetting the IOP.
 //   stack         the shipping IOP stack of an MMCE boot (MMCEMAN with PS2SDK's
 //                 SIO2MAN, PADMAN, MCMAN and MCSERV) keeps pads,
 //                 memory card saves, audio and streaming working. File opens of
 //                 mmce0: are redirected to host: (mmce_stack.c).
 //                 saves.mjs <p2cook> mmce runs every card case on that stack.
 // The instance must be set up and stopped. Run from the repository root.
-//   node tests/emulator/mmce.mjs <p2cook> [slot1|slot2|driver|stack ...]
+//   node tests/emulator/mmce.mjs <p2cook> [slot1|slot2|driver|stack|disabled ...]
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
@@ -21,7 +22,7 @@ import {stageRuntime} from './stage.mjs';
 import {fields, fixture, judge} from './streams.mjs';
 
 const [cook, ...chosen] = process.argv.slice(2);
-const all = ['slot1', 'slot2', 'driver', 'stack'];
+const all = ['slot1', 'slot2', 'driver', 'stack', 'disabled'];
 assert(cook && chosen.every(c => all.includes(c)), `Usage: node tests/emulator/mmce.mjs <p2cook> [${all.join('|')} ...]`);
 const cases = chosen.length ? chosen : all;
 const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {encoding: 'utf8'});
@@ -53,7 +54,8 @@ int __wrap_main(int argc, char **argv)
   const stack = wraps.includes('open');
   if (!stack) writeFileSync(join(stage, 'ps2/ee/bootpath.c'), main);
   for (const [file, text] of Object.entries(sources)) writeFileSync(join(stage, 'ps2/ee', file), text);
-  const template = readFileSync('runtime/ps2/staged.yaml', 'utf8');
+  let template = readFileSync('runtime/ps2/staged.yaml', 'utf8');
+  if (name === 'disabled') template = template.replace('    ldflags:', '    defines: [P2E_MMCE=0]\n    ldflags:');
   assert(template.includes('ldflags: ['), 'Update the linker flags for the current template');
   const flags = ['main', ...wraps].map(w => '--wrap=' + w).join(',');
   writeFileSync(join(stage, 'ps2.yaml'), template.replace('ldflags: [', `ldflags: ["-Wl,${flags}", `));
@@ -137,7 +139,8 @@ try {
           : build(name, `mmce${slot}:/P2E/game.elf`);
         const lines = await run(name, elf, /P2E ERROR/, 90);
         const error = lines.find(l => l.startsWith('P2E ERROR '));
-        const expected = name === 'driver' ? 'P2E ERROR Cannot load the MMCE driver'
+        const expected = name === 'disabled' ? 'P2E ERROR This build does not include MMCE support'
+          : name === 'driver' ? 'P2E ERROR Cannot load the MMCE driver'
           : `P2E ERROR Cannot open GAME.PAK: no MMCE device answered in slot ${slot + 1} after 10 s`;
         assert.equal(error, expected);
         assert(lines.includes(`P2E boot mmce${slot}:/P2E/game.elf device=mmce`), 'Not booted as MMCE');

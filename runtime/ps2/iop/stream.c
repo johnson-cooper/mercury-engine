@@ -15,7 +15,8 @@ static unsigned char silence[STREAM_HALF] __attribute__((aligned(64)));
 static unsigned wraps[STREAM_SLOTS];
 
 // `state` guards everything below, `device` is held around every file call.
-static int state, device;
+static int state, device, voice_id, reader_id;
+static volatile int startup;
 static StreamRequest request;
 static unsigned generation, produced, consumed;
 static int playing;
@@ -93,9 +94,18 @@ static void step(void)
     switched = time;
 }
 
+// Do not touch either semaphore until all three threads have started.
+// On failure let running workers delete themselves at a known safe point.
+static void await_startup(void)
+{
+    while (!startup) DelayThread(1000);
+    if (startup < 0) ExitDeleteThread();
+}
+
 static void voice_thread(void *arg)
 {
     (void)arg;
+    await_startup();
     for (;;) {
         DelayThread(5000); // a half lasts at least 0.29 s
         WaitSema(state);
@@ -104,9 +114,17 @@ static void voice_thread(void *arg)
     }
 }
 
+static void count_handle(unsigned *counter)
+{
+    WaitSema(state);
+    ++*counter;
+    SignalSema(state);
+}
+
 static void reader_thread(void *arg)
 {
     (void)arg;
+    await_startup();
     static StreamRequest mine;
     unsigned serving = 0, position = 0, failures = 0;
     int fd = -1;
@@ -125,7 +143,7 @@ static void reader_thread(void *arg)
             failures = 0;
             if (fd >= 0) {
                 WaitSema(device);
-                close(fd);
+                if (close(fd) >= 0) count_handle(&counters.closes);
                 SignalSema(device);
                 fd = -1;
             }
@@ -139,8 +157,9 @@ static void reader_thread(void *arg)
         WaitSema(device);
         if (fd < 0) {
             fd = open(mine.path, FIO_O_RDONLY);
+            if (fd >= 0) count_handle(&counters.opens);
             if (fd >= 0 && lseek(fd, mine.offset + at, 0) != (int)(mine.offset + at)) {
-                close(fd);
+                if (close(fd) >= 0) count_handle(&counters.closes);
                 fd = -1;
             }
         }
@@ -157,7 +176,7 @@ static void reader_thread(void *arg)
             }
         }
         if (filled != STREAM_HALF && fd >= 0) {
-            close(fd); // reopened at `position` on the next attempt
+            if (close(fd) >= 0) count_handle(&counters.closes); // reopened on the next attempt
             fd = -1;
         }
         SignalSema(device);
@@ -227,7 +246,22 @@ int stream_init(void)
     static iop_thread_t reader = {TH_C, 0, reader_thread, 8192, 40};
     state = semaphore();
     device = semaphore();
-    int a = CreateThread(&voice), b = CreateThread(&reader);
-    return state > 0 && device > 0 && a > 0 && b > 0 && StartThread(a, NULL) >= 0 &&
-           StartThread(b, NULL) >= 0;
+    voice_id = CreateThread(&voice);
+    reader_id = CreateThread(&reader);
+    if (state <= 0 || device <= 0 || voice_id <= 0 || reader_id <= 0) return 0;
+    if (StartThread(voice_id, NULL) < 0) return 0;
+    voice_id = 0; // no longer dormant
+    if (StartThread(reader_id, NULL) < 0) return 0;
+    reader_id = 0;
+    return 1;
+}
+
+void stream_finish_init(int ok)
+{
+    startup = ok ? 1 : -1;
+    if (ok) return;
+    if (reader_id > 0) DeleteThread(reader_id);
+    if (voice_id > 0) DeleteThread(voice_id);
+    if (state > 0) DeleteSema(state);
+    if (device > 0) DeleteSema(device);
 }

@@ -18,6 +18,7 @@ sifcmd_IMPORTS_end
 thbase_IMPORTS_start
 I_CreateThread
 I_StartThread
+I_ExitDeleteThread
 I_DeleteThread
 I_GetThreadId
 I_DelayThread
@@ -30,6 +31,7 @@ sysmem_IMPORTS_end
 
 thsemap_IMPORTS_start
 I_CreateSema
+I_DeleteSema
 I_SignalSema
 I_WaitSema
 thsemap_IMPORTS_end

@@ -1,3 +1,4 @@
+#include "crash.h"
 #include "renderer.h"
 #include "mesh.h"
 #include "profile.h"
@@ -216,6 +217,7 @@ const char *renderer_scene(const P2ePak *data, uint32_t scene)
             *cursor += P2E_CLUT_BLOCKS(t->psm);
         }
         upload(i, t, page, clut);
+        if (!error) crash.asset = i;
         page += P2E_TEXTURE_PAGES(t->psm, t->width, t->height);
     }
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
@@ -518,7 +520,14 @@ static void account_3d(uint32_t hidden)
            (unsigned)(meshes.chain.wait_ticks * 1000000 / kBUSCLK));
 }
 
-#if P2E_PROFILE
+static unsigned warning_frames, warning_kind;
+
+void renderer_warning(unsigned kind)
+{
+    warning_kind = kind;
+    warning_frames = 180;
+}
+
 // The game need not contain a font. Draw the message with solid GS sprites.
 static void notice_box(unsigned x, unsigned y, unsigned w, unsigned h)
 {
@@ -526,32 +535,32 @@ static void notice_box(unsigned x, unsigned y, unsigned w, unsigned h)
     reg(GS_REG_XYZ2, GS_SET_XYZ(ORIGIN_X + (x+w)*16, ORIGIN_Y + (y+h)*16, 0));
 }
 
-static void save_notice(int result)
+static void draw_notice(const char *message, int ok)
 {
     static const unsigned char glyphs[26][5] = {
         ['A'-'A'] = {2,5,7,5,5}, ['D'-'A'] = {6,5,5,5,6}, ['E'-'A'] = {7,4,6,4,7},
         ['F'-'A'] = {7,4,6,4,4}, ['I'-'A'] = {7,2,2,2,7}, ['L'-'A'] = {4,4,4,4,7},
         ['P'-'A'] = {6,5,6,4,4}, ['R'-'A'] = {6,5,6,5,5}, ['S'-'A'] = {7,4,7,1,7},
-        ['V'-'A'] = {5,5,5,5,2}
+        ['V'-'A'] = {5,5,5,5,2}, ['N'-'A'] = {5,7,7,7,5}, ['O'-'A'] = {2,5,5,5,2},
+        ['U'-'A'] = {5,5,5,5,7}
     };
-    const char *message = result > 0 ? "PERF SAVED" : "PERF FAILED";
-    if (!reserve(8 + 11 * 15 * 2)) return;
+    unsigned width = strlen(message) * 16;
+    if (!reserve(8 + (width / 16) * 15 * 2)) return;
     reg(GS_REG_TEST, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
     reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 1));
     reg(GS_REG_PRIM, GIF_PRIM_SPRITE);
     reg(GS_REG_RGBAQ, GS_SET_RGBAQ(16, 16, 24, 128, 0x3f800000));
-    notice_box(218, 36, 204, 36);
-    reg(GS_REG_RGBAQ, result > 0 ? GS_SET_RGBAQ(96, 255, 160, 128, 0x3f800000)
+    notice_box(306 - width / 2, 36, width + 28, 36);
+    reg(GS_REG_RGBAQ, ok ? GS_SET_RGBAQ(96, 255, 160, 128, 0x3f800000)
                                  : GS_SET_RGBAQ(255, 112, 96, 128, 0x3f800000));
     for (unsigned i = 0; message[i]; ++i) {
         if (message[i] == ' ') continue;
         for (unsigned y = 0; y < 5; ++y)
             for (unsigned x = 0; x < 3; ++x)
                 if (glyphs[message[i] - 'A'][y] & (4u >> x))
-                    notice_box(234 + i*16 + x*4, 44 + y*4, 4, 4);
+                    notice_box(322 - width / 2 + i*16 + x*4, 44 + y*4, 4, 4);
     }
 }
-#endif
 
 const char *renderer_frame(const P2eWorld *world, RenderStats *out)
 {
@@ -568,9 +577,16 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
     clear(world->scene->clear_color);
     uint32_t hidden = p2e_world_draw(world, &renderer);
     end_3d();
+    if (warning_frames) {
+        --warning_frames;
+        draw_notice(warning_kind == WARNING_SILENT ? "NO AUDIO" :
+                    warning_kind == WARNING_SAVE ? "SAVE FAILED" : "LOAD FAILED", 0);
+    }
 #if P2E_PROFILE
-    int notice = profile_notice();
-    if (notice) save_notice(notice);
+    else {
+        int notice = profile_notice();
+        if (notice) draw_notice(notice > 0 ? "PERF SAVED" : "PERF FAILED", notice > 0);
+    }
 #endif
     finish();
     if (error) return error;
