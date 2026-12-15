@@ -22,7 +22,7 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
 evidence R-014. Independent review R-018 found a CLI export compatibility gap and missing
-validation for understated module masks. Orca dispatch `ctx_3d4eb3209763` is addressing both.
+validation for understated module masks. Orca retry `ctx_b5a2feb5cd57` is addressing both.
 The coordinator runs the editor build, CTest and combined suite against the reviewed candidate
 once the baseline and the Ethernet probe release the private instance.
 
@@ -34,7 +34,7 @@ packages have been verified with MCP. Hardware gate B-001 stays pending.
 
 **M-018:** the desktop adapter is committed at `fc51e0e`. Focused native Windows and MSYS2
 POSIX tests passed R-019. [Independent review](tasks/M-019-brief.md) is active as Orca
-dispatch `ctx_a80a196550d8`.
+dispatch `ctx_4bac153207e7`.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. M-010 can start independently once PAK 6 is
@@ -81,10 +81,10 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The resumed baseline was interrupted in MMCE after the disc check passed (R-020). The private
-instance is stopped. Run M-013 now, then run the complete suite on the PAK 6 candidate in
-`runtime/ps2/build/pak6-integration/`. M-007 follow-up and M-019 exited at the Codex usage limit.
-Retry both in their original worktrees with the previously admitted GPT-6.2 Sol, high effort.
-M-007 has uncommitted edits and M-019 has a committed progress report.
+instance was released and M-013 is running. Next run the complete suite on the PAK 6 candidate in
+`runtime/ps2/build/pak6-integration/`. The M-007 follow-up and M-019 retries are active in
+their original worktrees with GPT-6.2 Sol, high effort. M-007 resumes its saved edits and
+M-019 resumes from its committed progress report.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
