@@ -119,6 +119,14 @@ ACK-of-zero exchange, and verified encode/decode rejection of inconsistent WELCO
 Focused MSVC AddressSanitizer CTest passed 1/1 with no findings. The candidate merged as
 `bd2a9ad`. See the [worker report](tasks/M-006-progress.md) for commands.
 
+### R-017 M-006 integration, 2026-12-15, `bd2a9ad`
+
+`cmake -S . -B build`, `cmake --build build --config Release --target p2e_net_tests --parallel 1`
+and `ctest --test-dir build -C Release --output-on-failure` passed on Windows MSVC, 22/22
+in 61.10 seconds. Logs are in `build/m006-integration/`. SDK `nm` found no `p2e_net_`,
+`p2e_udp_` or `lwip_` symbols in the default PS2 ELF from the running baseline. Its
+staged runtime sources are identical to those at the M-006 merge.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

@@ -81,14 +81,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-010 and [network protocol](../NETWORK_PROTOCOL.md).
 
 ### M-006 Packet codec and loopback
-- Status: in-progress
+- Status: done
 - Priority: 1
 - Agent: Codex worker. Brief: `tasks/M-006-brief.md`.
 - Depends on: M-015, M-004
 - Acceptance: codec and loopback under `runtime/net/` with unit tests and fuzzing; offline builds
   link none of it; `ctest` passes.
-- Candidate `16561e9` merged as `bd2a9ad`. Worker tests R-012 and R-016, review R-015.
-  Integration CTest pending.
+- Evidence: R-012, R-015, R-016 and R-017. Candidate `16561e9` merged as `bd2a9ad`.
 
 ### M-016 Independent review of M-006
 - Status: done

@@ -5,7 +5,7 @@ As of 2026-12-15. Synced with code at: `bd2a9ad`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-006 codec and loopback, M-007 cooked format and independent M-013 Ethernet probe. P0 console measurements remain pending |
+| Active milestone | M-007 cooked format, M-013 Ethernet probe and M-018 desktop UDP transport. P0 console measurements remain pending |
 | Branch | `mercury/integration` |
 | Workers running | M-017 independent Codex reviewer |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
@@ -21,6 +21,7 @@ As of 2026-12-15. Synced with code at: `bd2a9ad`
 | M-004 | Feature list in the project (format 3), three save fixes | R-004 |
 | M-005 | PS2 builds and exports leave disabled features out | R-005, R-006, R-007 |
 | M-015 | Version 1.0 network wire contract | R-010 |
+| M-006 | Optional codec, receipt window and bounded loopback | R-012, R-015–R-017 |
 
 ## Since the last release, in short
 

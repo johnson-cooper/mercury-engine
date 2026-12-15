@@ -15,7 +15,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-runtime` | `mercury/ps2-features` | M-005 | Merged, clean. Untracked build outputs include the logs of R-005. Trusted by Codex: reuse it |
 | `E:/orca/workspaces/ps2game-engine/mercury-fixtures` | `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest pending. No emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest passed R-017 |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Worker reported; review and integration pending. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Active, read-only for source |

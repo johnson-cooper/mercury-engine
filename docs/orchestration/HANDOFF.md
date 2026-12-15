@@ -16,11 +16,8 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 
 ## 2. Next step
 
-**M-006: integrate the packet codec and loopback.** Orca dispatch `ctx_f8938d64aa5c` reported
-candidate `07b6304` and focused checks R-012. Independent review R-015 passed with two
-test-coverage findings. The worker added both directed cases and passed focused ASan at
-`16561e9` (R-016). The merged candidate is `bd2a9ad`. Run integration CTest in
-`build/m006-integration/` (logs there) and verify offline PS2 linking.
+**M-006 is done.** The reviewed codec, loopback and both directed additions are integrated
+in `bd2a9ad`. CTest and the offline PS2 symbol check passed R-017.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
@@ -34,9 +31,10 @@ When the baseline releases the private emulator, run
 Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The installed PS2Build
 packages have been verified with MCP. Hardware gate B-001 stays pending.
 
-**M-018:** develop the independent host adapter under `runtime/net/host/` while waiting for
-the reviews and baseline. The socket tests use local loopback. The CMake target remains a
-separate library and test with no offline link dependencies.
+**M-018:** the desktop adapter under `runtime/net/host/`, header `runtime/net/include/p2e/udp.h`,
+test `tests/unit/net/test_udp.cpp` and CMake wiring are uncommitted. The POSIX branch passed
+strict GCC in the Windows MSYS2 environment. The native Windows MSVC test build and CTest
+are running with logs in `build/m018/`. Obtain independent review after the native run.
 
 ## 3. Starting a worker
 
@@ -78,7 +76,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resume PCSX2 suite is active. Desktop baseline passed (R-011). M-006, M-007 and M-013 are active.
+The resume PCSX2 suite is active. Desktop baseline passed (R-011). M-007, M-013 and M-018 are active.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
