@@ -1,0 +1,18 @@
+// The areas of p2e_tests. Each uses the directory it is given and may leave files there.
+#pragma once
+
+#include <filesystem>
+
+void documentTests(const std::filesystem::path& dir);
+void audioTests(const std::filesystem::path& dir);
+void platformerTests(const std::filesystem::path& dir);
+void firstPersonTests(const std::filesystem::path& dir);
+void gltfTests(const std::filesystem::path& dir);
+void textureTests(const std::filesystem::path& dir);
+void gameplayTests(const std::filesystem::path& dir);
+void sampleTests(const std::filesystem::path& dir);
+void prefabTests(const std::filesystem::path& dir);
+void budgetTests(const std::filesystem::path& dir);
+void telemetryTests(const std::filesystem::path& dir);
+void scaleTests(const std::filesystem::path& dir);
+void streamingTests(const std::filesystem::path& dir);
