@@ -59,7 +59,7 @@ static void body_box(const P2ePlayer *p, const float position[3], float box[4])
 }
 
 /* Moves one axis at a time in small steps, so no tile can be skipped. */
-static void move_body(P2eWorld *w, const P2ePlayer *p, float dx, float dy)
+static void move_body(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s, float dx, float dy)
 {
     float *position = w->entities[p->entity].position;
     const float longest = fabsf(dx) > fabsf(dy) ? fabsf(dx) : fabsf(dy);
@@ -69,7 +69,7 @@ static void move_body(P2eWorld *w, const P2ePlayer *p, float dx, float dy)
     if (steps > 32) steps = 32;
     dx /= (float)steps;
     dy /= (float)steps;
-    w->player.grounded = 0;
+    s->grounded = 0;
     for (i = 0; i < steps; i++) {
         if (dx != 0.0f) {
             position[0] += dx;
@@ -77,7 +77,7 @@ static void move_body(P2eWorld *w, const P2ePlayer *p, float dx, float dy)
             /* One-way tiles never block sideways. */
             if (overlap_tiles(w, box, P2E_TILE_SOLID, 1e30f, &hit)) {
                 position[0] = dx > 0.0f ? hit.left - p->half_width : hit.right + p->half_width;
-                w->player.velocity[0] = 0.0f;
+                s->velocity[0] = 0.0f;
                 dx = 0.0f;
             }
         }
@@ -89,31 +89,30 @@ static void move_body(P2eWorld *w, const P2ePlayer *p, float dx, float dy)
                               dy > 0.0f ? before : 1e30f, &hit)) {
                 if (dy > 0.0f) {
                     position[1] = hit.top - p->half_height;
-                    w->player.grounded = 1;
+                    s->grounded = 1;
                 } else {
                     position[1] = hit.bottom + p->half_height;
                 }
-                w->player.velocity[1] = 0.0f;
+                s->velocity[1] = 0.0f;
                 dy = 0.0f;
             }
         }
     }
 }
 
-void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p)
+void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s)
 {
     float *position = w->entities[p->entity].position;
-    position[0] = w->player.spawn[0];
-    position[1] = w->player.spawn[1];
-    w->player.velocity[0] = w->player.velocity[1] = 0.0f;
-    w->player.coyote = w->player.jump_buffer = 0.0f;
+    position[0] = s->spawn[0];
+    position[1] = s->spawn[1];
+    s->velocity[0] = s->velocity[1] = 0.0f;
+    s->coyote = s->jump_buffer = 0.0f;
     p2e_play_sound(w, p->hurt_sound);
 }
 
-void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, float dt, const P2eInput *input)
+void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s, float dt, const P2eInput *input, uint32_t pressed)
 {
-    P2ePlayerState *s = &w->player;
-    const uint32_t held = input->buttons, pressed = held & ~w->previous_buttons;
+    const uint32_t held = input->buttons;
     float ax = input->left_x, ay = input->left_y, box[4];
     const float *bounds = w->scene->camera_bounds;
     float *position = w->entities[p->entity].position;
@@ -141,12 +140,12 @@ void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, float dt, const P2eInp
         s->velocity[1] += p->gravity * dt;
         if (s->velocity[1] > p->max_fall) s->velocity[1] = p->max_fall;
     }
-    move_body(w, p, s->velocity[0] * dt, s->velocity[1] * dt);
+    move_body(w, p, s, s->velocity[0] * dt, s->velocity[1] * dt);
 
     if (bounds[2] > bounds[0]) position[0] = p2e_clamp(position[0], bounds[0] + p->half_width, bounds[2] - p->half_width);
     body_box(p, position, box);
     if (overlap_tiles(w, box, P2E_TILE_HAZARD, -1e30f, &hit) || (bounds[3] > bounds[1] && box[1] > bounds[3] + 64.0f))
-        p2e_player2d_respawn(w, p);
+        p2e_player2d_respawn(w, p, s);
 
     if (s->velocity[0] < 0.0f) s->facing_left = 1;
     if (s->velocity[0] > 0.0f) s->facing_left = 0;

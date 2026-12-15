@@ -50,3 +50,21 @@ The M-008 staged PS2 builds block with `$tag = 'before'` linked the game
 and validated all 42 compile commands. Outputs are in ignored `build/`
 and `build/ps2-before/`. No uncommitted source. Next implement the API,
 controller changes and host fixtures, then repeat these checks.
+
+## Runtime checkpoint
+
+Added `p2e/actors.h` with two caller-owned slots, stable scene/entity IDs,
+a tick and secondary state. The authored player remains in `world->player`.
+The second body uses the same controller without adding sounds to the
+primary queue. The API validates the batch before consuming it and steps
+in slot order. The 16-bit logical pad history distinguishes a bound world
+from the all-32-bits-set reset state, even on an immediate same-scene restart.
+Use one actor set and one stepping API per initialized world.
+
+Repeated the build and trace commands with `$tag = 'after'`. Both
+`fc.exe /b build\before.txt build\after.txt` and
+`fc.exe /b build\before-head.txt build\after-head.txt` reported no
+differences. The host world and golden arena sizes were unchanged.
+Added dense index guards after that run. Next add targeted tests and run
+the final comparison, host suite and staged PS2Build. No other source
+changes pending.

@@ -1,0 +1,54 @@
+/* Optional fixed-step boundary for the authored 2D player and one other body. */
+#ifndef P2E_ACTORS_H
+#define P2E_ACTORS_H
+
+#include "p2e/runtime.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define P2E_ACTOR_SLOTS 2u
+
+typedef struct P2eActorCommand {
+    uint32_t tick, slot;
+    P2eInput input; /* held buttons and axes, never precomputed edges */
+} P2eActorCommand;
+
+typedef struct P2eActorSlot {
+    uint64_t entity_id;
+    uint32_t entity;
+    P2eInput input;    /* last accepted input, initially all buttons held */
+    uint32_t pressed;  /* new presses on the last accepted step */
+} P2eActorSlot;
+
+/* Caller-owned. Treat fields as read-only after binding. Slot 0 uses
+ * world->player for compatibility with scripts and the camera. Slot 1 has
+ * its own state, collides with level tiles and respawns at its own start.
+ * It does not issue sounds, fire triggers or drive player sprite animation. */
+typedef struct P2eActorSet {
+    const P2eWorld *world;
+    uint64_t scene_id;
+    P2eActorSlot slots[P2E_ACTOR_SLOTS];
+    P2ePlayerState secondary;
+    uint32_t tick; /* next command tick, starts at zero, wraps modulo 2^32 */
+} P2eActorSet;
+
+/* Bind once after each successful world_init, including same-scene restarts.
+ * Use one set per world and do not interleave with p2e_world_update.
+ * Both actors must be enabled roots. The second ID names a distinct leaf
+ * in this scene, bare or with a world sprite, without gameplay components.
+ * A failed bind leaves both arguments unchanged. */
+P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *world, uint64_t second_id);
+
+/* Advance by 1/60 s in slot order. Supply zero to two commands in any order
+ * (NULL for zero). Absent slots release all inputs. Over capacity returns
+ * P2E_ERR_LIMIT. Stale bindings, invalid ticks, slots, inputs or duplicates
+ * return P2E_ERR_FORMAT. Errors never advance the tick or consume inputs.
+ * Service saves and switch scenes after the step as for p2e_world_update. */
+P2eResult p2e_actors_step(P2eActorSet *actors, P2eWorld *world, const P2eActorCommand *commands, uint32_t count);
+
+#ifdef __cplusplus
+}
+#endif
+#endif

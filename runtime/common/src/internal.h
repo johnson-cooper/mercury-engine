@@ -37,8 +37,8 @@ void p2e_scripts_contact(P2eWorld *w, uint32_t entity, int inside);
 void p2e_scripts_update(P2eWorld *w, float dt); /* timers, update, events */
 
 /* 2D player (player2d.c). */
-void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, float dt, const P2eInput *input);
-void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p);
+void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s, float dt, const P2eInput *input, uint32_t pressed);
+void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s);
 
 /* First-person character (fps.c). */
 void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p);
