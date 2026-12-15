@@ -48,9 +48,17 @@ static uint32_t bound_texture, overlay_prim, quad_tint;
 static void send_packet(unsigned size)
 {
     if (stats) stats->gif_qw += size;
-    if (dma_channel_send_normal(DMA_CHANNEL_GIF, packet, size, 0, 0) < 0 ||
-        dma_channel_wait(DMA_CHANNEL_GIF, TIMEOUT) < 0)
+    if (dma_channel_send_normal(DMA_CHANNEL_GIF, packet, size, 0, 0) < 0) {
         error = "GIF DMA timeout";
+        return;
+    }
+#if P2E_PROFILE
+    u64 start = GetTimerSystemTime();
+#endif
+    if (dma_channel_wait(DMA_CHANNEL_GIF, TIMEOUT) < 0) error = "GIF DMA timeout";
+#if P2E_PROFILE
+    present_time(PROFILE_GIF, GetTimerSystemTime() - start);
+#endif
 }
 
 // Mix packed A+D runs and sprite REGLISTs in a single PATH3 transfer.
@@ -105,7 +113,11 @@ static void finish(void)
     flush();
     u64 start = GetTimerSystemTime();
     if (!error && !wait_event(2)) error = "GS FINISH timeout";
-    if (stats) stats->finish_ticks += GetTimerSystemTime() - start;
+    u64 ticks = GetTimerSystemTime() - start;
+    if (stats) stats->finish_ticks += ticks;
+#if P2E_PROFILE
+    present_time(PROFILE_FINISH, ticks);
+#endif
 }
 
 static unsigned exponent(unsigned dimension)
@@ -242,7 +254,7 @@ const char *renderer_init(void)
     targets = (MeshTargets){GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0), tex0};
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
     finish();
-    return vu_init();
+    return error ? error : vu_init();
 }
 
 static void clear(const uint8_t *color)
@@ -406,6 +418,7 @@ static void mesh(void *ctx, const P2eMeshDraw *draw)
     (void)ctx;
     if (error) return;
     if (!in_3d) flush(); // PATH3 must be idle before the chain starts
+    if (error) return;
     in_3d = 1;
     mesh_draw(&targets, draw);
 }
@@ -490,6 +503,7 @@ static void account_3d(uint32_t hidden)
     stats->culled = hidden + meshes.culled;
     stats->submitted_batches = stats->batches + meshes.inside + meshes.clipping;
     stats->chain_qw = meshes.chain.qw;
+    stats->vif_ticks = meshes.chain.wait_ticks;
 #endif
 #ifdef P2E_EE_ONLY
     static const char path[] = "ee";

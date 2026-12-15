@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 enum { SAMPLES = 60, HISTORY = 120 };
-static char headers[PROFILE_HEADERS][320], lines[HISTORY][576];
+static char headers[PROFILE_HEADERS][400], lines[HISTORY][576];
 static unsigned next, count;
 static int notice, held;
 static unsigned remaining;
@@ -31,7 +31,7 @@ void profile_log(unsigned slot, const char *format, ...)
     fputs(headers[slot], stdout);
 }
 
-static int write_line(int fd, const char *s)
+int profile_write_line(int fd, const char *s)
 {
     size_t left = strlen(s);
     while (left) {
@@ -55,9 +55,10 @@ static int save(void)
     if (fd < 0) return 0;
     int ok = 1;
     for (unsigned i = 0; ok && i < PROFILE_HEADERS; ++i)
-        ok = write_line(fd, headers[i]); // empty mem slot when disabled
+        ok = profile_write_line(fd, headers[i]); // empty mem slot when disabled
     for (unsigned i = 0; ok && i < count; ++i)
-        ok = write_line(fd, lines[(next + HISTORY - count + i) % HISTORY]);
+        ok = profile_write_line(fd, lines[(next + HISTORY - count + i) % HISTORY]);
+    if (ok) ok = present_write(fd);
     return close(fd) == 0 && ok;
 }
 
@@ -68,7 +69,9 @@ int profile_pad(unsigned buttons)
     int pressed = down && !held;
     held = down;
     if (pressed) {
+        uint64_t start = GetTimerSystemTime();
         notice = save() ? 1 : -1;
+        present_time(PROFILE_REPORT, GetTimerSystemTime() - start);
         remaining = 120;
         printf("P2E profile save=%s\n", notice > 0 ? "ok" : "failed");
     }
@@ -127,14 +130,17 @@ static void report(unsigned frame, unsigned scene, const RenderStats *s)
 }
 
 void profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t update,
-                   uint64_t audio, uint64_t draw, const RenderStats *s, int saving)
+                   uint64_t audio, uint64_t draw, const RenderStats *s, int saving, unsigned dropped)
 {
     // Present to present includes the previous frame's logging and accounting.
     static uint64_t previous;
     uint64_t elapsed = end - previous;
-    int skip = !previous || saving;
     previous = end;
-    if (skip) return;
+    static unsigned period;
+    if (!period) period = graph_get_region() == GRAPH_MODE_PAL ? kBUSCLK / 50 : kBUSCLK * 1001ull / 60000;
+    int late = elapsed > period * 3 / 2;
+    present_frame(frame, scene, elapsed, late, dropped, s);
+    if (!frame || saving) return;
     uint64_t work = elapsed - s->vsync_ticks;
     w.elapsed += elapsed;
     w.work += work;
@@ -144,9 +150,7 @@ void profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t update
     w.wait += s->finish_ticks;
     w.vsync += s->vsync_ticks;
     w.uncertain_counts |= s->uncertain_counts;
-    static unsigned period;
-    if (!period) period = graph_get_region() == GRAPH_MODE_PAL ? kBUSCLK / 50 : kBUSCLK * 1001ull / 60000;
-    if (elapsed > period * 3 / 2) ++w.late;
+    w.late += late;
     unsigned us = micros(work), i = w.n++;
     while (i && w.sorted[i - 1] > us) {
         w.sorted[i] = w.sorted[i - 1];

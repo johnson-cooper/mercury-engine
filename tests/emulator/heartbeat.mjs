@@ -90,6 +90,10 @@ while (Date.now() < deadline) {
       assert.equal(goals[0][1], goals[1][2]);
       assert(scene === Number(goals[0][1]) && collected === 0 && total === 10);
     }
+    if (mode === '--starter') {
+      assert.match(current, /P2E mem .* iop_free_bytes=[1-9]\d* .*iop_largest_bytes=[1-9]\d* iop_sample_frame=[1-9]/);
+      assert.match(current, /P2E present .* vif_wait_us=[1-9]\d* /);
+    }
     assert.equal(readJson(RUN_FILE)?.pid, run.pid);
     assert(isOurEmulator(run.pid, instance));
     console.log('PASS', mode, 'frames', previous.frame, 'and', frame, draw[0], latest[0].trim());

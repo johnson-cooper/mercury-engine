@@ -38,6 +38,8 @@ const uint32_t *vu_memory(unsigned address);
 void vu_begin(void);
 // Ticks spent waiting for the DMA channel since vu_begin.
 uint64_t vu_waited(void);
+// A reservation failure is terminal. vu_space and vu_data return NULL
+// from then on and vu_end returns the original error without another kick.
 // A CNT tag carrying two VIF codes, followed by `qwc` quadwords to fill.
 qword_t *vu_data(unsigned qwc, uint32_t code0, uint32_t code1);
 // Writes one source chain tag and its two VIF codes. A REF tag sends `qwc`

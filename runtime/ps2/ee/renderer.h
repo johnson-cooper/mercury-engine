@@ -12,6 +12,7 @@ typedef struct {
 #if P2E_PROFILE
     unsigned submitted_batches, culled, chain_qw, upload_bytes, clut_bytes;
     int uncertain_counts;
+    uint64_t vif_ticks;
 #endif
     uint64_t finish_ticks, vsync_ticks;
 } RenderStats;

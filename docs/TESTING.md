@@ -11,8 +11,10 @@
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
 | Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |
+| DMA fault injection | `node tests/emulator/dma_fault.mjs <p2cook>` | Fail a GIF flush before meshes and a VIF1 wait at the second segment boundary. The test drains real DMA first, then checks that the last sent buffer remains unchanged and no further submits occur. |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |
-| PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents and excluded saves |
+| Diagnostic | `node tests/emulator/diag.mjs <cooked platformer directory>` | Unattended UNKNOWN / SKIP results, file and stdout equality, timing, damaged data, injected pad answers and read-only card consent on a disposable card |
+| PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents, independent IOP samples, injected tick debt after timing, inclusive gaps and perf exclusions |
 | Streaming | `node tests/emulator/streaming.mjs <p2cook>` | Two scenes swapped back and forth from `host:`, USB and memory card: group loads and releases, per-scene textures, looping streamed music without underruns, saves meanwhile, damaged files |
 | EE crash | `node tests/emulator/crash.mjs <p2cook>` | Test-only BREAK, serial fields, seven screen rows, [EPC to source](CRASH_DIAGNOSTICS.md) |
 | Stability | `node tests/emulator/soak.mjs <p2cook> [cycles] [idle seconds]` | 60 cycles by default, each with five group changes and a restart, then 300 seconds of idle streaming |
@@ -23,6 +25,24 @@
 | Benchmark checker | `node --test tools/benchmarks/check.test.mjs` | Pass, regression and invalid-input exit codes without launching PCSX2 |
 | Budget check | `p2cook budget <project.p2proj>` | Fails when a project cannot fit the console |
 | Hardware | `docs/HARDWARE_VALIDATION.md` | Pending; needs a console |
+
+## Combined Windows emulator suite
+
+From the repository root, set up the private instance once, stop it and run
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-local -Cook build/Release/p2cook.exe -Editor build/editor/Release/mercury-engine.exe
+```
+
+The three parameters are optional. The defaults are a fresh suite directory
+and the Release binaries shown. Existing output paths are refused. Each step
+logs under `<OutDir>/logs`. A failure returns a nonzero exit code. With
+`-Cleanup` a successful run removes only its newly created suite directory.
+Fixtures that create separate working directories keep their own logs and
+images under runtime/ps2/build. The suite uses build/tmp for TEMP and TMP.
+It includes the VU1, EE-only, profile-off and lean builds, the emulator
+checks above with a short soak, and the two diagnostic boots. Run the full
+benchmark comparison separately.
 
 With MSVC, ASan executables need the compiler's `bin/Hostx64/x64` directory on `PATH`.
 

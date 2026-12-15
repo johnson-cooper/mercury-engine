@@ -1,5 +1,26 @@
 # Benchmarks
 
+## Inclusive presentation telemetry
+
+Flip zero establishes the clock. Every subsequent flip enters a 60-gap
+`P2E present v=1` window, including saves and SELECT+START attempts. Gaps include
+the preceding log output. `save_us` totals requested save service calls (reads and
+writes), `load_us` scene entry including textures and audio, and `report_us` report
+writes through close. Waits are averages. GIF measures PATH3 DMA waits, VIF
+the VIF1 DMA and completion MARK waits, FINISH the GS event, and vsync the field
+wait. Upload waits during transitions also count, so load and waits can overlap.
+Sub-microsecond averages truncate to zero. These are EE waits, not processor
+utilization. Perf v1 still combines VIF and frame FINISH, includes GIF waits in
+submission, and omits frames with a storage request or report attempt.
+
+After the perf history, P2EPERF.TXT includes up to 120 complete present windows
+and a lifetime present-total through the last completed flip, including any
+partial window. Its p99 is the nearest rank's upper bin edge in microseconds
+(100 us bins, exact maximum at or above 102300 us, capped by the maximum).
+The maximum and window percentiles use individual gaps. The cost of writing the
+file first appears in the next window and can be captured with another press.
+Both series compile out with P2E_PROFILE=0.
+
 **Measured in PCSX2 only. Physical PS2 results are pending.** PCSX2 does not time
 VU1 or the GS, and its EE timing is approximate. Use these figures to compare builds
 under the same emulator settings.

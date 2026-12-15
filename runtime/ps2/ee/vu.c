@@ -26,16 +26,18 @@ static void wait_dma(void)
 // Terminates the filling segment, sends it and switches to the other one.
 static void kick(uint32_t code0, uint32_t code1)
 {
+    if (error) return;
     vu_tag(&chain[segment][used++], 0, VU_TAG_END, 0, code0, code1);
     wait_dma();
+    if (error) return; // the other segment may still be in flight
+    FlushCache(0); // the segment and anything it references
+    if (dma_channel_send_chain(DMA_CHANNEL_VIF1, chain[segment], 0,
+                               DMA_FLAG_TRANSFERTAG, 0) < 0) {
+        error = "VIF1 chain failed";
+        return;
+    }
     total += used;
     ++kicks;
-    if (!error) {
-        FlushCache(0); // the segment and anything it references
-        if (dma_channel_send_chain(DMA_CHANNEL_VIF1, chain[segment], 0,
-                                   DMA_FLAG_TRANSFERTAG, 0) < 0)
-            error = "VIF1 chain failed";
-    }
     segment ^= 1;
     used = 0;
 }
@@ -52,9 +54,8 @@ static void reserve(unsigned qwc)
 
 qword_t *vu_space(unsigned qwc)
 {
-    reserve(qwc);
-    if (error) used = 0; // keep writes inside the segment; vu_end reports it
-    return &chain[segment][used];
+    if (!error) reserve(qwc);
+    return error ? NULL : &chain[segment][used];
 }
 
 void vu_commit(const qword_t *end)
@@ -64,7 +65,8 @@ void vu_commit(const qword_t *end)
 
 qword_t *vu_data(unsigned qwc, uint32_t code0, uint32_t code1)
 {
-    qword_t *q = vu_space(qwc + 1);
+    qword_t *q = vu_space(qwc < VU_CHAIN_QW ? qwc + 1 : VU_CHAIN_QW);
+    if (!q) return NULL;
     vu_tag(q, qwc, VU_TAG_CNT, 0, code0, code1);
     used += qwc + 1;
     return q + 1;
@@ -72,7 +74,9 @@ qword_t *vu_data(unsigned qwc, uint32_t code0, uint32_t code1)
 
 void vu_call(const qword_t *list, unsigned qwc)
 {
-    vu_tag(vu_space(1), 0, VU_TAG_CALL, list, VIF_NOP, VIF_NOP);
+    qword_t *q = vu_space(1);
+    if (!q) return;
+    vu_tag(q, 0, VU_TAG_CALL, list, VIF_NOP, VIF_NOP);
     ++used;
     total += qwc;
 }
@@ -94,7 +98,7 @@ const char *vu_end(VuChainStats *stats)
     // current value, or an earlier frame could release us.
     unsigned token = (VIF1_MARK + 1) & 0xffff;
     kick(VIF_FLUSHA, 0x07000000u | token);
-    wait_dma();
+    if (!error) wait_dma();
     uint64_t start = GetTimerSystemTime();
     int n = TIMEOUT;
     while (!error && (VIF1_MARK & 0xffff) != token)
@@ -124,6 +128,7 @@ const char *vu_init(void)
         // The MPG code is the last word of the tag, so the program data starts
         // on a 64-bit boundary. NUM 0 means 256.
         qword_t *q = vu_data(qwc, VIF_NOP, 0x4a000000u | ((n & 255) << 16) | at);
+        if (!q) return error;
         memset(q, 0, qwc * 16);
         memcpy(q, draw_CodeStart + at * 8, n * 8);
         at += n;
