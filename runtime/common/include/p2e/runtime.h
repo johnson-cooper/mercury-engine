@@ -60,6 +60,15 @@ typedef struct P2ePak {
  * reference of what it is given; after P2E_OK the accessors below need no
  * further checks. */
 P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size);
+/* After open, check the cooked requirements against this build's P2E_MODULE_* bits. */
+static inline int p2e_pak_supported(const P2ePak *pak, uint32_t modules)
+{
+    return (pak->header->required_modules & ~modules) == 0;
+}
+/* Resident even before loading a group. Entity IDs are scoped to the scene
+ * asset. Invalid scene or missing entity returns 0 (ID) or P2E_NONE (index). */
+uint64_t p2e_pak_entity_id(const P2ePak *pak, uint32_t scene_entry, uint32_t index);
+uint32_t p2e_pak_entity_index(const P2ePak *pak, uint32_t scene_entry, uint64_t id);
 /* NULL for an asset that is not in memory: in a group that is not loaded. A
  * streamed sound's blob is its header alone. */
 const void *p2e_pak_blob(const P2ePak *pak, uint32_t entry);

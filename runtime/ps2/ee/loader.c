@@ -2,6 +2,7 @@
 #include "loader.h"
 #include "audio.h"
 #include "boot.h"
+#include "p2e_features.h"
 
 #include <stdio.h>
 #include <fcntl.h>
@@ -32,7 +33,8 @@ static const char *open_at(int *fd, off_t *end, uint32_t position)
     return NULL;
 }
 
-// Fills `to` with [offset, offset + size) of the file, and reports its length.
+// Fills `to` with [offset, offset + size) of the file. The initial header
+// probe (length != NULL) accepts a shorter file so its version can be checked.
 // A failed read reopens the file, a bounded number of times.
 static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t *length)
 {
@@ -41,6 +43,7 @@ static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t 
     audio_lock(1);
     const char *error = open_at(&fd, &end, offset);
     audio_lock(0);
+    if (!error && length && (uint32_t)end < size) size = (uint32_t)end;
     uint32_t done = 0;
     unsigned failures = 0;
     while (!error && done < size) {
@@ -76,10 +79,10 @@ const char *loader_open(P2ePak *pak)
     const P2ePakHeader *header = (const P2ePakHeader *)data;
     uint32_t length = 0;
     const char *error = read_part(0, data, sizeof *header, &length);
-    if (length && length < sizeof *header) return "GAME.PAK is not a game PAK";
     if (error) return error;
-    if (header->magic != P2E_PAK_MAGIC) return "GAME.PAK is not a game PAK";
+    if (length < 8u || header->magic != P2E_PAK_MAGIC) return "GAME.PAK is not a game PAK";
     if (header->version != P2E_FORMAT_VERSION) return "GAME.PAK has an unsupported format version";
+    if (length < sizeof *header) return "GAME.PAK is truncated or its header is damaged";
     uint32_t resident = header->resident_size, total = header->total_size;
     if (resident < sizeof *header || resident > total || total > length)
         return "GAME.PAK is truncated or its header is damaged";
@@ -93,6 +96,10 @@ const char *loader_open(P2ePak *pak)
     FlushCache(0);
     P2eResult result = p2e_pak_open(pak, data, resident);
     if (result != P2E_OK) return p2e_result_string(result);
+    const uint32_t modules = (P2E_FEATURE_2D ? P2E_MODULE_2D : 0u) | (P2E_FEATURE_3D ? P2E_MODULE_3D : 0u) |
+                             (P2E_FEATURE_AUDIO ? P2E_MODULE_AUDIO : 0u) |
+                             (P2E_FEATURE_MUSIC_STREAM ? P2E_MODULE_MUSIC_STREAM : 0u);
+    if (!p2e_pak_supported(pak, modules)) return "GAME.PAK needs features missing from this build";
     group_base = (resident + 63u) & ~63u;
     return NULL;
 }
