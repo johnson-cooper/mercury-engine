@@ -53,8 +53,8 @@ for (const w of worktrees)
 const results = new Set([...read('TEST_RESULTS.md').matchAll(/^### (R-\d{3})\b/gm)].map(m => m[1]));
 const tasks = new Map();
 for (const block of read('TASKS.md').split(/^### /m).slice(1)) {
-  const id = block.match(/^([A-Z]-\d{3})\b/)?.[1];
-  if (!id) continue;
+  const id = block.match(/^([A-Z]-\d+)\b/)?.[1];
+  if (!id) { problems.push(`TASKS.md: heading without a task ID: ${block.split('\n')[0]}`); continue; }
   if (tasks.has(id)) problems.push(`TASKS.md: ${id} appears twice`);
   const field = name => block.split(/^## /m)[0]
     .match(new RegExp(`^- ${name}: *(.*(?:\\n  .*)*)`, 'm'))?.[1].trim() ?? '';
@@ -62,7 +62,7 @@ for (const block of read('TASKS.md').split(/^### /m).slice(1)) {
     status: field('Status').split(/[\s,.;(]/)[0],
     acceptance: field('Acceptance'),
     evidence: field('Evidence'),
-    needs: field('Depends on').match(/[A-Z]-\d{3}/g) ?? [],
+    needs: field('Depends on').match(/[A-Z]-\d+/g) ?? [],
   });
 }
 for (const [id, task] of tasks) {
