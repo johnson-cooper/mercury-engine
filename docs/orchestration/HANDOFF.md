@@ -35,9 +35,9 @@ was released and is ready for the PAK 6 integration suite.
 **M-018 is done.** The coordinator addressed both findings from M-019. Windows, Linux
 under WSL2 and Windows MSYS2 checks passed R-023.
 
-**M-020:** Orca dispatch `ctx_d89086ab48c1` is implementing the
-[bounded handshake brief](tasks/M-020-brief.md) from `c464479`. This is independent
-of the cooked format and actor simulation and supplies the session layer for M-012.
+**M-020:** Orca dispatch `ctx_d89086ab48c1` reported candidate `1f0b84c` and passing
+focused checks (R-027). Dispatch [M-021](tasks/M-021-brief.md) for independent review.
+Merge following review, with no changes to the private emulator's running sources.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. [M-010](tasks/M-010-brief.md) can start

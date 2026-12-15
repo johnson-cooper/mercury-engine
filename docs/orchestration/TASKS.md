@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-021 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-022 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -182,6 +182,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: complete the Mercury 1.0 handshake under simulated loss and duplicate traffic.
   Verify endpoint checks, bounded retry/expiry and a caller-owned bounded server slot pool.
   Offline binaries link none of the session code.
+- Candidate `1f0b84c` passed R-027. Independent review and integration pending.
+
+### M-021 Independent review of M-020
+- Status: in-progress
+- Priority: 2
+- Agent: separate Codex reviewer. Brief: `tasks/M-021-brief.md`.
+- Depends on: M-006, M-018
+- Acceptance: inspect the bounded session candidate against M-015 and its brief. Report
+  reviewed SHA, actionable findings, and actual local checks.
 
 ### M-013 EE lwIP prototype
 - Status: blocked

@@ -216,6 +216,15 @@ in 66.66 seconds. The integration cooker also passed `check_export_elf.py` with 
 worker's real PS2Build ELF, including folder and ISO export and mismatched ELF rejection.
 Logs: `build/pak6-integration/`. The combined private PCSX2 suite is still running.
 
+### R-027 M-020 worker checks, 2026-12-15, candidate `1f0b84c`
+
+Strict GCC C99 and MSVC AddressSanitizer builds passed. Focused CTest passed 2/2 (`net`
+and `session`). In-process tests covered handshake, loss, failed sends, timer and
+sequence wrap, reordering, capacity and rejecting invalid or mismatched traffic. On
+both host compilers the client was 72 bytes, each slot 48 bytes and the 16-slot
+server 784 bytes, with no global data or BSS. The engine and default export source
+lists have no session dependency. Independent review and integration remain pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
