@@ -1,5 +1,26 @@
 # Native runtime validation
 
+## Ethernet diagnostic (M-013)
+
+The standalone PS2Build probe tests a wired PS2 adapter, DHCP and two UDP round trips.
+It starts with an IOP reset. Boot it from local media such as USB. Use a PS2 with
+integrated Ethernet or a compatible expansion-bay adapter on the same private LAN
+as the host.
+
+```powershell
+node tests/emulator/netprobe.mjs --retail <host-private-IPv4> runtime/ps2/build/m013-retail
+```
+
+Use a new output directory each run. When the listener starts, copy
+`build/bin/netprobe.elf` from that directory to USB. Verify its SHA-256 against
+`SHA256SUMS.txt` and boot it within five minutes. Photograph the console screen with
+`exchange PASS` and `summary PASS`, or its last step on failure. Record the console
+and adapter models. The matched `netprobe-base.elf` reports the control memory sample.
+The host reports whether it sent both replies. The console screen shows whether the
+PS2 received them. Retail console results are pending.
+
+## Initial runtime checks
+
 **Physical hardware pending.** On 2026-12-13 the staged game rendered the
 starter cube and badge under a private Windows PCSX2 instance. The VU1 path,
 EE reference, near-plane fallback, sprite blending and invalid-data screens
