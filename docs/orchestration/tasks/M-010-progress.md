@@ -129,3 +129,21 @@ These are individual host frames, not a call-chain or EE stack measurement.
   of `node tools/orchestration/check.mjs` see the base WORKERS.md and STATUS.md
   lagging new worktrees and task commits. The coordinator owns their updates.
   No uncommitted changes.
+
+## M-023 follow-up on fed192d
+
+Read the revised M-010 brief at `df0053a` and the review at `a01d33f`.
+All seven findings and the low-ceiling case reproduced with the reviewer's
+local probe. The build uses the same environment and worktree as above.
+
+```powershell
+gcc -std=gnu99 -Wall -Wextra -Werror -O2 -Iruntime/common/include -Iruntime/common/src ../mercury-collision-review/build/m023/probe.c runtime/common/src/collision.c runtime/common/src/fps.c -o build/m023.exe; if ($LASTEXITCODE -eq 0) { .\build\m023.exe }
+cmake --build build --config Release --target p2e_tests --parallel 1; if ($LASTEXITCODE -eq 0) { ctest --test-dir build -C Release -R '^core\.collision$' --output-on-failure }
+```
+
+New test_collision.cpp fixtures against the original candidate failed 154
+checks, including the repeated ungrounded frames. The translated moving
+wall probe reached x=4115.94971 at dt=0.2, both floor probes stayed at
+-0.300000072 and the step put the head at 1.9000001 under a 1.8 ceiling.
+Next correct the query cases, then the support and clearance cases.
+Only the failing regressions and this report are committed at this step.
