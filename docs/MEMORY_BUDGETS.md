@@ -267,6 +267,31 @@ transitions and 18 idle seconds also held steady at 3,868 heap bytes,
 1,433,088 IOP bytes free and 26 live EE semaphores. The heap measurement
 includes allocator slack and changes with image alignment.
 
+## PS2 feature builds (M-005)
+
+Measured on 2026-12-14 by `tests/emulator/features.mjs` with PS2Build GCC and
+the staged recipe (`debug: true`, so the ELF file includes symbols). All values
+are bytes. **BSS** and **Loaded** come from the EE ELF, **IRX** is the IOP
+modules embedded in it, and **IOP free** is sampled at frame 90 after a `host:`
+boot in PCSX2 with retail memory sizes. Other boot paths load other modules.
+None of this was measured on a console.
+
+| Features built | ELF | BSS | Loaded | IRX | IOP free |
+|---|---:|---:|---:|---:|---:|
+| All (also the unchanged template) | 1,894,980 | 10,394,340 | 10,956,644 | 261,573 | 1,430,272 |
+| No 2D | 1,894,980 | 10,394,340 | 10,956,644 | 261,573 | 1,430,272 |
+| No 3D | 1,832,176 | 10,188,772 | 10,736,228 | 261,573 | 1,430,272 |
+| No audio | 1,847,540 | 10,376,804 | 10,911,972 | 239,031 | 1,554,944 |
+| No streamed music | 1,885,028 | 10,385,572 | 10,941,476 | 256,821 | 1,520,128 |
+| No saves | 1,787,048 | 10,384,292 | 10,857,636 | 181,275 | 1,577,216 |
+| No MMCE | 1,753,600 | 10,394,340 | 10,816,356 | 121,736 | 1,430,272 |
+| 2D only | 1,615,680 | 10,161,188 | 10,532,388 | 99,194 | 1,701,888 |
+| 3D only | 1,678,752 | 10,366,756 | 10,753,060 | 99,194 | 1,701,888 |
+
+"2D only" and "3D only" also leave out audio, saves and MMCE. Turning 2D off
+removes nothing yet: scene fades and overlays use the same quad path. The
+largest EE saving from one feature is 3D, at 205,568 bytes of BSS.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

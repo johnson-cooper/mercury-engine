@@ -32,7 +32,8 @@ export function featureYaml(features) {
   }
 
   let yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8').replaceAll('\r\n', '\n');
-  for (const token of ['debug: true', 'embed_irx: [', 'ps2/ee/*.vcl, ', 'mc, ', '  - name: p2audio\n', ', ps2/iop/stream.c'])
+  for (const token of ['debug: true', 'embed_irx: [', 'ps2/ee/*.vcl, ', 'mc, ',
+                       '  - name: p2audio\n', ', ps2/iop/stream.c', ', ioman, sysclib'])
     if (!yaml.includes(token)) throw new Error('Update featureYaml for staged.yaml: ' + token);
   yaml = yaml.replace('debug: true', 'debug: true\n    defines: [' + defines.join(', ') + ']')
              .replace(/embed_irx: .*/, 'embed_irx: [' + modules.join(', ') + ']');

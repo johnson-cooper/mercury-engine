@@ -6,7 +6,7 @@ import {join} from 'node:path';
 
 const id = n => 'feed0000' + n.toString(16).padStart(8, '0');
 
-function wav(rate, seconds, period) {
+export function wav(rate, seconds, period) {
   const samples = rate * seconds, out = Buffer.alloc(44 + samples * 2);
   out.write('RIFF');
   out.writeUInt32LE(out.length - 8, 4);
