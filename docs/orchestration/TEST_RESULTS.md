@@ -296,6 +296,17 @@ staged builds passed with both new objects in the split build. EE text grew 296 
 data/BSS were unchanged. The task branch's progress report has exact commands and log paths.
 Coordinator editor and private PCSX2 checks remain pending.
 
+### R-035 PAK 6 private PCSX2 benchmark gate, 2026-12-15
+
+`node tools/benchmarks/run.mjs build/Release/p2cook.exe --windows 8
+--out build/pak6-benchmarks/current.json` and
+`node tools/benchmarks/check.mjs build/pak6-benchmarks/current.json` passed on the
+PAK 6 integration runtime. The checker reported 11 scenes, zero regressions against
+the committed reference. All scenes reported 59.9 FPS and zero late frames.
+The 1,500-entity scene had 5.76 ms median work and 7.34 ms maximum work.
+Local logs, results and gate output are in `build/pak6-benchmarks/`.
+These timings characterize only the private emulator run.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

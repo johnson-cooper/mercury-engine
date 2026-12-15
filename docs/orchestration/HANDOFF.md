@@ -43,9 +43,8 @@ it as dispatch `ctx_b63287603aa3`. Dispatch `ctx_e4b2f7d7a25e` still owns
 [M-010 collision queries](tasks/M-010-brief.md). Both started from `bdd764e`.
 M-009 has a C3/C5 draft in docs/INTERFACE_CONTRACTS.md. Finalize its API after M-008.
 
-The coordinator is running the benchmark gate on the verified PAK 6 runtime. Logs and
-candidate JSON are in `build/pak6-benchmarks/`; generated fixtures go under
-`runtime/ps2/build/bench-*/`.
+The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate
+JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.
 
 ## 3. Starting a worker
 
