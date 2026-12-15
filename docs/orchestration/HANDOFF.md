@@ -27,8 +27,9 @@ The coordinator runs the editor build, CTest and combined suite against the revi
 once the baseline and the Ethernet probe release the private instance.
 
 **M-013:** the standalone probe passed in the private PCSX2 instance. Builds and measured
-EE/IOP costs are R-013 and R-021. Hardware gate B-001 stays pending. The emulator was released
-and is ready for the PAK 6 integration suite.
+EE/IOP costs are R-013 and R-021. The [retail test instructions](../HARDWARE_VALIDATION.md#ethernet-diagnostic-m-013)
+and host harness are verified in R-022. Hardware gate B-001 stays pending. The private emulator
+was released and is ready for the PAK 6 integration suite.
 
 **M-018:** the desktop adapter is committed at `fc51e0e`. Focused native Windows and MSYS2
 POSIX tests passed R-019. [Independent review](tasks/M-019-brief.md) is active as Orca

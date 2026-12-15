@@ -169,6 +169,15 @@ the Ethernet ELF, and was 11,712 bytes above the control's before-network sample
 load delta was 369,216 bytes (R-013). These are emulator measurements on a standalone probe.
 They do not cover an integrated game's resource use or peak allocation between samples.
 
+### R-022 M-013 retail host harness, 2026-12-15, `4de9822`
+
+Ran `node --check tests/emulator/netprobe.mjs`. The `--retail` path produced both
+PS2Build ELFs and their checksum entries. A local host simulator sent both expected
+datagrams to the actual responder and verified byte-identical replies and exit 0.
+Reran the default harness through private PCSX2, with 32- and 1,200-byte echoes passing.
+Outputs are in `runtime/ps2/build/m013-retail-smoke/` and
+`runtime/ps2/build/m013-probe-rerun/`. No physical PS2 was used in these runs.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
