@@ -37,9 +37,13 @@ under WSL2 and Windows MSYS2 checks passed R-023.
 **M-020 is done.** The reviewed retry, confirmation and expiry logic passed integration CTest
 and a fresh two-client UDP smoke (R-032). The session layer is available for M-012.
 
-Dispatch the [M-008 world split](tasks/M-008-brief.md) and the independent
-[M-010 collision queries](tasks/M-010-brief.md) from the verified integration SHA.
-Preserve exact replay behavior and use C4 in docs/INTERFACE_CONTRACTS.md.
+Orca dispatch `ctx_24c025d8731d` is implementing the [M-008 world split](tasks/M-008-brief.md).
+Dispatch `ctx_e4b2f7d7a25e` owns [M-010 collision queries](tasks/M-010-brief.md). Both started
+from `bdd764e`. Review the reports independently, then run focused integration tests.
+
+The coordinator is running the benchmark gate on the verified PAK 6 runtime. Logs and
+candidate JSON are in `build/pak6-benchmarks/`; generated fixtures go under
+`runtime/ps2/build/bench-*/`.
 
 ## 3. Starting a worker
 
@@ -83,7 +87,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
-Both earlier same-model retries and M-020 are complete. M-008 and M-010 are queued.
+Both earlier same-model retries and M-020 are complete. M-008 and M-010 are active.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
