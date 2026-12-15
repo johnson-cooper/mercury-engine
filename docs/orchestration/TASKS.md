@@ -91,7 +91,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-007 PAK 6: module mask, content hash, stable entity IDs
 - Status: in-progress
 - Priority: 1
-- Agent: Codex coordinator
+- Agent: Codex coordinator (contract), Codex worker (implementation). Brief: `tasks/M-007-brief.md`.
 - Depends on: M-005
 - Acceptance: one format change holding all three; golden fixtures updated as
   `tests/fixtures/README.md` says; old projects open; `ctest` and the emulator suite pass.

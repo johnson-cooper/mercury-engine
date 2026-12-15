@@ -82,8 +82,19 @@ decision by adding a new entry that names the old one.
 - UDP reliability and game state remain session/replication policy. The codec has fixed message
   layouts and no dependencies on sockets or the game simulation.
 
+## D-014 Cooked PAK 6 layout (C1, 2026-12-15)
+
+- Append module requirements and a streaming-friendly stored content hash to the header.
+  Content flags exclude save and MMCE, so the same cooked assets can boot from different media
+  and save-disabled builds can still report the missing-device result.
+- Pair the existing dense entity indices with authored 64-bit IDs and add a compact 16-bit
+  sorted index. This costs ten bytes per entity before section padding and requires no mutable
+  runtime allocation. Sorting the dense entities by ID would break parent-first ordering.
+- Compute the whole-file hash offline. A full-file runtime hash pass would defeat streaming
+  startup, and the stored hash alone provides no integrity or authentication.
+
 ## Not yet decided
 
-C1 (PAK 6 layout), C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema);
+C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema);
 whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 (the audit advises starting on the CPU). See [ROADMAP.md](ROADMAP.md).

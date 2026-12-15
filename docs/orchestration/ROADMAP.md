@@ -88,7 +88,6 @@ working.
 
 | ID | Decision | Needed by |
 |---|---|---|
-| C1 | PAK 6 layout | M-007 |
 | C3 | Simulation boundary: actors, per-tick input commands, replicated state, script API version | M-009 |
 | C4 | Query API | M-010 |
 | C5 | Input action model | M-009 |

@@ -338,3 +338,35 @@ for projects that enable it, and depends on the core, never the other way round.
 allocate, or write a host pointer or a raw platform struct into a file or a packet.
 
 The wire format for the optional network module is in [NETWORK_PROTOCOL.md](NETWORK_PROTOCOL.md).
+
+## PAK 6 contract (C1, planned)
+
+Version 6 changes the PAK and blob version together. An existing source project can be re-cooked
+without changing its project or scene schema. Existing PAKs stay with their original ELF.
+
+- Append `uint32_t required_modules`, a zero `uint32_t reserved`, and `uint64_t content_hash`
+  at bytes 64, 68 and 72 of the PAK header. The header becomes 80 bytes. Keep all old field
+  offsets, and keep all blobs 16-byte aligned.
+- `required_modules` describes cooked content. Bits 0–3 are 2D, 3D, audio and streamed music,
+  matching the first four feature manifest bits. Set 2D/3D/audio when the cooker records that
+  content requires that feature through its existing checks. Streamed music requires both audio
+  bits. Save and MMCE remain export capabilities because they do not change cooked data and a
+  disabled save backend still reports a missing device. All other bits are zero. The shared PAK
+  parser rejects unknown bits, a streamed-music bit without audio, and a nonzero reserved field.
+  The PS2 loader rejects a required bit its build does not support, before world initialization.
+- `content_hash` is FNV-1a-64 over precisely `total_size` finalized bytes, including padding,
+  with bytes 72–79 treated as zero. Offset basis 14695981039346656037, prime 1099511628211,
+  and arithmetic modulo 2⁶⁴. Include scene groups and streamed sounds. Compute during cooking.
+  The streaming runtime consumes the stored identifier without reading the whole file again.
+  This identifies cooked data and excludes native scripts and simulation build identity. The
+  network session contract must also account for those when checking compatibility.
+- Append the source entity's nonzero `uint64_t id` to `P2eEntity` at byte 48. Keep all dense
+  indices and parent-first ordering. IDs are scoped to a scene asset. A persistent reference
+  uses its scene asset ID together with the entity ID.
+- Add one scene section at the end of the existing section list. Its elements are a
+  `uint16_t` permutation of dense entity indices, ordered by the corresponding 64-bit IDs.
+  The runtime rejects a count mismatch, an out-of-range index, zero IDs and a sequence that
+  fails strict ascending order. This checks uniqueness and full coverage in one pass. Expose
+  bounded ID-to-index and index-to-ID accessors on the loaded PAK for later save and gameplay
+  work. Use binary search for ID-to-index. Include capability and identity tests with the
+  retained PAK 5 fixture and a separate PAK 6 oracle.

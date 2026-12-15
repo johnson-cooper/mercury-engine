@@ -21,9 +21,9 @@ implementing [the task brief](tasks/M-006-brief.md) from `fe80933`. When it repo
 its commits and evidence, obtain independent Codex review, then run integration checks before merge.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
-**M-007:** settle the 80-byte PAK header, content hash and stable entity lookup layout in
-docs/INTERFACE_CONTRACTS.md, then implement cooker/runtime and recook the golden fixtures.
-The coordinator owns the format and schema. Obtain independent review before accepting the task.
+**M-007:** the format is agreed in docs/INTERFACE_CONTRACTS.md. Dispatch
+[the implementation brief](tasks/M-007-brief.md). Obtain independent review before accepting
+the task. The coordinator runs the combined suite against PAK 6.
 
 ## 3. Starting a worker
 
