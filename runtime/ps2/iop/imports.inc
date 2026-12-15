@@ -2,7 +2,9 @@ DECLARE_IMPORT_TABLE(libsd, 1, 4)
 I_sceSdInit
 I_sceSdSetParam
 I_sceSdSetAddr
+#if P2E_FEATURE_MUSIC_STREAM
 I_sceSdGetAddr
+#endif
 I_sceSdSetSwitch
 I_sceSdVoiceTrans
 I_sceSdVoiceTransStatus
@@ -18,17 +20,22 @@ sifcmd_IMPORTS_end
 thbase_IMPORTS_start
 I_CreateThread
 I_StartThread
+#if P2E_FEATURE_MUSIC_STREAM
 I_ExitDeleteThread
+#endif
 I_DeleteThread
 I_GetThreadId
 I_DelayThread
+#if P2E_FEATURE_MUSIC_STREAM
 I_GetSystemTime
+#endif
 thbase_IMPORTS_end
 
 sysmem_IMPORTS_start
 I_QueryTotalFreeMemSize
 sysmem_IMPORTS_end
 
+#if P2E_FEATURE_MUSIC_STREAM
 thsemap_IMPORTS_start
 I_CreateSema
 I_DeleteSema
@@ -46,3 +53,4 @@ ioman_IMPORTS_end
 sysclib_IMPORTS_start
 I_memcpy
 sysclib_IMPORTS_end
+#endif

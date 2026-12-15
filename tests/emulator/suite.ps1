@@ -127,6 +127,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'crash' { node tests/emulator/crash.mjs $app }
     Invoke-SuiteStep 'recovery' { node tests/emulator/recovery.mjs $app }
     Invoke-SuiteStep 'soak-short' { node tests/emulator/soak.mjs $app 8 18 }
+    Invoke-SuiteStep 'features' { node tests/emulator/features.mjs $app }
     $status = node $instance status | ConvertFrom-Json
     if ($LASTEXITCODE -or !$status -or $status.running) { throw 'Private emulator did not stop' }
     if ($script:failed.Count) { throw "Failed checks: $($script:failed -join ', ')" }

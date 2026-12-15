@@ -2,6 +2,8 @@
 #define PS2_AUDIO_H
 
 #include "p2e/runtime.h"
+#include "p2e_features.h"
+#if P2E_FEATURE_AUDIO
 #include "../iop/audio_rpc.h"
 
 // Sound entries in the PAK are SPU2 ADPCM (P2eSoundHeader). The main loop owns
@@ -19,10 +21,20 @@ void audio_scene(const P2eWorld *world);
 void audio_update(P2eWorld *world);
 // Send queued commands now, before the main loop stops to load.
 void audio_flush(void);
+// The latest sample, asked for twice a second. 0 until there is one.
+int audio_status(AudioStatus *status);
+#else
+// A missing audio device also consumes the frame's sound events.
+static inline void audio_update(P2eWorld *world) { world->sound_count = 0; }
+static inline void audio_scene(const P2eWorld *world) { (void)world; }
+#endif
+
+#if P2E_FEATURE_MUSIC_STREAM
 // While locked the music stream leaves the storage devices to the EE; it plays
 // on from its buffers. Does nothing until music has been streamed.
 void audio_lock(int lock);
-// The latest sample, asked for twice a second. 0 until there is one.
-int audio_status(AudioStatus *status);
+#else
+static inline void audio_lock(int lock) { (void)lock; }
+#endif
 
 #endif

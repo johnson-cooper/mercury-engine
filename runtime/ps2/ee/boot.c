@@ -1,4 +1,5 @@
 #include "boot.h"
+#include "p2e_features.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -19,16 +20,14 @@
 #include "bdmfs_fatfs_irx.h"
 #include "usbd_irx.h"
 #include "usbmass_bd_irx.h"
+#if P2E_MMCE
 #include "sio2man_irx.h"
 #include "padman_irx.h"
+#if P2E_FEATURE_SAVE
 #include "mcman_irx.h"
 #include "mcserv_irx.h"
+#endif
 #include "mmceman_irx.h"
-
-// A distribution targeting only other devices can let the linker discard
-// MMCEMAN and the four replacement SIO2 modules. Keep universal boot by default.
-#ifndef P2E_MMCE
-#define P2E_MMCE 1
 #endif
 
 enum { RESET_SECONDS = 5, DEVICE_SECONDS = 10, DISC_SECONDS = 20, RETRY_US = 100000,
@@ -130,30 +129,40 @@ static int load_embedded(void *irx, unsigned bytes)
 // SIO2MAN for its turn and does not support the version 1 module in most ROMs,
 // so an MMCE boot loads PS2SDK's whole set, as MMCEMAN's usual loaders do. With
 // the ROM PADMAN and MCMAN the pad stayed silent and a save hung in PCSX2.
-static int load_sio2_module(const char *rom, void *irx, unsigned bytes)
-{
-    return P2E_MMCE && device == MMCE ? load_embedded(irx, bytes) : SifLoadModule(rom, 0, NULL) >= 0;
-}
+#if P2E_MMCE
+#define LOAD_SIO2_MODULE(rom, name) (device == MMCE ? load_embedded(name##_irx, size_##name##_irx) \
+                                                   : SifLoadModule(rom, 0, NULL) >= 0)
+#else
+#define LOAD_SIO2_MODULE(rom, name) (SifLoadModule(rom, 0, NULL) >= 0)
+#endif
 
 static int load_sio2(void)
 {
-    if (!sio2_loaded && load_sio2_module("rom0:SIO2MAN", sio2man_irx, size_sio2man_irx))
+    if (!sio2_loaded && LOAD_SIO2_MODULE("rom0:SIO2MAN", sio2man))
         sio2_loaded = 1;
     return sio2_loaded;
 }
 
+// Card boot uses the ROM file driver even when there is no save service.
 static int load_mcman(void)
 {
-    if (!mcman_loaded && load_sio2() &&
-        load_sio2_module("rom0:MCMAN", mcman_irx, size_mcman_irx))
+    if (mcman_loaded) return 1;
+    if (!load_sio2()) return 0;
+#if P2E_FEATURE_SAVE
+    if (LOAD_SIO2_MODULE("rom0:MCMAN", mcman))
+#else
+    if (SifLoadModule("rom0:MCMAN", 0, NULL) >= 0)
+#endif
         mcman_loaded = 1;
     return mcman_loaded;
 }
 
+#if P2E_FEATURE_SAVE
 int boot_load_card_modules(void)
 {
-    return load_mcman() && load_sio2_module("rom0:MCSERV", mcserv_irx, size_mcserv_irx);
+    return load_mcman() && LOAD_SIO2_MODULE("rom0:MCSERV", mcserv);
 }
+#endif
 
 static const char *load_storage(void)
 {
@@ -165,11 +174,13 @@ static const char *load_storage(void)
     if (sbv_patch_enable_lmb() < 0) return "Cannot enable IOP module loading";
     if (!load_embedded(iomanx_irx, size_iomanx_irx))
         return "Cannot load the IOP file manager";
-    if (P2E_MMCE && device == MMCE) {
+#if P2E_MMCE
+    if (device == MMCE) {
         if (!load_sio2()) return "Cannot load the SIO2 driver for MMCE";
         if (!load_embedded(mmceman_irx, size_mmceman_irx)) return "Cannot load the MMCE driver";
         return NULL;
     }
+#endif
     if (!load_embedded(bdm_irx, size_bdm_irx) ||
         !load_embedded(bdmfs_fatfs_irx, size_bdmfs_fatfs_irx) ||
         !load_embedded(usbd_irx, size_usbd_irx) ||
@@ -269,7 +280,7 @@ const char *boot_open_pak(int *fd)
 
 const char *boot_load_pad_modules(void)
 {
-    if (!load_sio2() || !load_sio2_module("rom0:PADMAN", padman_irx, size_padman_irx))
+    if (!load_sio2() || !LOAD_SIO2_MODULE("rom0:PADMAN", padman))
         return "Controller service initialization failed";
     return NULL;
 }
@@ -284,6 +295,7 @@ const char *boot_pak_path(void)
     return pak_path;
 }
 
+#if P2E_FEATURE_MUSIC_STREAM
 const char *boot_pak_full_path(void)
 {
     static char full[PATH_BYTES];
@@ -294,6 +306,7 @@ const char *boot_pak_full_path(void)
     int length = snprintf(full + n, sizeof full - n, "%s%s", separator, pak_path);
     return length >= 0 && length < (int)(sizeof full - n) ? full : NULL;
 }
+#endif
 
 int boot_on_card(void)
 {

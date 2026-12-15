@@ -1,3 +1,5 @@
+#include "p2e_features.h"
+#if P2E_FEATURE_3D
 #include "mesh.h"
 #include "vu_layout.h"
 
@@ -628,3 +630,4 @@ const char *mesh_end(MeshStats *stats)
     *stats = frame;
     return error;
 }
+#endif

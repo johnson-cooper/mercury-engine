@@ -8,7 +8,7 @@
 // device wait, GAME.PAK) is the shipping code. The private INI is restored.
 import {setIni, superblock} from './card.mjs';
 import {fatImage} from './fat.mjs';
-import {stageRuntime} from './stage.mjs';
+import {featureYaml, stageRuntime} from './stage.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
@@ -52,6 +52,10 @@ const usb = build('usb', 'mass:/P2E/game.elf');
 // PCSX2 only shows a folder card's directories that match the ELF name ("game").
 const CARD_DIRECTORY = 'P2E-game';
 const mc = build('mc', `mc0:/${CARD_DIRECTORY}/game.elf`);
+// Same device path, but only ROM MCMAN for file reads, no libmc or MCSERV.
+const noSave = featureYaml(['2d', 'audio', 'mmce']);
+writeFileSync(join(stage, 'ps2.yaml'), noSave.replace('ldflags: [', 'ldflags: ["-Wl,--wrap=main", '));
+const readOnly = build('read-only', `mc0:/${CARD_DIRECTORY}/game.elf`);
 
 // Device contents: the whole package, the package without its PAK, or nothing.
 const cases = [
@@ -59,6 +63,7 @@ const cases = [
   ['usb without GAME.PAK', usb, 'no pak', '--error', /^Cannot open GAME\.PAK$/],
   ['usb without a device', usb, 'none', '--error', /USB device not ready after 10 s/],
   ['memory card', mc, 'pak', '--platformer'],
+  ['memory card without saves', readOnly, 'pak', '--platformer'],
   ['memory card without GAME.PAK', mc, 'no pak', '--error', /^Cannot open GAME\.PAK$/],
 ];
 let failed = 0;

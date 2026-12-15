@@ -54,9 +54,11 @@ static void start_scene(P2eWorld *world, P2ePak *pak, uint32_t scene)
     crash.scene = scene;
     crash.heap = heap_bytes();
     crash.subsystem = CR_GROUP;
+#if P2E_FEATURE_AUDIO
     uint32_t offset, size;
     p2e_pak_scene_group(pak, scene, &offset, &size);
     if (size && (offset != pak->group_offset || size != pak->group_size)) audio_flush();
+#endif
     const char *error = loader_scene(pak, scene);
     if (error) fatal(error);
     crash.subsystem = CR_WORLD;
@@ -133,16 +135,27 @@ int main(int argc, char **argv)
     if (error) fatal(error);
     crash.video = 1;
     load_textures(&pak, scene);
+#if P2E_FEATURE_AUDIO
     crash.subsystem = CR_AUDIO;
+#if P2E_FEATURE_MUSIC_STREAM
     const char *path = boot_pak_full_path();
     error = audio_init(&pak, path ? path : boot_pak_path());
+#else
+    error = audio_init(&pak, NULL);
+#endif
     if (error) fatal(error);
     if (audio_silent_reason()) {
         printf("P2E WARNING audio disabled: %s\n", audio_silent_reason());
         renderer_warning(WARNING_SILENT);
     }
+#endif
+#if P2E_FEATURE_SAVE
     crash.subsystem = CR_CARD;
     const P2eStorage *storage = card_init(pak.header);
+#else
+    // Keep the shared request/event path, including P2E_SAVE_NO_DEVICE.
+    const P2eStorage *storage = NULL;
+#endif
     crash.subsystem = CR_AUDIO;
     audio_scene(&world);
     size_t bytes = loader_bytes();
@@ -263,12 +276,14 @@ int main(int argc, char **argv)
                    frame, updates, dropped, ready, (unsigned)input.buttons, (unsigned)used,
                    heap_bytes(), stats.textures_bytes, stats.triangles, stats.clipped, stats.vu_batches,
                    stats.sprites, micros(end - start));
+#if P2E_FEATURE_MUSIC_STREAM
             AudioStatus audio;
             if (audio_status(&audio) && audio.starts)
                 printf("P2E audio frame=%u scene=%u starts=%u played=%u loops=%u underruns=%u "
                        "read_errors=%u iop_free=%u opens=%u closes=%u\n",
                        frame, (unsigned)scene, audio.starts, audio.played, audio.loops,
                        audio.underruns, audio.read_errors, audio.iop_free, audio.opens, audio.closes);
+#endif
             error = memory_report(&buffers);
             if (error) fatal(error);
         }

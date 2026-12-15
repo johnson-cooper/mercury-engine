@@ -28,6 +28,30 @@
 | Budget check | `p2cook budget <project.p2proj>` | Fails when a project cannot fit the console |
 | Hardware | `docs/HARDWARE_VALIDATION.md` | Pending; needs a console |
 
+## PS2 feature checks
+
+Run `node tests/emulator/features.mjs <p2cook>` from the root with the private
+instance set up and stopped. This is also the last step of the combined suite.
+It builds the untouched template, explicit full features, each single omission
+(disabling audio also disables streamed music), 2D alone and 3D alone. Each
+uses a fresh staging directory and rejects compiler or linker warnings.
+
+For every row the test cooks a matching format 3 starter, adds short resident
+music when audio is enabled, checks generated IRX names against the linked
+symbols, and checks the EE and unstripped IOP symbols for optional buffers and
+workers. It locates GCC binutils through PS2Build's compilation database.
+On the private PCSX2 instance it checks rendering, pad input, audio service
+telemetry when applicable, and an independent IOP sample through frame 120.
+The last boot uses the Crystal Run scripts with a disposable card inserted
+and saving disabled. Both load and save must return status 4 (no device).
+The separate `boot.mjs` cases include reading a platformer from a card with
+saving disabled.
+
+The printed directory under `runtime/ps2/build/features-*` holds `sizes.json`
+and the stages with their YAML, compiler output, ELF, PAK and emulator logs.
+The [staging recipe](BUILD_SYSTEM.md#feature-selection-for-staged-exports)
+describes the flags. Measurements are [in the memory budgets](MEMORY_BUDGETS.md#ps2-feature-builds-m-005).
+
 ## Combined Windows emulator suite
 
 From the repository root, set up the private instance once, stop it and run

@@ -8,8 +8,10 @@ enum { CORE = 1 };
 static union {
     unsigned char adpcm[UPLOAD_BYTES];
     Playback playback;
+#if P2E_FEATURE_MUSIC_STREAM
     StreamRequest stream;
     LockRequest lock;
+#endif
 } request __attribute__((aligned(64)));
 
 static int upload(int address, int size)
@@ -51,14 +53,18 @@ static void *dispatch(int command, void *data, int size)
     } reply __attribute__((aligned(16)));
     int *result = reply.result;
     if (command == AUDIO_STATUS) {
+#if P2E_FEATURE_MUSIC_STREAM
         stream_status(&reply.status);
+#endif
         reply.status.iop_free = QueryTotalFreeMemSize();
+#if P2E_FEATURE_MUSIC_STREAM
     } else if (command == AUDIO_STREAM && size == sizeof(StreamRequest)) {
         stream_set(data);
         result[0] = 0;
     } else if (command == AUDIO_LOCK && size == sizeof(LockRequest)) {
         stream_lock(((const LockRequest *)data)->lock);
         result[0] = 0;
+#endif
     } else if (command == AUDIO_PLAY && size == sizeof(Playback)) {
         play(data);
         result[0] = 0;
@@ -101,10 +107,17 @@ int _start(int argc, char **argv)
     static iop_thread_t thread = {TH_C, 0, serve, 4096, 24};
     int id = CreateThread(&thread);
     if (id <= 0) return MODULE_NO_RESIDENT_END;
+#if P2E_FEATURE_MUSIC_STREAM
     int ok = stream_init() && StartThread(id, NULL) >= 0;
     if (!ok) DeleteThread(id);
     stream_finish_init(ok);
     // A worker may still be exiting. Keep its code resident even on failure.
     // Without an RPC server the EE's bounded bind loop selects silent mode.
+#else
+    if (StartThread(id, NULL) < 0) {
+        DeleteThread(id);
+        return MODULE_NO_RESIDENT_END;
+    }
+#endif
     return MODULE_RESIDENT_END;
 }

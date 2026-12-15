@@ -1,4 +1,6 @@
 #include "card.h"
+#include "p2e_features.h"
+#if P2E_FEATURE_SAVE
 #include "audio.h"
 #include "boot.h"
 #include "icon.h"
@@ -157,3 +159,4 @@ const P2eStorage *card_init(const P2ePakHeader *header)
     title = header->title;
     return &storage;
 }
+#endif
