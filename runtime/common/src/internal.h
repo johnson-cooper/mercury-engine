@@ -18,6 +18,11 @@ static inline uint32_t p2e_count(const P2eSceneHeader *s, int which) { return s-
 
 static inline float p2e_clamp(float v, float lo, float hi) { return v < lo ? lo : v > hi ? hi : v; }
 
+static inline const P2ePlayer *player_of(const P2eWorld *w)
+{
+    return p2e_count(w->scene, P2E_SEC_PLAYER) ? (const P2ePlayer *)p2e_section(w->scene, P2E_SEC_PLAYER) : NULL;
+}
+
 void p2e_update_transforms(P2eWorld *w);
 /* Rotates a quaternion about one of its local axes. */
 void p2e_rotate_quat(float q[4], int axis, float radians);
@@ -30,6 +35,10 @@ void p2e_animate(P2eWorld *w, float dt);
 void p2e_scripts_start(P2eWorld *w);
 void p2e_scripts_contact(P2eWorld *w, uint32_t entity, int inside);
 void p2e_scripts_update(P2eWorld *w, float dt); /* timers, update, events */
+
+/* 2D player (player2d.c). */
+void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, float dt, const P2eInput *input);
+void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p);
 
 /* First-person character (fps.c). */
 void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p);

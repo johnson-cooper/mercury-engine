@@ -44,6 +44,8 @@ add_library(p2e_runtime STATIC
   runtime/common/src/gameplay.c
   runtime/common/src/math.c
   runtime/common/src/pak.c
+  runtime/common/src/player2d.c
+  runtime/common/src/render.c
   runtime/common/src/save.c
   runtime/common/src/world.c)
 target_include_directories(p2e_runtime PUBLIC runtime/common/include)
