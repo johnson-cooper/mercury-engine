@@ -4,6 +4,22 @@ Use [separate retail limits](PS2_HARDWARE.md). Track reserved capacity, current
 use, peak simultaneous use, alignment waste and failed allocations per domain.
 An uninstrumented value is unknown. A budget is a design input.
 
+## P0 game footprint (M-002)
+
+PS2Build GCC, default staged scripts, profiling and memory statistics enabled.
+Matched staging paths of the same length (m2base and m2post under
+runtime/ps2/build). The ELF includes debug paths. PT_LOAD includes padding,
+excludes the fixed heap and stack, and determines the EE growth gate.
+
+| Bytes | df2b3c6 | 0e6b6c5 | Increase |
+|---|---:|---:|---:|
+| Debug game.elf on disk | 1,868,728 | 1,895,440 | 26,712 |
+| EE BSS (size) | 10,382,244 | 10,394,340 | 12,096 |
+| EE PT_LOAD MemSiz (readelf -l) | 10,939,556 | 10,957,028 | 17,472 |
+
+Limit 49,152 bytes. The present history uses 7,200 bytes for 120 records
+and 4,096 for histogram counts. The diagnostic ELF runs separately.
+
 ## IOP sampling with P2E_MEMSTATS
 
 After game services start, p2probe takes one startup sample and requests another

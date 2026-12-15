@@ -26,6 +26,24 @@
 | Budget check | `p2cook budget <project.p2proj>` | Fails when a project cannot fit the console |
 | Hardware | `docs/HARDWARE_VALIDATION.md` | Pending; needs a console |
 
+## Combined Windows emulator suite
+
+From the repository root, set up the private instance once, stop it and run
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-local -Cook build/Release/p2cook.exe -Editor build/editor/Release/mercury-engine.exe
+```
+
+The three parameters are optional. The defaults are a fresh suite directory
+and the Release binaries shown. Existing output paths are refused. Each step
+logs under `<OutDir>/logs`. A failure returns a nonzero exit code. With
+`-Cleanup` a successful run removes only its newly created suite directory.
+Fixtures that create separate working directories keep their own logs and
+images under runtime/ps2/build. The suite uses build/tmp for TEMP and TMP.
+It includes the VU1, EE-only, profile-off and lean builds, the emulator
+checks above with a short soak, and the two diagnostic boots. Run the full
+benchmark comparison separately.
+
 With MSVC, ASan executables need the compiler's `bin/Hostx64/x64` directory on `PATH`.
 
 The diagnostic tests need the [private instance](EMULATOR_INSTANCES.md) set up and stopped,
