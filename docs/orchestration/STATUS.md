@@ -1,13 +1,13 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `3596e95`
+As of 2026-12-15. Synced with code at: `98efa54`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-007 cooked format integration. M-013 passed in PCSX2 and awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | M-020 handshake review follow-up |
+| Workers running | None. M-020 follow-up merged and being tested |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

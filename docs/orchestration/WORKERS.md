@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-020 handshake review follow-up. M-021 reported one finding.
+**Running now:** none. M-020 is merged after its successful review follow-up.
 
 ## Worktrees (2026-12-14)
 
@@ -20,7 +20,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
 | `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-session` | `johnson-cooper/mercury-net-session` | M-020 | Candidate reported, review pending. No emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-session` | `johnson-cooper/mercury-net-session` | M-020 | Merged `98efa54`, integration checks pending |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-session-review` | `johnson-cooper/mercury-net-session-review` | M-021 | Review report integrated as `2a49d2d` |
 
 Stashes are shared by all worktrees: none.
@@ -53,7 +53,7 @@ Stashes are shared by all worktrees: none.
 | M-019 retry | Codex (gpt-6.2-sol, high) | `task_51c106b491a3`, `ctx_4bac153207e7` | `johnson-cooper/mercury-udp-review` | Review report `727d1e4`; coordinator addressed findings |
 | M-020 | Codex (gpt-6.3-astra, high) | `task_297f0d81e21b`, `ctx_d89086ab48c1` | `johnson-cooper/mercury-net-session`, from `c464479` | Candidate `1f0b84c` ready, tests R-027 |
 | M-021 | Codex reviewer (gpt-6.2-sol, high) | `task_f2aba69dd432`, `ctx_b002f9a0f758` | `johnson-cooper/mercury-net-session-review`, from `e9f07f7` | Reviewed `1f0b84c`, report `e55b71e` |
-| M-020 follow-up | Same Codex context | `task_eabb8a3bac9d`, `ctx_954974f5594f` | `johnson-cooper/mercury-net-session` | Fixing ACK-head validation from M-021 |
+| M-020 follow-up | Codex (gpt-6.3-astra, high) | `task_eabb8a3bac9d`, `ctx_954974f5594f` | `johnson-cooper/mercury-net-session` | ACK-head validation `6b74706`, merged `98efa54` |
 
 ## Files each changed
 

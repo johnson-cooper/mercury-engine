@@ -183,7 +183,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   Verify endpoint checks, bounded retry/expiry and a caller-owned bounded server slot pool.
   Offline binaries link none of the session code.
 - Candidate `1f0b84c` passed R-027/R-028. Independent review R-030 found an ACK-head gap.
-  Worker follow-up and integration pending.
+  Fix `6b74706` passed R-031 and merged as `98efa54`. Integration checks pending.
 
 ### M-021 Independent review of M-020
 - Status: done

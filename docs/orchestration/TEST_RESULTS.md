@@ -259,6 +259,14 @@ named an unsent packet. The server also accepted an ACK_ONLY before it had sent 
 first successful reply. See [the review](tasks/M-021-progress.md) for exact checks and
 the required changes. M-020 remains open.
 
+### R-031 M-020 reviewed ACK-head follow-up, 2026-12-15, `6b74706`
+
+The worker reproduced the client and server failures, then checked that ACK heads describe
+successful outgoing sends before updating the session. Focused tests cover rejected bad
+heads, READY with and without a receipt, successful receipt reordering, and sequence wrap.
+Strict GCC and MSVC AddressSanitizer CTest 2/2 passed. Client, slot and 16-slot server
+sizes remain 72, 48 and 784 host bytes. See the [worker report](tasks/M-020-progress.md).
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
