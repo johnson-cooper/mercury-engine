@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-022 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-023 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -122,6 +122,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Agent: isolated Codex worker. Brief: `tasks/M-008-brief.md`.
 - Depends on: M-007
 - Acceptance: no behaviour change; replay hashes and golden tests unchanged.
+- Candidate: `d34967d`, worker evidence R-034. Independent review and integration pending.
+
+### M-022 Independent review of M-008
+- Status: in-progress
+- Priority: 2
+- Agent: separate Codex reviewer. Brief: `tasks/M-022-brief.md`.
+- Depends on: M-007
+- Acceptance: review the world split, source-manifest wiring and replay evidence against the
+  exact candidate. Record what was reviewed and any findings.
 
 ### M-009 Several actors, input commands, tick
 - Status: planned

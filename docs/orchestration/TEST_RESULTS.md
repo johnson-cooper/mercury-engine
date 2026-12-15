@@ -287,6 +287,15 @@ Output is in `build/pak6-integration/emulator.log` and
 `runtime/ps2/build/pak6-integration/logs/`. Verified the private PCSX2 instance is stopped.
 Retail hardware remains pending.
 
+### R-034 M-008 worker verification, 2026-12-15, candidate `d34967d`
+
+The MSVC Release cooker and host tests passed on both sides, with 21/21 cases per build.
+The worker's identical instrumentation on before/after sources compared 12,850 simulation
+replay hashes and 2,016 headless hashes, with all 14,866 matching in order. PS2Build GCC
+staged builds passed with both new objects in the split build. EE text grew 296 bytes and
+data/BSS were unchanged. The task branch's progress report has exact commands and log paths.
+Coordinator editor and private PCSX2 checks remain pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

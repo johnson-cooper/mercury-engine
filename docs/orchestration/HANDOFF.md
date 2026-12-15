@@ -37,9 +37,10 @@ under WSL2 and Windows MSYS2 checks passed R-023.
 **M-020 is done.** The reviewed retry, confirmation and expiry logic passed integration CTest
 and a fresh two-client UDP smoke (R-032). The session layer is available for M-012.
 
-Orca dispatch `ctx_24c025d8731d` is implementing the [M-008 world split](tasks/M-008-brief.md).
-Dispatch `ctx_e4b2f7d7a25e` owns [M-010 collision queries](tasks/M-010-brief.md). Both started
-from `bdd764e`. Review the reports independently, then run focused integration tests.
+Orca dispatch `ctx_24c025d8731d` reported [M-008](tasks/M-008-brief.md) at `d34967d`,
+with exact replay trace agreement (R-034). Dispatch [M-022](tasks/M-022-brief.md) for
+independent review. Dispatch `ctx_e4b2f7d7a25e` still owns
+[M-010 collision queries](tasks/M-010-brief.md). Both started from `bdd764e`.
 M-009 has a C3/C5 draft in docs/INTERFACE_CONTRACTS.md. Finalize its API after M-008.
 
 The coordinator is running the benchmark gate on the verified PAK 6 runtime. Logs and
