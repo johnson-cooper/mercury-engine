@@ -45,8 +45,8 @@ checks passed R-038 and the integrated editor and all 24 host tests passed R-039
 Dispatch `ctx_e4b2f7d7a25e` reported [M-010](tasks/M-010-brief.md) candidate `fed192d`
 with focused host test evidence R-037. [M-023](tasks/M-023-brief.md) is reviewing it
 as dispatch `ctx_ee8a61cf2343` while M-008 integration runs.
-Dispatch [M-009](tasks/M-009-brief.md) for the first two-actor slice under C3/C5.
-Use the 2D controller while the separate FPS collision review is open.
+[M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
+It uses the 2D controller while the separate FPS collision review is open.
 
 Capture the pre-M-010 walkthrough and private emulator telemetry in
 `build/m010-integration/`, then rerun those cases against the reviewed collision candidate.
@@ -96,7 +96,8 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
-Both earlier same-model retries and M-020 are complete. M-008 and M-010 are active.
+Both earlier same-model retries, M-020 and M-008 are complete. M-009 is implementing
+its two-actor slice. M-010 awaits independent review and integration testing.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
