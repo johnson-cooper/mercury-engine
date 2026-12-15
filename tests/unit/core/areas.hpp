@@ -16,3 +16,4 @@ void budgetTests(const std::filesystem::path& dir);
 void telemetryTests(const std::filesystem::path& dir);
 void scaleTests(const std::filesystem::path& dir);
 void streamingTests(const std::filesystem::path& dir);
+void goldenTests(const std::filesystem::path& dir);

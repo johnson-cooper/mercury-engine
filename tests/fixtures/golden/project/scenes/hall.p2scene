@@ -1,0 +1,814 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Hall",
+  "clearColor": [
+    10,
+    12,
+    20,
+    255
+  ],
+  "environment": {
+    "ambient": [
+      110,
+      115,
+      130,
+      255
+    ],
+    "sunDirection": [
+      0.4,
+      1.0,
+      0.3
+    ],
+    "sunColor": [
+      130,
+      120,
+      100,
+      255
+    ],
+    "fogColor": [
+      20,
+      24,
+      36,
+      255
+    ],
+    "fogStart": 8.0,
+    "fogEnd": 45.0
+  },
+  "entities": [
+    {
+      "id": "e100000000000011",
+      "name": "Walker",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            1.5,
+            6.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "camera": {
+          "fovY": 65.0,
+          "near": 0.1,
+          "far": 60.0
+        },
+        "fpsPlayer": {
+          "radius": 0.3,
+          "height": 1.7,
+          "eyeHeight": 1.5,
+          "stepHeight": 0.35,
+          "moveSpeed": 4.0,
+          "turnSpeed": 2.4,
+          "jumpSpeed": 4.5,
+          "gravity": 12.0,
+          "maxFall": 20.0,
+          "jumpSound": "a100000000000007",
+          "hurtSound": "a100000000000007"
+        }
+      }
+    },
+    {
+      "id": "e100000000000012",
+      "name": "Floor",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            -0.1,
+            -1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            12.0,
+            0.2,
+            18.0
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "lighting": "lit"
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "e100000000000013",
+      "name": "Dais",
+      "components": {
+        "transform3d": {
+          "position": [
+            1.5,
+            0.05,
+            3.5
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            0.1,
+            1.0
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "lighting": "baked",
+          "tiling": 2.0
+        }
+      }
+    },
+    {
+      "id": "e100000000000014",
+      "name": "Left wall",
+      "components": {
+        "transform3d": {
+          "position": [
+            -6.2,
+            1.5,
+            -1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            3.0,
+            18.0
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "e100000000000015",
+      "name": "Right wall",
+      "components": {
+        "transform3d": {
+          "position": [
+            6.2,
+            1.5,
+            -1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            3.0,
+            18.0
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "e100000000000016",
+      "name": "End wall",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            1.5,
+            -10.2
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            12.0,
+            3.0,
+            0.4
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "e100000000000017",
+      "name": "Pillar",
+      "components": {
+        "transform3d": {
+          "position": [
+            2.5,
+            1.0,
+            -1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            2.0,
+            1.0
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "lighting": "lit"
+        },
+        "collider": {
+          "shape": "box",
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "halfSize": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        }
+      }
+    },
+    {
+      "id": "e100000000000018",
+      "name": "Lamp",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            2.6,
+            1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "pointLight": {
+          "color": [
+            255,
+            214,
+            160,
+            255
+          ],
+          "intensity": 1.5,
+          "range": 7.0
+        }
+      }
+    },
+    {
+      "id": "e100000000000019",
+      "name": "Cell",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            0.8,
+            2.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.6,
+            0.6,
+            0.6
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "a100000000000006",
+          "texture": "0000000000000002",
+          "color": [
+            120,
+            255,
+            190,
+            255
+          ],
+          "blend": "additive",
+          "fog": false
+        },
+        "spin": {
+          "degreesPerSecond": [
+            0.0,
+            90.0,
+            0.0
+          ]
+        },
+        "trigger": {
+          "kind": "collect",
+          "halfSize": [
+            0.3,
+            0.6
+          ],
+          "scene": "",
+          "sound": "a100000000000007",
+          "halfDepth": 0.3
+        }
+      }
+    },
+    {
+      "id": "e10000000000001a",
+      "name": "Console",
+      "components": {
+        "transform3d": {
+          "position": [
+            -3.0,
+            1.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.5,
+            0.8,
+            0.3
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            80,
+            220,
+            255,
+            160
+          ],
+          "blend": "alpha",
+          "doubleSided": true
+        },
+        "trigger": {
+          "kind": "switch",
+          "halfSize": [
+            0.6,
+            1.0
+          ],
+          "scene": "",
+          "sound": "a100000000000007",
+          "halfDepth": 0.6,
+          "target": "e10000000000000e",
+          "use": true
+        }
+      }
+    },
+    {
+      "id": "e10000000000000e",
+      "name": "Door",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            1.5,
+            -5.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            12.0,
+            3.0,
+            0.4
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "a100000000000003",
+          "color": [
+            200,
+            120,
+            80,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "box",
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "halfSize": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "mover": {
+          "offset": [
+            0.0,
+            3.5,
+            0.0
+          ],
+          "period": 1.0,
+          "triggered": true
+        }
+      }
+    },
+    {
+      "id": "e10000000000001b",
+      "name": "Statue",
+      "components": {
+        "transform3d": {
+          "position": [
+            -4.0,
+            0.0,
+            -3.0
+          ],
+          "rotation": [
+            0.0,
+            30.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "a100000000000004",
+          "texture": "0000000000000003",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "lods": [
+            {
+              "mesh": "a100000000000005",
+              "distance": 9.0
+            }
+          ],
+          "cullDistance": 40.0,
+          "blend": "cutout"
+        }
+      }
+    },
+    {
+      "id": "e10000000000001c",
+      "name": "Bobber",
+      "components": {
+        "transform3d": {
+          "position": [
+            3.5,
+            1.2,
+            1.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.4,
+            0.4,
+            0.4
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "a100000000000006",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "script": {
+          "behaviour": "golden_bob",
+          "params": [
+            1.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "e10000000000001d",
+      "name": "Crate",
+      "components": {
+        "transform3d": {
+          "position": [
+            -4.0,
+            0.4,
+            3.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.8,
+            0.8,
+            0.8
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "box",
+          "center": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "halfSize": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "keyframes": {
+          "loop": true,
+          "autoplay": true,
+          "keys": [
+            {
+              "time": 0.0,
+              "offset": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            {
+              "time": 2.0,
+              "offset": [
+                0.0,
+                0.0,
+                2.0
+              ],
+              "rotation": [
+                0.0,
+                180.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e10000000000001e",
+      "name": "Gun",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "script": {
+          "behaviour": "golden_gun"
+        }
+      }
+    },
+    {
+      "id": "e10000000000000f",
+      "name": "Shot 0",
+      "enabled": false,
+      "tag": "shot",
+      "components": {
+        "transform3d": {
+          "position": [
+            4.0,
+            1.0,
+            5.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "a100000000000006",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "script": {
+          "behaviour": "golden_shot",
+          "params": [
+            3.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "e100000000000010",
+      "name": "Shot 1",
+      "enabled": false,
+      "tag": "shot",
+      "components": {
+        "transform3d": {
+          "position": [
+            4.0,
+            1.4,
+            5.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            0.2,
+            0.2,
+            0.2
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "a100000000000006",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "script": {
+          "behaviour": "golden_shot",
+          "params": [
+            3.0,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "e10000000000001f",
+      "name": "Lift out",
+      "components": {
+        "transform3d": {
+          "position": [
+            0.0,
+            1.0,
+            -8.0
+          ],
+          "rotation": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "scale": [
+            1.0,
+            1.0,
+            1.0
+          ]
+        },
+        "trigger": {
+          "kind": "goal",
+          "halfSize": [
+            1.0,
+            1.0
+          ],
+          "scene": "scenes/yard.p2scene",
+          "sound": "0000000000000000",
+          "halfDepth": 1.0,
+          "needsAll": true
+        }
+      }
+    }
+  ]
+}

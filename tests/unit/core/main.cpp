@@ -20,7 +20,7 @@ const Area kAreas[] = {
     {"firstperson", firstPersonTests}, {"gltf", gltfTests},       {"textures", textureTests},
     {"gameplay", gameplayTests},   {"sample", sampleTests},       {"prefabs", prefabTests},
     {"budgets", budgetTests},      {"telemetry", telemetryTests}, {"scale", scaleTests},
-    {"streaming", streamingTests},
+    {"streaming", streamingTests}, {"golden", goldenTests},
 };
 
 } // namespace

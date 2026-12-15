@@ -1,0 +1,62 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "pickup",
+  "clearColor": [
+    24,
+    28,
+    48,
+    255
+  ],
+  "entities": [
+    {
+      "id": "e1000000000003e8",
+      "name": "Pickup",
+      "components": {
+        "transform2d": {
+          "position": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "e1000000000003e9",
+      "name": "Shine",
+      "parent": "e1000000000003e8",
+      "components": {
+        "transform2d": {
+          "position": [
+            0.0,
+            -10.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            8.0,
+            8.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 2
+        }
+      }
+    }
+  ]
+}

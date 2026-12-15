@@ -1,0 +1,20 @@
+{
+  "format": "p2proj",
+  "version": 2,
+  "name": "Golden Fixture",
+  "startupScene": "scenes/yard.p2scene",
+  "budget": {
+    "profile": "custom",
+    "targetFps": 30,
+    "sceneTriangles": 9000,
+    "meshTriangles": 3000,
+    "textureBinds": 24,
+    "transparentMeshes": 12,
+    "overdraw": 3.0,
+    "textureKiB": 1024,
+    "soundKiB": 512,
+    "pakKiB": 4096,
+    "eeReserveKiB": 3072
+  },
+  "id": "golden-fixture-v2"
+}

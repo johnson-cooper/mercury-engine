@@ -1,0 +1,550 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Yard",
+  "clearColor": [
+    40,
+    60,
+    90,
+    255
+  ],
+  "music": "a100000000000008",
+  "fade": 0.25,
+  "entities": [
+    {
+      "id": "e100000000000003",
+      "name": "Ground",
+      "components": {
+        "transform2d": {
+          "position": [
+            0.0,
+            0.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "tilemap": {
+          "tileset": "a100000000000001",
+          "tileSize": [
+            32,
+            32
+          ],
+          "tilesetGrid": [
+            4,
+            1
+          ],
+          "size": [
+            32,
+            14
+          ],
+          "flags": [
+            1,
+            2,
+            4,
+            0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": -10,
+          "cells": [
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 2 2 2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0",
+            "3 3 0 0 0 4 0 0 0 0 0 0 0 0 4 0 0 0 0 0 0 0 0 4 0 0 0 0 0 0 0 0",
+            "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1",
+            "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "e100000000000004",
+      "name": "Hero",
+      "components": {
+        "transform2d": {
+          "position": [
+            96.0,
+            340.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "a100000000000002",
+          "size": [
+            32.0,
+            32.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 5
+        },
+        "spriteAnimation": {
+          "grid": [
+            4,
+            1
+          ],
+          "fps": 8.0,
+          "clips": {
+            "idle": [
+              0,
+              2
+            ],
+            "run": [
+              0,
+              4
+            ],
+            "jump": [
+              2,
+              1
+            ],
+            "fall": [
+              3,
+              1
+            ]
+          }
+        },
+        "player": {
+          "halfSize": [
+            10.0,
+            15.0
+          ],
+          "moveSpeed": 200.0,
+          "jumpSpeed": 500.0,
+          "gravity": 1300.0,
+          "maxFall": 640.0,
+          "topDown": false,
+          "jumpSound": "a100000000000007",
+          "hurtSound": "a100000000000007"
+        },
+        "cameraFollow": {}
+      }
+    },
+    {
+      "id": "e100000000000005",
+      "name": "Coin",
+      "components": {
+        "transform2d": {
+          "position": [
+            208.0,
+            368.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            20.0,
+            20.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 1
+        },
+        "trigger": {
+          "kind": "collect",
+          "halfSize": [
+            10.0,
+            10.0
+          ],
+          "scene": "",
+          "sound": "a100000000000007"
+        }
+      }
+    },
+    {
+      "id": "e100000000000006",
+      "name": "Zone",
+      "components": {
+        "transform2d": {
+          "position": [
+            448.0,
+            368.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "trigger": {
+          "kind": "script",
+          "halfSize": [
+            16.0,
+            16.0
+          ],
+          "scene": "",
+          "sound": "0000000000000000"
+        },
+        "script": {
+          "behaviour": "golden_zone"
+        }
+      }
+    },
+    {
+      "id": "e100000000000007",
+      "name": "Lift",
+      "components": {
+        "transform2d": {
+          "position": [
+            560.0,
+            220.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000002",
+          "size": [
+            48.0,
+            12.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 0
+        },
+        "mover": {
+          "offset": [
+            64.0,
+            0.0,
+            0.0
+          ],
+          "period": 3.0
+        }
+      }
+    },
+    {
+      "id": "e100000000000008",
+      "name": "Flag",
+      "components": {
+        "transform2d": {
+          "position": [
+            700.0,
+            300.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            24.0,
+            24.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 0
+        },
+        "keyframes": {
+          "loop": true,
+          "autoplay": true,
+          "keys": [
+            {
+              "time": 0.0,
+              "offset": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                0.0
+              ],
+              "scale": [
+                1.0,
+                1.0,
+                1.0
+              ]
+            },
+            {
+              "time": 1.5,
+              "offset": [
+                0.0,
+                -40.0,
+                0.0
+              ],
+              "rotation": [
+                0.0,
+                0.0,
+                90.0
+              ],
+              "scale": [
+                1.5,
+                1.5,
+                1.0
+              ]
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e100000000000009",
+      "name": "Exit",
+      "components": {
+        "transform2d": {
+          "position": [
+            864.0,
+            368.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            32.0,
+            32.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 0
+        },
+        "trigger": {
+          "kind": "goal",
+          "halfSize": [
+            12.0,
+            24.0
+          ],
+          "scene": "scenes/hall.p2scene",
+          "sound": "a100000000000007"
+        }
+      }
+    },
+    {
+      "id": "e10000000000000a",
+      "name": "Counter",
+      "components": {
+        "transform2d": {
+          "position": [
+            16.0,
+            16.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "text": "COINS {c}/{t} T={v1}",
+          "size": 16.0,
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 100,
+          "world": false
+        },
+        "script": {
+          "behaviour": "golden_counter",
+          "params": [
+            0.5,
+            0.0,
+            0.0,
+            0.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "e10000000000000b",
+      "name": "Sign",
+      "components": {
+        "transform2d": {
+          "position": [
+            300.0,
+            340.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "text": {
+          "text": "EXIT >",
+          "size": 16.0,
+          "color": [
+            255,
+            220,
+            90,
+            255
+          ],
+          "layer": 3,
+          "world": true
+        }
+      }
+    },
+    {
+      "id": "e10000000000000c",
+      "name": "Badge",
+      "components": {
+        "transform2d": {
+          "position": [
+            608.0,
+            32.0
+          ],
+          "rotation": 15.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            32.0,
+            32.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 90,
+          "screen": true
+        }
+      }
+    },
+    {
+      "id": "e10000000000000d",
+      "name": "Hidden",
+      "enabled": false,
+      "tag": "hidden",
+      "components": {
+        "transform2d": {
+          "position": [
+            500.0,
+            100.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            16.0,
+            16.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 0
+        }
+      }
+    },
+    {
+      "id": "e100000000000001",
+      "name": "Pickup",
+      "prefab": "prefabs/pickup.p2prefab",
+      "components": {
+        "transform2d": {
+          "position": [
+            336.0,
+            260.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        }
+      }
+    },
+    {
+      "id": "e100000000000002",
+      "name": "Shine",
+      "parent": "e100000000000001",
+      "prefabPart": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            0.0,
+            -10.0
+          ],
+          "rotation": 0.0,
+          "scale": [
+            1.0,
+            1.0
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000003",
+          "size": [
+            8.0,
+            8.0
+          ],
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ],
+          "layer": 2
+        }
+      }
+    }
+  ]
+}

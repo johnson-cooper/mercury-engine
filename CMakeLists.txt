@@ -93,16 +93,25 @@ add_executable(p2e_tests
   tests/unit/core/test_document.cpp
   tests/unit/core/test_firstperson.cpp
   tests/unit/core/test_gameplay.cpp
+  tests/unit/core/test_golden.cpp
   tests/unit/core/test_platformer.cpp
   tests/unit/core/test_sample.cpp
   tests/unit/core/test_scale.cpp
   samples/gameplay/scripts/lantern.c)
-target_link_libraries(p2e_tests PRIVATE p2e_cooker)
+target_link_libraries(p2e_tests PRIVATE p2e_cooker nlohmann_json::nlohmann_json)
+file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
+target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming)
+    streaming golden)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
+
+# The golden PAK played by the runtime alone: no cooker, no editor.
+add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)
+target_link_libraries(p2e_headless_tests PRIVATE p2e_runtime)
+target_compile_definitions(p2e_headless_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
+add_test(NAME headless COMMAND p2e_headless_tests)
 
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
@@ -110,7 +119,7 @@ endif()
 
 # Windows programs take file names and arguments as UTF-8, whatever the system's code page.
 if(WIN32)
-  foreach(program p2cook p2e_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
+  foreach(program p2cook p2e_tests p2e_headless_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
     endif()
