@@ -158,7 +158,7 @@ The PAK keeps the ID in its entry table; runtime references are entry indices.
 
 ## Project files and migration
 
-`project.p2proj` is format 2; `.p2scene` and `.p2prefab` are format 1. Format 2 guarantees a
+`project.p2proj` is format 3 (see Feature manifest); `.p2scene` and `.p2prefab` are format 1. Format 2 guarantees a
 stable `id`, which names save data. Format 1 is still read (its `id` defaults to the project
 name, which is what it named saves after). Opening a format 1 project in the editor rewrites it
 after copying it to `project.p2proj.v1.bak`; `p2cook` never writes the project. A file from a
@@ -261,7 +261,7 @@ On hardware there is no console, so pressing SELECT+START writes `P2EPERF.TXT` b
 most 120) `P2E perf` lines, in that order, from a fixed buffer. The screen shows whether the
 write worked. `P2E_PROFILE=0` compiles the collection and the file out.
 
-### Every present (planned)
+### Every present
 
 The `P2E perf` window leaves out frames that save or write a report, so it cannot show those
 stalls. It stays as it is. A second line covers **every** present, 60 per window:
@@ -283,7 +283,7 @@ dropped_ticks= gap_p99_us= gap_max_us=` line covering the whole run, from a fixe
 `P2E mem` may gain `iop_min_free_bytes`, `iop_largest_bytes` and `iop_sample_frame`, sampled
 whether or not the audio service runs.
 
-## Diagnostic program (planned)
+## Diagnostic program
 
 A separate PS2Build target, `runtime/ps2/diag.yaml` with sources in `runtime/ps2/diag/`, for a
 person with a console. It links no module the normal game does not, writes nothing but its own
@@ -301,7 +301,9 @@ P2E diag v=1 step=summary result=PASS pass=9 fail=0 skip=1 unknown=2
 - Steps: `boot`, `modules`, `iop`, `memory`, `video`, `timing`, `pad`, `audio`, `storage`,
   `card`, `render`, `summary`. New steps may be added.
 
-## Feature manifest (planned)
+## Feature manifest
+
+Project file, editor and cooker: implemented. PS2 build defines: **planned** (M-005).
 
 `project.p2proj` format 3 adds `"features"`, an array of module names. Only modules that exist
 are listed; new ones are added with their code.

@@ -251,6 +251,16 @@ static void streaming(const fs::path& dir)
     const p2e::CookResult cooked = p2e::cook(project, first);
     CHECK(cooked.blockers.empty() && cooked.scenes.size() == 2);
     CHECK(cooked.streamedBytes > P2E_STREAM_SOUND_BYTES && cooked.soundBytes == 0);
+    // Long music needs the streamed music feature.
+    project.features = p2e::kAllFeatures & ~p2e::kFeatureMusicStream;
+    bool streamRefused = false;
+    try {
+        p2e::cook(project, first);
+    } catch (const std::exception& e) {
+        streamRefused = std::string(e.what()).find("Streamed music feature turned off") != std::string::npos;
+    }
+    CHECK(streamRefused);
+    project.features = p2e::kAllFeatures;
     CHECK(cooked.largestGroupBytes > 0 && cooked.residentBytes < cooked.pak.size() - cooked.streamedBytes);
     const auto* header = reinterpret_cast<const P2ePakHeader*>(cooked.pak.data());
     CHECK(header->resident_size == cooked.residentBytes && header->resident_size % P2E_STREAM_ALIGN == 0);

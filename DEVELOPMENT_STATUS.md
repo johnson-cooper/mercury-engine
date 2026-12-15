@@ -42,18 +42,14 @@ real pad.** Emulator results are not hardware results.
 | Website (GitHub Pages) | 21 pages, links checked at build, measured at 320 to 768 px |
 | Physical hardware | Not tested |
 
-## Latest check (2026-12-14, Milestone 9)
+## Latest check (2026-12-14, phase P0 of the general-purpose engine)
 
-Windows, MSVC Release, PS2Build GCC, private PCSX2 instance, software GS, retail memory, NTSC.
+Branch `mercury/integration`. Windows, MSVC Release, PS2Build GCC, private PCSX2 instance,
+software GS, retail memory, NTSC.
 
-- `ctest` 4/4 (core, document, ui, compiler); the core test also passes under ASan.
-- PS2 builds (VU1, EE only, profiler off, profiler and memory statistics off): no warnings.
-- Emulator: VU1 layout, 14 scene cases, indexed pictures, playthrough, boot, memory, profiler,
-  saves, scripted sample, streaming, disc, MMCE module stack and saves on it.
-- The 13-viewpoint picture comparison failed in the first full run because the new toolbar moved
-  the picture it cuts from the editor screenshot. The test now takes the rectangle from the
-  editor; all 13 match. One emulator window capture failed once and passed on rerun.
-- Benchmarks were not rerun: rendering code did not change since Milestone 8.
-- Editor export of the scripted sample to ISO boots from disc at 60 FPS.
-- Unpacked editor ZIP: Play and export using its own `runtime/`.
-- Hardware package built from commit `b3da4c5`.
+- `ctest` 21/21 with no warnings (per-area core tests, golden fixtures, headless, editor).
+- With the PS2 changes merged: VU1, EE-only, profile-off and lean builds without warnings; 32
+  emulator checks passed, including the new diagnostic program and DMA fault tests.
+- A format 3 project exported through PS2Build from the editor.
+- Not run: any console, benchmarks on the merged tree (the PS2 worker ran them on its branch),
+  Linux and macOS since these changes.

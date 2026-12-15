@@ -21,6 +21,17 @@ constexpr int kVersion = 1;
 
 [[noreturn]] void fail(const std::string& message) { throw std::runtime_error(message); }
 
+// JSON has no NaN or infinity: they are written as null, which no file of ours
+// holds otherwise and which would not load again.
+bool hasNull(const json& value)
+{
+    if (value.is_null()) return true;
+    if (value.is_object() || value.is_array())
+        for (const json& item : value)
+            if (hasNull(item)) return true;
+    return false;
+}
+
 json parse(const std::string& text, const char* format, int newest)
 {
     json j;
@@ -36,6 +47,13 @@ json parse(const std::string& text, const char* format, int newest)
              "); this one reads up to " + std::to_string(newest) + ".");
     if (version < 1) fail(std::string("Unsupported ") + format + " version.");
     return j;
+}
+
+bool isDefault(const Environment& e)
+{
+    const Environment d;
+    return e.ambient == d.ambient && e.sunDirection == d.sunDirection && e.sunColor == d.sunColor && e.fogColor == d.fogColor &&
+           e.fogStart == d.fogStart && e.fogEnd == d.fogEnd;
 }
 
 std::string extensionOf(const fs::path& p)
@@ -425,7 +443,7 @@ std::string sceneToJson(const Scene& scene)
     if (scene.music) j["music"] = idToString(scene.music);
     if (scene.fade > 0) j["fade"] = scene.fade;
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
-    if (three) {
+    if (three || !isDefault(scene.environment)) {
         const Environment& v = scene.environment;
         j["environment"] = {{"ambient", v.ambient}, {"sunDirection", v.sunDirection}, {"sunColor", v.sunColor},
                             {"fogColor", v.fogColor}, {"fogStart", v.fogStart}, {"fogEnd", v.fogEnd}};
@@ -449,8 +467,11 @@ std::string sceneToJson(const Scene& scene)
             if (v->doubleSided) c["meshRenderer"]["doubleSided"] = true;
             if (!v->fog) c["meshRenderer"]["fog"] = false;
             if (v->tiling != 0) c["meshRenderer"]["tiling"] = v->tiling;
-            for (const auto& level : v->lods)
-                if (level.mesh) c["meshRenderer"]["lods"].push_back({{"mesh", idToString(level.mesh)}, {"distance", level.distance}});
+            // The first empty level ends the list, as it does for the cooker.
+            for (const auto& level : v->lods) {
+                if (!level.mesh) break;
+                c["meshRenderer"]["lods"].push_back({{"mesh", idToString(level.mesh)}, {"distance", level.distance}});
+            }
             if (v->cullDistance != 0) c["meshRenderer"]["cullDistance"] = v->cullDistance;
         }
         if (const auto& v = e.sprite) {
@@ -568,10 +589,37 @@ void saveScene(const Project& project, const Scene& scene, const std::string& pa
 {
     const fs::path file = scenePath(project, path);
     fs::create_directories(file.parent_path());
-    writeFileAtomic(file, sceneToJson(scene));
+    const std::string text = sceneToJson(scene);
+    requireNumbers(text);
+    writeFileAtomic(file, text);
 }
 
 Scene loadScene(const Project& project, const std::string& path) { return sceneFromJson(readFile(scenePath(project, path))); }
+
+void requireNumbers(const std::string& text)
+{
+    const json j = json::parse(text);
+    if (!hasNull(j)) return;
+    for (const json& e : j.value("entities", json::array()))
+        if (hasNull(e)) fail(e.value("name", std::string("An entity")) + " has a value that is not a number. Nothing was saved.");
+    fail("The scene has a value that is not a number. Nothing was saved.");
+}
+
+unsigned resolveFeatures(unsigned features)
+{
+    for (const FeatureInfo& f : kFeatures)
+        if (features & f.bit) features |= f.needs;
+    return features & kAllFeatures;
+}
+
+unsigned withFeature(unsigned features, Feature feature, bool on)
+{
+    if (on) return resolveFeatures(features | feature);
+    features &= ~static_cast<unsigned>(feature);
+    for (const FeatureInfo& f : kFeatures)
+        if (f.needs & feature) features &= ~static_cast<unsigned>(f.bit);
+    return features;
+}
 
 void saveProject(const Project& project)
 {
@@ -583,6 +631,9 @@ void saveProject(const Project& project)
     json j = {{"format", "p2proj"}, {"version", kProjectVersion}, {"name", project.name}, {"startupScene", project.startupScene},
               {"budget", budget}};
     if (!project.gameId.empty()) j["id"] = project.gameId;
+    j["features"] = json::array();
+    for (const FeatureInfo& f : kFeatures)
+        if (project.features & f.bit) j["features"].push_back(f.name);
     writeFileAtomic(project.root / "project.p2proj", j.dump(2) + "\n");
 }
 
@@ -737,6 +788,20 @@ Project loadProject(const fs::path& projectFile)
         read("pakKiB", out.pakKiB, P2E_MAX_PAK_BYTES / 1024);
         read("eeReserveKiB", out.eeReserveKiB, 16 * 1024);
         out.overdraw = std::clamp(b.value("overdraw", out.overdraw), 1.0f, 64.0f);
+    }
+    if (p.formatVersion >= 3 && j.contains("features")) {
+        const json& list = j.at("features");
+        if (!list.is_array()) fail("The project's features must be a list.");
+        unsigned features = 0;
+        for (const json& entry : list) {
+            const std::string name = entry.is_string() ? entry.get<std::string>() : entry.dump();
+            const auto it = std::find_if(std::begin(kFeatures), std::end(kFeatures),
+                                         [&](const FeatureInfo& f) { return name == f.name; });
+            if (it == std::end(kFeatures))
+                fail("The project uses a feature this Mercury Engine does not have: " + name + ". It needs a newer one.");
+            features |= it->bit;
+        }
+        p.features = resolveFeatures(features);
     }
     scenePath(p, {}); // rejects a startup scene outside the project
     p.scanAssets();

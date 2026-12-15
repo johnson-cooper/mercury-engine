@@ -348,6 +348,8 @@ Project createGameplayProject(const fs::path& folder, const std::string& name)
     scene.entities.push_back(label("Saved", "GAME SAVED", 392, 16, {150, 230, 180, 255}, "saved"));
     scene.entities.push_back(label("Not saved", "COULD NOT SAVE", 392, 16, {255, 140, 140, 255}, "nosave"));
     saveScene(project, scene, garden);
+    project.features = kAllFeatures & ~static_cast<unsigned>(kFeature3D); // no 3D content
+    saveProject(project);
     return project;
 }
 

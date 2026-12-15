@@ -208,7 +208,8 @@ static void migration(const fs::path& dir)
     std::ifstream backup(dir / "project.p2proj.v1.bak", std::ios::binary);
     CHECK(std::string(std::istreambuf_iterator<char>(backup), {}) == old);
     const p2e::Project loaded = p2e::loadProject(dir / "project.p2proj");
-    CHECK(loaded.formatVersion == 2 && loaded.gameId == "Old Game" && loaded.name == "Old Game");
+    CHECK(loaded.formatVersion == p2e::kProjectVersion && loaded.gameId == "Old Game" && loaded.name == "Old Game");
+    CHECK(loaded.features == p2e::kAllFeatures); // nothing is taken from an old project
 
     d.open(dir / "project.p2proj");
     CHECK(d.notice.empty());

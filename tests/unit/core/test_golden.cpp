@@ -65,8 +65,14 @@ void goldenTests(const fs::path& dir)
     }
     CHECK(components.size() == 18); // every component type appears
     p2e::saveProject(project);      // the copy
-    CHECK(kept(json::parse(p2e::readFile(golden / "project" / "project.p2proj")),
-               json::parse(p2e::readFile(root / "project.p2proj")), "project.p2proj"));
+    {
+        // A format-2 project is saved as the current one, with every feature.
+        json was = json::parse(p2e::readFile(golden / "project" / "project.p2proj"));
+        const json now = json::parse(p2e::readFile(root / "project.p2proj"));
+        was.erase("version");
+        CHECK(kept(was, now, "project.p2proj"));
+        CHECK(now.at("version") == p2e::kProjectVersion && now.at("features").size() == std::size(p2e::kFeatures));
+    }
 
     p2e::Scene yard = p2e::loadScene(project);
     CHECK(p2e::updateInstances(yard, p2e::loadPrefab(project, "prefabs/pickup.p2prefab"), "prefabs/pickup.p2prefab") == 1);

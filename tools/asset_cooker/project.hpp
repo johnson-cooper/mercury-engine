@@ -233,11 +233,44 @@ struct BudgetProfile {
 // A preset by name; "custom" and unknown names give the balanced values.
 BudgetProfile budgetPreset(const std::string& name);
 
-constexpr int kProjectVersion = 2; // 2: every project has an explicit save-data id
+// 2: every project has an explicit save-data id. 3: it lists its features.
+constexpr int kProjectVersion = 3;
+
+// Optional engine modules a project uses (docs/INTERFACE_CONTRACTS.md). The
+// shared core is always present, and only modules that exist are listed.
+enum Feature : unsigned {
+    kFeature2D = 1 << 0,
+    kFeature3D = 1 << 1,
+    kFeatureAudio = 1 << 2,
+    kFeatureMusicStream = 1 << 3,
+    kFeatureSave = 1 << 4,
+    kFeatureMmce = 1 << 5,
+};
+struct FeatureInfo {
+    Feature bit;
+    const char* name;  // in the project file
+    const char* title; // shown to people
+    const char* help;
+    unsigned needs;    // features this one cannot work without
+};
+inline constexpr FeatureInfo kFeatures[] = {
+    {kFeature2D, "2d", "2D", "Tilemaps, sprites, text (also on top of 3D) and the 2D player", 0},
+    {kFeature3D, "3d", "3D", "Meshes, lights, 3D collision and the first-person player", 0},
+    {kFeatureAudio, "audio", "Audio", "Sound effects and music held in sound memory", 0},
+    {kFeatureMusicStream, "music-stream", "Streamed music", "Long music read from storage while playing", kFeatureAudio},
+    {kFeatureSave, "save", "Saving", "Memory card saves", 0},
+    {kFeatureMmce, "mmce", "MMCE boot", "Starting the game from an MMCE device", 0},
+};
+inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce;
+// The set with everything its members need added.
+unsigned resolveFeatures(unsigned features);
+// The set after turning one feature on or off, keeping it consistent.
+unsigned withFeature(unsigned features, Feature feature, bool on);
 
 struct Project {
     int formatVersion = kProjectVersion; // of the file it was loaded from
     BudgetProfile budget;
+    unsigned features = kAllFeatures; // older formats have every feature
     std::filesystem::path root;
     std::string name = "Untitled";
     std::string gameId; // stable; names the game's save data. Older projects use the name.
@@ -262,6 +295,8 @@ Id idFromString(const std::string& text);
 // All of these throw std::runtime_error with a readable message. Scene paths
 // are relative to the project root and must stay inside it.
 std::string sceneToJson(const Scene& scene);
+// Throws when scene JSON holds a number that could not be loaded again.
+void requireNumbers(const std::string& sceneJson);
 Scene sceneFromJson(const std::string& text);
 void saveScene(const Project& project, const Scene& scene, const std::string& path = {});
 Scene loadScene(const Project& project, const std::string& path = {});

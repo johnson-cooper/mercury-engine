@@ -136,7 +136,9 @@ std::string savePrefab(const Project& project, const Scene& scene, Id root, cons
     const std::string path = "prefabs/" + name + ".p2prefab";
     const fs::path file = prefabPath(project, path);
     fs::create_directories(file.parent_path());
-    writeFileAtomic(file, sceneToJson(extractPrefab(scene, root)));
+    const std::string text = sceneToJson(extractPrefab(scene, root));
+    requireNumbers(text);
+    writeFileAtomic(file, text);
     return path;
 }
 

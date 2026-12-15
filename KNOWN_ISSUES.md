@@ -55,6 +55,10 @@
   built from a development snapshot. Linux is exercised by CI only.
 - Saved editor layouts are tested without a window; the menus that use them are not.
 - Gizmo edits of rotated children under non-uniform parent scale are approximate (shear).
+- In first person, at the foot of a slope too steep to stand on, the walker sinks slightly into
+  the floor. A very thin body moving very fast can pass through a thin wall from one side.
+- Turning a project feature off only stops content from using it: the console build is not yet
+  any smaller.
 - Tilemaps ignore the rotation and scale of their entity.
 - Dragging a child of a rotated or scaled parent in the 2D view moves it in the parent's axes.
 - The built-in font has ASCII 32 to 95 only (lower case draws as upper case); text is at most

@@ -142,6 +142,7 @@ struct Editor {
     bool quit = false;
     std::function<void()> afterUnsaved; // waiting for Save / Discard / Cancel
     bool askRecover = false;
+    bool askFeatures = false; // open the Project features window
 
     UiSettings ui;
     float scale = 1; // the display's content scale

@@ -155,6 +155,28 @@ void sceneMenu(Editor& e, bool& askName, bool& twoD)
     }
 }
 
+// Which optional modules the project uses. Kept with the project, so no undo.
+void featuresPopup(Editor& e)
+{
+    if (!ImGui::BeginPopupModal("Project features", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted("Content that needs a feature you turn off will not cook.");
+    ImGui::TextDisabled("Console builds still contain every module for now.");
+    ImGui::Separator();
+    unsigned& features = e.doc.project.features;
+    for (const FeatureInfo& f : kFeatures) {
+        bool on = (features & f.bit) != 0;
+        if (ImGui::Checkbox(f.title, &on)) {
+            features = withFeature(features, f.bit, on);
+            e.saveTargets();
+        }
+        ImGui::SameLine(180.0f * ImGui::GetStyle().FontScaleDpi);
+        ImGui::TextDisabled("%s", f.help);
+    }
+    ImGui::Separator();
+    if (ImGui::Button("Close")) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void menuBar(Editor& e)
 {
     if (!ImGui::BeginMainMenuBar()) return;
@@ -166,6 +188,7 @@ void menuBar(Editor& e)
         }
         if (ImGui::MenuItem("Save", "Ctrl+S", false, e.open)) e.save();
         if (ImGui::MenuItem("Import asset...", nullptr, false, e.open)) showDialog(e, DialogKind::ImportAsset);
+        if (ImGui::MenuItem("Project features...", nullptr, false, e.open)) e.askFeatures = true;
         ImGui::Separator();
         if (ImGui::MenuItem("Quit")) e.requestQuit();
         ImGui::EndMenu();
@@ -234,6 +257,9 @@ void menuBar(Editor& e)
         if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }
+    if (e.askFeatures) ImGui::OpenPopup("Project features");
+    e.askFeatures = false;
+    featuresPopup(e);
 }
 
 void projectManager(Editor& e)

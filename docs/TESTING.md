@@ -3,6 +3,8 @@
 | Level | Command | Covers |
 |---|---|---|
 | Unit | `ctest --test-dir build -C Debug` | Cook/load round trip, determinism, OBJ and glTF/GLB import, math, ADPCM, corrupt and fuzzed PAKs, playing both platformer levels, a scripted walk through the first-person demo (collision, stairs, switch, door, hazard, goal, culling), document hierarchy, undo, autosave, scenes, GS texture limit |
+| One area | `ctest --test-dir build -C Debug -R core.<area>` or `p2e_tests <area>` | The areas are listed in `CMakeLists.txt`; they include replay determinism, component round trips and collision fixtures |
+| Golden fixtures | `ctest -R "golden\|headless"` | A frozen format-2 project and format-5 PAK still load; the runtime plays the PAK without the cooker ([fixtures](../tests/fixtures/README.md)) |
 | Memory safety | configure with `-DP2E_ASAN=ON`, run `p2e_tests` | Out-of-bounds in validation and loading |
 | Editor visual | `mercury-engine <proj> --screenshot out.png [--select <entity name>] [--game] [--play] [--tool paint --drag x0,y0,x1,y1] [--save]` | Manual inspection of views and painting; no pixel comparison yet |
 | Export | `mercury-engine <proj> --build` | Stage, PS2Build, launch |

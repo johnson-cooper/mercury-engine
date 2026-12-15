@@ -226,10 +226,9 @@ void components()
 void omissions()
 {
     p2e::Scene s = full();
-    // The environment is written only while some entity has a mesh. LOSS: the
-    // light and fog settings of a scene without one are gone after a save.
+    // Light and fog stay with a scene that has no mesh.
     s.entities[0].mesh.reset();
-    CHECK(reload(s).environment == p2e::Environment{});
+    CHECK(reload(s).environment == s.environment);
 
     s = full();
     s.entities[1].trigger->halfDepth = 3; // 3D only, and this one has no transform3d
@@ -240,13 +239,20 @@ void omissions()
 
     s = full();
     s.entities[0].mesh->lods = {{{0, 10}, {0x3004, 20}}}; // mesh 0 ends the list: the cooker ignores level 2
-    // NOTE: the level after the gap moves up a place, so the cooker would then use it.
-    CHECK(reload(s).entities[0].mesh->lods[0].mesh == 0x3004);
+    // The level behind the gap is not moved up into use.
+    CHECK(reload(s).entities[0].mesh->lods[0].mesh == 0);
 
-    // NOTE: a number that is not finite is saved as null, and the file then does not load.
+    // A number that is not finite would be written as null, so it is not written.
     s = full();
     s.entities[0].transform3d->position[0] = std::numeric_limits<float>::quiet_NaN();
     CHECK(refused(p2e::sceneToJson(s), "Malformed scene"));
+    bool threw = false;
+    try {
+        p2e::requireNumbers(p2e::sceneToJson(s));
+    } catch (const std::exception& e) {
+        threw = std::string(e.what()).find("not a number") != std::string::npos;
+    }
+    CHECK(threw);
 }
 
 // Unknown data: ignored on load without a word, and gone after a save. Unknown
@@ -293,8 +299,9 @@ void projectFiles(const fs::path& dir)
     const auto file = dir / "project.p2proj";
     p2e::Project loaded = p2e::loadProject(file);
     {
-        const auto& [formatVersion, budget, root, name, gameId, startupScene, assets] = loaded;
+        const auto& [formatVersion, budget, features, root, name, gameId, startupScene, assets] = loaded;
         CHECK(formatVersion == p2e::kProjectVersion);
+        CHECK(features == p2e::kAllFeatures);
         CHECK(budget == project.budget);
         CHECK(fs::equivalent(root, dir));
         CHECK(name == project.name);
@@ -304,13 +311,13 @@ void projectFiles(const fs::path& dir)
     }
 
     json j = json::parse(p2e::readFile(file));
-    j["features"] = {"2d"};
+    j["futureSettings"] = {"x"};
     j["budget"]["futureLimit"] = 5;
     p2e::writeFileAtomic(file, j.dump());
     loaded = p2e::loadProject(file);
     CHECK(loaded.budget == project.budget && loaded.name == project.name);
     p2e::saveProject(loaded);
-    CHECK(p2e::readFile(file).find("features") == std::string::npos); // silently dropped
+    CHECK(p2e::readFile(file).find("futureSettings") == std::string::npos); // silently dropped
     CHECK(p2e::readFile(file).find("futureLimit") == std::string::npos);
 
     // A profile name it does not know keeps the numbers but not the name.
@@ -349,6 +356,61 @@ void projectFiles(const fs::path& dir)
     CHECK(again.assets == project.assets && again.findAsset(sound) && again.assets.size() == 6);
 }
 
+// Which modules a project uses, and the cooker holding content to it.
+void features(const fs::path& dir)
+{
+    p2e::Project project = p2e::createProject(dir, "Features");
+    const auto file = dir / "project.p2proj";
+    CHECK(project.features == p2e::kAllFeatures);
+    CHECK(p2e::withFeature(p2e::kAllFeatures, p2e::kFeatureAudio, false) ==
+          (p2e::kAllFeatures & ~(p2e::kFeatureAudio | p2e::kFeatureMusicStream)));
+    CHECK(p2e::withFeature(0, p2e::kFeatureMusicStream, true) == (p2e::kFeatureAudio | p2e::kFeatureMusicStream));
+
+    project.features = p2e::kFeature3D | p2e::kFeatureSave;
+    p2e::saveProject(project);
+    CHECK(p2e::loadProject(file).features == project.features);
+
+    json j = json::parse(p2e::readFile(file));
+    j["features"] = {"music-stream"}; // what it needs comes with it
+    p2e::writeFileAtomic(file, j.dump());
+    CHECK(p2e::loadProject(file).features == (p2e::kFeatureAudio | p2e::kFeatureMusicStream));
+
+    const auto refusedProject = [&](const char* message) {
+        try {
+            p2e::loadProject(file);
+        } catch (const std::exception& e) {
+            return std::string(e.what()).find(message) != std::string::npos;
+        }
+        return false;
+    };
+    j["features"] = {"2d", "hovercraft"};
+    p2e::writeFileAtomic(file, j.dump());
+    CHECK(refusedProject("hovercraft"));
+    j["features"] = "2d";
+    p2e::writeFileAtomic(file, j.dump());
+    CHECK(refusedProject("must be a list"));
+
+    j["version"] = 2; // before features: everything, whatever the file says
+    p2e::writeFileAtomic(file, j.dump());
+    CHECK(p2e::loadProject(file).features == p2e::kAllFeatures);
+
+    // The starter scene has a cube, a camera and a sprite.
+    const p2e::Scene scene = p2e::loadScene(project);
+    const auto cookFails = [&](unsigned with, const char* message) {
+        project.features = with;
+        try {
+            p2e::cook(project, scene);
+        } catch (const std::exception& e) {
+            return std::string(e.what()).find(message) != std::string::npos;
+        }
+        return false;
+    };
+    CHECK(cookFails(p2e::kAllFeatures & ~p2e::kFeature2D, "the 2D feature turned off"));
+    CHECK(cookFails(p2e::kAllFeatures & ~p2e::kFeature3D, "the 3D feature turned off"));
+    project.features = p2e::kFeature2D | p2e::kFeature3D;
+    CHECK(p2e::cook(project, scene).blockers.empty()); // it needs nothing else
+}
+
 } // namespace
 
 void roundTripTests(const fs::path& dir)
@@ -357,4 +419,5 @@ void roundTripTests(const fs::path& dir)
     omissions();
     unknownScene();
     projectFiles(dir);
+    features(dir / "features");
 }

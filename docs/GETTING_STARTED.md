@@ -93,6 +93,10 @@ A project is a folder: `project.p2proj`, `scenes/`, `assets/`, and optionally `s
 `prefabs/`. All of it is text or your own files, so it suits version control. `.build/` inside
 it is generated and can be deleted.
 
+**Features.** File > Project features lists the optional parts of the engine: 2D, 3D, audio,
+streamed music, saving, MMCE boot. Content that needs a part you turn off does not cook, and the
+message names it. Turning parts off does not yet make the console build smaller.
+
 ## 5. Import assets
 
 Drag files onto the window or use **File > Import asset...**: PNG, BMP, TGA or JPEG images; OBJ,

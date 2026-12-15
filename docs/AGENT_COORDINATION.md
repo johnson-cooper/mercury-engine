@@ -13,12 +13,19 @@ Orca run `run_851f81da7626`. At most one Claude and one Codex implementation wor
 | A-01 | Claude worker (claude-sonnet-5-5, medium) | integration, read-only | `ef0d3f1` | `build/audit/` | — | Evidence report | Done |
 | A-02 | Codex worker (gpt-6.3-astra, high) | integration, read-only | `ef0d3f1` | `build/audit/` | — | Evidence report | Done |
 | M-001 | Claude | integration | `ef0d3f1` | contracts, plan, docs | A-01, A-02 | Baseline recorded, contracts committed | Done (`4d85cb6`) |
-| M-002 | Codex | `mercury-ps2-diag` | M-001 | `runtime/ps2/**`, `tests/emulator/**`, `tools/hardware/**`, `tools/benchmarks/**`, their docs | M-001 | Frame series and diagnostic ELF as contracted; no warnings; suite passes; measured costs | In progress |
-| M-003 | Claude worker | `mercury-fixtures` | M-001 | `tests/unit/**`, `tests/fixtures/**`, `CMakeLists.txt` | M-001 | Tests split by area; golden project and PAK, replay hash, component round trip, collision fixtures; `ctest` passes | In progress |
+| M-002 | Codex | `mercury-ps2-diag` | M-001 | `runtime/ps2/**`, `tests/emulator/**`, `tools/hardware/**`, `tools/benchmarks/**`, their docs | M-001 | Frame series and diagnostic ELF as contracted; no warnings; suite passes; measured costs | Done. Codex; turn stopped by a provider safety check after its code was committed, remainder committed by Claude. Reviewed, merged `e9d46ac`; suite on the merged tree: 4 warning-free builds, 32 emulator checks passed |
+| M-003 | Claude worker | `mercury-fixtures` | M-001 | `tests/unit/**`, `tests/fixtures/**`, `CMakeLists.txt` | M-001 | Tests split by area; golden project and PAK, replay hash, component round trip, collision fixtures; `ctest` passes | Done; reviewed, merged `5724ff7`; `ctest` 21/21 on the merged tree |
+| M-004 | Claude | integration | `5724ff7` | project format, cooker, editor, tests | M-003 | Feature list saved, older projects keep all, cooker refuses, save bugs fixed | Done; `ctest` 21/21, export through PS2Build |
+| M-005 | not assigned | - | M-004 | `runtime/ps2/**`, `editor/app/build.*`, budgets | M-002, M-004 | A disabled feature links no IRX and reserves no pool | Planned |
+| M-006 | not assigned | - | M-004 | `runtime/net/**`, its tests, `docs/NETWORK_PROTOCOL.md` | M-002 | Codec, loopback, fuzzing | Planned |
 
 Baseline (code of `ef0d3f1`, Windows, private PCSX2 instance, NTSC): desktop build without
 warnings, `ctest` 4/4, benchmark-checker tests 9/9, four PS2Build variants without warnings, 30
 emulator checks passed. Orca workspace names are those `worker-start` creates.
+
+Blocker (2026-12-14): `C:` had 0.2 GB free and Windows ran short of commit memory, which broke
+one test run. No further workers until that is relieved. Workers must be told not to build in
+WSL: M-003's cross-check there started about 30 compilers at once.
 
 Risks: `C:` has little free space; the baseline emulator suite cannot certify console timing;
 nothing from this phase is hardware-tested.

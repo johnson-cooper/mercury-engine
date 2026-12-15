@@ -318,9 +318,17 @@ struct Cooker {
         return index;
     }
 
+    void require(Feature feature, const std::string& what) const
+    {
+        if (project.features & feature) return;
+        for (const FeatureInfo& f : kFeatures)
+            if (f.bit == feature) fail(what + ", but the project has the " + f.title + " feature turned off.");
+    }
+
     std::uint32_t asset(Id id, AssetType type, const std::string& user, bool loop = false)
     {
         if (id == 0 && type != AssetType::Mesh) return P2E_NONE;
+        if (type == AssetType::Sound) require(kFeatureAudio, user + " uses a sound");
         const Asset* a = project.findAsset(id);
         const char* kind = type == AssetType::Mesh ? "mesh " : type == AssetType::Sound ? "sound " : "texture ";
         if (!a || a->type != type) fail(user + " references a missing " + kind + idToString(id) + ".");
@@ -448,6 +456,9 @@ struct Cooker {
 
             const Entity* parent = e->parent ? source.find(e->parent) : nullptr;
             if (flat && (e->mesh || e->camera)) fail(name + " mixes 2D components with a mesh or 3D camera.");
+            if (e->transform2d || e->sprite || e->tilemap || e->animation || e->player || e->text || e->cameraFollow)
+                require(kFeature2D, name + " is 2D");
+            if (e->mesh || e->camera || e->light || e->fpsPlayer || e->collider) require(kFeature3D, name + " is 3D");
             if (parent && flat2d(*parent) != flat && (flat ? parent->transform3d.has_value() : e->transform3d.has_value()))
                 fail(name + " cannot be a child of " + parent->name + ": one is 2D and the other 3D.");
 
@@ -951,6 +962,8 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     }
     for (std::size_t i = 0; i < count; i++) {
         if (!streamed(i)) continue;
+        if (!(project.features & kFeatureMusicStream))
+            fail(result.assets[i].name + " is long enough to stream, but the project has the Streamed music feature turned off.");
         Bytes& blob = c.blobs[i];
         P2eSoundHeader sound;
         std::memcpy(&sound, blob.data(), sizeof sound);

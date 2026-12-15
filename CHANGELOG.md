@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Project format 3: a project lists the engine features it uses (File > Project features); the
+  cooker refuses content that needs one that is off. Older projects keep every feature and are
+  upgraded on open, keeping a backup. Console builds still contain every module.
+- PS2: a second telemetry series covering every frame, including saves and scene loads; IOP
+  memory measured whether or not audio runs; a diagnostic program in the hardware test package.
+- Fixed (PS2): a timed-out DMA could be followed by another submission into memory still in use.
+- Fixed: saving a scene kept light and fog only if it had a mesh, wrote a non-finite number as a
+  value that would not load, and moved a level of detail past an empty one.
+
 ## 0.1.0
 
 First public release, under the Mozilla Public License 2.0 (samples CC0).
