@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-009 actor inputs and M-011 save migration. M-010 revision is queued.
+**Running now:** M-009 actor inputs, M-010 collision revisions and M-011 save migration.
 
 ## Worktrees (2026-12-14)
 
@@ -20,7 +20,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Merged as `bd8ae5d`; integration passed R-038, R-039 |
 | `E:/orca/workspaces/ps2game-engine/mercury-world-review` | `johnson-cooper/mercury-world-review` | M-022 | Review report `d50ba73` integrated as `17e3702` |
 | `E:/orca/workspaces/ps2game-engine/mercury-actors` | `johnson-cooper/mercury-actors` | M-009 | Active, no emulator assigned |
-| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Candidate `fed192d` held for fixes per R-041 |
+| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Original `fed192d` held; revision active in the same worktree |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Report `a01d33f` recorded |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
@@ -66,6 +66,8 @@ Stashes are shared by all worktrees: none.
 Runtime assignments: M-008 (GPT-6.3 Astra, high), task `task_175280ef1985`,
 dispatch `ctx_24c025d8731d`, and M-010 (same settings), task `task_ac9e71c7e679`,
 dispatch `ctx_e4b2f7d7a25e`. Both started at `bdd764e`. M-008 reported `d34967d`.
+M-010 revision task `task_a53cf6428e6e`, dispatch `ctx_35bc4a52de3f`, uses the
+same worktree and admission (GPT-6.3 Astra, high).
 M-022 (GPT-6.2 Sol, high), task `task_c6f24a630251`, dispatch `ctx_b63287603aa3`,
 started at `910d6f2`. File scopes are in the briefs.
 M-023 (GPT-6.2 Sol, high), task `task_fccda5841ac8`, dispatch `ctx_ee8a61cf2343`,

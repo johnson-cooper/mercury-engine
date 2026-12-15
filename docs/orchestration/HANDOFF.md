@@ -45,12 +45,16 @@ checks passed R-038 and the integrated editor and all 24 host tests passed R-039
 Dispatch `ctx_e4b2f7d7a25e` reported [M-010](tasks/M-010-brief.md) candidate `fed192d`
 with focused host evidence R-037. M-023 is done. Its [report](tasks/M-023-progress.md)
 at `a01d33f` gives seven findings and exact reproductions (R-041). Hold `fed192d`.
-Send the committed M-010 follow-up brief to the original GPT-6.3 Astra high worker.
+The same GPT-6.3 Astra high worker has the follow-up as `ctx_35bc4a52de3f`.
+Review the revised commit against R-041, then repeat host, PS2Build and PCSX2 checks.
 [M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
 It uses the 2D controller while the separate FPS collision review is open.
 [M-011](tasks/M-011-brief.md) is active as dispatch `ctx_ef3871c17944` at `352d0e7`
 on GPT-6.3 Astra high. Review the worker's migration and fault tests, then use
-the private PCSX2 for the memory card acceptance cases.
+the private PCSX2 for the memory card acceptance cases. The coordinator owns
+`tests/emulator/saves.mjs` during the worker implementation. Its legacy baseline
+transcript will be in `build/m011-integration/legacy-saves.log`; per-boot logs are
+in the printed `runtime/ps2/build/saves-*` stage. The baseline uses slot 1.
 
 The M-010 baseline and candidate walkthroughs both passed in 1,711 updates (R-040).
 Both earlier Codex dispatches resumed with their original model and effort.

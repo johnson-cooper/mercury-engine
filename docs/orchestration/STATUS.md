@@ -7,7 +7,7 @@ As of 2026-12-15. Synced with code at: `bd8ae5d`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-009 independent actor inputs, M-010 collision revisions and M-011 save migration. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | M-009 and M-011 on GPT-6.3 Astra, high effort |
+| Workers running | M-009, M-010 and M-011 on GPT-6.3 Astra, high effort |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
