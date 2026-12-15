@@ -49,7 +49,7 @@ accepted, when its query contract is agreed.
   coordinator with the worker's report.
 - Workers in new worktrees must avoid PCSX2 MCP unless the local proxy is verified (B-004).
   Work through the private instance scripts. Check liveness before reassigning a failing worker.
-- Serialize resource-heavy builds. The previous WSL failure is still unverified (B-002/B-005).
+- Serialize resource-heavy builds. Ubuntu WSL passed a focused build and test (R-020).
 - Do not pass `--model`; the user has not named one.
 
 ## 4. Build and test
@@ -91,8 +91,7 @@ All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
   `P2EDIAG`.
 - Disk space or page file on `C:` (B-002).
 - Authorization to push: nothing since release 0.1.0 is on GitHub.
-- Also welcome: play in PCSX2 with a pad and sound; try the macOS and Linux downloads; check the
-  WSL Ubuntu distro (B-005).
+- Also welcome: play in PCSX2 with a pad and sound, and try the macOS and Linux downloads.
 
 ## Never without the user
 

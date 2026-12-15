@@ -29,7 +29,7 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
   reach the shared emulator port.
 - Workaround: reuse the trusted `codex-ps2-runtime` worktree; tell Codex to call no PCSX2 MCP tool.
 
-## B-005 WSL Ubuntu may still be damaged (unverified)
-- During 0.1.0 a full `C:` left the distro mounted read-only. M-003 later compiled under WSL with
-  its output on `E:`, which does not show the distro is sound.
-- Affects only local Linux builds; CI covers Linux once pushing is authorized.
+## B-005 WSL Ubuntu root mounted read-only (resolved for focused builds)
+- During 0.1.0 a full `C:` left the distro mounted read-only.
+- In R-020 the distro reported a read-write root mount and passed the sanitized UDP build
+  and test. A full Linux engine build after P0 remains unverified.
