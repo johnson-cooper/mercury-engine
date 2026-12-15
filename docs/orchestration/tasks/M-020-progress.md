@@ -87,3 +87,11 @@ committed diff and record final handoff. This work covers in-process handshake
 state only. The caller must supply a compatible fingerprint and handle
 transport, truncation and pacing of inbound requests. No public authentication,
 game messages, full build, WSL, emulator or console test. Hardware pending.
+
+## Handoff
+
+Code and tests at `192d75d` on top of `49e867e`. `git diff --check c464479 HEAD`
+passed and `git status -sb` showed a clean task branch. The worker snapshot's
+`node tools/orchestration/check.mjs` exited 1 for the base WORKERS.md entries
+and STATUS.md still pointing to `027500b`. The coordinator owns both records.
+Ready for independent review and integration checks. No uncommitted work.
