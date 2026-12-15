@@ -87,9 +87,9 @@ decision by adding a new entry that names the old one.
 - Append module requirements and a streaming-friendly stored content hash to the header.
   Content flags exclude save and MMCE, so the same cooked assets can boot from different media
   and save-disabled builds can still report the missing-device result.
-- Pair the existing dense entity indices with authored 64-bit IDs and add a compact 16-bit
-  sorted index. This costs ten bytes per entity before section padding and requires no mutable
-  runtime allocation. Sorting the dense entities by ID would break parent-first ordering.
+- Store authored 64-bit IDs and a compact 16-bit sorted index in separate immutable sections.
+  This costs ten bytes per entity before section padding and keeps the existing world arena and
+  hot entity stride. Sorting dense entities by ID would break parent-first ordering.
 - Compute the whole-file hash offline. A full-file runtime hash pass would defeat streaming
   startup, and the stored hash alone provides no integrity or authentication.
 

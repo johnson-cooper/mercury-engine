@@ -360,13 +360,14 @@ without changing its project or scene schema. Existing PAKs stay with their orig
   The streaming runtime consumes the stored identifier without reading the whole file again.
   This identifies cooked data and excludes native scripts and simulation build identity. The
   network session contract must also account for those when checking compatibility.
-- Append the source entity's nonzero `uint64_t id` to `P2eEntity` at byte 48. Keep all dense
-  indices and parent-first ordering. IDs are scoped to a scene asset. A persistent reference
-  uses its scene asset ID together with the entity ID.
-- Add one scene section at the end of the existing section list. Its elements are a
-  `uint16_t` permutation of dense entity indices, ordered by the corresponding 64-bit IDs.
-  The runtime rejects a count mismatch, an out-of-range index, zero IDs and a sequence that
-  fails strict ascending order. This checks uniqueness and full coverage in one pass. Expose
-  bounded ID-to-index and index-to-ID accessors on the loaded PAK for later save and gameplay
-  work. Use binary search for ID-to-index. Include capability and identity tests with the
-  retained PAK 5 fixture and a separate PAK 6 oracle.
+- Keep the dense entity arrays, parent-first order and 48-byte `P2eEntity` stride. Append
+  two immutable scene sections at the end of the existing section list. The first is a
+  `uint64_t` array of nonzero source IDs in dense entity order. The second is a `uint16_t`
+  permutation of dense indices ordered by those IDs. These append two entries to the scene
+  section table, shifting the fields that follow it in the scene header by 16 bytes.
+- Both section counts equal the dense entity count. The runtime rejects a count mismatch,
+  an out-of-range index, zero IDs and a sequence that fails strict ascending order. This checks
+  uniqueness and full coverage in one pass. Expose bounded ID-to-index and index-to-ID accessors
+  on the loaded PAK. Use binary search for ID-to-index. IDs are scoped to a scene asset, so
+  a persistent reference pairs its scene asset ID with its entity ID. Include capability and
+  identity tests with the retained PAK 5 fixture and a separate PAK 6 oracle.
