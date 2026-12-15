@@ -276,6 +276,17 @@ loopback clients again established distinct sessions. PS2Build GCC's `nm` on the
 default suite ELF found no codec, session, UDP, lwIP or NETMAN symbols. Build logs:
 `build/m020-integration/`. There was no console session test.
 
+### R-033 PAK 6 combined native and emulator suite, 2026-12-15, code of `3596e95`
+
+`powershell -NoProfile -ExecutionPolicy Bypass -File tests/emulator/suite.ps1
+-OutDir runtime/ps2/build/pak6-integration -Cook build/Release/p2cook.exe
+-Editor build/editor/Release/mercury-engine.exe` logged 37 passing steps and
+`PASS combined emulator suite`. Results include four PS2Build variants, all render
+comparisons, streaming, boot media, saves, recovery, short soak and the feature matrix.
+Output is in `build/pak6-integration/emulator.log` and
+`runtime/ps2/build/pak6-integration/logs/`. Verified the private PCSX2 instance is stopped.
+Retail hardware remains pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

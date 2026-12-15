@@ -99,15 +99,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-015, [review report](tasks/M-016-progress.md). M-006 is addressing the two test gaps.
 
 ### M-007 PAK 6: module mask, content hash, stable entity IDs
-- Status: in-progress
+- Status: done
 - Priority: 1
 - Agent: Codex coordinator (contract), Codex worker (implementation). Brief: `tasks/M-007-brief.md`.
 - Depends on: M-005
 - Acceptance: one format change holding all three; golden fixtures updated as
   `tests/fixtures/README.md` says; old projects open; `ctest` and the emulator suite pass.
-- Final candidate: `0b08838`, worker tests R-014 and R-024, review R-018.
-  The follow-up validates resident module requirements and checks the supplied ELF before
-  CLI packaging. Editor export continues to build from the project profile. Integration pending.
+- Evidence: R-014, R-018, R-024, R-026, R-029 and R-033. Merged as `3596e95`.
 
 ### M-017 Independent review of M-007
 - Status: done
@@ -119,9 +117,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-018 and [the review](tasks/M-017-progress.md). M-007 addresses the findings.
 
 ### M-008 Split world.c
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: future isolated Codex worker. Draft brief: `tasks/M-008-brief.md`.
+- Agent: isolated Codex worker. Brief: `tasks/M-008-brief.md`.
 - Depends on: M-007
 - Acceptance: no behaviour change; replay hashes and golden tests unchanged.
 
@@ -134,9 +132,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   identically; single-player behaviour unchanged.
 
 ### M-010 Query API
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: future isolated Codex worker. Draft brief: `tasks/M-010-brief.md`.
+- Agent: isolated Codex worker. Brief: `tasks/M-010-brief.md`.
 - Depends on: M-007
 - Acceptance: grid-walking ray, sweeps and layers with fixtures and measured cost; B-003 fixed.
 

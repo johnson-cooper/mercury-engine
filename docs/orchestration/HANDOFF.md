@@ -23,14 +23,13 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
 evidence R-014. Independent review R-018 found a CLI export compatibility gap and missing
 validation for understated module masks. Orca retry `ctx_b5a2feb5cd57` finished both fixes at
-`0b08838` and the coordinator merged it as `3596e95`. The editor build, CTest and
-combined private PCSX2 suite run against that merge. Host logs in `build/pak6-integration/`,
-PS2 logs in `runtime/ps2/build/pak6-integration/`.
+`0b08838`, merged as `3596e95`. M-007 is accepted. The editor build, CTest and all
+37 combined private PCSX2 checks passed (R-026, R-033).
 
 **M-013:** the standalone probe passed in the private PCSX2 instance. Builds and measured
 EE/IOP costs are R-013 and R-021. The [retail test instructions](../HARDWARE_VALIDATION.md#ethernet-diagnostic-m-013)
 and host harness are verified in R-022. Hardware gate B-001 stays pending. The private emulator
-was released and is ready for the PAK 6 integration suite.
+was released after the PAK 6 integration suite.
 
 **M-018 is done.** The coordinator addressed both findings from M-019. Windows, Linux
 under WSL2 and Windows MSYS2 checks passed R-023.
@@ -38,9 +37,9 @@ under WSL2 and Windows MSYS2 checks passed R-023.
 **M-020 is done.** The reviewed retry, confirmation and expiry logic passed integration CTest
 and a fresh two-client UDP smoke (R-032). The session layer is available for M-012.
 
-After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
-integration SHA. Preserve exact replay behavior. [M-010](tasks/M-010-brief.md) can start
-independently once PAK 6 is accepted, using C4 in docs/INTERFACE_CONTRACTS.md.
+Dispatch the [M-008 world split](tasks/M-008-brief.md) and the independent
+[M-010 collision queries](tasks/M-010-brief.md) from the verified integration SHA.
+Preserve exact replay behavior and use C4 in docs/INTERFACE_CONTRACTS.md.
 
 ## 3. Starting a worker
 
@@ -83,8 +82,8 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The baseline and its resumed tail passed R-025. The PAK 6 integration run is active.
-Both same-model retries and M-020 are complete.
+The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
+Both earlier same-model retries and M-020 are complete. M-008 and M-010 are queued.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

@@ -9,7 +9,7 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 6 (feature requirements, stable entity IDs, content fingerprint) | PAK 6 passed desktop integration (R-026), with combined emulator testing in progress. PAK 5 baseline passed R-025 |
+| Shared runtime, cooked format 6 (feature requirements, stable entity IDs, content fingerprint) | Passed desktop integration and the combined private PCSX2 suite (R-026, R-033) |
 | Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Standalone PS2 Ethernet probe passed in private PCSX2. Retail Ethernet pending |
 | PS2 scene loading, per-scene textures, streamed music | Tested in PCSX2 (`host:`, USB, memory card) |
 | PS2 mesh submission (prebuilt VIF1 lists) and LODs | Tested in PCSX2; VU1 time not measurable |
