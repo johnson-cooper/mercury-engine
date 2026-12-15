@@ -26,11 +26,11 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 docs/INTERFACE_CONTRACTS.md. Obtain independent review before accepting the task. The
 coordinator runs the combined suite against PAK 6.
 
-**M-013:** the coordinator is implementing a standalone PS2Build probe under
-`runtime/ps2/netprobe/`. The uncommitted harness is `tests/emulator/netprobe.mjs`. Diagnostic
-build and private emulator logs will go in `runtime/ps2/build/m013-probe/`. The installed PS2Build packages have been verified with
-MCP. The private PCSX2 instance is still reserved for the baseline suite. Hardware gate B-001
-stays pending.
+**M-013:** the standalone probe and harness are committed at `b22cce7`. Build evidence is R-013.
+When the baseline releases the private emulator, run
+`node tests/emulator/netprobe.mjs <host private IPv4> runtime/ps2/build/m013-probe`.
+Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The installed PS2Build
+packages have been verified with MCP. Hardware gate B-001 stays pending.
 
 ## 3. Starting a worker
 

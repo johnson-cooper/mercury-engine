@@ -82,6 +82,16 @@ run. Seeded fuzz inputs: 100,000, with 15,752 canonical accepts and 84,248 rejec
 eight-slot queues total 19,236 host bytes in caller-owned memory. The offline PS2Build source
 lists omit the module. Integration baseline and independent review are pending.
 
+### R-013 M-013 PS2Build compile, 2026-12-15, `b22cce7`
+
+From `runtime/ps2`: `ps2build build -c netprobe.yaml -o build/m013-compile --toolchain gcc`.
+GCC built both the standalone Ethernet ELF and a matched control. An installed SDK comment
+triggered GCC's `-Wcomment`. The diagnostic now scopes that suppression to `ps2ip.h` and the
+rerun had no warnings. SDK binutils confirmed the object references `lwip_*` socket symbols
+directly. The load segment grew from `0x32844` to `0x8ca84` (369,216 bytes). The `size`
+text/data/BSS values changed from 163,832 / 7,484 / 35,268 to 270,960 / 46,640 / 258,180 bytes.
+This is a link comparison only. IOP and dynamic EE costs require live tests.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
