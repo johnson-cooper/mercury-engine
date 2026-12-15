@@ -7,7 +7,7 @@ As of 2026-12-15. Synced with code at: `98efa54`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-008 runtime source split and M-010 collision queries. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | M-008 and M-010, both on GPT-6.3 Astra at high effort |
+| Workers running | M-010 implementation on GPT-6.3 Astra and M-022 review on GPT-6.2 Sol, both high effort |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-008 world split and M-010 collision queries.
+**Running now:** M-010 collision queries and M-022 independent world split review.
 
 ## Worktrees (2026-12-14)
 
@@ -17,7 +17,8 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest passed R-017 |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Merged `3596e95`, integration passed R-033 |
-| `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Active, no emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Candidate `d34967d`, review pending |
+| `E:/orca/workspaces/ps2game-engine/mercury-world-review` | `johnson-cooper/mercury-world-review` | M-022 | Active, read-only for source |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
@@ -59,9 +60,11 @@ Stashes are shared by all worktrees: none.
 
 ## Files each changed
 
-Active assignments: M-008 (GPT-6.3 Astra, high), Orca task `task_175280ef1985`,
+Runtime assignments: M-008 (GPT-6.3 Astra, high), task `task_175280ef1985`,
 dispatch `ctx_24c025d8731d`, and M-010 (same settings), task `task_ac9e71c7e679`,
-dispatch `ctx_e4b2f7d7a25e`. Both started at `bdd764e`. File scopes are in their briefs.
+dispatch `ctx_e4b2f7d7a25e`. Both started at `bdd764e`. M-008 reported `d34967d`.
+M-022 (GPT-6.2 Sol, high), task `task_c6f24a630251`, dispatch `ctx_b63287603aa3`,
+started at `910d6f2`. File scopes are in the briefs.
 
 | Task | Commits | Paths |
 |---|---|---|
