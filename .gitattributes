@@ -1,1 +1,8 @@
 *.sh text eol=lf
+# Golden fixtures: the same bytes on every platform.
+tests/fixtures/** text eol=lf
+tests/fixtures/**/*.PAK binary
+tests/fixtures/**/*.glb binary
+tests/fixtures/**/*.png binary
+tests/fixtures/**/*.tga binary
+tests/fixtures/**/*.wav binary
