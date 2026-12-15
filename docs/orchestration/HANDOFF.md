@@ -17,8 +17,8 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 ## 2. Next step
 
 **M-006: integrate the packet codec and loopback.** Orca dispatch `ctx_f8938d64aa5c` reported
-candidate `07b6304` and focused checks R-012. Dispatch
-[the independent review](tasks/M-016-brief.md), then run integration checks before accepting.
+candidate `07b6304` and focused checks R-012. The independent review is running in
+Orca dispatch `ctx_d6e31d5e701e`. Run integration checks once findings are addressed.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` is implementing
@@ -27,8 +27,8 @@ docs/INTERFACE_CONTRACTS.md. Obtain independent review before accepting the task
 coordinator runs the combined suite against PAK 6.
 
 **M-013:** the coordinator is implementing a standalone PS2Build probe under
-`runtime/ps2/netprobe/`. Diagnostic build and private emulator logs will go in
-`runtime/ps2/build/m013-probe/`. The installed PS2Build packages have been verified with
+`runtime/ps2/netprobe/`. The uncommitted harness is `tests/emulator/netprobe.mjs`. Diagnostic
+build and private emulator logs will go in `runtime/ps2/build/m013-probe/`. The installed PS2Build packages have been verified with
 MCP. The private PCSX2 instance is still reserved for the baseline suite. Hardware gate B-001
 stays pending.
 

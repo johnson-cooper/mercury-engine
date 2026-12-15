@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now: M-007 Codex worker. M-006 has reported.**
+**Running now: M-007 Codex worker and M-016 independent Codex reviewer. M-006 has reported.**
 
 ## Worktrees (2026-12-14)
 
@@ -17,6 +17,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Worker reported; review and integration pending. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Active, isolated. No emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Active, read-only for source |
 
 Stashes are shared by all worktrees: none.
 
@@ -39,6 +40,7 @@ Stashes are shared by all worktrees: none.
 | M-005 | Codex (gpt-6.3-astra, high) | `task_7c690081e228`, `ctx_ccb4fd143b71` | `mercury/ps2-features`, from `703ad27` | Usage limit; stopped and released; remainder by Claude; reviewed, merged `8a7f3a1` |
 | M-006 | Codex worker (gpt-6.3-astra, high) | `task_e6fd27cb7d41`, `ctx_f8938d64aa5c` | `johnson-cooper/mercury-net-codec`, from `fe80933` | Candidate `07b6304`. Changed `runtime/net/**`, `tests/unit/net/**`, CMakeLists.txt and worker report |
 | M-007 | Codex worker | `task_5e5515bb544a`, `ctx_7d47103605cc` | `johnson-cooper/mercury-pak6`, from `12ad884` | Running. Owns the PAK format, cooker, loader and fixture paths in its brief |
+| M-016 | Codex reviewer (gpt-6.2-sol, high) | `task_d638b2cd50cf`, `ctx_d6e31d5e701e` | `johnson-cooper/mercury-net-review`, from `5beeb94` | Reviewing M-006 at `07b6304`. Owns its task report |
 
 ## Files each changed
 
