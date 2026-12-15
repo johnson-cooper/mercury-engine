@@ -140,6 +140,16 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-008
 - Acceptance: contracts C3 and C5 settled; two actors driven by per-tick commands replay
   identically; single-player behaviour unchanged.
+- Candidate: `33856d9`. The focused actor fixture passed. Final worker checks and
+  independent review are pending.
+
+### M-025 Independent review of M-009
+- Status: in-progress
+- Priority: 2
+- Agent: separate Codex reviewer. Brief: `tasks/M-025-brief.md`.
+- Depends on: M-008
+- Acceptance: review exact actor candidate for C3/C5 correctness, lifecycle, legacy
+  parity and bounded storage. Report reproducible findings and actual checks.
 
 ### M-010 Query API
 - Status: in-progress
@@ -173,6 +183,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-006, M-020
 - Acceptance: bounded input and snapshot packet vectors, exact lengths, signed fields,
   reserved bytes, and legacy control vectors verified against the wire contract.
+- Candidate: `ee2eea3`; strict GCC codec and session checks passed. MSVC ASan pending.
 
 ### M-012 Headless server
 - Status: planned

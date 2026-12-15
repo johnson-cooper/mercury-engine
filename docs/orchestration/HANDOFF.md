@@ -49,6 +49,9 @@ The same GPT-6.3 Astra high worker has the follow-up as `ctx_35bc4a52de3f`.
 Review the revised commit against R-041, then repeat host, PS2Build and PCSX2 checks.
 [M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
 It uses the 2D controller while the separate FPS collision review is open.
+Candidate `33856d9` passed the focused actor fixture. Its parity, host suite, PS2Build
+and sanitizer checks are active. Dispatch the M-025 review brief on this candidate,
+then confirm its final source SHA agrees with the reviewed source before accepting it.
 [M-011](tasks/M-011-brief.md) is active as dispatch `ctx_ef3871c17944` at `352d0e7`
 on GPT-6.3 Astra high. Review the worker's migration and fault tests, then use
 the private PCSX2 for the memory card acceptance cases. The M-011 worker owns
@@ -59,6 +62,10 @@ in the v2 candidate validation. The private emulator is stopped.
 The M-010 baseline and candidate walkthroughs both passed in 1,711 updates (R-040).
 Both earlier Codex dispatches resumed with their original model and effort.
 The private emulator is stopped and available following review.
+
+The independent M-024 packet work is on integration at `ee2eea3`. Strict GCC codec
+and session checks passed. The MSVC ASan net/session commands are running. M-012 still
+depends on accepted M-009.
 
 The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate
 JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.
