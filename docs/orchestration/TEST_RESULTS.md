@@ -250,6 +250,14 @@ GCC `size` and `readelf -W -l` tools. Default runtime staging and profile were u
 This is a static build measurement. The combined private PCSX2 candidate suite is still
 running. Hardware execution remains pending.
 
+### R-030 M-021 independent handshake review, 2026-12-15, candidate `1f0b84c`
+
+Strict GCC, a READY reorder probe and MSVC AddressSanitizer CTest 2/2 passed.
+The review found that receipt history could name a legitimate sequence while the head
+named an unsent packet. The server also accepted an ACK_ONLY before it had sent its
+first successful reply. See [the review](tasks/M-021-progress.md) for exact checks and
+the required changes. M-020 remains open.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

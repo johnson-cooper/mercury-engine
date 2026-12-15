@@ -36,9 +36,9 @@ was released and is ready for the PAK 6 integration suite.
 under WSL2 and Windows MSYS2 checks passed R-023.
 
 **M-020:** Orca dispatch `ctx_d89086ab48c1` reported candidate `1f0b84c` and passing
-focused checks (R-027) and coordinator UDP smoke R-028. [M-021](tasks/M-021-brief.md)
-is active as dispatch `ctx_b002f9a0f758`. Merge following review, with no changes to
-the private emulator's running sources.
+focused checks (R-027) and coordinator UDP smoke R-028. Independent review R-030 found
+that an impossible ACK head could establish or refresh a session. Follow-up dispatch
+`ctx_954974f5594f` is fixing it. Merge after focused and integration checks.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. [M-010](tasks/M-010-brief.md) can start

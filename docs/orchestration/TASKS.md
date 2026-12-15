@@ -182,15 +182,17 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: complete the Mercury 1.0 handshake under simulated loss and duplicate traffic.
   Verify endpoint checks, bounded retry/expiry and a caller-owned bounded server slot pool.
   Offline binaries link none of the session code.
-- Candidate `1f0b84c` passed R-027. Independent review and integration pending.
+- Candidate `1f0b84c` passed R-027/R-028. Independent review R-030 found an ACK-head gap.
+  Worker follow-up and integration pending.
 
 ### M-021 Independent review of M-020
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: separate Codex reviewer. Brief: `tasks/M-021-brief.md`.
 - Depends on: M-006, M-018
 - Acceptance: inspect the bounded session candidate against M-015 and its brief. Report
   reviewed SHA, actionable findings, and actual local checks.
+- Evidence: R-030 and [the review](tasks/M-021-progress.md).
 
 ### M-013 EE lwIP prototype
 - Status: blocked
