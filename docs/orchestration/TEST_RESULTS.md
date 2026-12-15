@@ -225,6 +225,15 @@ both host compilers the client was 72 bytes, each slot 48 bytes and the 16-slot
 server 784 bytes, with no global data or BSS. The engine and default export source
 lists have no session dependency. Independent review and integration remain pending.
 
+### R-028 M-020 real UDP smoke, 2026-12-15, candidate `1f0b84c`
+
+The coordinator linked the candidate C99 codec, window and session objects with
+the host UDP adapter and `build/m020-wire/check.cpp`. GCC/G++ in Windows MSYS2
+built with strict warnings enabled. Two actual IPv4 loopback clients established
+different sessions and server player slots through the existing API. The scratch
+test used `127.0.0.1` and ephemeral ports. Gameplay server and console networking
+remain separate work.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
