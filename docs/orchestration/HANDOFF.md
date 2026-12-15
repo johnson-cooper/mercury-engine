@@ -21,10 +21,10 @@ candidate `07b6304` and focused checks R-012. The independent review is running 
 Orca dispatch `ctx_d6e31d5e701e`. Run integration checks once findings are addressed.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
-**M-007:** Orca dispatch `ctx_7d47103605cc` is implementing
-[the PAK 6 brief](tasks/M-007-brief.md) from `12ad884`. The format is agreed in
-docs/INTERFACE_CONTRACTS.md. Obtain independent review before accepting the task. The
-coordinator runs the combined suite against PAK 6.
+**M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
+evidence R-014. Dispatch [the independent review](tasks/M-017-brief.md). The coordinator
+runs the editor build, CTest and combined suite against the reviewed PAK 6 candidate once
+the baseline and the short Ethernet probe release the private instance.
 
 **M-013:** the standalone probe and harness are committed through `fad08a3`. Build evidence is R-013.
 When the baseline releases the private emulator, run

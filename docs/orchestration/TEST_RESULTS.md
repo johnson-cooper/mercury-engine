@@ -94,6 +94,16 @@ This is a link comparison only. The same command at `fad08a3` passed without war
 adding the heap measurements. Both ELF load segments increased by 128 bytes, leaving the same
 369,216-byte delta. IOP and dynamic EE costs require live tests.
 
+### R-014 M-007 worker checks, 2026-12-15, candidate `1a1deff`
+
+Worker built the MSVC Release cooker, core and headless tests with CMake `--parallel 1`
+without warnings. CTest passed 18/18 plus 2/2 focused reruns. The retained PAK 5 and
+new PAK 6 fixture both measure 69,632 bytes total and 34,816 resident. Yard and Hall scene
+blobs grew by 154 and 196 bytes respectively. The independent Python fixture check
+recomputed content hash `aefe3635c2aae441`. Exact commands and logs are in the task branch
+report `docs/orchestration/tasks/M-007-progress.md`. Editor, PS2Build, PCSX2 and independent
+review remain pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

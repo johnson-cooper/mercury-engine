@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-017 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-018 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -104,6 +104,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-005
 - Acceptance: one format change holding all three; golden fixtures updated as
   `tests/fixtures/README.md` says; old projects open; `ctest` and the emulator suite pass.
+- Candidate: `1a1deff`, worker tests R-014; review M-017 and integration tests pending.
+
+### M-017 Independent review of M-007
+- Status: in-progress
+- Priority: 1
+- Agent: separate Codex reviewer. Brief: `tasks/M-017-brief.md`.
+- Depends on: M-005
+- Acceptance: inspect exact M-007 candidate against revised C1 and preserve legacy source,
+  streaming and save behavior. Report reviewed SHA, evidence and findings.
 
 ### M-008 Split world.c
 - Status: planned
