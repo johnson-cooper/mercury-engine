@@ -90,12 +90,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Candidate: `07b6304`, worker tests R-012; review M-016 and integration tests pending.
 
 ### M-016 Independent review of M-006
-- Status: in-progress
+- Status: done
 - Priority: 1
 - Agent: separate Codex reviewer. Brief: `tasks/M-016-brief.md`.
 - Depends on: M-015
 - Acceptance: inspect exact M-006 candidate against the wire contract, including boundary
   conditions, robustness, offline exclusion and test evidence. Report reviewed SHA and findings.
+- Evidence: R-015, [review report](tasks/M-016-progress.md). M-006 is addressing the two test gaps.
 
 ### M-007 PAK 6: module mask, content hash, stable entity IDs
 - Status: in-progress

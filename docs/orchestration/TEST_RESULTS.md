@@ -104,6 +104,14 @@ recomputed content hash `aefe3635c2aae441`. Exact commands and logs are in the t
 report `docs/orchestration/tasks/M-007-progress.md`. Editor, PS2Build, PCSX2 and independent
 review remain pending.
 
+### R-015 M-016 review of M-006, 2026-12-15, `07b6304`
+
+Independent Codex review reviewed framing, length checks, ownership, sequence arithmetic,
+queue bounds and offline link exclusion. Strict GCC, MSVC ASan and supplementary wire tests
+passed. Two directed test gaps were found, for nonzero acknowledgment serialization and
+inconsistent WELCOME frequencies when both values are individually in range.
+See [the review](tasks/M-016-progress.md) for the exact commands and findings.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
