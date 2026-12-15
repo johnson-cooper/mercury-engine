@@ -1,4 +1,5 @@
 #include "boot.h"
+#include "p2e_features.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -284,6 +285,7 @@ const char *boot_pak_path(void)
     return pak_path;
 }
 
+#if P2E_FEATURE_MUSIC_STREAM
 const char *boot_pak_full_path(void)
 {
     static char full[PATH_BYTES];
@@ -294,6 +296,7 @@ const char *boot_pak_full_path(void)
     int length = snprintf(full + n, sizeof full - n, "%s%s", separator, pak_path);
     return length >= 0 && length < (int)(sizeof full - n) ? full : NULL;
 }
+#endif
 
 int boot_on_card(void)
 {

@@ -23,15 +23,21 @@ enum { STATUS_FRAMES = 30 };
 
 static SifRpcClientData_t client ALIGNED(64);
 static Sample samples[P2E_MAX_ASSETS];
+#if P2E_FEATURE_MUSIC_STREAM
 static struct {
     unsigned offset, size;
 } streams[P2E_MAX_ASSETS]; // size 0: the sample is in SPU2 memory
-static Playback pending, sending ALIGNED(64);
 static StreamRequest request ALIGNED(64);
+static int stream_queued, stream_playing, streamed;
+static const char *path;
+#else
+enum { stream_queued = 0 };
+#endif
+static Playback pending, sending ALIGNED(64);
 static unsigned status_reply[16] ALIGNED(64);
 static volatile int busy, have_status, sampling;
-static int stream_queued, stream_playing, streamed, status_due;
-static const char *path, *silent;
+static int status_due;
+static const char *silent;
 static unsigned music = P2E_NONE, next_effect, frames;
 
 static int load_driver(void *irx, unsigned bytes)
@@ -72,7 +78,11 @@ static int upload(unsigned address, const uint8_t *data, unsigned bytes)
 const char *audio_init(const P2ePak *pak, const char *pak_path)
 {
     unsigned address = SAMPLE_BASE;
+#if P2E_FEATURE_MUSIC_STREAM
     path = pak_path;
+#else
+    (void)pak_path;
+#endif
     for (unsigned i = 0; i < pak->header->asset_count; ++i) {
         if (pak->entries[i].type != P2E_ASSET_SOUND) continue;
         const P2eSoundHeader *sound = p2e_pak_blob(pak, i);
@@ -87,10 +97,14 @@ const char *audio_init(const P2ePak *pak, const char *pak_path)
         samples[i].address = address;
         samples[i].pitch = (sound->sample_rate * 4096u + 24000u) / 48000u;
         if (sound->stream_offset) {
+#if P2E_FEATURE_MUSIC_STREAM
             if (strlen(path) >= STREAM_PATH) return "The GAME.PAK path is too long to stream from";
             streams[i].offset = sound->stream_offset;
             streams[i].size = sound->data_size;
             continue;
+#else
+            return "GAME.PAK requires streamed music";
+#endif
         }
         if (sound->data_size > SAMPLE_END - address ||
             !upload(address, (const uint8_t *)sound + sound->data_offset, sound->data_size))
@@ -132,9 +146,13 @@ static void submit(void)
     // Retry a busy SIF next frame, retaining the latest command for each
     // physical voice. A stream change goes before the key-on that follows it.
     if (busy || !client.server) return;
+#if P2E_FEATURE_MUSIC_STREAM
     if (stream_queued) {
         if (call(AUDIO_STREAM, &request, sizeof request, NULL, 0, NULL)) stream_queued = 0;
-    } else if (pending.key_on | pending.key_off) {
+        return;
+    }
+#endif
+    if (pending.key_on | pending.key_off) {
         sending = pending;
         if (call(AUDIO_PLAY, &sending, sizeof sending, NULL, 0, NULL))
             pending.key_on = pending.key_off = 0;
@@ -165,6 +183,7 @@ void audio_flush(void)
     wait_idle();
 }
 
+#if P2E_FEATURE_MUSIC_STREAM
 void audio_lock(int lock)
 {
     static LockRequest message ALIGNED(64);
@@ -175,12 +194,14 @@ void audio_lock(int lock)
         sceSifCallRpc(&client, AUDIO_LOCK, 0, &message, sizeof message, NULL, 0, NULL, NULL) < 0)
         printf("P2E ERROR audio service does not answer\n");
 }
+#endif
 
 void audio_scene(const P2eWorld *world)
 {
     if (!client.server) return;
     if (music == world->scene->music) return;
     music = world->scene->music;
+#if P2E_FEATURE_MUSIC_STREAM
     int stream = music != P2E_NONE && streams[music].size;
     if (stream || stream_playing) {
         wait_idle(); // an earlier request may still be on its way
@@ -199,7 +220,11 @@ void audio_scene(const P2eWorld *world)
         // The IOP keys voice 0 off and on itself.
         pending.key_on &= ~1u;
         pending.key_off &= ~1u;
-    } else if (music == P2E_NONE) {
+        submit();
+        return;
+    }
+#endif
+    if (music == P2E_NONE) {
         pending.key_on &= ~1u;
         pending.key_off |= 1;
     } else {

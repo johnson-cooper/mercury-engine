@@ -137,8 +137,12 @@ int main(int argc, char **argv)
     load_textures(&pak, scene);
 #if P2E_FEATURE_AUDIO
     crash.subsystem = CR_AUDIO;
+#if P2E_FEATURE_MUSIC_STREAM
     const char *path = boot_pak_full_path();
     error = audio_init(&pak, path ? path : boot_pak_path());
+#else
+    error = audio_init(&pak, NULL);
+#endif
     if (error) fatal(error);
     if (audio_silent_reason()) {
         printf("P2E WARNING audio disabled: %s\n", audio_silent_reason());

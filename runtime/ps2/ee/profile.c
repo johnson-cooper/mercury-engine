@@ -106,8 +106,12 @@ static void report(unsigned frame, unsigned scene, const RenderStats *s)
 #if P2E_FEATURE_AUDIO
     AudioStatus audio;
     if (audio_status(&audio))
+#if P2E_FEATURE_MUSIC_STREAM
         snprintf(iop, sizeof iop, " iop_free_bytes=%u stream_underruns=%u",
                  audio.iop_free, audio.underruns);
+#else
+        snprintf(iop, sizeof iop, " iop_free_bytes=%u", audio.iop_free);
+#endif
 #endif
     // Nearest rank for exactly 60 observations, zero based.
     int len = snprintf(lines[next], sizeof lines[next],
