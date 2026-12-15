@@ -208,6 +208,14 @@ coordinator then ran the six remaining steps with the unchanged PAK 5 staged run
 All six passed, including ten feature variants and the no-save script case. Logs:
 `runtime/ps2/build/resume-baseline-tail/`. No shared emulator was used.
 
+### R-026 PAK 6 desktop integration, 2026-12-15, code of `3596e95`
+
+`cmake --build build --config Release --parallel 2` built the editor, cooker and tests
+without warnings. `ctest --test-dir build -C Release --output-on-failure` passed 23/23
+in 66.66 seconds. The integration cooker also passed `check_export_elf.py` with the
+worker's real PS2Build ELF, including folder and ISO export and mismatched ELF rejection.
+Logs: `build/pak6-integration/`. The combined private PCSX2 suite is still running.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
