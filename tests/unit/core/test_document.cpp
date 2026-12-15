@@ -3,9 +3,68 @@
 #include "areas.hpp"
 #include "harness.hpp"
 
+namespace {
+
+void entityIds(const p2e::Project& project)
+{
+    // Same low 32 bits. The child sorts first by ID but must follow its parent in the world.
+    constexpr p2e::Id child = 1, parent = 0x8000000000000001ull;
+    p2e::Scene scene;
+    scene.entities.resize(3);
+    scene.entities[0].id = child;
+    scene.entities[0].parent = parent;
+    scene.entities[1].id = parent;
+    scene.entities[2].id = UINT64_MAX;
+    for (std::uint32_t base : {0u, 1u}) {
+        const auto cooked = p2e::cook(project, scene);
+        const auto data = aligned(cooked.pak);
+        P2ePak pak{};
+        CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+        CHECK(pak.header->required_modules == 0 && p2e_pak_supported(&pak, 0));
+        CHECK(p2e_pak_entity_index(&pak, 0, parent) == base);
+        CHECK(p2e_pak_entity_index(&pak, 0, child) == base + 1);
+        CHECK(p2e_pak_entity_id(&pak, 0, base + 1) == child);
+        CHECK(p2e_pak_entity_index(&pak, 0, UINT64_MAX) == (base ? 0u : 2u));
+        CHECK(p2e_pak_entity_index(&pak, 0, parent - 1) == P2E_NONE);
+        if (!base) std::rotate(scene.entities.begin(), scene.entities.end() - 1, scene.entities.end());
+    }
+    for (p2e::Id bad : {p2e::Id{0}, parent}) {
+        scene.entities.front().id = bad; // independent root, no effect on the parent reference
+        bool refused = false;
+        try { p2e::cook(project, scene); } catch (const std::exception&) { refused = true; }
+        CHECK(refused);
+    }
+}
+
+void contentModules(const p2e::Project& project)
+{
+    p2e::Scene scene;
+    const auto check = [&](std::uint32_t mask) {
+        const auto cooked = p2e::cook(project, scene);
+        const auto data = aligned(cooked.pak);
+        P2ePak pak{};
+        CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+        CHECK(pak.header->required_modules == mask && p2e_pak_supported(&pak, mask));
+        CHECK(p2e_pak_supported(&pak, 0) == (mask == 0));
+        CHECK(p2e_pak_entity_id(&pak, 0, 1) == 0 && p2e_pak_entity_index(&pak, 0, 2) == P2E_NONE);
+    };
+    check(0); // empty scene
+    auto& entity = scene.entities.emplace_back();
+    entity.id = 1;
+    entity.transform2d.emplace();
+    check(P2E_MODULE_2D);
+    entity.transform2d.reset();
+    entity.camera.emplace();
+    check(P2E_MODULE_3D);
+}
+
+} // namespace
+
 void documentTests(const fs::path& dir)
 {
     p2e::Project project = p2e::createProject(dir, "Test");
+    entityIds(project);
+    contentModules(project);
 
     // Document round trip is lossless.
     p2e::Scene scene = p2e::loadScene(project);
@@ -28,6 +87,7 @@ void documentTests(const fs::path& dir)
     auto data = aligned(cooked.pak);
     P2ePak pak{};
     CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+    CHECK(pak.header->required_modules == (P2E_MODULE_2D | P2E_MODULE_3D));
     Recorder rec;
     CHECK(runFrames(pak, rec));
     CHECK(rec.cameras == 1 && rec.meshes == 2 && rec.sprites == 1 && rec.rotated == 0);

@@ -208,6 +208,10 @@ std::vector<const Entity*> ordered(const Scene& scene)
 {
     std::vector<const Entity*> out;
     std::map<Id, int> state; // 1 = visiting, 2 = done
+    for (const Entity& e : scene.entities) {
+        if (!e.id) fail(e.name + " has a zero entity ID.");
+        if (!state.emplace(e.id, 0).second) fail(e.name + " has a duplicate entity ID: " + idToString(e.id));
+    }
     const std::function<void(const Entity&)> visit = [&](const Entity& e) {
         if (state[e.id] == 2) return;
         if (state[e.id] == 1) fail("Entity hierarchy has a cycle at " + e.name + ".");
@@ -224,13 +228,15 @@ std::vector<const Entity*> ordered(const Scene& scene)
     return out;
 }
 
-// A save names its scene by this, so it survives reordering the PAK.
-Id sceneId(const std::string& path)
+template <class BytesLike> std::uint64_t fnv1a64(const BytesLike& data)
 {
-    Id h = 14695981039346656037ull;
-    for (const char c : path) h = (h ^ static_cast<unsigned char>(c)) * 1099511628211ull;
+    std::uint64_t h = 14695981039346656037ull;
+    for (const auto c : data) h = (h ^ static_cast<std::uint8_t>(c)) * 1099511628211ull;
     return h;
 }
+
+// A save names its scene by this, so it survives reordering the PAK.
+Id sceneId(const std::string& path) { return fnv1a64(path); }
 
 } // namespace
 
@@ -307,6 +313,7 @@ struct Cooker {
     std::vector<std::pair<std::string, std::uint32_t>> pending;
     std::vector<std::set<std::uint32_t>> users; // per entry, the scenes that use it
     std::uint32_t current = 0;                  // entry of the scene being cooked
+    std::uint32_t requiredModules = 0;
 
     std::uint32_t add(std::uint32_t type, Id id, const std::string& name, Bytes blob)
     {
@@ -318,8 +325,11 @@ struct Cooker {
         return index;
     }
 
-    void require(Feature feature, const std::string& what) const
+    void require(Feature feature, const std::string& what)
     {
+        static_assert(kFeature2D == P2E_MODULE_2D && kFeature3D == P2E_MODULE_3D &&
+                      kFeatureAudio == P2E_MODULE_AUDIO && kFeatureMusicStream == P2E_MODULE_MUSIC_STREAM);
+        requiredModules |= feature;
         if (project.features & feature) return;
         for (const FeatureInfo& f : kFeatures)
             if (f.bit == feature) fail(what + ", but the project has the " + f.title + " feature turned off.");
@@ -411,7 +421,7 @@ struct Cooker {
         meshes = std::move(out);
     }
 
-    Bytes scene(const Scene& source, std::vector<Id>* entityIds)
+    Bytes scene(const Scene& source, std::vector<Id>& entityIds)
     {
         if (source.entities.size() > P2E_MAX_ENTITIES) fail("Too many entities.");
         std::vector<P2eEntity> entities;
@@ -452,7 +462,7 @@ struct Cooker {
             const std::string& name = e->name;
             const bool flat = flat2d(*e);
             indexOf[e->id] = index;
-            if (entityIds) entityIds->push_back(e->id);
+            entityIds.push_back(e->id);
 
             const Entity* parent = e->parent ? source.find(e->parent) : nullptr;
             if (flat && (e->mesh || e->camera)) fail(name + " mixes 2D components with a mesh or 3D camera.");
@@ -864,6 +874,11 @@ struct Cooker {
         section(P2E_SEC_KEY, keys);
         section(P2E_SEC_LOD, lods);
         section(P2E_SEC_CLUSTER, clusters);
+        section(P2E_SEC_ENTITY_ID, entityIds);
+        std::vector<std::uint16_t> order;
+        order.reserve(indexOf.size());
+        for (const auto& entry : indexOf) order.push_back(static_cast<std::uint16_t>(entry.second));
+        section(P2E_SEC_ENTITY_ORDER, order);
         put(b, 0, h);
         return b;
     }
@@ -877,14 +892,14 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     const std::string startPath = scenePath.empty() ? project.startupScene : scenePath;
     c.add(P2E_ASSET_SCENE, sceneId(startPath), scene.name, {});
     c.sceneOf[startPath] = 0;
-    c.blobs[0] = c.scene(scene, &c.result.entities);
+    c.blobs[0] = c.scene(scene, c.result.entities);
     c.result.scenes.push_back({0, startPath, c.result.entities});
     // Scenes reached from triggers, each cooked once.
     for (std::size_t i = 0; i < c.pending.size(); i++) {
         const auto [path, index] = c.pending[i];
         std::vector<Id> entities;
         c.current = index;
-        Bytes blob = c.scene(loadScene(project, path), &entities);
+        Bytes blob = c.scene(loadScene(project, path), entities);
         c.blobs[index] = std::move(blob);
         c.result.scenes.push_back({static_cast<std::uint32_t>(index), path, std::move(entities)});
     }
@@ -962,8 +977,7 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     }
     for (std::size_t i = 0; i < count; i++) {
         if (!streamed(i)) continue;
-        if (!(project.features & kFeatureMusicStream))
-            fail(result.assets[i].name + " is long enough to stream, but the project has the Streamed music feature turned off.");
+        c.require(kFeatureMusicStream, result.assets[i].name + " is long enough to stream");
         Bytes& blob = c.blobs[i];
         P2eSoundHeader sound;
         std::memcpy(&sound, blob.data(), sizeof sound);
@@ -986,8 +1000,10 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     ph.startup_scene = 0;
     ph.game_id = p2e_hash((project.gameId.empty() ? project.name : project.gameId).c_str());
     ph.resident_size = static_cast<std::uint32_t>(resident);
+    ph.required_modules = c.requiredModules;
     project.name.copy(ph.title, sizeof ph.title - 1);
-    put(pak, 0, ph);
+    put(pak, 0, ph); // Finalized bytes, including groups, streams and padding, with the hash still zero.
+    put(pak, offsetof(P2ePakHeader, content_hash), fnv1a64(pak));
     result.residentBytes = resident;
     if (resident + result.largestGroupBytes > P2E_MAX_PAK_BYTES)
         result.blockers.push_back("The resident data and the largest scene need " +

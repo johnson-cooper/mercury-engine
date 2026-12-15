@@ -264,16 +264,39 @@ static void streaming(const fs::path& dir)
     CHECK(cooked.largestGroupBytes > 0 && cooked.residentBytes < cooked.pak.size() - cooked.streamedBytes);
     const auto* header = reinterpret_cast<const P2ePakHeader*>(cooked.pak.data());
     CHECK(header->resident_size == cooked.residentBytes && header->resident_size % P2E_STREAM_ALIGN == 0);
+    CHECK(header->required_modules == P2E_MODULE_MASK && header->total_size == cooked.pak.size());
+    CHECK(p2e::cook(project, first).pak == cooked.pak);
+    const auto contentHash = [](const auto& data) {
+        std::uint64_t hash = 0xcbf29ce484222325ull;
+        for (std::size_t i = 0; i < data.size(); ++i)
+            hash = (hash ^ (i >= 72 && i < 80 ? 0 : data[i])) * 0x100000001b3ull;
+        return hash;
+    };
+    CHECK(header->content_hash == contentHash(cooked.pak));
 
     // The console's way: the resident part first, then one group at a time.
     auto resident = aligned({cooked.pak.begin(), cooked.pak.begin() + header->resident_size});
     P2ePak pak{};
+    {
+        auto understated = resident;
+        auto* h = reinterpret_cast<P2ePakHeader*>(understated.data());
+        h->required_modules &= ~P2E_MODULE_MUSIC_STREAM;
+        CHECK(p2e_pak_open(&pak, understated.data(), header->resident_size) == P2E_ERR_FORMAT);
+    }
     CHECK(p2e_pak_open(&pak, resident.data(), header->resident_size) == P2E_OK);
+    CHECK(!p2e_pak_supported(&pak, P2E_MODULE_MASK & ~P2E_MODULE_MUSIC_STREAM));
+    CHECK(pak.header->content_hash == header->content_hash);
     std::vector<Block> arena(p2e_pak_world_memory(&pak) / 16 + 1);
     const std::uint32_t entries[2] = {cooked.scenes[0].entry, cooked.scenes[1].entry};
     std::vector<Block> group[2];
     std::uint32_t offset[2], size[2];
     for (int i = 0; i < 2; i++) {
+        const auto& ids = cooked.scenes[i].entities;
+        for (std::uint32_t j = 0; j < ids.size(); ++j) {
+            CHECK(p2e_pak_entity_id(&pak, entries[i], j) == ids[j]);
+            CHECK(p2e_pak_entity_index(&pak, entries[i], ids[j]) == j);
+        }
+        CHECK(p2e_pak_entity_index(&pak, entries[i], door.id) == (i ? P2E_NONE : ids.size() - 1));
         p2e_pak_scene_group(&pak, entries[i], &offset[i], &size[i]);
         CHECK(size[i] > 0 && offset[i] >= header->resident_size && offset[i] % P2E_STREAM_ALIGN == 0);
         group[i] = aligned({cooked.pak.begin() + offset[i], cooked.pak.begin() + offset[i] + size[i]});
@@ -312,6 +335,17 @@ static void streaming(const fs::path& dir)
         streamed++;
         CHECK(sound->loop == 1 && sound->stream_offset >= header->resident_size &&
               sound->stream_offset + sound->data_size <= cooked.pak.size());
+        // Keep every asset and offset fixed. Only the streamed ADPCM payload changes.
+        const auto file = project.root / project.findAsset(music)->path;
+        p2e::writeFileAtomic(file, wav.substr(0, 44) + std::string(bytes, '\0'));
+        const auto changed = p2e::cook(project, first);
+        p2e::writeFileAtomic(file, wav);
+        CHECK(changed.pak.size() == cooked.pak.size());
+        if (changed.pak.size() != cooked.pak.size()) return;
+        CHECK(std::equal(cooked.pak.begin(), cooked.pak.begin() + 72, changed.pak.begin()));
+        CHECK(std::equal(cooked.pak.begin() + 80, cooked.pak.begin() + sound->stream_offset, changed.pak.begin() + 80));
+        const auto* after = reinterpret_cast<const P2ePakHeader*>(changed.pak.data());
+        CHECK(after->content_hash != header->content_hash && after->content_hash == contentHash(changed.pak));
     }
     CHECK(streamed == 1);
     const p2e::BudgetReport report = p2e::analyzeBudget(project, cooked);

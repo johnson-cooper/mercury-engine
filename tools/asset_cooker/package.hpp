@@ -2,6 +2,7 @@
 // for USB, memory card or MMCE, or a bootable ISO image.
 #pragma once
 
+#include <cstdint>
 #include <filesystem>
 #include <string>
 #include <vector>
@@ -20,6 +21,10 @@ struct GamePackage {
 // The license texts of the PS2SDK parts the runtime embeds, from the PS2Build
 // install on PATH (or P2E_PS2BUILD's). Empty when they cannot be found.
 std::vector<std::pair<std::string, std::filesystem::path>> findSdkNotices();
+
+// CLI preflight for a supplied PS2 ELF. Throws if its loader cannot accept
+// the cooked version and module requirements. Opens the ELF read-only.
+void verifyExportElf(const std::filesystem::path& elf, std::uint32_t version, std::uint32_t requiredModules);
 
 // GAME.ELF, GAME.PAK, README.TXT and the licenses in `out`, which is created.
 // Files of those names are replaced; others are left alone. Throws on failure.

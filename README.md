@@ -216,6 +216,12 @@ mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
 ```
 
+For `p2cook export`, use PS2Build to build a PAK 6 runtime with the project's
+features and scripts linked in. Keep the ELF's section
+table and `.p2e_pak` compatibility section. CLI export checks the PAK version and
+required content modules before writing a folder or ISO. You can recook existing
+source projects, but keep each older PAK with its original ELF.
+
 ## Limits
 
 The console has 32 MiB of main memory, 4 MiB of graphics memory and 2 MiB of sound memory, and

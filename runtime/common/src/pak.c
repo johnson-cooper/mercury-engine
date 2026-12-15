@@ -1,5 +1,5 @@
 #include <string.h>
-#include "p2e/runtime.h"
+#include "internal.h"
 
 const char *p2e_result_string(P2eResult r)
 {
@@ -171,7 +171,8 @@ static P2eResult check_sound(const uint8_t *blob, uint32_t size, const P2ePakHea
     if (s->sample_rate < 4000u || s->sample_rate > 48000u || s->loop > 1u) return P2E_ERR_FORMAT;
     if (!s->data_size || s->data_size % 16u) return P2E_ERR_FORMAT;
     if (s->stream_offset) {
-        if (size != sizeof *s || s->data_offset || s->stream_offset % P2E_STREAM_ALIGN || s->stream_offset < pak->resident_size ||
+        if (!(pak->required_modules & P2E_MODULE_MUSIC_STREAM) || size != sizeof *s ||
+            s->data_offset || s->stream_offset % P2E_STREAM_ALIGN || s->stream_offset < pak->resident_size ||
             !fits(s->stream_offset, s->data_size, 1u, pak->total_size))
             return P2E_ERR_FORMAT;
         return P2E_OK;
@@ -184,6 +185,35 @@ static P2eResult check_sound(const uint8_t *blob, uint32_t size, const P2ePakHea
 static int is_asset(const P2ePak *pak, uint32_t entry, uint32_t type)
 {
     return entry < pak->header->asset_count && pak->entries[entry].type == type;
+}
+
+uint64_t p2e_pak_entity_id(const P2ePak *pak, uint32_t scene_entry, uint32_t index)
+{
+    const P2eSceneHeader *s;
+    if (!is_asset(pak, scene_entry, P2E_ASSET_SCENE)) return 0;
+    s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
+    if (index >= p2e_count(s, P2E_SEC_ENTITY_ID)) return 0;
+    return ((const uint64_t *)p2e_section(s, P2E_SEC_ENTITY_ID))[index];
+}
+
+uint32_t p2e_pak_entity_index(const P2ePak *pak, uint32_t scene_entry, uint64_t id)
+{
+    const P2eSceneHeader *s;
+    const uint64_t *ids;
+    const uint16_t *order;
+    uint32_t lo = 0, hi;
+    if (!id || !is_asset(pak, scene_entry, P2E_ASSET_SCENE)) return P2E_NONE;
+    s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
+    ids = (const uint64_t *)p2e_section(s, P2E_SEC_ENTITY_ID);
+    order = (const uint16_t *)p2e_section(s, P2E_SEC_ENTITY_ORDER);
+    hi = p2e_count(s, P2E_SEC_ENTITY_ORDER);
+    while (lo < hi) {
+        uint32_t mid = lo + (hi - lo) / 2u, index = order[mid];
+        if (ids[index] == id) return index;
+        if (ids[index] < id) lo = mid + 1u;
+        else hi = mid;
+    }
+    return P2E_NONE;
 }
 
 static int optional_asset(const P2ePak *pak, uint32_t entry, uint32_t type)
@@ -218,10 +248,11 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t),
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
-        sizeof(P2eCluster)};
+        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
+    uint32_t required = 0;
     uint8_t meshed[(P2E_MAX_ENTITIES + 7u) / 8u];
     if (size < sizeof *s || s->magic != P2E_SCENE_MAGIC) return P2E_ERR_FORMAT;
     if (s->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
@@ -231,11 +262,32 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         if (!aligned_array(s->section[k].offset, n[k], stride[k], size)) return P2E_ERR_FORMAT;
         at[k] = blob + s->section[k].offset;
     }
+    /* Lower bound from cooked descriptors. Source-only features can set additional bits. */
+    if (n[P2E_SEC_SPRITE] || n[P2E_SEC_TILEMAP] || n[P2E_SEC_ANIMATOR] || n[P2E_SEC_PLAYER] ||
+        n[P2E_SEC_TEXT] || n[P2E_SEC_DRAW] || s->camera_follow >= 0)
+        required |= P2E_MODULE_2D;
+    if (n[P2E_SEC_CAMERA] || n[P2E_SEC_MESH] || n[P2E_SEC_ENVIRONMENT] || n[P2E_SEC_FPS_PLAYER] ||
+        n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || s->collision != P2E_NONE)
+        required |= P2E_MODULE_3D;
+    if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
         n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS)
         return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
+    if (n[P2E_SEC_ENTITY_ID] != entities || n[P2E_SEC_ENTITY_ORDER] != entities ||
+        s->section[P2E_SEC_ENTITY_ID].offset % sizeof(uint64_t))
+        return P2E_ERR_FORMAT;
+    {
+        /* Strict order also proves uniqueness and full coverage without a scratch array. */
+        const uint64_t *ids = (const uint64_t *)at[P2E_SEC_ENTITY_ID];
+        const uint16_t *order = (const uint16_t *)at[P2E_SEC_ENTITY_ORDER];
+        uint64_t previous = 0;
+        for (i = 0; i < entities; i++) {
+            if (order[i] >= entities || ids[order[i]] <= previous) return P2E_ERR_FORMAT;
+            previous = ids[order[i]];
+        }
+    }
 
     if (s->group_offset % P2E_STREAM_ALIGN || (s->group_size && s->group_offset < pak->header->resident_size) ||
         !fits(s->group_offset, s->group_size, 1u, pak->header->total_size))
@@ -421,8 +473,11 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     const P2ePakHeader *h = (const P2ePakHeader *)data;
     uint32_t i, total, resident, sound_bytes = 0;
     if (!data || (uintptr_t)data % P2E_ALIGN) return P2E_ERR_ALIGNMENT;
-    if (size < sizeof *h || h->magic != P2E_PAK_MAGIC) return P2E_ERR_FORMAT;
+    if (size < 8u || h->magic != P2E_PAK_MAGIC) return P2E_ERR_FORMAT;
     if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
+    if (size < sizeof *h || h->reserved || (h->required_modules & ~P2E_MODULE_MASK) ||
+        ((h->required_modules & P2E_MODULE_MUSIC_STREAM) && !(h->required_modules & P2E_MODULE_AUDIO)))
+        return P2E_ERR_FORMAT;
     total = h->total_size;
     resident = h->resident_size;
     if (h->asset_count > P2E_MAX_ASSETS) return P2E_ERR_LIMIT;
@@ -431,7 +486,8 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     if (total > P2E_MAX_FILE_BYTES) return P2E_ERR_LIMIT;
     if (resident % P2E_STREAM_ALIGN && resident != total) return P2E_ERR_FORMAT;
     if (!memchr(h->title, 0, sizeof h->title)) return P2E_ERR_FORMAT;
-    if (h->entry_offset % P2E_ALIGN || !fits(h->entry_offset, h->asset_count, sizeof(P2ePakEntry), resident))
+    if (h->entry_offset < sizeof *h || h->entry_offset % P2E_ALIGN ||
+        !fits(h->entry_offset, h->asset_count, sizeof(P2ePakEntry), resident))
         return P2E_ERR_FORMAT;
 
     memset(pak, 0, sizeof *pak);
@@ -443,6 +499,7 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     for (i = 0; i < h->asset_count; i++) {
         const P2ePakEntry *e = &pak->entries[i];
         if (e->offset % P2E_ALIGN || !fits(e->offset, e->size, 1u, total)) return P2E_ERR_FORMAT;
+        if (e->type == P2E_ASSET_SOUND && !(h->required_modules & P2E_MODULE_AUDIO)) return P2E_ERR_FORMAT;
         /* Wholly on one side of the boundary; scenes are always resident. */
         if (e->offset < resident && e->size > resident - e->offset) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_SCENE && e->offset >= resident) return P2E_ERR_FORMAT;

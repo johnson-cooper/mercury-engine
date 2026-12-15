@@ -38,6 +38,42 @@ bool kept(const json& was, const json& now, const std::string& at)
     return was == now || lost(at);
 }
 
+void malformed(const std::vector<std::uint8_t>& bytes, const P2ePak& good)
+{
+    const auto scene = good.header->startup_scene;
+    const auto* s = static_cast<const P2eSceneHeader*>(p2e_pak_blob(&good, scene));
+    const auto base = good.entries[scene].offset;
+    const auto ids = s->section[P2E_SEC_ENTITY_ID], order = s->section[P2E_SEC_ENTITY_ORDER];
+    const auto descriptor = [&](int section) {
+        return base + offsetof(P2eSceneHeader, section) + section * sizeof(P2eSection);
+    };
+    const auto reject = [&](std::size_t offset, const auto& replacement) {
+        auto data = aligned(bytes);
+        std::memcpy(reinterpret_cast<std::uint8_t*>(data.data()) + offset, &replacement, sizeof replacement);
+        P2ePak bad{};
+        CHECK(p2e_pak_open(&bad, data.data(), good.header->resident_size) == P2E_ERR_FORMAT);
+        CHECK(p2e_pak_open(&bad, data.data(), bytes.size()) == P2E_ERR_FORMAT);
+    };
+    reject(offsetof(P2ePakHeader, reserved), 1u);
+    reject(offsetof(P2ePakHeader, required_modules), 1u << 4); // save is not a content requirement
+    reject(offsetof(P2ePakHeader, required_modules), 1u << 31);
+    reject(offsetof(P2ePakHeader, required_modules), P2E_MODULE_MUSIC_STREAM);
+    for (auto omitted : {P2E_MODULE_2D, P2E_MODULE_3D, P2E_MODULE_AUDIO})
+        reject(offsetof(P2ePakHeader, required_modules), good.header->required_modules & ~omitted);
+    reject(descriptor(P2E_SEC_ENTITY_ID), ids.count - 1);
+    reject(descriptor(P2E_SEC_ENTITY_ORDER), order.count - 1);
+    reject(descriptor(P2E_SEC_ENTITY_ID), P2eSection{ids.count, ids.offset + 4}); // misaligned uint64_t
+    reject(descriptor(P2E_SEC_ENTITY_ORDER), P2eSection{order.count, order.offset + 4}); // past the blob
+    reject(base + order.offset, static_cast<std::uint16_t>(ids.count));
+    std::uint16_t first[2];
+    std::memcpy(first, bytes.data() + base + order.offset, sizeof first);
+    reject(base + order.offset, first[1]); // duplicate dense index
+    std::swap(first[0], first[1]);
+    reject(base + order.offset, first); // complete permutation, wrong order
+    reject(base + ids.offset + first[1] * sizeof(std::uint64_t), std::uint64_t{0}); // lowest ID
+    reject(base + ids.offset, p2e_pak_entity_id(&good, scene, 1)); // duplicate ID
+}
+
 } // namespace
 
 void goldenTests(const fs::path& dir)
@@ -83,13 +119,24 @@ void goldenTests(const fs::path& dir)
           (std::set<std::string>{"golden_bob", "golden_counter", "golden_gun", "golden_shot", "golden_zone"}));
 
     // Not byte for byte: baked light and bounds are floating point. The shape must match.
-    const std::string bytes = p2e::readFile(golden / "GAME.PAK");
+    const std::string bytes = p2e::readFile(golden / "GAME6.PAK");
     const std::vector<std::uint8_t> pakBytes(bytes.begin(), bytes.end());
     const auto held = aligned(pakBytes), fresh = aligned(cooked.pak);
     P2ePak a{}, b{};
     CHECK(p2e_pak_open(&a, held.data(), pakBytes.size()) == P2E_OK);
     CHECK(p2e_pak_open(&b, fresh.data(), cooked.pak.size()) == P2E_OK);
     if (!a.header || !b.header) return;
+    malformed(pakBytes, a);
+    CHECK(a.header->required_modules == (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO));
+    CHECK(b.header->required_modules == a.header->required_modules);
+    CHECK(p2e_pak_supported(&b, P2E_MODULE_MASK));
+    CHECK(p2e_pak_supported(&b, P2E_MODULE_MASK & ~P2E_MODULE_MUSIC_STREAM));
+    for (auto missing : {P2E_MODULE_2D, P2E_MODULE_3D, P2E_MODULE_AUDIO})
+        CHECK(!p2e_pak_supported(&b, P2E_MODULE_MASK & ~missing));
+    for (auto invalid : {P2E_NONE, a.header->asset_count, a.header->startup_scene + 1u}) {
+        CHECK(p2e_pak_entity_id(&a, invalid, 0) == 0);
+        CHECK(p2e_pak_entity_index(&a, invalid, 1) == P2E_NONE);
+    }
     CHECK(a.header->game_id == b.header->game_id && !std::strcmp(a.header->title, b.header->title));
     CHECK(a.header->startup_scene == b.header->startup_scene && a.header->asset_count == b.header->asset_count);
     if (a.header->asset_count != b.header->asset_count) return;
@@ -99,5 +146,15 @@ void goldenTests(const fs::path& dir)
         const auto* x = static_cast<const P2eSceneHeader*>(p2e_pak_blob(&a, i));
         const auto* y = static_cast<const P2eSceneHeader*>(p2e_pak_blob(&b, i));
         for (int s = 0; s < P2E_SEC_COUNT; s++) CHECK(x->section[s].count == y->section[s].count);
+        const auto count = x->section[P2E_SEC_ENTITY].count;
+        CHECK(!p2e_pak_entity_id(&a, i, count) && !p2e_pak_entity_id(&a, i, P2E_NONE));
+        CHECK(p2e_pak_entity_index(&a, i, 0) == P2E_NONE);
+        CHECK(p2e_pak_entity_index(&a, i, 1) == P2E_NONE);
+        CHECK(p2e_pak_entity_index(&a, i, UINT64_MAX) == P2E_NONE);
+        for (std::uint32_t j = 0; j < count; ++j) {
+            const auto id = p2e_pak_entity_id(&a, i, j);
+            CHECK(id && p2e_pak_entity_id(&b, i, j) == id);
+            CHECK(p2e_pak_entity_index(&a, i, id) == j && p2e_pak_entity_index(&b, i, id) == j);
+        }
     }
 }

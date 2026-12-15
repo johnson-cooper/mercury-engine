@@ -6,18 +6,31 @@
 |---|---|
 | `golden/project/` | A format-2 project with format-1 scenes and a prefab: a 2D yard that leads to a first-person hall and back. Every component type appears. |
 | `golden/GAME.PAK` | That project cooked to PAK format 5. |
+| `golden/GAME6.PAK` | The same project cooked to PAK format 6, with module mask 7 and content hash `aefe3635c2aae441`. |
 
 All art, sound and models are original: `make_golden.py` draws and synthesises them (Python
 standard library only). The rest is built-in assets. Nothing third-party or from a game.
 
 The project was written once by `python tests/fixtures/make_golden.py` (it refuses to
-overwrite one) and the PAK cooked once with:
+overwrite one) and the PAK cooked once with the historical PAK 5 version of `p2cook`:
 
     p2cook cook tests/fixtures/golden/project/project.p2proj tests/fixtures/golden/GAME.PAK
 
-Tests: `core.golden` (the project loads, loses nothing on save, and cooks to the same asset
-table and scene sections as the PAK) and `headless` (the runtime alone loads the PAK and plays
-both scenes).
+The PAK 6 fixture was cooked with the MSVC Release `p2cook` from `d6dc08a` on a
+copy of that project. Run `python tests/fixtures/inspect_pak6.py` for an independent
+little-endian check of the header, content hash, asset table, scene sections and
+source entity IDs. The two scene blobs grew by 154 and 196 bytes. The new header
+and scene data fit within the previous sector padding, so both files are 69,632
+bytes with 34,816 resident.
+
+`core.golden` checks the project loads, loses nothing on save and cooks to the
+PAK 6 asset table and scene sections. `headless` checks that the runtime alone
+refuses PAK 5 with `P2E_ERR_VERSION`, loads PAK 6 and plays both scenes.
+
+For the CLI export check, build the golden project's ELF with PS2Build and run
+`python tests/fixtures/check_export_elf.py <p2cook> <game.elf>` from the repository
+root. It verifies the linked marker and checks folder and ISO export with the
+original ELF and incompatible copies.
 
 ## When a format is bumped
 

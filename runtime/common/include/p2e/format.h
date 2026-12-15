@@ -1,8 +1,9 @@
-/* Cooked data format, version 5. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 6. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define P2E_FOURCC(a, b, c, d) ((uint32_t)(a) | ((uint32_t)(b) << 8) | ((uint32_t)(c) << 16) | ((uint32_t)(d) << 24))
@@ -13,7 +14,20 @@
 #define P2E_TILEMAP_MAGIC P2E_FOURCC('P', '2', 'T', 'M')
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
-#define P2E_FORMAT_VERSION 5u
+#define P2E_FORMAT_VERSION 6u
+
+/* Content requirements only. Save and MMCE are platform capabilities. */
+#define P2E_MODULE_2D (1u << 0)
+#define P2E_MODULE_3D (1u << 1)
+#define P2E_MODULE_AUDIO (1u << 2)
+#define P2E_MODULE_MUSIC_STREAM (1u << 3)
+#define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM)
+
+/* PS2 ELF section checked by CLI export, in uint32_t little-endian words:
+ * magic, supported PAK version, supported content module bits. */
+#define P2E_ELF_PAK_SECTION ".p2e_pak"
+#define P2E_ELF_PAK_MAGIC P2E_FOURCC('P', '2', 'E', 'L')
+#define P2E_ELF_PAK_SIZE 12u
 
 #define P2E_ALIGN 16u               /* every blob and vertex stream */
 #define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no sound" */
@@ -76,6 +90,8 @@ typedef struct P2ePakHeader {
     uint32_t game_id;                     /* names the game's save data */
     uint32_t resident_size;
     char title[P2E_TITLE_CAPACITY];       /* NUL terminated */
+    uint32_t required_modules, reserved;  /* P2E_MODULE_* bits, then zero */
+    uint64_t content_hash;               /* FNV-1a-64 over total_size bytes with this field zero */
 } P2ePakHeader;
 
 /* A scene's `asset_id` is a stable hash of its project path: saves refer to it. */
@@ -191,6 +207,8 @@ enum {
     P2E_SEC_KEY,
     P2E_SEC_LOD,     /* P2eLod, referenced by mesh instances */
     P2E_SEC_CLUSTER, /* P2eCluster: runs of the mesh section that lie near each other */
+    P2E_SEC_ENTITY_ID,    /* uint64_t per dense entity, unique and nonzero within the scene */
+    P2E_SEC_ENTITY_ORDER, /* uint16_t dense indices in strictly increasing ID order */
     P2E_SEC_COUNT
 };
 
@@ -414,13 +432,29 @@ typedef struct P2eText {
 } P2eText;
 
 #define P2E_STATIC_ASSERT(name, cond) typedef char p2e_assert_##name[(cond) ? 1 : -1]
-P2E_STATIC_ASSERT(pak_header, sizeof(P2ePakHeader) == 64);
+P2E_STATIC_ASSERT(pak_header, sizeof(P2ePakHeader) == 80);
+P2E_STATIC_ASSERT(pak_version, offsetof(P2ePakHeader, version) == 4);
+P2E_STATIC_ASSERT(pak_asset_count, offsetof(P2ePakHeader, asset_count) == 8);
+P2E_STATIC_ASSERT(pak_total_size, offsetof(P2ePakHeader, total_size) == 12);
+P2E_STATIC_ASSERT(pak_entry_offset, offsetof(P2ePakHeader, entry_offset) == 16);
+P2E_STATIC_ASSERT(pak_startup_scene, offsetof(P2ePakHeader, startup_scene) == 20);
+P2E_STATIC_ASSERT(pak_game_id, offsetof(P2ePakHeader, game_id) == 24);
+P2E_STATIC_ASSERT(pak_resident_size, offsetof(P2ePakHeader, resident_size) == 28);
+P2E_STATIC_ASSERT(pak_title, offsetof(P2ePakHeader, title) == 32);
+P2E_STATIC_ASSERT(pak_modules, offsetof(P2ePakHeader, required_modules) == 64);
+P2E_STATIC_ASSERT(pak_reserved, offsetof(P2ePakHeader, reserved) == 68);
+P2E_STATIC_ASSERT(pak_hash, offsetof(P2ePakHeader, content_hash) == 72);
 P2E_STATIC_ASSERT(pak_entry, sizeof(P2ePakEntry) == 24);
 P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 224);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 240);
+P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
+P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 224);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 232);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 236);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
