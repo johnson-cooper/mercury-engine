@@ -90,6 +90,7 @@ add_executable(p2e_tests
   tests/unit/core/test_assets.cpp
   tests/unit/core/test_audio.cpp
   tests/unit/core/test_budgets.cpp
+  tests/unit/core/test_collision.cpp
   tests/unit/core/test_document.cpp
   tests/unit/core/test_firstperson.cpp
   tests/unit/core/test_gameplay.cpp
@@ -105,7 +106,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip)
+    streaming golden replay roundtrip collision)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 

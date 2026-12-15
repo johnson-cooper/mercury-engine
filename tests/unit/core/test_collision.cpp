@@ -1,0 +1,357 @@
+// Collision fixtures: rays, sphere push-out, slopes, corners and fast movement
+// through thin walls. They record what the code does today; NOTE and BUG mark
+// behaviour a refactor should not change by accident, and might change on purpose.
+#include <array>
+#include <cstring>
+#include <memory>
+#include <string>
+
+#include "areas.hpp"
+#include "harness.hpp"
+
+namespace {
+
+using V = std::array<float, 3>;
+
+bool near(float a, float b, float tolerance = 1e-3f) { return std::fabs(a - b) <= tolerance; }
+bool near(const float* a, V b, float tolerance = 1e-3f)
+{
+    return near(a[0], b[0], tolerance) && near(a[1], b[1], tolerance) && near(a[2], b[2], tolerance);
+}
+
+// A level of boxes, built with the cooker like any project's.
+struct Level {
+    p2e::Project project;
+    p2e::Scene scene;
+    std::vector<Block> data, arena;
+    P2ePak pak{};
+    P2eWorld w{};
+    int walker = -1;
+
+    Level(const fs::path& dir, const char* name) : project(p2e::createProject(dir / name, name)) { scene.name = name; }
+
+    p2e::Entity& add(const char* name, V at, V size, V rotation = {0, 0, 0})
+    {
+        p2e::Entity e;
+        e.id = p2e::newId();
+        e.name = name;
+        e.transform3d = p2e::Transform3D{at, rotation, size};
+        scene.entities.push_back(e);
+        return scene.entities.back();
+    }
+    // Static geometry: triangles in the grid.
+    p2e::Entity& solid(V at, V size, p2e::Id mesh = p2e::kBuiltinCube, V rotation = {0, 0, 0})
+    {
+        p2e::Entity& e = add("solid", at, size, rotation);
+        e.mesh = p2e::MeshRenderer{mesh};
+        e.collider = p2e::Collider{};
+        return e;
+    }
+    // A collider that may move: an axis-aligned box.
+    p2e::Entity& box(V at, V size, V rotation = {0, 0, 0})
+    {
+        p2e::Entity& e = add("box", at, size, rotation);
+        e.collider = p2e::Collider{true};
+        e.mover = p2e::Mover{{0, 0, 0}, 1};
+        return e;
+    }
+    // A floor whose top is y = 0.
+    void floor(float side = 40) { solid({0, -0.1f, 0}, {side, 0.2f, side}); }
+    void player(V feet, p2e::FpsPlayer p = {})
+    {
+        walker = static_cast<int>(scene.entities.size());
+        add("walker", {feet[0], feet[1] + p.eyeHeight, feet[2]}, {1, 1, 1}).fpsPlayer = p;
+    }
+    void build()
+    {
+        const p2e::CookResult cooked = p2e::cook(project, scene);
+        CHECK(cooked.blockers.empty());
+        data = aligned(cooked.pak);
+        CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+        arena.assign(p2e_pak_world_memory(&pak) / 16 + 1, Block{});
+        CHECK(p2e_world_init(&w, &pak, pak.header->startup_scene, arena.data(), arena.size() * 16) == P2E_OK);
+    }
+
+    // Distance along the direction (normalised here), or negative.
+    float ray(V from, V toward, float reach, float* normal = nullptr)
+    {
+        const float length = std::sqrt(toward[0] * toward[0] + toward[1] * toward[1] + toward[2] * toward[2]);
+        const float d[3] = {toward[0] / length, toward[1] / length, toward[2] / length};
+        return p2e_world_raycast(&w, from.data(), d, reach, normal);
+    }
+    bool push(V& center, float radius) { return p2e_world_collide_sphere(&w, center.data(), radius) != 0; }
+
+    float* position() { return w.entities[walker].position; }
+    float feet(const p2e::FpsPlayer& p = {}) { return position()[1] - p.eyeHeight; }
+    // Stick input: x is to the right, z is backwards (the walker starts facing -z).
+    void walk(int frames, float x, float z, float dt = 1.0f / 60.0f)
+    {
+        const P2eInput input{0, x, z, 0, 0};
+        for (int i = 0; i < frames; i++) p2e_world_update(&w, dt, &input);
+    }
+};
+
+void rays(const fs::path& dir)
+{
+    float n[3];
+    {
+        Level l(dir, "rays");
+        l.floor();
+        l.solid({0, 1, -5}, {2, 2, 2});   // a static cube, faces at x +-1, y 0..2, z -6..-4
+        l.box({8, 1, 0}, {2, 2, 2});      // a box collider, x 7..9
+        l.build();
+
+        CHECK(near(l.ray({3, 5, 3}, {0, -1, 0}, 10, n), 5) && near(n, {0, 1, 0}));
+        CHECK(near(l.ray({0, 1, 0}, {0, 0, -1}, 10, n), 4) && near(n, {0, 0, 1}));
+        CHECK(near(l.ray({0, 1, 0}, {1, 0, 0}, 20, n), 7) && near(n, {-1, 0, 0}));
+        // Both faces of a triangle count, and the normal turns to meet the ray.
+        CHECK(near(l.ray({0, 1, -5}, {0, 0, -1}, 10, n), 1) && near(n, {0, 0, 1}));
+        // The reach is inclusive.
+        CHECK(near(l.ray({0, 1, 0}, {0, 0, -1}, 4, nullptr), 4));
+        CHECK(l.ray({0, 1, 0}, {0, 0, -1}, 3.99f) < 0);
+        CHECK(l.ray({0, 1, 0}, {0, 1, 0}, 100) < 0);
+        CHECK(l.ray({100, 5, 100}, {0, -1, 0}, 10) < 0); // beyond the grid
+
+        // NOTE: from inside a box collider the hit is at 0 with no normal.
+        CHECK(l.ray({8, 1, 0}, {1, 0, 0}, 10, n) == 0 && near(n, {0, 0, 0}, 0));
+
+        // Grazing. A ray along a face's edge hits; a millimetre outside misses.
+        CHECK(near(l.ray({1, 1, 0}, {0, 0, -1}, 10), 4));
+        CHECK(l.ray({1.001f, 1, 0}, {0, 0, -1}, 10) < 0);
+        CHECK(near(l.ray({0, 2, 0}, {0, 0, -1}, 10), 4));
+        CHECK(l.ray({0, 2.001f, 0}, {0, 0, -1}, 10) < 0);
+        // NOTE: a ray that lies in a plane does not hit that plane.
+        CHECK(l.ray({-10, 0, 10}, {1, 0, 0}, 29) < 0);
+        CHECK(near(l.ray({-10, 0, 10}, {1, 0, 0}, 31), 30)); // it stops at the floor's far side, edge on
+        // A shallow ray meets the floor far off.
+        CHECK(near(l.ray({-18, 0.1f, 10}, {1, -0.005f, 0}, 40), 20.0f, 0.02f));
+        // Through the diagonal shared by a face's two triangles: no gap.
+        for (int i = 0; i <= 20; i++) {
+            const float a = -0.9f + 0.09f * static_cast<float>(i);
+            CHECK(near(l.ray({a, 1 + a, 0}, {0, 0, -1}, 10), 4));
+            CHECK(near(l.ray({a, 1 - a, 0}, {0, 0, -1}, 10), 4));
+        }
+    }
+    for (const float half : {100.0f, 500.0f}) { // cells of 2 units, and stretched ones
+        Level l(dir, half == 100.0f ? "long" : "longer");
+        l.solid({-half, 1, -half}, {2, 2, 2});
+        l.solid({half, 1, half}, {2, 2, 2});
+        l.solid({0, 1, 0}, {2, 2, 2});
+        l.solid({half, 1, -half}, {2, 2, 2});
+        l.build();
+        const float corner = std::sqrt(2.0f);
+        // Long diagonals: the nearest of everything in between wins.
+        CHECK(near(l.ray({-half + 5, 1, -half + 5}, {1, 0, 1}, 3 * half, n), (half - 6) * corner, 0.01f));
+        CHECK(near(l.ray({5, 1, 5}, {1, 0, 1}, 3 * half), (half - 6) * corner, 0.01f));
+        CHECK(near(l.ray({half - 5, 1, -half + 5}, {-1, 0, 1}, 3 * half), (half - 6) * corner, 0.01f));
+        CHECK(near(l.ray({-half + 5, 1, half - 5}, {1, 0, -1}, 3 * half), (half - 6) * corner, 0.01f));
+        CHECK(l.ray({-half + 5, 1, -half + 5}, {1, 0, 1}, (half - 7) * corner) < 0);
+        // Along an edge of the grid.
+        CHECK(near(l.ray({-half + 5, 1, -half}, {1, 0, 0}, 3 * half), 2 * half - 6, 0.01f));
+    }
+}
+
+void spheres(const fs::path& dir)
+{
+    Level l(dir, "spheres");
+    l.floor();
+    l.solid({-5.5f, 1, 0}, {1, 2, 10});      // a wall whose face is x = -5
+    l.solid({0, 1, -5.5f}, {10, 2, 1});      // and one at z = -5
+    l.solid({5, 2, 5}, {4, 4, 4});           // a static cube, x 3..7
+    l.box({10, 1, 0}, {2, 2, 2});            // a box collider, x 9..11
+    l.box({0, 1, 10}, {2, 2, 2}, {0, 45, 0}); // one turned by 45 degrees
+    l.box({-10, 1, 10}, {2, 2, 2});
+    l.scene.entities.back().enabled = false;
+    l.build();
+
+    V c = {0, 0.2f, 0};
+    CHECK(l.push(c, 0.5f) && near(c.data(), {0, 0.5f, 0}));
+    c = {0, 0.6f, 0};
+    CHECK(!l.push(c, 0.5f) && c == (V{0, 0.6f, 0}));
+    c = {0, 0.5f, 0}; // touching is not overlapping
+    CHECK(!l.push(c, 0.5f));
+    c = {-4.8f, 1, 0};
+    CHECK(l.push(c, 0.5f) && near(c.data(), {-4.5f, 1, 0}));
+    // An inner corner where the walls overlap or abut, and the floor with them.
+    // NOTE: these two walls abut, so the end face of one is a surface inside the
+    // corner: the result is clear of all three but not the exact corner point.
+    c = {-4.8f, 0.3f, -4.8f};
+    CHECK(l.push(c, 0.5f) && near(c.data(), {-4.5055f, 0.5476f, -4.5f}, 0.002f));
+    CHECK(c[0] >= -4.51f && c[1] >= 0.5f && c[2] >= -4.51f);
+    // On the surface itself: out along the face's front.
+    c = {0, 0, 0};
+    CHECK(l.push(c, 0.5f) && near(c.data(), {0, 0.5f, 0}));
+    // Against an outer edge: pushed straight away from it.
+    c = {2.8f, 2, 2.8f};
+    const float out = 3 - 0.5f / std::sqrt(2.0f);
+    CHECK(l.push(c, 0.5f) && near(c.data(), {out, 2, out}));
+    // NOTE: static geometry is surfaces. A sphere wholly inside stays there.
+    c = {5, 2, 5};
+    CHECK(!l.push(c, 0.5f) && c == (V{5, 2, 5}));
+    // A box collider is solid: its centre leaves by the nearest face.
+    c = {10.8f, 1, 0.1f};
+    CHECK(l.push(c, 0.5f) && near(c.data(), {11.5f, 1, 0.1f}));
+    c = {10, 1.9f, 0};
+    CHECK(l.push(c, 0.5f) && near(c.data(), {10, 2.5f, 0}));
+    // NOTE: a turned box collides as the axis-aligned box around it (half 1.414).
+    c = {1.5f, 1, 11.5f};
+    CHECK(l.push(c, 0.2f));
+    CHECK(near(l.ray({1.3f, 1, 0}, {0, 0, 1}, 20), 10 - std::sqrt(2.0f)));
+    c = {-10, 1, 10}; // disabled
+    CHECK(!l.push(c, 0.5f) && l.ray({-10, 5, 10}, {0, -1, 0}, 3.5f) < 0);
+}
+
+struct Walked {
+    float x, feet;
+    bool grounded;
+    float lowest; // of the feet, after any step
+};
+
+// Walks +x from x = -3 onto a ramp that starts at x = 0 and rises at `degrees`.
+Walked slope(const fs::path& dir, float degrees, int frames)
+{
+    const std::string name = "slope" + std::to_string(static_cast<int>(degrees)) + "_" + std::to_string(frames);
+    Level l(dir, name.c_str());
+    const float rise = 6 * std::tan(degrees * 3.14159265f / 180);
+    const std::string obj = "v 0 0 -3\nv 0 0 3\nv 6 " + std::to_string(rise) + " 3\nv 6 " + std::to_string(rise) +
+                            " -3\nvt 0 0\nf 1/1 2/1 3/1 4/1\n";
+    p2e::writeFileAtomic(dir / (name + ".obj"), obj);
+    l.floor();
+    l.solid({0, 0, 0}, {1, 1, 1}, l.project.importAsset(dir / (name + ".obj")));
+    l.player({-3, 0, 0});
+    l.build();
+    float lowest = 0;
+    for (int i = 0; i < frames; i++) {
+        l.walk(1, 1, 0);
+        lowest = std::min(lowest, l.feet());
+    }
+    return {l.position()[0], l.feet(), l.w.player.grounded != 0, lowest};
+}
+
+void slopes(const fs::path& dir)
+{
+    // 90 frames is 6 units: three on the flat, three on the ramp.
+    for (const float degrees : {15.0f, 30.0f, 45.0f, 50.0f}) {
+        const Walked at = slope(dir, degrees, 90);
+        const float height = at.x * std::tan(degrees * 3.14159265f / 180);
+        CHECK(near(at.x, 3, 0.05f) && at.grounded && near(at.feet, height, 0.05f));
+    }
+    // A normal below 0.6 (steeper than about 53 degrees) is not ground: the walker
+    // does not get past the foot of such a slope.
+    // BUG: at 55 and 60 degrees it sinks into the floor there, by up to 12 cm.
+    // ground() takes the nearest surface under the feet, rejects its normal and
+    // does not look past it to the floor.
+    for (const float degrees : {55.0f, 60.0f, 70.0f}) {
+        const Walked at = slope(dir, degrees, 600);
+        CHECK(std::fabs(at.x) < 0.1f);
+        CHECK(at.lowest > -0.2f);
+        CHECK(degrees < 65 ? at.lowest < -0.02f : near(at.lowest, 0));
+    }
+}
+
+void corners(const fs::path& dir)
+{
+    Level l(dir, "corners");
+    l.floor();
+    l.solid({-5.5f, 1.5f, 0}, {1, 3, 12}); // face x = -5
+    l.solid({0, 1.5f, -5.5f}, {12, 3, 1}); // face z = -5
+    l.solid({3, 1.5f, 0}, {1, 3, 1});      // a pillar, x 2.5..3.5, z -0.5..0.5
+    l.player({-3, 0, -3});
+    l.build();
+
+    // Into the inner corner: a radius from both walls, and no jitter there.
+    l.walk(120, -1, -1);
+    CHECK(near(l.position()[0], -4.7f, 0.01f) && near(l.position()[2], -4.7f, 0.01f));
+    const V rest = {l.position()[0], l.position()[1], l.position()[2]};
+    for (int i = 0; i < 120; i++) {
+        l.walk(1, -1, -1);
+        CHECK(near(l.position(), rest, 1e-4f));
+    }
+    CHECK(l.w.player.grounded);
+
+    // Straight at the pillar's corner, off centre: the body slides past it.
+    l.position()[0] = 0;
+    l.position()[2] = 0.65f;
+    l.walk(90, 1, 0);
+    CHECK(l.position()[0] > 5 && l.position()[2] > 0.79f && l.position()[2] < 1.0f && near(l.feet(), 0));
+    // Dead on its face: stopped.
+    l.position()[0] = 0;
+    l.position()[2] = 0;
+    l.walk(90, 1, 0);
+    CHECK(near(l.position()[0], 2.2f, 0.01f) && near(l.position()[2], 0, 1e-4f));
+}
+
+// A wall 2 cm thick at x = 0; the walker starts 3 units to one side and pushes at it.
+float rush(const fs::path& dir, const char* name, float radius, float dt, int frames, float from = -3)
+{
+    Level l(dir, name);
+    l.floor();
+    l.solid({0, 1.5f, 0}, {0.02f, 3, 6});
+    p2e::FpsPlayer p;
+    p.moveSpeed = 100; // the most the cooker allows
+    p.radius = radius;
+    l.player({from, 0, 0}, p);
+    l.build();
+    l.walk(frames, from < 0 ? 1.0f : -1.0f, 0, dt);
+    return l.position()[0];
+}
+
+void thinWalls(const fs::path& dir)
+{
+    // The fastest walker is held, from either side, at the platforms' 1/60 s step.
+    CHECK(near(rush(dir, "fast", 0.3f, 1.0f / 60, 20), -0.31f, 0.01f));
+    CHECK(near(rush(dir, "fast-back", 0.3f, 1.0f / 60, 20, 3), 0.31f, 0.01f));
+    // NOTE: at most 32 sub-steps, so past about radius x 32 units in one update
+    // they are longer than the radius and a wall can be crossed.
+    CHECK(near(rush(dir, "long-step", 0.3f, 0.1f, 3), -0.31f, 0.01f));
+    CHECK(rush(dir, "longer-step", 0.3f, 0.2f, 20) > 3);
+    CHECK(rush(dir, "longer-step-back", 0.3f, 0.2f, 20, 3) < -3);
+    // BUG: the thinnest body the cooker allows (radius 0.05) crosses at 1/60 s, but
+    // only from one side: which face of the wall is pushed from first decides.
+    CHECK(near(rush(dir, "needle", 0.05f, 1.0f / 60, 20), -0.06f, 0.01f));
+    CHECK(rush(dir, "needle-back", 0.05f, 1.0f / 60, 20, 3) < -3);
+
+    // 2D: tiles 8 px wide against the fastest player the cooker allows.
+    Level l(dir, "tiles");
+    p2e::Entity ground;
+    ground.id = p2e::newId();
+    ground.name = "Ground";
+    ground.transform2d = p2e::Transform2D{};
+    p2e::Tilemap map;
+    map.tileSize = {8, 8};
+    map.width = 200;
+    map.height = 4;
+    map.flags = {P2E_TILE_SOLID};
+    for (int y = 0; y < 4; y++) map.setCell(50, y, 1); // a wall at x 400..408
+    ground.tilemap = map;
+    p2e::Entity runner;
+    runner.id = p2e::newId();
+    runner.name = "Runner";
+    runner.transform2d = p2e::Transform2D{{40, 16}};
+    p2e::Player p;
+    p.halfSize = {4, 4};
+    p.moveSpeed = 2000;
+    p.topDown = true;
+    runner.player = p;
+    l.scene.entities = {ground, runner};
+    l.build();
+    const P2eInput right{P2E_PAD_RIGHT, 0, 0, 0, 0};
+    for (int i = 0; i < 30; i++) p2e_world_update(&l.w, 1.0f / 60, &right);
+    CHECK(near(l.w.entities[1].position[0], 396));
+    l.w.entities[1].position[0] = 40;
+    // NOTE: 2D has the same 32-step limit. 1000 px in one update is 32 steps of
+    // 31 px, which skips the wall. A platform's 1/60 s step moves 33 px at most.
+    p2e_world_update(&l.w, 0.5f, &right);
+    CHECK(near(l.w.entities[1].position[0], 1040));
+}
+
+} // namespace
+
+void collisionTests(const fs::path& dir)
+{
+    rays(dir);
+    spheres(dir);
+    slopes(dir);
+    corners(dir);
+    thinWalls(dir);
+}
