@@ -1,10 +1,10 @@
 # Current task
 
 **General-purpose engine, phase P0** (specification: `MERCURY_ENGINE_MASTER_PROMPT.md`), on
-`mercury/integration`; nothing pushed. Done: M-001 to M-004 (plan, PS2 frame series and
-diagnostic program, regression fixtures, feature list on the host side). Next: M-005 (PS2
-builds leave disabled features out) and M-006 (packet codec, after `docs/NETWORK_PROTOCOL.md`).
-In progress: M-005 (Codex). One worker at a time while `C:` is this tight. Plan: `docs/MERCURY_ROADMAP.md`; tasks:
+`mercury/integration`; nothing pushed. Done: M-001 to M-005 (plan, PS2 frame series and
+diagnostic program, regression fixtures, feature list, PS2 builds that leave disabled features
+out). Next: `docs/NETWORK_PROTOCOL.md` (contract, Claude), then M-006 (packet codec and
+loopback). No worker is running. One worker at a time while `C:` is this tight. Plan: `docs/MERCURY_ROADMAP.md`; tasks:
 `docs/AGENT_COORDINATION.md`.
 
 0.1.0 is released (tag `v0.1.0`, `07abd3f`). The released Windows ZIP was checked here (Play

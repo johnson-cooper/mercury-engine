@@ -51,5 +51,7 @@ software GS, retail memory, NTSC.
 - With the PS2 changes merged: VU1, EE-only, profile-off and lean builds without warnings; 32
   emulator checks passed, including the new diagnostic program and DMA fault tests.
 - A format 3 project exported through PS2Build from the editor.
-- Not run: any console, benchmarks on the merged tree (the PS2 worker ran them on its branch),
-  Linux and macOS since these changes.
+- M-005 (feature builds): the combined suite passed on the merged runtime, including ten feature
+  builds. After the editor began writing the build file, `ctest` 21/21, the feature builds and
+  the six boot cases passed again, and two editor exports with features off booted.
+- Not run: any console, the benchmark gates since M-002, Linux and macOS since these changes.

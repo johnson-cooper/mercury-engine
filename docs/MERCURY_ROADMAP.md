@@ -47,7 +47,7 @@ working.
 
 | Phase | Content | State |
 |---|---|---|
-| P0 | Audits, baseline, instrumentation, diagnostics, fixtures, contracts, feature manifest | In progress (M-001 to M-005) |
+| P0 | Audits, baseline, instrumentation, diagnostics, fixtures, contracts, feature manifest | Done for M-001 to M-005; console measurements pending |
 | P1 | Input actions, stable entities, queries, UI, save schema, gameplay modules; transport, codec, server skeleton; early LAN | Planned (M-006 to M-014) |
 | P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | Planned |
 | P3 | Vehicles and tracks, racing slice; authoritative deathmatch and co-op; impairment tests | Planned |
