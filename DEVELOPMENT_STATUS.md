@@ -26,7 +26,7 @@ real pad.** Emulator results are not hardware results.
 | `P2EPERF.TXT` report on SELECT+START | Tested in PCSX2 (`host:`) by injected input |
 | PS2 3D renderer (VU1: transform, light, fog, cull, clip; EE reference) | Tested in PCSX2: 13 viewpoints match the desktop preview, VU1 and EE pictures identical |
 | PS2 2D renderer, scene changes | Tested in PCSX2 |
-| Benchmark suite (11 scenes) | Run in PCSX2 at Milestone 8: all hold 60 FPS (`docs/BENCHMARKS.md`) |
+| Benchmark suite (11 scenes) | PAK 6 integration passed the committed PCSX2 benchmark gate with no regressions or late frames (R-035) |
 | PS2 audio | Sounds verified in SPU2 memory (before format 3; not rechecked); never heard |
 | PS2 pad | Connects in PCSX2; gameplay driven by injected input, not by a controller |
 | PS2 USB, memory card and disc boot, memory tracking, hardware package | Tested in PCSX2 |
