@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-023 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-024 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -148,6 +148,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Agent: isolated Codex worker. Brief: `tasks/M-010-brief.md`.
 - Depends on: M-007
 - Acceptance: grid-walking ray, sweeps and layers with fixtures and measured cost; B-003 fixed.
+- Candidate: `fed192d`, worker checks R-037. Independent review and PS2 checks pending.
+
+### M-023 Independent review of M-010
+- Status: in-progress
+- Priority: 2
+- Agent: separate Codex reviewer. Brief: `tasks/M-023-brief.md`.
+- Depends on: M-007
+- Acceptance: review exact collision candidate for C4 correctness, preservation, bounded
+  work, and coverage of B-003. Report findings and checks.
 
 ### M-011 Save schema 2
 - Status: planned

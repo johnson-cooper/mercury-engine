@@ -316,6 +316,23 @@ replay trace pairs byte for byte and checked both PS2Build staged compiler manif
 Replay hashes cover simulation state. Rendering and integration are checked separately.
 See [the review](tasks/M-022-progress.md) for exact checks and coverage limits.
 
+### R-037 M-010 collision worker candidate, 2026-12-15, `fed192d`
+
+MSVC Release focused first-person, replay and collision tests passed 3/3. Strict GCC C99
+compiled changed runtime sources without warnings. Host fixtures cover the 55/60/70-degree
+floor-support defect, falling onto steep faces, and radius 0.05 walls and moving boxes
+approached from both directions. For the 128×128 diagonal fixture, cell visits fell from
+16,384 to 382 and triangle reference tests from 67,156 to 1,624. The candidate uses bounded
+substeps and local scratch. PS2 and independent review remain pending.
+
+### R-038 M-008 candidate private PCSX2, 2026-12-15, `d34967d`
+
+`node tests/emulator/compare.mjs` compared the split PS2Build VU ELF against the verified
+PAK 6 editor and EE reference. All 13 summaries match R-033, each VU/EE image comparison
+reported mean 0.00 and 0.00% above threshold. A separate `heartbeat.mjs --platformer` run
+passed at frames 60 and 120 with the same five batches, four binds and 66 sprites.
+Logs are `build/m008-integration/compare.log` and `platformer.log`.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
