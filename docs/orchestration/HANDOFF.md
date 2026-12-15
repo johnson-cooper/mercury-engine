@@ -79,8 +79,9 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resumed baseline was interrupted in MMCE after the disc check passed (R-020). Next run
-the complete suite on the PAK 6 candidate in
+The resumed baseline was interrupted in MMCE after the disc check passed (R-020). The missing
+baseline steps are running serially with logs in `runtime/ps2/build/resume-baseline-tail/`.
+Next run the complete suite on the PAK 6 candidate in
 `runtime/ps2/build/pak6-integration/`. The M-007 follow-up and M-019 retries are active in
 their original worktrees with GPT-6.2 Sol, high effort. M-007 resumes its saved edits and
 M-019 resumes from its committed progress report.
