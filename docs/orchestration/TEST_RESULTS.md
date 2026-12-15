@@ -178,6 +178,17 @@ Reran the default harness through private PCSX2, with 32- and 1,200-byte echoes 
 Outputs are in `runtime/ps2/build/m013-retail-smoke/` and
 `runtime/ps2/build/m013-probe-rerun/`. No physical PS2 was used in these runs.
 
+### R-023 M-018 integration and independent review, 2026-12-15
+
+The Windows MSVC Release build and full `ctest --test-dir build -C Release --output-on-failure`
+passed 23/23 before the focused socket inheritance fix. Independent review at `727d1e4`
+verified the UDP target and offline build graph, and reproduced native Windows handle
+inheritance. It also flagged the fork/exec race in the POSIX fallback. In `027500b`, Winsock
+uses `WSA_FLAG_NO_HANDLE_INHERIT`, and POSIX uses atomic `SOCK_CLOEXEC` where available.
+Platforms without that flag use `fcntl` as before. The new descriptor assertion and
+loopback tests passed on MSVC, strict GCC in MSYS2, and GCC 15.2 with ASan/UBSan on Ubuntu WSL2.
+See [the review report](tasks/M-019-progress.md) for the review evidence.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

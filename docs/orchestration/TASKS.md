@@ -155,7 +155,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: a dedicated server and two desktop clients play on one machine with simulated loss.
 
 ### M-018 Desktop UDP transport
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: Codex coordinator
 - Depends on: M-015
@@ -163,15 +163,16 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   Bounded caller buffers, explicit size/empty/failure outcomes, local endpoint discovery, and no
   network code linked in offline applications. Test real loopback sockets including oversize,
   undersized receive buffers, would-block, retry and teardown. No host firewall changes.
-- Candidate: `fc51e0e`, Windows MSVC and MSYS2 GCC results R-019. Independent review pending.
+- Evidence: R-019, R-020 and R-023. Implementation `fc51e0e`, inheritance fix `027500b`.
 
 ### M-019 Independent review of M-018
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: separate Codex reviewer. Brief: `tasks/M-019-brief.md`.
 - Depends on: M-015
 - Acceptance: check exact host adapter for socket and endpoint lifetime, Windows/POSIX
   behavior, bounded datagram handling, tests and offline build isolation.
+- Evidence: R-023 and [the review](tasks/M-019-progress.md).
 
 ### M-013 EE lwIP prototype
 - Status: blocked

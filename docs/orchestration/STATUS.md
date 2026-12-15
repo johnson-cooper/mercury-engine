@@ -1,13 +1,13 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `4de9822`
+As of 2026-12-15. Synced with code at: `027500b`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-007 cooked format and M-018 desktop UDP transport. M-013 passed in PCSX2 and awaits console Ethernet validation |
+| Active milestone | M-007 cooked format integration. M-013 passed in PCSX2 and awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | M-007 follow-up and M-019, both retried using GPT-6.2 Sol at high effort |
+| Workers running | Both same-model retries finished. M-007 candidate awaits integration |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -22,6 +22,7 @@ As of 2026-12-15. Synced with code at: `4de9822`
 | M-005 | PS2 builds and exports leave disabled features out | R-005, R-006, R-007 |
 | M-015 | Version 1.0 network wire contract | R-010 |
 | M-006 | Optional codec, receipt window and bounded loopback | R-012, R-015–R-017 |
+| M-018 | Nonblocking desktop UDP transport | R-019, R-020, R-023 |
 
 ## Since the last release, in short
 

@@ -22,18 +22,17 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
 evidence R-014. Independent review R-018 found a CLI export compatibility gap and missing
-validation for understated module masks. Orca retry `ctx_b5a2feb5cd57` is addressing both.
-The coordinator runs the editor build, CTest and combined suite against the reviewed candidate
-once the baseline and the Ethernet probe release the private instance.
+validation for understated module masks. Orca retry `ctx_b5a2feb5cd57` finished both fixes at
+`0b08838`. The coordinator reviews and integrates that candidate after the baseline tail,
+then runs the editor build, CTest and combined suite on the private instance.
 
 **M-013:** the standalone probe passed in the private PCSX2 instance. Builds and measured
 EE/IOP costs are R-013 and R-021. The [retail test instructions](../HARDWARE_VALIDATION.md#ethernet-diagnostic-m-013)
 and host harness are verified in R-022. Hardware gate B-001 stays pending. The private emulator
 was released and is ready for the PAK 6 integration suite.
 
-**M-018:** the desktop adapter is committed at `fc51e0e`. Focused native Windows and MSYS2
-POSIX tests passed R-019. [Independent review](tasks/M-019-brief.md) is active as Orca
-dispatch `ctx_4bac153207e7`.
+**M-018 is done.** The coordinator addressed both findings from M-019. Windows, Linux
+under WSL2 and Windows MSYS2 checks passed R-023.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. M-010 can start independently once PAK 6 is
@@ -82,9 +81,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 The resumed baseline was interrupted in MMCE after the disc check passed (R-020). The missing
 baseline steps are running serially with logs in `runtime/ps2/build/resume-baseline-tail/`.
 Next run the complete suite on the PAK 6 candidate in
-`runtime/ps2/build/pak6-integration/`. The M-007 follow-up and M-019 retries are active in
-their original worktrees with GPT-6.2 Sol, high effort. M-007 resumes its saved edits and
-M-019 resumes from its committed progress report.
+`runtime/ps2/build/pak6-integration/`. Both same-model retries have finished.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
