@@ -67,3 +67,21 @@ transform. MSVC focused tests passed 3/3 in 25.90 s, including both masks,
 starting contacts, edges, vertices and a near miss inside an expanded AABB.
 Next use the queries in fps.c and update the B-003 expectations. Nothing
 uncommitted.
+
+## FPS integration
+
+Against `d06b0f5`, fps.c now sweeps each of the two existing samples, recasts
+the slide for at most three passes per substep and drops any unchecked remainder.
+Existing overlap correction runs once before the substeps. Ground selection
+requires normal.y >= 0.6 before accepting a best hit. The revised fixtures
+require floor support at 55/60/70 degrees for 600 frames and a stop from either
+side at 100 units/s, including radius 0.05 at 1/60 s, moving boxes, and the 0.2 s
+static-wall stress step. Walkable ramps, corner jitter, first-person checks,
+replay and 2D expectations are retained.
+
+The first focused run passed firstperson and replay but failed both new moving-box
+rushes. Rounding of the expanded face put the squared start distance just above
+radius squared while slab entry was zero. Added a zero-time tolerance for this
+case and direct non-binary-radius touches. The focused rerun passed 3/3 in
+16.16 s. Strict GCC host C99 compilation also passed. Next check falling
+on a steep face and finish verification. Nothing uncommitted.

@@ -376,7 +376,9 @@ static void sweep_box(Cast *c, const float lo[3], const float hi[3], uint32_t en
     }
     t = ray_box(c->start, c->dir, c->best, low, high, n);
     if (t < 0.0f) return;
-    if (dot(away, away) <= c->radius * c->radius) {
+    /* At a face, (lo - radius) may round outward enough that subtracting
+     * lo again gives just over radius. Preserve that zero-time contact. */
+    if (t == 0.0f && dot(away, away) <= c->radius * c->radius * 1.000001f) {
         if (dot(away, away) == 0.0f) {
             float center[3];
             memcpy(center, c->start, sizeof center);

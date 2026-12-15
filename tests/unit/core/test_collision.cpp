@@ -1,6 +1,5 @@
 // Collision fixtures: rays, sphere push-out, slopes, corners and fast movement
-// through thin walls. They record what the code does today; NOTE and BUG mark
-// behaviour a refactor should not change by accident, and might change on purpose.
+// through thin walls. NOTE marks intentional legacy behaviour.
 #include <array>
 #include <cstring>
 #include <memory>
@@ -345,14 +344,11 @@ void slopes(const fs::path& dir)
     }
     // A normal below 0.6 (steeper than about 53 degrees) is not ground: the walker
     // does not get past the foot of such a slope.
-    // BUG: at 55 and 60 degrees it sinks into the floor there, by up to 12 cm.
-    // ground() takes the nearest surface under the feet, rejects its normal and
-    // does not look past it to the floor.
+    // The steep ramp must not hide the supporting floor behind it.
     for (const float degrees : {55.0f, 60.0f, 70.0f}) {
         const Walked at = slope(dir, degrees, 600);
         CHECK(std::fabs(at.x) < 0.1f);
-        CHECK(at.lowest > -0.2f);
-        CHECK(degrees < 65 ? at.lowest < -0.02f : near(at.lowest, 0));
+        CHECK(at.grounded && near(at.lowest, 0) && near(at.feet, 0));
     }
 }
 
@@ -389,17 +385,23 @@ void corners(const fs::path& dir)
 }
 
 // A wall 2 cm thick at x = 0; the walker starts 3 units to one side and pushes at it.
-float rush(const fs::path& dir, const char* name, float radius, float dt, int frames, float from = -3)
+float rush(const fs::path& dir, const char* name, float radius, float dt, int frames, float from = -3, bool box = false)
 {
     Level l(dir, name);
     l.floor();
-    l.solid({0, 1.5f, 0}, {0.02f, 3, 6});
+    if (box) l.box({0, 1.5f, 0}, {0.02f, 3, 6});
+    else l.solid({0, 1.5f, 0}, {0.02f, 3, 6});
     p2e::FpsPlayer p;
     p.moveSpeed = 100; // the most the cooker allows
     p.radius = radius;
     l.player({from, 0, 0}, p);
     l.build();
-    l.walk(frames, from < 0 ? 1.0f : -1.0f, 0, dt);
+    const float side = from < 0 ? -1.0f : 1.0f;
+    const V touching{side * (radius + 0.01f), 1, 0}, inward{-side, 0, 0};
+    P2eQueryHit hit{};
+    CHECK(p2e_query_sphere(&l.w, touching.data(), inward.data(), radius, P2E_QUERY_ALL, &hit) == P2E_QUERY_HIT);
+    CHECK(near(hit.fraction, 0) && near(hit.normal, {side, 0, 0}));
+    l.walk(frames, -side, 0, dt);
     return l.position()[0];
 }
 
@@ -408,15 +410,15 @@ void thinWalls(const fs::path& dir)
     // The fastest walker is held, from either side, at the platforms' 1/60 s step.
     CHECK(near(rush(dir, "fast", 0.3f, 1.0f / 60, 20), -0.31f, 0.01f));
     CHECK(near(rush(dir, "fast-back", 0.3f, 1.0f / 60, 20, 3), 0.31f, 0.01f));
-    // NOTE: at most 32 sub-steps, so past about radius x 32 units in one update
-    // they are longer than the radius and a wall can be crossed.
+    // Even when the 32 substeps exceed the radius, sweep the whole motion.
     CHECK(near(rush(dir, "long-step", 0.3f, 0.1f, 3), -0.31f, 0.01f));
-    CHECK(rush(dir, "longer-step", 0.3f, 0.2f, 20) > 3);
-    CHECK(rush(dir, "longer-step-back", 0.3f, 0.2f, 20, 3) < -3);
-    // BUG: the thinnest body the cooker allows (radius 0.05) crosses at 1/60 s, but
-    // only from one side: which face of the wall is pushed from first decides.
+    CHECK(near(rush(dir, "longer-step", 0.3f, 0.2f, 20), -0.31f, 0.01f));
+    CHECK(near(rush(dir, "longer-step-back", 0.3f, 0.2f, 20, 3), 0.31f, 0.01f));
+    // Minimum radius against both geometry classes.
     CHECK(near(rush(dir, "needle", 0.05f, 1.0f / 60, 20), -0.06f, 0.01f));
-    CHECK(rush(dir, "needle-back", 0.05f, 1.0f / 60, 20, 3) < -3);
+    CHECK(near(rush(dir, "needle-back", 0.05f, 1.0f / 60, 20, 3), 0.06f, 0.01f));
+    CHECK(near(rush(dir, "box", 0.05f, 1.0f / 60, 20, -3, true), -0.06f, 0.01f));
+    CHECK(near(rush(dir, "box-back", 0.05f, 1.0f / 60, 20, 3, true), 0.06f, 0.01f));
 
     // 2D: tiles 8 px wide against the fastest player the cooker allows.
     Level l(dir, "tiles");

@@ -2,6 +2,7 @@
  * jumps and slides along walls. The entity position is the eye. */
 #include <math.h>
 #include "internal.h"
+#include "p2e/query.h"
 
 #define PITCH_LIMIT 1.4f
 #define FALL_LIMIT 30.0f /* units below the spawn point that count as fallen out */
@@ -45,9 +46,8 @@ void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p)
     p2e_play_sound(w, p->hurt_sound);
 }
 
-/* Keeps the body out of walls and ceilings. The lower sphere starts above the
- * step height, so low ledges are left to the ground test. */
-static void slide(P2eWorld *w, const P2eFpsPlayer *p)
+/* Resolve existing penetration (e.g. a moving door) before sweeping. */
+static void separate(P2eWorld *w, const P2eFpsPlayer *p)
 {
     float *position = w->entities[p->entity].position;
     const float low = p->step_height + p->radius, high = p->height - p->radius;
@@ -73,6 +73,50 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p)
     }
 }
 
+/* Sweep both existing body samples, leaving the step below the lower one
+ * for ground(). Recast the remaining slide after each contact. If all three
+ * passes are used, keep the last tested position and discard the remainder. */
+static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
+{
+    float *position = w->entities[p->entity].position;
+    const float low = p->step_height + p->radius, high = p->height - p->radius;
+    int pass, sphere, k;
+    for (pass = 0; pass < 3; pass++) {
+        float fraction = 1.0f, n[3] = {0};
+        float into;
+        if (delta[0] == 0.0f && delta[1] == 0.0f && delta[2] == 0.0f) return;
+        for (sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
+            const float height = (sphere ? high : low) - p->eye_height;
+            const float center[3] = {position[0], position[1] + height, position[2]};
+            P2eQueryHit hit;
+            const P2eQueryResult result = p2e_query_sphere(w, center, delta, p->radius, P2E_QUERY_ALL, &hit);
+            if (result == P2E_QUERY_INVALID) return;
+            if (result == P2E_QUERY_HIT && hit.fraction < fraction) {
+                fraction = hit.fraction;
+                for (k = 0; k < 3; k++) n[k] = hit.normal[k];
+            }
+        }
+        for (k = 0; k < 3; k++) position[k] += delta[k] * fraction;
+        if (fraction >= 1.0f) return;
+
+        /* A steep face is a wall. Project horizontally so pressing into it
+         * cannot convert forward motion into a climb. */
+        if (n[1] < GROUND_NORMAL && n[1] > -GROUND_NORMAL) {
+            into = (delta[0] * n[0] + delta[2] * n[2]) / (n[0] * n[0] + n[2] * n[2]);
+            if (into < 0.0f) {
+                delta[0] -= into * n[0];
+                delta[2] -= into * n[2];
+            }
+            if (delta[1] * n[1] < 0.0f) delta[1] = 0.0f;
+        } else {
+            if (n[1] < 0.0f && w->player.rise > 0.0f) w->player.rise = 0.0f;
+            into = delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2];
+            for (k = 0; k < 3; k++) delta[k] -= into * n[k];
+        }
+        for (k = 0; k < 3; k++) delta[k] *= 1.0f - fraction;
+    }
+}
+
 static void ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded)
 {
     static const float down[3] = {0.0f, -1.0f, 0.0f};
@@ -80,15 +124,16 @@ static void ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded)
     const float feet = position[1] - p->eye_height;
     /* From step height above the feet; while walking, also reach a step below. */
     const float reach = p->step_height + (was_grounded ? p->step_height : 0.02f);
-    float origin[3], normal[3], t;
+    const P2eQueryFilter walkable = {P2E_QUERY_ALL, GROUND_NORMAL};
+    P2eQueryHit hit;
+    float origin[3];
     w->player.grounded = 0;
     if (w->player.rise > 0.0f) return;
     origin[0] = position[0];
     origin[1] = feet + p->step_height;
     origin[2] = position[2];
-    t = p2e_world_raycast(w, origin, down, reach, normal);
-    if (t < 0.0f || normal[1] < GROUND_NORMAL) return;
-    position[1] = origin[1] - t + p->eye_height;
+    if (p2e_query_ray(w, origin, down, reach, walkable, &hit) != P2E_QUERY_HIT) return;
+    position[1] = origin[1] - reach * hit.fraction + p->eye_height;
     w->player.rise = 0.0f;
     w->player.grounded = 1;
 }
@@ -133,15 +178,13 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
 
     travel = sqrtf(vx * vx + vz * vz) * dt;
     if (fabsf(s->rise * dt) > travel) travel = fabsf(s->rise * dt);
-    steps = (int)(travel / unit) + 1; /* short enough that nothing is skipped */
-    if (steps > 32) steps = 32;
+    steps = travel >= 32.0f * unit ? 32 : (int)(travel / unit) + 1;
+    separate(w, p);
     for (i = 0; i < steps; i++) {
         const int was_grounded = s->grounded;
         const float part = dt / (float)steps;
-        position[0] += vx * part;
-        position[2] += vz * part;
-        position[1] += s->rise * part;
-        slide(w, p);
+        float delta[3] = {vx * part, s->rise * part, vz * part};
+        slide(w, p, delta);
         ground(w, p, was_grounded);
     }
     if (position[1] < s->spawn3[1] - FALL_LIMIT) p2e_fps_respawn(w, p);
