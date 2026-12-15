@@ -247,7 +247,7 @@ static float ray_box(const float origin[3], const float direction[3], float reac
 
 typedef struct Cast {
     const float *start, *dir;
-    float best, min_y;
+    float best, min_y, radius;
     P2eQueryHit *hit;
 } Cast;
 
@@ -276,6 +276,138 @@ static int face_normal(float n[3], const float *tri, const float dir[3])
     return 1;
 }
 
+/* A moving sphere against a convex surface can only enter once. When
+ * already touching it, let tangential and separating motion through. */
+static void initial_contact(Cast *c, float away[3], uint32_t type, uint32_t index)
+{
+    const float length = sqrtf(dot(away, away));
+    int k;
+    if (length <= 0.0f) return;
+    for (k = 0; k < 3; k++) away[k] /= length;
+    if (dot(away, c->dir) < 0.0f || dot(c->dir, c->dir) == 0.0f)
+        contact(c, 0.0f, away, type, index);
+}
+
+/* Enter the sphere at a vertex, or the finite cylinder along an edge.
+ * Project out the edge direction and solve for entry relative to closest
+ * approach, avoiding subtraction of large squared world distances. */
+static void round_feature(Cast *c, const float a[3], const float *b, uint32_t type, uint32_t index)
+{
+    float p[3], v[3], n[3], along = 0.0f, speed = 0.0f;
+    float vv, t, chord2, length;
+    int k;
+    sub(p, c->start, a);
+    memcpy(v, c->dir, sizeof v);
+    if (b) {
+        float edge[3], len2;
+        sub(edge, b, a);
+        len2 = dot(edge, edge);
+        if (len2 <= 1e-20f) return;
+        along = dot(p, edge) / len2;
+        speed = dot(v, edge) / len2;
+        for (k = 0; k < 3; k++) {
+            p[k] -= along * edge[k];
+            v[k] -= speed * edge[k];
+        }
+    }
+    vv = dot(v, v);
+    if (vv <= 1e-20f) return;
+    t = -dot(p, v) / vv;
+    if (t < 0.0f) return;
+    for (k = 0; k < 3; k++) n[k] = p[k] + t * v[k];
+    chord2 = c->radius * c->radius - dot(n, n);
+    if (chord2 <= 0.0f) return;
+    t -= sqrtf(chord2 / vv);
+    if (t < 0.0f || t > c->best) return;
+    along += t * speed;
+    if (along < 0.0f || along > 1.0f) return;
+    for (k = 0; k < 3; k++) n[k] = p[k] + t * v[k];
+    length = sqrtf(dot(n, n));
+    if (length <= 0.0f || dot(n, c->dir) >= 0.0f) return;
+    for (k = 0; k < 3; k++) n[k] /= length;
+    contact(c, t, n, type, index);
+}
+
+static void sweep_triangle(Cast *c, const float *tri, uint32_t index)
+{
+    const float r = c->radius;
+    float n[3], offset[3], point[3], dist, t;
+    int k;
+    for (k = 0; k < 3; k++) {
+        const float a = c->start[k], b = a + c->dir[k] * c->best;
+        const float lo = (a < b ? a : b) - r, hi = (a > b ? a : b) + r;
+        if (lo > tri[k] && lo > tri[k + 3] && lo > tri[k + 6]) return;
+        if (hi < tri[k] && hi < tri[k + 3] && hi < tri[k + 6]) return;
+    }
+    if (!face_normal(n, tri, c->dir)) return;
+    sub(offset, c->start, tri);
+    dist = dot(offset, n);
+    if (dist < -r || dist + dot(n, c->dir) * c->best > r) return;
+    if (dist <= r) {
+        closest_on_triangle(point, c->start, tri, tri + 3, tri + 6);
+        sub(offset, c->start, point);
+        if (dot(offset, offset) <= r * r) {
+            initial_contact(c, dot(offset, offset) > 1e-12f ? offset : n, P2E_QUERY_STATIC, index);
+            return;
+        }
+    }
+    /* Cast the leading point against the face. If it misses, the first
+     * contact can only be on the rounded boundary. */
+    for (k = 0; k < 3; k++) offset[k] = c->start[k] - r * n[k];
+    t = ray_triangle(offset, c->dir, tri);
+    if (t >= 0.0f && dot(n, c->dir) < 0.0f) {
+        contact(c, t, n, P2E_QUERY_STATIC, index);
+        return;
+    }
+    for (k = 0; k < 3; k++) {
+        round_feature(c, tri + 3 * k, NULL, P2E_QUERY_STATIC, index);
+        round_feature(c, tri + 3 * k, tri + 3 * ((k + 1) % 3), P2E_QUERY_STATIC, index);
+    }
+}
+
+static void sweep_box(Cast *c, const float lo[3], const float hi[3], uint32_t entity)
+{
+    float low[3], high[3], away[3], n[3], t;
+    int k, corner;
+    for (k = 0; k < 3; k++) {
+        low[k] = lo[k] - c->radius;
+        high[k] = hi[k] + c->radius;
+        away[k] = c->start[k] - p2e_clamp(c->start[k], lo[k], hi[k]);
+    }
+    t = ray_box(c->start, c->dir, c->best, low, high, n);
+    if (t < 0.0f) return;
+    if (dot(away, away) <= c->radius * c->radius) {
+        if (dot(away, away) == 0.0f) {
+            float center[3];
+            memcpy(center, c->start, sizeof center);
+            push_from_box(center, c->radius, lo, hi);
+            sub(away, center, c->start);
+        }
+        initial_contact(c, away, P2E_QUERY_BOX, entity);
+        return;
+    }
+    /* Expanded AABB entry is exact only over the original face. */
+    for (k = 0; k < 3; k++) {
+        const float p = c->start[k] + t * c->dir[k];
+        if (n[k] == 0.0f && (p < lo[k] || p > hi[k])) break;
+    }
+    if (k == 3 && dot(n, c->dir) < 0.0f) {
+        contact(c, t, n, P2E_QUERY_BOX, entity);
+        return;
+    }
+    for (corner = 0; corner < 8; corner++) {
+        float a[3], b[3];
+        for (k = 0; k < 3; k++) a[k] = b[k] = (corner & (1 << k)) ? hi[k] : lo[k];
+        round_feature(c, a, NULL, P2E_QUERY_BOX, entity);
+        for (k = 0; k < 3; k++) {
+            if (corner & (1 << k)) continue;
+            b[k] = hi[k];
+            round_feature(c, a, b, P2E_QUERY_BOX, entity);
+            b[k] = lo[k];
+        }
+    }
+}
+
 static void visit_cell(Cast *c, const Grid *g, uint32_t cell)
 {
     uint32_t i;
@@ -283,9 +415,13 @@ static void visit_cell(Cast *c, const Grid *g, uint32_t cell)
     for (i = g->cells[cell]; i < g->cells[cell + 1u]; i++) {
         const uint32_t index = g->indices[i];
         const float *tri = g->triangles + 9u * index;
-        const float t = ray_triangle(c->start, c->dir, tri);
-        float n[3];
+        float n[3], t;
         c->hit->candidates++;
+        if (c->radius > 0.0f) {
+            sweep_triangle(c, tri, index);
+            continue;
+        }
+        t = ray_triangle(c->start, c->dir, tri);
         if (t >= 0.0f && t <= c->best && face_normal(n, tri, c->dir))
             contact(c, t, n, P2E_QUERY_STATIC, index);
     }
@@ -312,14 +448,15 @@ static int cell_at(float x, uint32_t count)
 /* Walk the supercover one z row at a time. Each row contains one x span.
  * The total horizontal distance is at most the grid width, with constant
  * extra cells per row for closed boundaries (four cells at a corner).
- * The roundoff margin is in cells, below the cooker's 0.01 padding. */
+ * The roundoff margin is in cells, below the cooker's 0.01 padding.
+ * Sweeps expand the slabs and spans by the radius, at most the whole grid. */
 static void walk_grid(Cast *c, const Grid *g)
 {
     const P2eCollisionHeader *h = g->header;
     const float inv = 1.0f / h->cell_size;
     const float x = (c->start[0] - h->origin[0]) * inv, z = (c->start[2] - h->origin[1]) * inv;
     const float dx = c->dir[0] * inv, dz = c->dir[2] * inv;
-    const float pad = 0.0001f;
+    const float pad = 0.0001f + c->radius * inv;
     float enter = 0.0f, leave = c->best;
     int row, last;
     if (!clip(x, dx, -pad, (float)h->columns + pad, &enter, &leave) ||
@@ -337,10 +474,10 @@ static void walk_grid(Cast *c, const Grid *g)
 }
 
 static float cast(const P2eWorld *w, const float start[3], const float dir[3], float reach,
-                  P2eQueryFilter filter, P2eQueryHit *hit)
+                  float radius, P2eQueryFilter filter, P2eQueryHit *hit)
 {
     const P2eCollider *boxes = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
-    Cast c = {start, dir, reach, filter.min_normal_y, hit};
+    Cast c = {start, dir, reach, filter.min_normal_y, radius, hit};
     Grid g;
     uint32_t i;
     memset(hit, 0, sizeof *hit);
@@ -350,6 +487,10 @@ static float cast(const P2eWorld *w, const float start[3], const float dir[3], f
             float lo[3], hi[3], n[3], t;
             if (!collider_box(w, &boxes[i], lo, hi)) continue;
             hit->candidates++;
+            if (radius > 0.0f) {
+                sweep_box(&c, lo, hi, boxes[i].entity);
+                continue;
+            }
             t = ray_box(start, dir, c.best, lo, hi, n);
             if (t >= 0.0f) contact(&c, t, n, P2E_QUERY_BOX, boxes[i].entity);
         }
@@ -374,25 +515,26 @@ static int valid_vector(const float v[3])
 }
 
 static P2eQueryResult query(const P2eWorld *w, const float start[3], const float vector[3], float reach,
-                            P2eQueryFilter filter, P2eQueryHit *hit)
+                            float radius, P2eQueryFilter filter, P2eQueryHit *hit)
 {
-    float d[3], length;
+    float d[3] = {0}, length;
     int k;
     if (!w || !w->scene || !hit || !valid_vector(start) || !valid_vector(vector) ||
         (filter.mask & ~P2E_QUERY_ALL) || !valid_scalar(filter.min_normal_y) ||
         filter.min_normal_y < -1.0f || filter.min_normal_y > 1.0f) return P2E_QUERY_INVALID;
     length = sqrtf(dot(vector, vector));
-    if (length <= 0.0f) return P2E_QUERY_INVALID;
-    for (k = 0; k < 3; k++) d[k] = vector[k] / length;
+    if (length > 0.0f) {
+        for (k = 0; k < 3; k++) d[k] = vector[k] / length;
+    } else if (radius == 0.0f) return P2E_QUERY_INVALID;
     if (reach < 0.0f) reach = length;
-    return cast(w, start, d, reach, filter, hit) < 0.0f ? P2E_QUERY_MISS : P2E_QUERY_HIT;
+    return cast(w, start, d, reach, radius, filter, hit) < 0.0f ? P2E_QUERY_MISS : P2E_QUERY_HIT;
 }
 
 P2eQueryResult p2e_query_ray(const P2eWorld *w, const float start[3], const float direction[3],
                              float reach, P2eQueryFilter filter, P2eQueryHit *hit)
 {
     if (!valid_scalar(reach) || reach < 0.0f) return P2E_QUERY_INVALID;
-    return query(w, start, direction, reach, filter, hit);
+    return query(w, start, direction, reach, 0.0f, filter, hit);
 }
 
 P2eQueryResult p2e_query_segment(const P2eWorld *w, const float start[3], const float end[3],
@@ -401,14 +543,22 @@ P2eQueryResult p2e_query_segment(const P2eWorld *w, const float start[3], const 
     float delta[3];
     if (!valid_vector(start) || !valid_vector(end)) return P2E_QUERY_INVALID;
     sub(delta, end, start);
-    return query(w, start, delta, -1.0f, filter, hit);
+    return query(w, start, delta, -1.0f, 0.0f, filter, hit);
+}
+
+P2eQueryResult p2e_query_sphere(const P2eWorld *w, const float start[3], const float displacement[3],
+                                float radius, uint32_t mask, P2eQueryHit *hit)
+{
+    const P2eQueryFilter filter = {mask, -1.0f};
+    if (!valid_scalar(radius) || radius <= 0.0f) return P2E_QUERY_INVALID;
+    return query(w, start, displacement, -1.0f, radius, filter, hit);
 }
 
 float p2e_world_raycast(const P2eWorld *w, const float origin[3], const float direction[3], float reach, float normal[3])
 {
     const P2eQueryFilter all = {P2E_QUERY_ALL, -1.0f};
     P2eQueryHit hit;
-    const float t = cast(w, origin, direction, reach, all, &hit);
+    const float t = cast(w, origin, direction, reach, 0.0f, all, &hit);
     if (t >= 0.0f && normal) memcpy(normal, hit.normal, sizeof hit.normal);
     return t;
 }

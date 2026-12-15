@@ -29,7 +29,8 @@ typedef struct P2eQueryHit {
     uint32_t cells, candidates; /* also on miss, counts repeated triangle references and enabled boxes */
 } P2eQueryHit;
 
-/* Required pointers. Casts include both endpoints. On an exact tie boxes win,
+/* Required pointers. Use finite values of magnitude <= 1e12 (including
+ * displacement), min_normal_y in [-1,1]. Both endpoints count. On a tie boxes win,
  * then the lower index. Rays starting inside a box return zero fraction and
  * zero normal. Nonzero direction is normalized, reach is in metres and may
  * be zero. Coincident segment endpoints are invalid. */
@@ -37,6 +38,12 @@ P2eQueryResult p2e_query_ray(const P2eWorld *world, const float start[3], const 
                              float reach, P2eQueryFilter filter, P2eQueryHit *hit);
 P2eQueryResult p2e_query_segment(const P2eWorld *world, const float start[3], const float end[3],
                                  P2eQueryFilter filter, P2eQueryHit *hit);
+
+/* Positive radius. Sweep the centre by displacement, reporting the first
+ * opposing contact. A starting touch or penetration blocks at zero only
+ * when moving into it. Zero displacement tests overlap including touches. */
+P2eQueryResult p2e_query_sphere(const P2eWorld *world, const float start[3], const float displacement[3],
+                                float radius, uint32_t mask, P2eQueryHit *hit);
 
 #ifdef __cplusplus
 }

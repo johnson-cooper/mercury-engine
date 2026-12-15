@@ -55,3 +55,15 @@ repeated references. See `build/Testing/Temporary/LastTest.log`.
 Closed boundaries may cost extra visits for axis-aligned casts (42 cells
 instead of 21 along a 21-row internal boundary). Next add sphere casts and
 FPS movement. No uncommitted changes.
+
+## Swept sphere
+
+Ray/segment commit `586da76` is the base for the sweep. Added
+`p2e_query_sphere` to the same three files. Expanded row slabs cover the swept
+radius. Narrow phase uses an offset face, finite edge cylinders and vertex
+spheres. Stationary queries include initial touch. Moving ones select opposing
+contacts, allowing separation and sliding. A box is sampled at its current
+transform. MSVC focused tests passed 3/3 in 25.90 s, including both masks,
+starting contacts, edges, vertices and a near miss inside an expanded AABB.
+Next use the queries in fps.c and update the B-003 expectations. Nothing
+uncommitted.

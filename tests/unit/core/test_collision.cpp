@@ -223,6 +223,41 @@ void traversalCost(const fs::path& dir)
     }
 }
 
+void sweeps(const fs::path& dir)
+{
+    Level l(dir, "sweeps");
+    l.solid({0, 0, 0}, {2, 2, 2});
+    l.box({0, 0, 0}, {2, 2, 2});
+    l.build();
+    P2eQueryHit hit{};
+    for (const auto mask : {P2E_QUERY_BOX, P2E_QUERY_STATIC}) {
+        const auto sweep = [&](V start, V delta, float radius = 0.5f) {
+            return p2e_query_sphere(&l.w, start.data(), delta.data(), radius, mask, &hit);
+        };
+        for (const float side : {-1.0f, 1.0f}) {
+            const V inward{-side, 0, 0}, outward{side, 0, 0}, touch{1.5f * side, 0, 0};
+            CHECK(sweep({side * 100, 0, 0}, {-side * 200, 0, 0}) == P2E_QUERY_HIT);
+            CHECK(hit.type == mask && near(hit.fraction, 98.5f / 200) && near(hit.normal, outward));
+            CHECK(sweep({side * 2.5f, 0, 0}, inward) == P2E_QUERY_HIT && near(hit.fraction, 1));
+            CHECK(sweep(touch, inward) == P2E_QUERY_HIT && hit.fraction == 0 && near(hit.normal, outward));
+            CHECK(sweep(touch, outward) == P2E_QUERY_MISS);
+            CHECK(sweep(touch, {0, 0, 1}) == P2E_QUERY_MISS);
+            CHECK(sweep(touch, {}) == P2E_QUERY_HIT && hit.fraction == 0);
+            CHECK(sweep({1.25f * side, 0, 0}, inward) == P2E_QUERY_HIT && hit.fraction == 0);
+            CHECK(sweep({1.25f * side, 0, 0}, outward) == P2E_QUERY_MISS);
+        }
+        // Outside the face: rounded edge, vertex, and a near miss inside
+        // the expanded AABB. The centre line never enters the static grid.
+        CHECK(sweep({-3, 0, -1.3f}, {6, 0, 0}) == P2E_QUERY_HIT);
+        CHECK(near(hit.fraction, 1.6f / 6) && near(hit.normal, {-0.8f, 0, -0.6f}));
+        CHECK(sweep({-3, 1.3f, -1.3f}, {6, 0, 0}) == P2E_QUERY_HIT);
+        CHECK(near(hit.fraction, (2 - std::sqrt(0.07f)) / 6) && near(hit.normal, {-std::sqrt(0.28f), 0.6f, -0.6f}));
+        CHECK(sweep({-3, 1.4f, -1.4f}, {6, 0, 0}) == P2E_QUERY_MISS);
+        CHECK(sweep({}, {}) == (mask == P2E_QUERY_BOX ? P2E_QUERY_HIT : P2E_QUERY_MISS));
+        CHECK(sweep({}, {}, 0) == P2E_QUERY_INVALID);
+    }
+}
+
 void spheres(const fs::path& dir)
 {
     Level l(dir, "spheres");
@@ -424,6 +459,7 @@ void collisionTests(const fs::path& dir)
     rays(dir);
     casts(dir);
     traversalCost(dir);
+    sweeps(dir);
     spheres(dir);
     slopes(dir);
     corners(dir);
