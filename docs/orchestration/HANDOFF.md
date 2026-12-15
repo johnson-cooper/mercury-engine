@@ -1,7 +1,7 @@
 # Handoff
 
 How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../../AGENTS.md)
-("Persistent orchestration memory"). Last written 2026-12-14.
+("Persistent orchestration memory"). Last written 2026-12-15.
 
 ## 1. Get there
 
@@ -18,7 +18,7 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 
 **M-015: write `docs/NETWORK_PROTOCOL.md`** (coordinator's own task, no worker needed).
 
-1. Set M-015 to `in-progress` in TASKS.md and commit.
+1. M-015 is `in-progress`. Finish the wire contract and record the evidence.
 2. Inputs: section 10 of `MERCURY_ENGINE_MASTER_PROMPT.md`,
    `docs/research/mercury-audit-ps2.md` (networking), `docs/INTERFACE_CONTRACTS.md`
    ("Source layout for new modules").
@@ -34,13 +34,13 @@ commit it, then start one worker on it. Its paths are `runtime/net/**` and its o
 - Orca run `run_851f81da7626`. CLI: `"$ORCA_CLI_COMMAND"`; load the guide with
   `"$ORCA_CLI_COMMAND" skills get orchestration`. If this session is not bound to the run:
   `orchestration run-use --id run_851f81da7626`.
-- `orchestration task-create --run <run> --spec-file <brief>`, then
-  `orchestration worker-start --environment local --run <run> --task <id> --agent codex|claude
-  --worktree path:<worktree>`. Then end the turn; Orca wakes the coordinator.
-- Codex: its usage limit reset is 2026-12-15 00:38 local (05:38 UTC). Put it in the
-  `codex-ps2-runtime` worktree (trusted by Codex) on a new branch, and tell it to call no PCSX2
-  MCP tool (B-004). If it fails or hits a limit, stop it and use Claude (D-008).
-- One worker at a time, no WSL (B-002).
+- `orchestration task-create --environment local --run <run> --spec-file <brief>`, then
+  `orchestration worker-start --environment local --run <run> --task <id> --agent codex
+  --worktree new-child --base-branch <base> --name <name> --setup skip`. Orca can wake the
+  coordinator with the worker's report.
+- Workers in new worktrees must avoid PCSX2 MCP unless the local proxy is verified (B-004).
+  Work through the private instance scripts. Check liveness before reassigning a failing worker.
+- Serialize resource-heavy builds. The previous WSL failure is still unverified (B-002/B-005).
 - Do not pass `--model`; the user has not named one.
 
 ## 4. Build and test
@@ -64,10 +64,13 @@ powershell -NoProfile -ExecutionPolicy Bypass -File tests/emulator/suite.ps1 -Ou
 
 Record what ran, and what did not, in [TEST_RESULTS.md](TEST_RESULTS.md).
 
+Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
+`runtime/ps2/build/resume-baseline/` (combined PS2/PCSX2 suite). Baseline code is `4511aa2`.
+
 ## 5. Unfinished work
 
-None. No worker is running, no task is in progress, and no worktree of this project has
-uncommitted code. All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
+M-015 and the resume baseline are active. The initial scan found no unmerged worktree commits or
+dirty engine worktree. All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
 

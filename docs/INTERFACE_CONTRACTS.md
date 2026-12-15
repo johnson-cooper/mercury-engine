@@ -1,7 +1,7 @@
 # Interface contracts
 
 Version 7 (adds the inclusive frame series, the diagnostic program, the feature manifest and the source
-layout for optional modules; PAK format 5 is unchanged). Claude owns changes. A section marked
+layout for optional modules; PAK format 5 is unchanged). The integration coordinator owns changes. A section marked
 **planned** is agreed but not yet in the code.
 The headers are normative; this file explains them.
 
@@ -14,8 +14,8 @@ The headers are normative; this file explains them.
 
 | Path | Owner |
 |---|---|
-| `runtime/common/**`, `editor/**`, `tools/asset_cooker/**` | Claude |
-| `runtime/ps2/**` | Codex |
+| `runtime/common/**`, `editor/**`, `tools/asset_cooker/**` | Coordinator or assigned Codex worker |
+| `runtime/ps2/**` | Assigned Codex worker |
 
 A task may delegate part of this; `docs/orchestration/WORKERS.md` lists each task's paths.
 

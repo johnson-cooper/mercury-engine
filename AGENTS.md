@@ -49,8 +49,11 @@ what is uncommitted, how to check it. It ends as your report.
 changes unless the user asks. Commit work in progress as `WIP <ID>: ...` on its task branch,
 never on the integration branch.
 
-**Failing workers** (user decision): on a usage limit, crash or stall, stop it and continue with a
-Claude worker in the same worktree, told what is committed and what is unfinished.
+**Agent assignments** (user decision, 2026-12-15): Codex owns orchestration, architecture,
+implementation, optimization, testing and integration. Use isolated Codex workers for clear
+implementation scopes and a separate Codex context for independent review. Launch Claude only
+with explicit user authorization. If a worker fails, preserve its worktree and check liveness and
+committed progress before assigning recovery to Codex. This overrides earlier provider assignments.
 
 ## Non-negotiable
 
@@ -69,7 +72,7 @@ Claude worker in the same worktree, told what is committed and what is unfinishe
 ## Working method
 
 - Work from the base commit named in your task. Stay inside your file ownership.
-- Shared contracts change only through the integration authority (Claude). Propose changes
+- Shared contracts change only through the integration authority (the Codex coordinator). Propose changes
   by message; do not redesign them.
 - Build and test before reporting. Commit logically related changes. Report commit hash,
   exact commands and actual results.

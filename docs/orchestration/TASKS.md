@@ -71,9 +71,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   reason and numbers in `docs/MEMORY_BUDGETS.md`, as the brief allows.
 
 ### M-015 Network protocol contract (C8)
-- Status: planned
+- Status: in-progress
 - Priority: 1
-- Agent: Claude
+- Agent: Codex coordinator
 - Depends on: M-002
 - Acceptance: `docs/NETWORK_PROTOCOL.md` fixes byte order, field widths, message bounds (UDP
   payload at most 1200 bytes), version handshake, sequence and acknowledgment, and what is
@@ -90,7 +90,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-007 PAK 6: module mask, content hash, stable entity IDs
 - Status: planned
 - Priority: 1
-- Agent: Claude
+- Agent: Codex coordinator
 - Depends on: M-005
 - Acceptance: one format change holding all three; golden fixtures updated as
   `tests/fixtures/README.md` says; old projects open; `ctest` and the emulator suite pass.

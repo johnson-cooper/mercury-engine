@@ -63,6 +63,14 @@ decision by adding a new entry that names the old one.
   history (lost with a session, and Orca had already drifted: M-002 showed blocked).
 - Trade-off: a commit or two of bookkeeping per task.
 
+## D-012 Codex orchestration, implementation and independent review (user, 2026-12-15)
+
+- Supersedes D-008 and the provider assignments in the launch prompt. Codex holds integration
+  authority. Workers and reviewers use separate Codex contexts, with isolated worktrees as
+  appropriate. Claude requires explicit owner authorization.
+- Retain sequential heavy builds until current resource use is known. Read-only review and
+  disjoint source work can run beside a build. Preserve all worker branches and worktrees.
+
 ## Not yet decided
 
 C1 (PAK 6 layout), C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema),

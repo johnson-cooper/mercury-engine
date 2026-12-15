@@ -1,6 +1,9 @@
 @AGENTS.md
 
-## Claude: lead architect and integration authority
+## Claude sessions
+
+The provider assignments in AGENTS.md apply. The user must explicitly authorize Claude work.
+The following describes the coordinator role when the user assigns it to Claude.
 
 - Owns architecture, shared contracts, desktop editor, integration docs and the
   integration branch `mercury/integration` (from 0.1.0; `main` changes only with approval).

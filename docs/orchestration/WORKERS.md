@@ -3,7 +3,7 @@
 Update when a worker starts, stops or is merged, and when a branch or worktree appears. Nothing
 listed here is deleted or reset without the user asking, merged or not.
 
-Coordinator and integration authority: Claude. Orca run `run_851f81da7626`.
+Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
 **Running now: no worker.**
 
 ## Worktrees (2026-12-14)

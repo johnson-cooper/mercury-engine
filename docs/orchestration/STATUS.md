@@ -1,11 +1,11 @@
 # Status
 
-As of 2026-12-14. Synced with code at: `0cd864d`
+As of 2026-12-15. Synced with code at: `0cd864d`
 
 | | |
 |---|---|
-| Phase | P0 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | None in progress. P0 is done except console measurements; next is M-015, the first P1 task |
+| Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
+| Active milestone | M-015 network protocol contract. P0 console measurements remain pending |
 | Branch | `mercury/integration` |
 | Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
