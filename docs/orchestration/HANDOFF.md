@@ -26,6 +26,12 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 docs/INTERFACE_CONTRACTS.md. Obtain independent review before accepting the task. The
 coordinator runs the combined suite against PAK 6.
 
+**M-013:** the coordinator is implementing a standalone PS2Build probe under
+`runtime/ps2/netprobe/`. Diagnostic build and private emulator logs will go in
+`runtime/ps2/build/m013-probe/`. The installed PS2Build packages have been verified with
+MCP. The private PCSX2 instance is still reserved for the baseline suite. Hardware gate B-001
+stays pending.
+
 ## 3. Starting a worker
 
 - Orca run `run_851f81da7626`. CLI: `"$ORCA_CLI_COMMAND"`; load the guide with
@@ -66,7 +72,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resume PCSX2 suite is active. Desktop baseline passed (R-011). M-006 and M-007 are active.
+The resume PCSX2 suite is active. Desktop baseline passed (R-011). M-006, M-007 and M-013 are active.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
