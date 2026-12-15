@@ -411,8 +411,11 @@ void p2e_world_update(P2eWorld *w, float dt, const P2eInput *input)
 static int eligible_secondary(const P2eWorld *w, uint32_t entity)
 {
     const P2eSceneHeader *s = w->scene;
+    const P2eEntity *e = &w->entities[entity];
     const P2eSprite *sprites = (const P2eSprite *)p2e_section(s, P2E_SEC_SPRITE);
     uint32_t i;
+    /* PAK 6 stores one common transform. Only accept canvas-plane poses. */
+    if (e->position[2] != 0.0f || e->scale[2] != 1.0f || e->rotation[0] != 0.0f || e->rotation[1] != 0.0f) return 0;
     if (s->camera_follow == (int32_t)entity || (w->clips[entity] & P2E_SCRIPTED)) return 0;
     for (i = entity + 1u; i < p2e_count(s, P2E_SEC_ENTITY); i++)
         if (w->entities[i].parent == (int32_t)entity) return 0;
@@ -438,8 +441,9 @@ P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *w, uint64_t second_id)
 {
     const P2ePlayer *player;
     uint32_t second;
-    if (!actors || !w || !w->scene || !w->pak || w->next_scene != P2E_NONE || !(player = player_of(w)))
-        return P2E_ERR_FORMAT;
+    if (!actors || !w || !w->scene || !w->pak || w->next_scene != P2E_NONE) return P2E_ERR_FORMAT;
+    player = player_of(w);
+    if (!player) return P2E_ERR_FORMAT;
     second = p2e_pak_entity_index(w->pak, w->scene_entry, second_id);
     if (second == P2E_NONE || second == player->entity || w->entities[second].parent >= 0 ||
         w->entities[player->entity].parent >= 0 || !p2e_enabled(w, second) || !p2e_enabled(w, player->entity) ||

@@ -68,3 +68,38 @@ differences. The host world and golden arena sizes were unchanged.
 Added dense index guards after that run. Next add targeted tests and run
 the final comparison, host suite and staged PS2Build. No other source
 changes pending.
+
+## Two-actor fixture
+
+Runtime checkpoint `71eec8f` is followed by a canvas-plane eligibility check.
+PAK 6 has no separate flag identifying a bare transform as 2D. A bare root
+with a compatible pose is accepted. A non-planar pose, a parent or child,
+a disabled root, a gameplay component, HUD, camera or level geometry is
+ineligible for the second slot.
+
+Added `tests/unit/core/test_actors.cpp` and registered `core.actors` with
+the existing harness. The fixture creates a platformer project in the test
+directory and adds actors to an in-memory scene. Neither authoring nor PAK
+formats change. Directed checks exercise binding failures, scene changes,
+restart at tick zero, missing/invalid/duplicate inputs, two-command capacity,
+independent holds and jumps, secondary collision against floor, wall and
+hazard, primary scripts, trigger collection, checkpoint, camera, sound and
+save requests, top-down movement and a frozen fade. A 1,024-tick replay
+compares captured state across two arena fills (0 and 0xA5) and opposite
+command order. Each tick also compares to legacy play with only the second
+entity and its matrix substituted for the comparison.
+
+The first directed run placed the primary checkpoint on two coins and
+counted those sounds. The next run requested a full fade-out halfway through
+entry. Moved the checkpoint clear and finished fading in first. The final
+directed run passed using these commands.
+
+```powershell
+& $cm --build build --config Release --parallel 1 --target p2e_tests
+& build/Release/p2e_tests.exe actors
+```
+
+The host reported 168 bytes per set, 28 per command and 3,696 bytes for this
+test PAK's maximum world arena. Every scene is initialized with the exact
+budget and rejected one byte short. Next finish the final traces, plain CTest,
+staged PS2Build and sanitizer checks under `build/`. No other source pending.
