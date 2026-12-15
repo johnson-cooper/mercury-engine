@@ -12,7 +12,8 @@
 | Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |
-| PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents and excluded saves |
+| Diagnostic | `node tests/emulator/diag.mjs <cooked platformer directory>` | Unattended UNKNOWN / SKIP results, file and stdout equality, timing, damaged data, injected pad answers and read-only card consent on a disposable card |
+| PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents, independent IOP samples, injected tick debt after timing, inclusive gaps and perf exclusions |
 | Streaming | `node tests/emulator/streaming.mjs <p2cook>` | Two scenes swapped back and forth from `host:`, USB and memory card: group loads and releases, per-scene textures, looping streamed music without underruns, saves meanwhile, damaged files |
 | EE crash | `node tests/emulator/crash.mjs <p2cook>` | Test-only BREAK, serial fields, seven screen rows, [EPC to source](CRASH_DIAGNOSTICS.md) |
 | Stability | `node tests/emulator/soak.mjs <p2cook> [cycles] [idle seconds]` | 60 cycles by default, each with five group changes and a restart, then 300 seconds of idle streaming |

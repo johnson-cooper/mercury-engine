@@ -1,6 +1,7 @@
 // Test-only wrappers. Both builds time the same interval with the same code.
 #include "renderer.h"
 #include <libpad.h>
+#include <delaythread.h>
 #include <stdio.h>
 #include <timer.h>
 
@@ -28,6 +29,8 @@ const char *__real_renderer_frame(const P2eWorld *world, RenderStats *stats);
 const char *__wrap_renderer_frame(const P2eWorld *world, RenderStats *stats)
 {
     static u64 previous, total;
+    // After the timed sample, force one late flip and discard excess ticks.
+    if (frame == 365) DelayThread(120000);
     const char *error = __real_renderer_frame(world, stats);
     u64 end = GetTimerSystemTime();
     if (frame > 60 && frame <= 360) total += end - previous - stats->vsync_ticks;

@@ -19,10 +19,13 @@ for (const name of ['Save', 'Audio', 'Retry', 'Group', 'Damaged']) {
   assert.doesNotMatch(text, /P2E CRASH/);
   if (!terminal) assert.doesNotMatch(text, /P2E ERROR/);
   if (name === 'Save') {
+    assert.match(text, /P2E present .* save_us=[1-9]\d* /);
     assert.match(text, /P2E save slot=0 status=1[\s\S]*P2E injected short write bytes=144[\s\S]*P2E save slot=0 status=6[\s\S]*P2E load slot=0 status=1[\s\S]*P2E restored value=10/);
   } else if (name === 'Audio') {
     assert.match(text, /P2E WARNING audio disabled: Cannot start audio service/);
     assert.doesNotMatch(text, /P2E audio |stream_underruns=/);
+    assert.match(text, /P2E mem .* iop_free_bytes=[1-9]\d* .*iop_sample_frame=90/);
+    assert.match(text, /P2E present .* load_us=[1-9]\d* /);
     assert.match(text, /P2E scene entry=/);
   } else if (name === 'Damaged') {
     assert.match(text, /P2E ERROR GAME.PAK is not a game PAK/);
