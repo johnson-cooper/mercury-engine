@@ -369,3 +369,15 @@ reproduced both original B-003 fixes and identified seven follow-up findings cov
 translated wall entry, capped falls, finite triangle features, segment endpoints,
 separating overlap, numeric bounds and legacy ray ties. Diagonal candidate counts matched
 R-037. The initial candidate is held for revision and independent verification.
+
+### R-042 M-011 pre-migration ROM memory card baseline, 2026-12-15
+
+On integrated runtime `bd8ae5d`, `node tests/emulator/saves.mjs (Resolve-Path build/Release/p2cook.exe).Path`
+built the ELF with PS2Build GCC and passed all nine private PCSX2 cold-boot cases.
+Fresh, restart, latest, corrupt-copy fallback, absent device, unformatted, full,
+repair and blocked-target checks all passed. The private emulator stopped after the run.
+The capture `build/m011-integration/legacy-slot1a.sav` is the 288-byte first save from
+this run. Python `struct` and `zlib` verified game ID `4a0b5177`, sequence 1, scene
+`cc0a9066b6021a5c`, variables 0 and 63 equal to 37 and -9, and CRC-32 `86ff1435`.
+SHA-256 is `4512fef20ea0c18e06b4497e76ab1fdcab5f87af5f18cf9edbc3fbbaff844dd3`.
+Transcript: `build/m011-integration/legacy-saves.log`. Retail hardware remains pending.

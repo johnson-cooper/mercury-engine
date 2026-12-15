@@ -21,7 +21,8 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
   55 degrees, -0.05 at 60). Likely: `ground()` in `runtime/common/src/fps.c` takes the nearest hit,
   rejects its normal and never looks past it.
 - A walker of radius 0.05 at speed 100 passes a 2 cm wall at 1/60 s from one side.
-- Tried: nothing yet; both are asserted as current behaviour in `tests/unit/core/test_collision.cpp`.
+- Tried: M-010 candidate `fed192d` fixed both original cases, but R-041 found further
+  failures in translated walls, downward support and shape casts. A revision is active.
 - Plan: M-010.
 
 ## B-004 Codex may not load the PCSX2 override in a new worktree

@@ -51,10 +51,10 @@ Review the revised commit against R-041, then repeat host, PS2Build and PCSX2 ch
 It uses the 2D controller while the separate FPS collision review is open.
 [M-011](tasks/M-011-brief.md) is active as dispatch `ctx_ef3871c17944` at `352d0e7`
 on GPT-6.3 Astra high. Review the worker's migration and fault tests, then use
-the private PCSX2 for the memory card acceptance cases. The coordinator owns
-`tests/emulator/saves.mjs` during the worker implementation. Its legacy baseline
-transcript will be in `build/m011-integration/legacy-saves.log`; per-boot logs are
-in the printed `runtime/ps2/build/saves-*` stage. The baseline uses slot 1.
+the private PCSX2 for the memory card acceptance cases. The M-011 worker owns
+`tests/emulator/saves.mjs`. The coordinator passed the original ROM card baseline
+and captured a genuine v1 file in `build/m011-integration/` (R-042). Use this file
+in the v2 candidate validation. The private emulator is stopped.
 
 The M-010 baseline and candidate walkthroughs both passed in 1,711 updates (R-040).
 Both earlier Codex dispatches resumed with their original model and effort.

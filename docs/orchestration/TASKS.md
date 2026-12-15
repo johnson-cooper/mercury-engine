@@ -166,11 +166,19 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-007
 - Acceptance: old saves load; fault injection tests; memory card cases pass in PCSX2.
 
+### M-024 Established game message codecs
+- Status: in-progress
+- Priority: 2
+- Agent: Codex coordinator
+- Depends on: M-006, M-020
+- Acceptance: bounded input and snapshot packet vectors, exact lengths, signed fields,
+  reserved bytes, and legacy control vectors verified against the wire contract.
+
 ### M-012 Headless server
 - Status: planned
 - Priority: 2
 - Agent: not assigned
-- Depends on: M-006, M-009, M-018, M-020
+- Depends on: M-006, M-009, M-018, M-020, M-024
 - Acceptance: a dedicated server and two desktop clients play on one machine with simulated loss.
 
 ### M-018 Desktop UDP transport
