@@ -11,6 +11,7 @@
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
 | Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |
+| DMA fault injection | `node tests/emulator/dma_fault.mjs <p2cook>` | Fail a GIF flush before meshes and a VIF1 wait at the second segment boundary. The test drains real DMA first, then checks that the last sent buffer remains unchanged and no further submits occur. |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |
 | Diagnostic | `node tests/emulator/diag.mjs <cooked platformer directory>` | Unattended UNKNOWN / SKIP results, file and stdout equality, timing, damaged data, injected pad answers and read-only card consent on a disposable card |
 | PS2 telemetry | `node tests/emulator/profile.mjs <cooked platformer directory>` | Paired PS2Build builds, 300-frame work cost, two held button combinations, file contents, independent IOP samples, injected tick debt after timing, inclusive gaps and perf exclusions |

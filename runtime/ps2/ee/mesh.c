@@ -112,6 +112,7 @@ static void begin(void)
     vu_data(0, VIF_BASE(VU_BASE), VIF_OFFSET(VU_IN_QW));
     Quad *q = (Quad *)vu_data(VU_FRAME_QW, VIF_NOP,
                               VIF_UNPACK_V4_32(VU_PLANES, VU_FRAME_QW, 0));
+    if (!q) return;
     memset(q, 0, VU_FRAME_QW * sizeof *q);
     memcpy(q, planes, sizeof planes);
     Quad *tag = &q[VU_GIFTAG - VU_PLANES];
@@ -128,13 +129,14 @@ static void begin(void)
     q[VU_COLX - VU_PLANES] = (Quad){{1, -1, 0, 0}};
     q[VU_COLY - VU_PLANES] = (Quad){{0, 0, 1, -1}};
     q = (Quad *)vu_data(2, VIF_NOP, VIF_UNPACK_V4_32(VU_COUNTERS, 2, 0));
-    memset(q, 0, 2 * sizeof *q);
+    if (q) memset(q, 0, 2 * sizeof *q);
 #endif
 }
 
 static void direct(const void *data, unsigned qwc)
 {
     qword_t *q = vu_data(qwc, VIF_FLUSH, VIF_DIRECT(qwc));
+    if (!q) return;
     memcpy(q, data, qwc * 16);
     frame.direct_qw += qwc;
 }
@@ -240,10 +242,11 @@ static void upload_constants(int all)
 {
     unsigned first = all ? VU_INSTANCE_QW : 4;
     qword_t *q = vu_data(first, VIF_FLUSHE, VIF_UNPACK_V4_32(VU_MVP, first, 0));
+    if (!q) return;
     copy_qwords(q, constants, first);
     if (!all && constants[VU_FLAGS].i[1]) {
         q = vu_data(3, VIF_NOP, VIF_UNPACK_V4_32(VU_WORLD, 3, 0));
-        copy_qwords(q, constants + VU_WORLD, 3);
+        if (q) copy_qwords(q, constants + VU_WORLD, 3);
     }
 }
 #endif
@@ -517,7 +520,7 @@ static qword_t *batch_tags(qword_t *q, const P2eMeshHeader *h, unsigned first, u
 static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
 {
     qword_t *q = vu_space(BATCH_QW);
-    vu_commit(batch_tags(q, h, first, count, full, constants[VU_FLAGS].i[1], VU_TAG_CNT));
+    if (q) vu_commit(batch_tags(q, h, first, count, full, constants[VU_FLAGS].i[1], VU_TAG_CNT));
 }
 
 // Draws every batch of a mesh unclipped with one CALL. Returns 0 if the mesh

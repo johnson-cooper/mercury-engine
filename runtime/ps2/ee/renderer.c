@@ -254,7 +254,7 @@ const char *renderer_init(void)
     targets = (MeshTargets){GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0), tex0};
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
     finish();
-    return vu_init();
+    return error ? error : vu_init();
 }
 
 static void clear(const uint8_t *color)
@@ -418,6 +418,7 @@ static void mesh(void *ctx, const P2eMeshDraw *draw)
     (void)ctx;
     if (error) return;
     if (!in_3d) flush(); // PATH3 must be idle before the chain starts
+    if (error) return;
     in_3d = 1;
     mesh_draw(&targets, draw);
 }
