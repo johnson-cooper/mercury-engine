@@ -32,6 +32,10 @@ When the baseline releases the private emulator, run
 Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The installed PS2Build
 packages have been verified with MCP. Hardware gate B-001 stays pending.
 
+**M-018:** develop the independent host adapter under `runtime/net/host/` while waiting for
+the reviews and baseline. The socket tests use local loopback. The CMake target remains a
+separate library and test with no offline link dependencies.
+
 ## 3. Starting a worker
 
 - Orca run `run_851f81da7626`. CLI: `"$ORCA_CLI_COMMAND"`; load the guide with

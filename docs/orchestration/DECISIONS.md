@@ -93,6 +93,16 @@ decision by adding a new entry that names the old one.
 - Compute the whole-file hash offline. A full-file runtime hash pass would defeat streaming
   startup, and the stored hash alone provides no integrity or authentication.
 
+## D-015 Desktop IPv4 datagrams (M-018, 2026-12-15)
+
+- Expose a C99 datagram interface with IPv4 octets and numeric ports, caller-owned socket
+  storage and one owner per socket. Desktop access uses a separate optional library.
+- Each send represents one datagram. Receive uses a bounded scratch datagram and commits
+  output only on success. An undersized caller buffer consumes the message and reports the
+  required size, so there is no hidden retry queue.
+- A single transport interface lets the future server and an opt-in PS2 adapter share framing
+  expectations while platform initialization and link recovery stay separate.
+
 ## Not yet decided
 
 C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema);

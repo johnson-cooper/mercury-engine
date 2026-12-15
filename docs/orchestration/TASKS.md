@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-018 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-019 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -147,8 +147,18 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Status: planned
 - Priority: 2
 - Agent: not assigned
-- Depends on: M-006, M-009
+- Depends on: M-006, M-009, M-018
 - Acceptance: a dedicated server and two desktop clients play on one machine with simulated loss.
+
+### M-018 Desktop UDP transport
+- Status: in-progress
+- Priority: 2
+- Agent: Codex coordinator
+- Depends on: M-015
+- Acceptance: reusable IPv4 datagram API with nonblocking Windows and POSIX implementation.
+  Bounded caller buffers, explicit size/empty/failure outcomes, local endpoint discovery, and no
+  network code linked in offline applications. Test real loopback sockets including oversize,
+  undersized receive buffers, would-block, retry and teardown. No host firewall changes.
 
 ### M-013 EE lwIP prototype
 - Status: in-progress

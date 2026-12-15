@@ -41,7 +41,7 @@ detail yet. Nothing is hardware-tested.
 | 7 Gameplay framework | 0.1.0, M-009, M-014 | Scripts, events, timers host and emulator-tested; actor, combat, quest, vehicle modules: no task |
 | 8 AI and navigation | no task | Planned (P2) |
 | 9 UI, audio, persistence, scripting | 0.1.0, M-011, M-014 | Existing audio never heard; UI and save schema planned; audio mixing: no task |
-| 10 Multiplayer | M-015, M-006, M-009, M-012, M-013 | Planned |
+| 10 Multiplayer | M-015, M-006, M-009, M-012, M-013, M-018 | Wire framing agreed, codec and transport in progress |
 | 11 Editor and developer experience | 0.1.0, M-004 | Feature window done; further tools: no task |
 | 12 Genre templates | no task | Matrix in [../GENRE_SUPPORT.md](../GENRE_SUPPORT.md) |
 | 13 Phases | below | P0 done except console measurements |
@@ -70,7 +70,7 @@ M-001 contracts, plan (Claude)
                 └─ M-014 UI: glyph atlas, menus
 ```
 
-M-012 also needs M-006. M-013 needs a console with a network adapter before it can be called
+M-012 also needs M-006 and M-018. M-013 needs a console with a network adapter before it can be called
 working.
 
 ## Phases
