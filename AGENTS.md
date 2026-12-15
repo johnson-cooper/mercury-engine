@@ -1,9 +1,56 @@
 # Rules for all agents (Claude and Codex)
 
 `MERCURY_ENGINE_MASTER_PROMPT.md` is the authoritative specification, run as described in
-`MERCURY_ORCA_ORCHESTRATION_PROMPT.md`. Read both, this file, `docs/AGENT_COORDINATION.md` and
+`MERCURY_ORCA_ORCHESTRATION_PROMPT.md`. Read both, this file, `docs/orchestration/HANDOFF.md` and
 `docs/INTERFACE_CONTRACTS.md` before working. `PS2_ENGINE_MASTER_PROMPT.md` is the 0.1.0
 specification, kept for history.
+
+## Persistent orchestration memory
+
+Any session can end without warning: usage or context limit, crash, interruption. Only what is in
+the repository survives. Chat history, scratch folders, Orca mail and uncommitted files are not
+memory. `docs/orchestration/` is:
+
+| File | Holds |
+|---|---|
+| `HANDOFF.md` | The exact next step and how to take it |
+| `STATUS.md` | Active milestone and state, and the commit the records are synced with |
+| `ROADMAP.md` | The specification mapped to milestones |
+| `TASKS.md` | Task IDs, priority, dependencies, agent, state, acceptance, evidence |
+| `WORKERS.md` | Agents, branches, worktrees, changed files, integration state |
+| `DECISIONS.md` | Choices, reasons, alternatives, trade-offs |
+| `BLOCKERS.md` | Open problems and what was tried |
+| `TEST_RESULTS.md` | What was built and tested, and what was not |
+| `tasks/` | One brief per delegated task, with the worker's progress and report |
+
+**Starting a session.** Read `HANDOFF.md`, `STATUS.md` and `TASKS.md`, then run
+`node tools/orchestration/check.mjs`. Where records and repository disagree, the repository is
+right: correct the record before anything else.
+
+**Coordinator, while working.** Do not leave this for the end of the session.
+
+- Before a task starts: it has a `TASKS.md` entry with acceptance criteria. A delegated task has
+  its brief committed in `tasks/<ID>-brief.md` before the worker starts.
+- After every meaningful change (commit, merge, test run, decision, new blocker, worker start or
+  stop, change of plan): update the records it affects and commit them.
+- Before a long run (suite, soak, benchmark): note its output folder in `HANDOFF.md`.
+- `HANDOFF.md` always states the next concrete step and any unfinished work, with its location.
+- Finish with `check.mjs` passing, after setting `Synced with code at` in `STATUS.md` to the last
+  commit that changed code.
+
+**Workers.** Do not edit the shared records; parallel edits conflict. Keep
+`tasks/<ID>-progress.md` in your branch and commit it with each step: what is done, what is next,
+what is uncommitted, how to check it. It ends as your report.
+
+**Done** means the acceptance criteria are met and `TASKS.md` cites the record in
+`TEST_RESULTS.md` that shows it. A worker saying so is not evidence.
+
+**Unfinished work is kept.** Never delete a worktree or branch, reset, or discard uncommitted
+changes unless the user asks. Commit work in progress as `WIP <ID>: ...` on its task branch,
+never on the integration branch.
+
+**Failing workers** (user decision): on a usage limit, crash or stall, stop it and continue with a
+Claude worker in the same worktree, told what is committed and what is unfinished.
 
 ## Non-negotiable
 

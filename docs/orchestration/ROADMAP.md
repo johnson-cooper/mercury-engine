@@ -1,10 +1,10 @@
 # Mercury roadmap: general-purpose engine
 
-Specification: [`MERCURY_ENGINE_MASTER_PROMPT.md`](../MERCURY_ENGINE_MASTER_PROMPT.md).
-Baseline: release 0.1.0 (the milestones in [ROADMAP.md](ROADMAP.md)).
-Audits behind this plan: [architecture](research/mercury-audit-architecture.md),
-[PS2 and networking](research/mercury-audit-ps2.md). Task status is in
-[AGENT_COORDINATION.md](AGENT_COORDINATION.md).
+Specification: [`MERCURY_ENGINE_MASTER_PROMPT.md`](../../MERCURY_ENGINE_MASTER_PROMPT.md).
+Baseline: release 0.1.0 (the milestones in [../ROADMAP.md](../ROADMAP.md)).
+Audits behind this plan: [architecture](../research/mercury-audit-architecture.md),
+[PS2 and networking](../research/mercury-audit-ps2.md). Task status and acceptance criteria are in
+[TASKS.md](TASKS.md).
 
 Status words: planned, implemented, host-tested, emulator-tested, hardware-tested, blocked.
 
@@ -24,10 +24,40 @@ Status words: planned, implemented, host-tested, emulator-tested, hardware-teste
 - Raycasts scan the ray's whole bounding box; hitscan and AI sight need that fixed first.
 - Start skinning on the CPU: the VU1 data layout has almost no free space.
 
+## Specification to milestones
+
+"0.1.0" means the capability existed at the baseline; its tested state is in
+[../../DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md). "No task" means nothing is planned in
+detail yet. Nothing is hardware-tested.
+
+| Spec section | Tasks | State |
+|---|---|---|
+| 1 Audit and baseline | A-01, A-02, M-001 | Done (R-001) |
+| 2 Hardware contract: budgets, instrumentation | 0.1.0, M-002, H-001 | Emulator-tested; console numbers blocked (B-001) |
+| 3 Architecture and feature profiles | M-004, M-005, M-007 | Profiles emulator-tested for the modules that exist; stable IDs planned |
+| 4 Graphics and animation | 0.1.0; skeletal animation, materials: no task | 2D, static 3D emulator-tested; animation planned |
+| 5 World and asset pipeline | 0.1.0, M-007 | Scene-group streaming emulator-tested; world streaming: no task |
+| 6 Physics and collision | 0.1.0, M-010 | Basic collision host-tested; query API planned; rigid bodies: no task |
+| 7 Gameplay framework | 0.1.0, M-009, M-014 | Scripts, events, timers host and emulator-tested; actor, combat, quest, vehicle modules: no task |
+| 8 AI and navigation | no task | Planned (P2) |
+| 9 UI, audio, persistence, scripting | 0.1.0, M-011, M-014 | Existing audio never heard; UI and save schema planned; audio mixing: no task |
+| 10 Multiplayer | M-015, M-006, M-009, M-012, M-013 | Planned |
+| 11 Editor and developer experience | 0.1.0, M-004 | Feature window done; further tools: no task |
+| 12 Genre templates | no task | Matrix in [../GENRE_SUPPORT.md](../GENRE_SUPPORT.md) |
+| 13 Phases | below | P0 done except console measurements |
+| 14 Testing and documents | all | See below |
+
+The documents section 14 names, or their equivalents here: this file (roadmap),
+[ARCHITECTURE](../ARCHITECTURE.md) (engine architecture), `docs/NETWORK_PROTOCOL.md` (not yet
+written, M-015), [HARDWARE_VALIDATION](../HARDWARE_VALIDATION.md), [GENRE_SUPPORT](../GENRE_SUPPORT.md),
+[MEMORY_BUDGETS](../MEMORY_BUDGETS.md) with [BENCHMARKS](../BENCHMARKS.md) (performance budgets),
+[DECISIONS](DECISIONS.md), [CHANGELOG](../../CHANGELOG.md), [KNOWN_ISSUES](../../KNOWN_ISSUES.md).
+
 ## Task graph
 
 ```
 M-001 contracts, plan (Claude)
+ ├─ M-015 network protocol contract (Claude) ── M-006
  ├─ M-002 PS2 frame series + diagnostic ELF (Codex) ──┬─ M-006 packet codec + loopback (Codex)
  │                                                    └─ M-013 EE lwIP prototype (Codex) ── HW
  └─ M-003 regression fixtures, test split (Claude worker)
@@ -63,10 +93,10 @@ working.
 | C4 | Query API | M-010 |
 | C5 | Input action model | M-009 |
 | C6 | Save schema 2 | M-011 |
-| C8 | Wire conventions (`docs/NETWORK_PROTOCOL.md`) | M-006 |
+| C8 | Wire conventions (`docs/NETWORK_PROTOCOL.md`, task M-015) | M-006 |
 
 The feature manifest, frame series, diagnostic lines and source layout are settled in
-[INTERFACE_CONTRACTS.md](INTERFACE_CONTRACTS.md).
+[INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md).
 
 ## Gates that need a person
 
@@ -78,7 +108,7 @@ The feature manifest, frame series, diagnostic lines and source layout are settl
 ## Shared resources
 
 - **Emulator:** each worktree uses only its own private instance
-  ([EMULATOR_INSTANCES.md](EMULATOR_INSTANCES.md)). Timing-sensitive runs happen with no other
+  ([EMULATOR_INSTANCES.md](../EMULATOR_INSTANCES.md)). Timing-sensitive runs happen with no other
   build or emulator of ours running.
 - **PS2Build SDK:** no install or update without the owner's approval.
 - **Disk:** `C:` on the build machine has run out before. Builds set `TEMP` and `TMP` to a

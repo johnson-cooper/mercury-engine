@@ -9,5 +9,5 @@
   A worker's "done" is not evidence.
 - Delegates through Orca orchestration (`orca skills get orchestration`). One active Codex
   worker unless independent work with clear ownership justifies more.
-- Keeps `DEVELOPMENT_STATUS.md`, `CURRENT_TASK.md` and `docs/AGENT_COORDINATION.md` current,
-  so a new session can resume without conversation history.
+- Keeps `docs/orchestration/` current as AGENTS.md describes, and `DEVELOPMENT_STATUS.md` (what
+  has been tested), so a new session can resume without conversation history.

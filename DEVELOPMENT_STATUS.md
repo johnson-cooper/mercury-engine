@@ -42,16 +42,5 @@ real pad.** Emulator results are not hardware results.
 | Website (GitHub Pages) | 21 pages, links checked at build, measured at 320 to 768 px |
 | Physical hardware | Not tested |
 
-## Latest check (2026-12-14, phase P0 of the general-purpose engine)
-
-Branch `mercury/integration`. Windows, MSVC Release, PS2Build GCC, private PCSX2 instance,
-software GS, retail memory, NTSC.
-
-- `ctest` 21/21 with no warnings (per-area core tests, golden fixtures, headless, editor).
-- With the PS2 changes merged: VU1, EE-only, profile-off and lean builds without warnings; 32
-  emulator checks passed, including the new diagnostic program and DMA fault tests.
-- A format 3 project exported through PS2Build from the editor.
-- M-005 (feature builds): the combined suite passed on the merged runtime, including ten feature
-  builds. After the editor began writing the build file, `ctest` 21/21, the feature builds and
-  the six boot cases passed again, and two editor exports with features off booted.
-- Not run: any console, the benchmark gates since M-002, Linux and macOS since these changes.
+Dated test runs since 0.1.0 are in [docs/orchestration/TEST_RESULTS.md](docs/orchestration/TEST_RESULTS.md);
+current work is in [docs/orchestration/STATUS.md](docs/orchestration/STATUS.md).

@@ -17,7 +17,7 @@ The headers are normative; this file explains them.
 | `runtime/common/**`, `editor/**`, `tools/asset_cooker/**` | Claude |
 | `runtime/ps2/**` | Codex |
 
-A task may delegate part of this; `docs/AGENT_COORDINATION.md` lists each task's paths.
+A task may delegate part of this; `docs/orchestration/WORKERS.md` lists each task's paths.
 
 Hardware-oriented cooking (swizzling, palettes, VU batch layout) is Codex's to design; it
 lands in the cooker through a format change agreed here.

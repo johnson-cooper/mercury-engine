@@ -1,0 +1,70 @@
+# Decisions
+
+Why things are the way they are. The contracts themselves are in
+[INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md); 0.1.0 design choices are in the architecture
+documents. Add an entry when a choice would be hard to reconstruct or costly to reverse. Change a
+decision by adding a new entry that names the old one.
+
+## D-001 PS2Build is the only PS2 build system
+- From the specification. CMake is for desktop and host tools.
+- Alternative: hand-written Makefiles against the PS2SDK.
+- Trade-off: one build path to test; we depend on PS2Build releases, and SDK updates need approval.
+
+## D-002 Integration on `mercury/integration`; `main` only with approval (2026-12-14)
+- Rationale: the orchestration prompt; the released 0.1.0 stays as published.
+- Trade-off: CI and the website see nothing until the user authorizes a push.
+
+## D-003 Features are listed in the project file, format 3 (2026-12-14)
+- `2d, 3d, audio, music-stream, save, mmce`; only modules that exist. Older projects get all;
+  an unknown name is refused; the cooker refuses content that needs a disabled one.
+- Alternatives: infer from content (cannot express saving or MMCE, which content does not show);
+  settings per export (the desktop preview and the console could then differ).
+- Trade-off: older editors drop unknown keys silently, hence the format version raise.
+
+## D-004 Disabled features are compiled out, everything defaults to on (2026-12-14)
+- Defines gate the code; the generated `ps2.yaml` drops modules, libraries and IOP targets. A call
+  into a missing feature fails like a missing device.
+- Alternatives: hand-kept build files per profile; relying on the linker to drop unused code
+  (it kept modules and pools that were referenced but never used).
+- Trade-off: more conditional code to test. 2D is not gated: fades and overlays use the same quads.
+
+## D-005 One generator for the build file, in the cooker library (2026-12-14)
+- `tools/asset_cooker/staging.cpp`, used by the editor and by `p2cook ps2yaml`, which the emulator
+  tests call. Replaces the JavaScript helper M-005 first had.
+- Alternative: keep the test helper as a second reference implementation.
+- Trade-off: the emulator tests need a built `p2cook`; in return they build what users get.
+
+## D-006 Optional modules live in `runtime/<module>/` (2026-12-14)
+- Networking first (`runtime/net/`): staged only for projects that enable it, depending on the
+  core and never the reverse.
+- Alternative: in `runtime/common/src`, which every build compiles.
+
+## D-007 New per-project cooked data goes into one PAK 6 change (2026-12-14)
+- The PAK header has no spare field and every blob shares one version.
+- Alternative: a version raise per addition.
+- Trade-off: module mask, content hash and stable IDs wait for M-007 together.
+
+## D-008 Replace a failing Codex worker with a Claude worker (user, 2026-12-14)
+- On a usage limit, crash or stall: keep its worktree and commits, stop it, continue with Claude
+  (or, for a small remainder, the coordinator) instead of waiting.
+- Trade-off: the next review may not be by the opposite model; say so when it is not.
+
+## D-009 One implementation worker at a time for now (2026-12-14)
+- Because of B-002; the prompt allows two.
+
+## D-010 A private PCSX2 instance per worktree (0.1.0)
+- Other projects run PCSX2 on this machine. See [EMULATOR_INSTANCES.md](../EMULATOR_INSTANCES.md).
+
+## D-011 Orchestration memory in the repository (user, 2026-12-14)
+- `docs/orchestration/`, updated as work happens, checked by `tools/orchestration/check.mjs`.
+  The roadmap and task records moved here; old paths point to them. The public capability matrix
+  stays in `DEVELOPMENT_STATUS.md`; benchmarks and console results stay in their files.
+- Alternatives: copies beside the old files (two to keep true); relying on Orca state and chat
+  history (lost with a session, and Orca had already drifted: M-002 showed blocked).
+- Trade-off: a commit or two of bookkeeping per task.
+
+## Not yet decided
+
+C1 (PAK 6 layout), C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema),
+C8 (wire format); whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
+(the audit advises starting on the CPU). See [ROADMAP.md](ROADMAP.md).

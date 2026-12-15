@@ -1,0 +1,35 @@
+# Blockers
+
+Open problems that stop or limit work, with what has been tried. Product limitations that block
+nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
+
+## B-001 No console results
+- Blocks: H-001, every "hardware-tested" claim, console timing gates, completing M-013.
+- Tried: hardware package, checklist and `P2EDIAG` diagnostic program prepared (M-002).
+- Needs: the user, a PS2; for networking also an Ethernet adapter or a model with a port.
+
+## B-002 Little space on `C:` for two builds at once
+- Symptom (2026-12-14): `C:` fell to 0.2 GB free as the page file grew; a test run failed with
+  "Thread failed to start". About 5 GB free after the workers closed.
+- Cause: two workers building, plus one compiling about 30 files at once under WSL (probable, not
+  confirmed).
+- Tried: one worker at a time, `TEMP`/`TMP` on `E:`, worker briefs forbid WSL. No failure since.
+- Needs: more room on `C:` or the page file moved to `E:`.
+
+## B-003 Two 3D collision defects
+- At the foot of a slope too steep to stand on, the walker sinks into the floor (-0.12 units at
+  55 degrees, -0.05 at 60). Likely: `ground()` in `runtime/common/src/fps.c` takes the nearest hit,
+  rejects its normal and never looks past it.
+- A walker of radius 0.05 at speed 100 passes a 2 cm wall at 1/60 s from one side.
+- Tried: nothing yet; both are asserted as current behaviour in `tests/unit/core/test_collision.cpp`.
+- Plan: M-010.
+
+## B-004 Codex may not load the PCSX2 override in a new worktree
+- A new worktree is not trusted by Codex, so `.codex/config.toml` may be ignored and `pcsx2` would
+  reach the shared emulator port.
+- Workaround: reuse the trusted `codex-ps2-runtime` worktree; tell Codex to call no PCSX2 MCP tool.
+
+## B-005 WSL Ubuntu may still be damaged (unverified)
+- During 0.1.0 a full `C:` left the distro mounted read-only. M-003 later compiled under WSL with
+  its output on `E:`, which does not show the distro is sound.
+- Affects only local Linux builds; CI covers Linux once pushing is authorized.

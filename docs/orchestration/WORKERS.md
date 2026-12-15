@@ -1,0 +1,47 @@
+# Workers, branches and worktrees
+
+Update when a worker starts, stops or is merged, and when a branch or worktree appears. Nothing
+listed here is deleted or reset without the user asking, merged or not.
+
+Coordinator and integration authority: Claude. Orca run `run_851f81da7626`.
+**Running now: no worker.**
+
+## Worktrees (2026-12-14)
+
+| Path | Branch | Holds | State |
+|---|---|---|---|
+| `E:/orca/ps2game-engine` | `master` | Root checkout at the first specification | User's untracked files: both Mercury prompts, `orca_prompt.md`, `resume.txt`, `mercury-engine-icon.png`. Do not touch |
+| `E:/orca/workspaces/ps2game-engine/ps2game-engine` | `mercury/integration` | Coordinator's workspace | Active |
+| `E:/orca/workspaces/ps2game-engine/codex-ps2-runtime` | `mercury/ps2-features` | M-005 | Merged, clean. Untracked build outputs include the logs of R-005. Trusted by Codex: reuse it |
+| `E:/orca/workspaces/ps2game-engine/mercury-fixtures` | `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
+| `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
+
+Stashes are shared by all worktrees: none.
+
+## Branches without a worktree
+
+| Branch | Holds | Integration |
+|---|---|---|
+| `mercury/ps2-diag` | M-002, tip `16d7f18` | Merged `e9d46ac` |
+| `codex-ps2-runtime` | 0.1.0 tasks, tip `ded38e9` (T-013) | Merged |
+| `ps2game-engine` | Same commit as `origin/main`, `9fc306f`: the published 0.1.0 | Do not move without approval |
+
+## Assignments of this phase
+
+| Task | Agent | Orca task and dispatch | Branch and base | Result |
+|---|---|---|---|---|
+| A-01 | Claude worker (claude-sonnet-5-5, medium) | `task_1c287165a66a`, `ctx_dbb9f1f0d397` | read-only at `ef0d3f1` | Report; released |
+| A-02 | Codex worker (gpt-6.3-astra, high) | `task_0166a31459fb`, `ctx_38cb60c54ecf` | read-only at `ef0d3f1` | Report; released |
+| M-002 | Codex | `task_536ab30a1d2c`, `ctx_5260bb9b7761` | `mercury/ps2-diag`, from `df2b3c6` | Stopped by a provider safety check after committing its code; remainder committed by Claude; reviewed, merged `e9d46ac` |
+| M-003 | Claude worker | `task_86d9cf5983e6`, `ctx_fabea6a53f0a` | `johnson-cooper/mercury-fixtures`, from `f412369` | Reviewed, merged `5724ff7` |
+| M-005 | Codex (gpt-6.3-astra, high) | `task_7c690081e228`, `ctx_ccb4fd143b71` | `mercury/ps2-features`, from `703ad27` | Usage limit; stopped and released; remainder by Claude; reviewed, merged `8a7f3a1` |
+
+## Files each changed
+
+| Task | Commits | Paths |
+|---|---|---|
+| M-002 | `df2b3c6..16d7f18` | `runtime/ps2/` (`diag/`, `diag.yaml`, `ee/`, `iop/probe/`, `ps2.yaml`, `staged.yaml`), `tests/emulator/`, `tools/hardware/`, `docs/{AGENT_COORDINATION,BENCHMARKS,BUILD_SYSTEM,HARDWARE_VALIDATION,MEMORY_BUDGETS,TESTING}.md` |
+| M-003 | `f412369..8bb2760` | `tests/unit/`, `tests/fixtures/`, `CMakeLists.txt`, `.gitattributes` |
+| M-005 | `703ad27..cd40926` | `runtime/ps2/ee/`, `runtime/ps2/iop/`, `tests/emulator/`, `docs/{BUILD_SYSTEM,MEMORY_BUDGETS,TESTING}.md` |
+
+The full list of any of them: `git diff --name-only <commits>`.

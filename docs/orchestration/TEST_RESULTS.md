@@ -1,0 +1,62 @@
+# Test results
+
+Dated runs from the general-purpose phase. All on Windows 11: MSVC Release for the desktop,
+PS2Build GCC for the PS2, private PCSX2 instance, software GS, retail memory, NTSC. **Emulator
+results are not hardware results.** Console results go in
+[HARDWARE_TEST_RESULTS.md](../../HARDWARE_TEST_RESULTS.md) (none yet), benchmark figures in
+[BENCHMARK_RESULTS.md](../../BENCHMARK_RESULTS.md) (PCSX2 only). Newest last.
+
+### R-001 Baseline, 2026-12-14, code of `ef0d3f1`
+Desktop build without warnings; `ctest` 4/4; benchmark-checker tests 9/9; four PS2Build variants
+without warnings; 30 emulator checks passed.
+
+### R-002 M-002 merged, 2026-12-14, `e9d46ac`
+Combined suite: four PS2 builds without warnings, 32 emulator checks passed, including the
+diagnostic program and the DMA fault tests. The worker reported 11 PCSX2 benchmarks passing their
+gates on its own branch; the coordinator did not rerun them on the merged tree.
+
+### R-003 M-003 merged, 2026-12-14, `5724ff7`
+`ctest` 21/21, no warnings. Worker-reported and not rerun: GCC 15.2 with AddressSanitizer and
+UBSan under WSL passed (`tasks/M-003-report.md`).
+
+### R-004 M-004, 2026-12-14, `5622af2`
+`ctest` 21/21, no warnings. A format 3 platformer project exported from the editor through
+PS2Build. The Project features window checked by screenshot. The emulator suite was not rerun
+(cooked data unchanged).
+
+### R-005 M-005 combined suite, 2026-12-14, runtime of `8a7f3a1`
+Run by the Codex worker on its branch before the merge, with the same runtime sources; logs read by
+Claude. Every step passed, including ten feature builds. The one `FAIL` line in `diag.log` is the
+case that feeds the diagnostic damaged data and expects failure. Logs (untracked, UTF-16, on this
+machine only):
+`E:/orca/workspaces/ps2game-engine/codex-ps2-runtime/runtime/ps2/build/m005suite/logs`.
+
+### R-006 M-005 editor side, 2026-12-14, `be73a37`
+`ctest` 21/21, no warnings; `features.mjs` passed; `boot.mjs` 6/6 cases; a platformer exported
+from the editor built without warnings and reached frame 120 with 3D off, and again with saves and
+MMCE also off (no card or MMCE modules generated). Turning audio off on that project was refused,
+naming the coin that uses a sound. **Not rerun:** the rest of the combined suite, although
+`boot.mjs`, `features.mjs` and `suite.ps1` changed.
+
+### R-007 Default build before and after M-005, 2026-12-14
+`runtime/` of `703ad27` and of `db858ac` (same code as `be73a37`), each with the unchanged
+`staged.yaml` and default scripts, built with `ps2build build --toolchain gcc`, no warnings,
+measured with the toolchain's `size`.
+
+| | Before | After |
+|---|---:|---:|
+| ELF file | 1,896,248 | 1,893,900 |
+| text | 294,024 | 293,712 |
+| data | 268,316 | 268,316 |
+| bss | 10,394,340 | 10,394,340 |
+
+Not byte-identical: 312 bytes less code, the same data and BSS.
+
+### R-008 Records and packaging, 2026-12-14, `d167e12`
+Desktop build without warnings, `ctest` 21/21, and `cmake --install` of the editor component
+leaves `docs/orchestration/` and the moved roadmap out of the package.
+
+## Not tested
+
+Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
+(nothing pushed, so CI has not run). The full emulator suite since `be73a37`.

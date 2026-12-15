@@ -1,0 +1,29 @@
+# Status
+
+As of 2026-12-14. Synced with code at: `d167e12`
+
+| | |
+|---|---|
+| Phase | P0 of the general-purpose engine ([roadmap](ROADMAP.md)) |
+| Active milestone | None in progress. P0 is done except console measurements; next is M-015, the first P1 task |
+| Branch | `mercury/integration` |
+| Workers running | None |
+| Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
+| Hardware | Nothing has run on a console |
+
+## Done this phase
+
+| Task | What | Proof |
+|---|---|---|
+| M-001 | Specification adopted, audits, roadmap, contracts | R-001 |
+| M-002 | Frame series over every present, IOP memory probe, PS2 diagnostic program | R-002 |
+| M-003 | Tests split by area, golden fixtures, replay, round trip, collision | R-003 |
+| M-004 | Feature list in the project (format 3), three save fixes | R-004 |
+| M-005 | PS2 builds and exports leave disabled features out | R-005, R-006, R-007 |
+
+## Since the last release, in short
+
+Projects list their features and console builds follow that list. A telemetry series covers every
+frame, a diagnostic program is in the hardware package, and two safety and three save defects are
+fixed. See [CHANGELOG.md](../../CHANGELOG.md). What each engine area has been tested on is in
+[DEVELOPMENT_STATUS.md](../../DEVELOPMENT_STATUS.md).
