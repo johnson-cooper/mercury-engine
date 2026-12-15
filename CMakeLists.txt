@@ -126,6 +126,16 @@ add_executable(p2e_net_tests
 target_include_directories(p2e_net_tests PRIVATE runtime/net/include)
 add_test(NAME net COMMAND p2e_net_tests)
 
+add_library(p2e_udp_host STATIC runtime/net/host/udp.c)
+target_include_directories(p2e_udp_host PUBLIC runtime/net/include)
+if(WIN32)
+  target_link_libraries(p2e_udp_host PRIVATE ws2_32)
+endif()
+find_package(Threads REQUIRED)
+add_executable(p2e_udp_tests tests/unit/net/test_udp.cpp)
+target_link_libraries(p2e_udp_tests PRIVATE p2e_udp_host Threads::Threads)
+add_test(NAME udp COMMAND p2e_udp_tests)
+
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
 endif()
