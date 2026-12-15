@@ -31,6 +31,29 @@ the MMCE there, to the virtual card it currently presents. Back that card up fir
 Date, operator, console model (SCPH number), region, display and cable, launcher
 and version, device and path used, build identifier and hashes from `BUILD.txt`.
 
+## Diagnostic first (P2EDIAG)
+
+- [ ] Compare SHA-256 for both files with BUILD.txt (PowerShell
+      `Get-FileHash .\copy-to-device\P2EDIAG\*`). Copy the whole folder to
+      a writable USB stick. Keep 4 KiB free. Archive any previous P2EDIAG.TXT.
+- [ ] Connect a controller to port 1. Set a comfortable volume. Cold boot
+      `mass:/P2EDIAG/diag.elf` (or use host: with both files together).
+      This program refuses card, MMCE and disc launch paths.
+- [ ] Read the step labels. At each prompt release all buttons, then press
+      CROSS for yes, CIRCLE for no, SQUARE if unsure. Eight seconds without
+      an answer records UNKNOWN. Check the text, listen for music, then
+      look for the platformer picture shown for three seconds.
+- [ ] At the card prompt only, press TRIANGLE to query a formatted test card
+      in slot 1, or SQUARE to skip. No card files are written. With no fresh
+      TRIANGLE press the card drivers stay unloaded.
+- [ ] Wait for the report status before resetting. Photograph the summary,
+      or the last visible step if stuck. Keep P2EDIAG.TXT beside this
+      checklist and BUILD.txt on the host before repeating. PASS on the
+      summary means zero failures. Review skipped and unknown steps separately.
+      Report write failure is shown on screen and may leave a partial file.
+- [ ] Repeat per console, region, cable and USB device. Record unexpected
+      silence, noise, unstable video, delays and every failed step.
+
 ## Checks
 
 Boot, once per device and per console (Fat and Slim)
@@ -119,11 +142,12 @@ Use a memory card you can afford to lose: the save code has never touched a real
 
 ## Memory and performance
 
-- [ ] With writable media and at least 72 KiB free, hold SELECT+START for
+- [ ] With writable media and at least 128 KiB free, hold SELECT+START for
       three seconds. Check that PERF SAVED appears once and clears.
 - [ ] Release and press again. Check that the game resumes and the new
       P2EPERF.TXT beside GAME.PAK contains the build ID, ready and memory
-      lines, then up to 120 recent performance windows in order.
+      lines, up to 120 perf and 120 present windows in order, then present-total.
+      Check report_us after a second capture at least two seconds later.
 - [ ] On a read-only device, check for PERF FAILED and continued play.
 
 ## Benchmarks (`P2EBENCH`)
@@ -139,6 +163,7 @@ editor (PS2 Budget, Profiler, Open report) or read the `P2E perf` lines.
 - [ ] 06_sprites
 - [ ] 07_textures_ct32 and 08_textures_indexed: both show the same picture.
 - [ ] 09_entities
+- [ ] 10_field and 11_field_lod
 
 Compare with `docs/BENCHMARKS.md`, whose numbers are from PCSX2.
 

@@ -132,6 +132,25 @@ if (!options.project) {
     pack(`P2EBENCH/${file.replace('.p2scene', '')}`, bench, `scenes/${file}`);
 }
 
+// Build the independent target from its own manifest, even for --project.
+// Only the default platformer goes with it. No user code runs in diagnostics.
+const diag = path.join(work, 'runtime/ps2');
+for (const dir of ['common/include', 'common/src', 'ps2/diag', 'ps2/ee', 'ps2/iop', 'ps2/diag.yaml'])
+  fs.cpSync(path.join(runtime, dir), path.join(work, 'runtime', dir), {recursive: true});
+fs.writeFileSync(path.join(diag, 'ee/build_id.h'), `#define P2E_BUILD_ID "${id}"\n`);
+const log = run('ps2build', ['build', '-c', 'diag.yaml', '--toolchain', 'gcc'], diag);
+fs.writeFileSync(path.join(out, 'build-diag.log'), log);
+if (/\bwarning:/i.test(log)) throw new Error('Diagnostic build has warnings, see build-diag.log');
+run('ps2build', ['validate', 'build/compile_commands.json'], diag);
+const target = path.join(out, 'copy-to-device/P2EDIAG');
+fs.mkdirSync(target);
+const project = path.join(work, 'diag-platformer');
+run(cook, ['new', project, 'Diagnostic', 'platformer']);
+run(cook, ['cook', path.join(project, 'project.p2proj'), path.join(target, 'GAME.PAK')]);
+fs.copyFileSync(path.join(diag, 'build/bin/diag.elf'), path.join(target, 'diag.elf'));
+fs.copyFileSync(path.join(diag, 'build/diag.map'), path.join(out, 'diag.map'));
+for (const name of ['diag.elf', 'GAME.PAK']) files.push(['P2EDIAG/' + name, path.join(target, name)]);
+
 // The ELF embeds PS2SDK modules and mmceman, so the package carries their texts.
 const onPath = (process.env.PATH ?? '').split(path.delimiter)
   .find(folder => folder && ['ps2build.exe', 'ps2build'].some(f => fs.existsSync(path.join(folder, f))));
@@ -145,6 +164,9 @@ fs.copyFileSync(path.join(root, 'tools/hardware/CHECKLIST.md'), path.join(out, '
 
 const modules = fs.readdirSync(path.join([...builds.values()][0], 'build/generated'))
   .filter(f => f.endsWith('_irx.c')).map(f => f.slice(0, -'_irx.c'.length));
+const diagModules = fs.readdirSync(path.join(diag, 'build/generated'))
+  .filter(f => f.endsWith('_irx.c')).map(f => f.slice(0, -'_irx.c'.length));
+if (diagModules.some(name => !modules.includes(name))) throw new Error('Diagnostic added a game-external IRX');
 fs.writeFileSync(path.join(out, 'BUILD.txt'), [
   `Build identifier: ${id} (shown in the log and on the error screen)`,
   `Source commit:    ${commit}${dirty ? ' plus uncommitted changes' : ''}`,
@@ -154,13 +176,15 @@ fs.writeFileSync(path.join(out, 'BUILD.txt'), [
   '',
   ...files.map(([name, file]) => `SHA-256 ${sha256(file)}  ${name} (${fs.statSync(file).size} bytes)`),
   `Embedded IOP modules: ${modules.join(', ')}`,
+  `Diagnostic IOP modules: ${diagModules.join(', ')} (GCC, P2E_PROFILE=0)`,
   '',
 ].join('\n'));
 fs.rmSync(work, {recursive: true, force: true});
 
 const bytes = files.reduce((sum, [, file]) => sum + fs.statSync(file).size, 0);
 console.log(`Hardware test package: ${out}
-  Copy the folders in ${path.join(out, 'copy-to-device')}
+  For diagnostics copy P2EDIAG to USB and start mass:/P2EDIAG/diag.elf.
+  Copy the game folders in ${path.join(out, 'copy-to-device')}
     to the root of a FAT32 or exFAT USB stick, then start mass:/P2E/game.elf
     or to memory card slot 1, then start mc0:/P2E/game.elf
     or to the SD card of an MMCE device, then start mmce0:/P2E/game.elf (slot 1)

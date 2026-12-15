@@ -222,6 +222,7 @@ GCC, refuses a build with warnings, cooks the platformer and writes
 
 | File | Content |
 |---|---|
+| `copy-to-device/P2EDIAG/` | Standalone `diag.elf`, resident music platformer PAK. Keep `diag.map` on the host. |
 | `copy-to-device/P2E/` | `game.elf` and `GAME.PAK`: **copy this folder** to the device |
 | `copy-to-device/P2ESTREAM/` | The platformer with 40 s of streamed music and its level change |
 | `disc/` | `P2E.iso` and `P2ESTREAM.iso` |
@@ -233,6 +234,20 @@ USB: copy `P2E` to the root of a FAT32 or exFAT stick and start
 `mass:/P2E/game.elf` from a homebrew launcher. Memory card: copy `P2E` to the
 root of the card and start `mc0:/P2E/game.elf` (or `mc1:`). ps2link: serve the
 two files and start `host:game.elf`. The launcher is not part of this repository.
+
+### Diagnostic run
+
+Follow [the checklist](../tools/hardware/CHECKLIST.md) from USB or host.
+P2EDIAG.TXT is replaced automatically beside the ELF. The 3 KiB buffer
+contains the same P2E diag lines as stdout. Failed prerequisites skip dependent
+steps. Numeric reasons are 1 (dependency), 2 (no card consent), 3 (no resident
+music), 4 (unsupported path). Code 0 also applies to human judgments, timeouts
+and helpers returning a string or false. The timing check expects a mean field
+within 1 ms of 16683 us NTSC or 20000 us PAL over 60 intervals. It measures the
+debug console before the game renderer starts. The render step presents one
+still game frame, then returns to the debug console. It cannot establish
+sustained performance. Individual blocking SDK calls may still hang.
+Physical testing is pending.
 
 ### Start-up by boot device
 
@@ -363,11 +378,13 @@ without memory reporting omits the memory line.
 Press SELECT+START on port 1 to replace `P2EPERF.TXT` beside `GAME.PAK`.
 The synchronous save can pause play. The result appears for 120 presents.
 Only a fresh press writes again. The file retains up to 120 complete
-60-frame windows in chronological order. Media must be writable. A failed
+60-frame windows per series in chronological order. See
+[the inclusive series](BENCHMARKS.md#inclusive-presentation-telemetry)
+for waits, storage stalls and lifetime totals. Media must be writable. A failed
 write can leave a partial file.
 
 Frame time runs from present to present, including logging. The first
-present sets the baseline. Save frames are excluded and the simulation
+present sets the baseline. In perf v1 save frames are excluded and the simulation
 clock skips the write. Work includes VIF/VU and GS waits and excludes
 only the vertical sync wait. Percentiles use nearest rank on 60 sorted
 samples, so p99 equals the maximum. The scene is the last one in the
@@ -376,7 +393,8 @@ GIF quadwords follow the existing draw counter (PATH3 packets, DIRECT
 payload and XGKICK vertex data, excluding XGKICK tags). If 16-bit VU
 counters may have wrapped, the window omits tris, clipped and gif_qw.
 When the audio service is present and idle the EE requests free IOP
-memory asynchronously once per window. No reply means no measurement.
+memory asynchronously every 30 frames. A separate IOP probe supplies the
+memory line even in silent scenes. No reply means no measurement.
 Playback commands alone cannot establish the number of active voices.
 
 The emulator test wraps the pad calls and times frames 61 through 360
