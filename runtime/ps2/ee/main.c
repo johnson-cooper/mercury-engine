@@ -149,8 +149,13 @@ int main(int argc, char **argv)
         renderer_warning(WARNING_SILENT);
     }
 #endif
+#if P2E_FEATURE_SAVE
     crash.subsystem = CR_CARD;
     const P2eStorage *storage = card_init(pak.header);
+#else
+    // Keep the shared request/event path, including P2E_SAVE_NO_DEVICE.
+    const P2eStorage *storage = NULL;
+#endif
     crash.subsystem = CR_AUDIO;
     audio_scene(&world);
     size_t bytes = loader_bytes();
