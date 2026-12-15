@@ -148,15 +148,16 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-007
 - Acceptance: grid-walking ray, sweeps and layers with fixtures and measured cost; B-003 fixed.
 - Candidate: `fed192d`, worker checks R-037 and private PCSX2 walkthrough R-040.
-  Independent review and integration pending.
+  R-041 found regressions. Follow-up revision and integration pending.
 
 ### M-023 Independent review of M-010
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: separate Codex reviewer. Brief: `tasks/M-023-brief.md`.
 - Depends on: M-007
 - Acceptance: review exact collision candidate for C4 correctness, preservation, bounded
   work, and coverage of B-003. Report findings and checks.
+- Evidence: report `a01d33f`, R-041.
 
 ### M-011 Save schema 2
 - Status: in-progress

@@ -359,3 +359,13 @@ telemetry and command outputs are in `build/m010-integration/`.
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
 (nothing pushed, so CI has not run). The full emulator suite since `be73a37`.
+
+### R-041 M-023 independent collision review, 2026-12-15
+
+The separate GPT-6.2 Sol reviewer pinned M-010 at `fed192d` and committed the
+[full findings and commands](tasks/M-023-progress.md) at `a01d33f`. Release collision,
+first-person, replay and platformer checks passed. Independent strict GCC source probes
+reproduced both original B-003 fixes and identified seven follow-up findings covering
+translated wall entry, capped falls, finite triangle features, segment endpoints,
+separating overlap, numeric bounds and legacy ray ties. Diagonal candidate counts matched
+R-037. The initial candidate is held for revision and independent verification.

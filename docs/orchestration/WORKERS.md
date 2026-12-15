@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-009 actor inputs and M-023 collision review.
+**Running now:** M-009 actor inputs and M-011 save migration. M-010 revision is queued.
 
 ## Worktrees (2026-12-14)
 
@@ -20,8 +20,9 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Merged as `bd8ae5d`; integration passed R-038, R-039 |
 | `E:/orca/workspaces/ps2game-engine/mercury-world-review` | `johnson-cooper/mercury-world-review` | M-022 | Review report `d50ba73` integrated as `17e3702` |
 | `E:/orca/workspaces/ps2game-engine/mercury-actors` | `johnson-cooper/mercury-actors` | M-009 | Active, no emulator assigned |
-| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Candidate `fed192d`, review pending |
-| `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Active, read-only for source |
+| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Candidate `fed192d` held for fixes per R-041 |
+| `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Report `a01d33f` recorded |
+| `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
 | `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
@@ -71,6 +72,8 @@ M-023 (GPT-6.2 Sol, high), task `task_fccda5841ac8`, dispatch `ctx_ee8a61cf2343`
 started at `d0f805f` and reviews M-010 `fed192d`.
 M-009 (GPT-6.3 Astra, high), task `task_b62c8a85a5ac`, dispatch `ctx_ae57da055156`,
 started at `257ff02`.
+M-011 (GPT-6.3 Astra, high), task `task_51b91a9447e5`, dispatch `ctx_ef3871c17944`,
+started at `352d0e7`.
 
 | Task | Commits | Paths |
 |---|---|---|

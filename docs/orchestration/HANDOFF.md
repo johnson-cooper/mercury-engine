@@ -43,11 +43,14 @@ M-008 merged as `bd8ae5d` and is done. Candidate private PCSX2 render and platfo
 checks passed R-038 and the integrated editor and all 24 host tests passed R-039.
 
 Dispatch `ctx_e4b2f7d7a25e` reported [M-010](tasks/M-010-brief.md) candidate `fed192d`
-with focused host test evidence R-037. [M-023](tasks/M-023-brief.md) is reviewing it
-as dispatch `ctx_ee8a61cf2343` while M-008 integration runs.
+with focused host evidence R-037. M-023 is done. Its [report](tasks/M-023-progress.md)
+at `a01d33f` gives seven findings and exact reproductions (R-041). Hold `fed192d`.
+Send the committed M-010 follow-up brief to the original GPT-6.3 Astra high worker.
 [M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
 It uses the 2D controller while the separate FPS collision review is open.
-Dispatch [M-011](tasks/M-011-brief.md) from the introducing commit using C6.
+[M-011](tasks/M-011-brief.md) is active as dispatch `ctx_ef3871c17944` at `352d0e7`
+on GPT-6.3 Astra high. Review the worker's migration and fault tests, then use
+the private PCSX2 for the memory card acceptance cases.
 
 The M-010 baseline and candidate walkthroughs both passed in 1,711 updates (R-040).
 Both earlier Codex dispatches resumed with their original model and effort.
@@ -99,7 +102,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
 Both earlier same-model retries, M-020 and M-008 are complete. M-009 is implementing
-its two-actor slice. M-010 awaits independent review and integration testing.
+its two-actor slice. M-010 awaits a revised candidate and integration testing.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

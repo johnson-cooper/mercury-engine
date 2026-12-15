@@ -21,3 +21,15 @@ runtime observations and any intentionally changed expectations. Use no dynamic 
 allocation. Build and run focused host regression tests. The coordinator owns the PS2Build
 and private PCSX2 validation. Commit the work and M-010-progress.md, report via Orca
 worker_done, and preserve the branch and worktree.
+
+## Independent review follow-up
+
+Correct all seven findings in M-023-progress.md, report the disposition of each, and
+add focused regressions for the exact reproductions. Keep the new query tie rule and
+preserve the legacy ray's observable equal-distance normal reduction. Define a coherent,
+tested numeric envelope for the new API or use stable arithmetic for the reported scale
+cases. Document that choice in query.h. Stay within the current ownership and avoid changing
+PAK validation or legacy input ranges. Ensure both types of downward support, stepless
+moving-box grounding and body-checked upward correction work. Re-run the original wall,
+ramp, platformer and replay regressions and report ray visit counts. The coordinator will
+re-run the PS2Build and emulator acceptance gate.
