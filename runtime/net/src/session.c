@@ -98,17 +98,14 @@ P2eNetAction p2e_net_client_receive(P2eNetClient *client, uint64_t now_ms,
 
     if ((client->phase == P2E_NET_WAIT_ACK || client->phase == P2E_NET_ESTABLISHED) &&
         packet.kind == P2E_NET_ACK_ONLY && packet.session == client->session) {
-        /* Only READY uses this counter. Successful sends form [0, next_sequence),
-         * at most MAX_TRIES entries. Check receipt before mutating the window. */
-        uint32_t sequence;
-        for (sequence = 0; sequence < client->next_sequence; ++sequence) {
-            if (!p2e_net_acked(&packet.ack, sequence)) continue;
-            if (p2e_net_record(&client->received, packet.sequence) != P2E_NET_ACCEPTED)
-                return P2E_NET_IGNORED;
-            client->phase = P2E_NET_ESTABLISHED;
-            client->phase_ms = now_ms;
-            return P2E_NET_CONSUMED;
-        }
+        /* At most five successful READY sends, numbered [0, next_sequence).
+         * The head itself must name one of them, regardless of history. */
+        if (packet.ack.newest >= client->next_sequence) return P2E_NET_IGNORED;
+        if (p2e_net_record(&client->received, packet.sequence) != P2E_NET_ACCEPTED)
+            return P2E_NET_IGNORED;
+        client->phase = P2E_NET_ESTABLISHED;
+        client->phase_ms = now_ms;
+        return P2E_NET_CONSUMED;
     }
     return P2E_NET_IGNORED;
 }
@@ -209,6 +206,15 @@ static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
     return emit(&reply, peer, send, context);
 }
 
+static int server_sent(const P2eNetSlot *slot, uint32_t head)
+{
+    uint32_t newest = slot->next_sequence - 1u;
+    /* Before wrap, the prefix check also rejects every receipt when no ACK
+     * has left. Across wrap, allow delayed receipts in the unambiguous past. */
+    if (!slot->sequence_wrapped && head >= slot->next_sequence) return 0;
+    return newest - head < UINT32_C(0x80000000);
+}
+
 P2eNetAction p2e_net_server_receive(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
                                     const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                     P2eNetSend send, void *context)
@@ -226,6 +232,7 @@ P2eNetAction p2e_net_server_receive(P2eNetServer *server, uint64_t now_ms, uint3
         if (slot->session != packet.session || !same_peer(&slot->peer, peer) || !live(slot, now_ms))
             continue;
         if (!slot->established && packet.kind != P2E_NET_READY) return P2E_NET_IGNORED;
+        if (packet.ack.valid && !server_sent(slot, packet.ack.newest)) return P2E_NET_IGNORED;
         if (p2e_net_record(&slot->received, packet.sequence) != P2E_NET_ACCEPTED)
             return P2E_NET_IGNORED;
         slot->last_ms = now_ms;
@@ -236,7 +243,10 @@ P2eNetAction p2e_net_server_receive(P2eNetServer *server, uint64_t now_ms, uint3
         reply.sequence = slot->next_sequence;
         reply.ack = slot->received;
         result = emit(&reply, peer, send, context);
-        if (result == P2E_NET_SENT) ++slot->next_sequence;
+        if (result == P2E_NET_SENT) {
+            ++slot->next_sequence;
+            if (!slot->next_sequence) slot->sequence_wrapped = 1;
+        }
         return result;
     }
     return P2E_NET_IGNORED;

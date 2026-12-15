@@ -65,7 +65,7 @@ typedef struct P2eNetSlot {
     uint32_t session, server_tick, next_sequence; /* session zero means free */
     P2eNetWindow received;
     P2eUdpEndpoint peer;
-    uint8_t established;
+    uint8_t established, sequence_wrapped; /* has sent UINT32_MAX at least once */
 } P2eNetSlot;
 
 typedef struct P2eNetServer {

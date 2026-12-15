@@ -248,9 +248,93 @@ static void test_validation(void)
     p.ack.newest = 32;
     p.ack.history = 0;
     drop_client(&client, 755, host, encode(p));
-    p.ack.history = UINT32_C(1) << 31; /* receipt of sent READY zero */
-    consume(&client, 756, encode(p));
+    p.ack.history = UINT32_C(1) << 31; /* READY zero cannot legitimize head 32 */
+    drop_client(&client, 756, host, encode(p));
+    consume(&client, 757, ack);
     CHECK(client.phase == P2E_NET_ESTABLISHED);
+    ++p.sequence;
+    drop_client(&client, 758, host, encode(p));
+}
+
+static void test_reordered_receipts(void)
+{
+    P2eNetClient client;
+    P2eNetServer server;
+    Datagram ready0, ready1, ack0, ack1;
+    P2eNetPacket p;
+    CHECK(p2e_net_server_init(&server, 1, CONTENT, 30, 15));
+    CHECK(p2e_net_client_start(&client, &host, NONCE, CONTENT, 0));
+    consume(&client, 0, reply(&server, 0, player, poll_client(&client, 0)));
+    ready0 = poll_client(&client, 0);
+    ready1 = poll_client(&client, 250);
+    ack0 = reply(&server, 251, player, ready1);
+    ack1 = reply(&server, 252, player, ready0);
+    p = decode(ack1);
+    CHECK(p.ack.newest == 1 && p.ack.history == 1);
+    /* A third READY leaves before either reply arrives. Both ACK heads are
+     * genuine even though neither describes the most recent send. */
+    CHECK(decode(poll_client(&client, 750)).sequence == 2);
+    consume(&client, 751, ack1);
+    CHECK(client.phase == P2E_NET_ESTABLISHED);
+    consume(&client, 752, ack0);
+    CHECK(client.received.newest == 1 && client.received.history == 1);
+    drop_client(&client, 753, host, ack1);
+}
+
+static void test_server_receipts(void)
+{
+    P2eNetServer server;
+    P2eNetPacket hello = {.kind = P2E_NET_HELLO, .nonce = NONCE};
+    P2eNetPacket p = {.kind = P2E_NET_READY, .ack = {.valid = 1}};
+    Link link = {.destination = player, .blocked = 1};
+    Datagram d;
+    CHECK(p2e_net_server_init(&server, 1, 0, 30, 15));
+    p.session = decode(reply(&server, 0, player, encode(hello))).session;
+    drop_server(&server, 1, player, encode(p)); /* WELCOME was unsequenced */
+    p.ack.valid = 0;
+    d = encode(p);
+    CHECK(p2e_net_server_receive(&server, 2, 0, &player, d.bytes, d.length,
+                                 enqueue, &link) == P2E_NET_SEND_FAILED);
+    p.sequence = 1;
+    p.ack.valid = 1;
+    p.kind = P2E_NET_ACK_ONLY;
+    drop_server(&server, 3, player, encode(p)); /* ACK zero failed to leave */
+    p.kind = P2E_NET_READY;
+    drop_server(&server, 4, player, encode(p));
+    p.ack.valid = 0;
+    CHECK(decode(reply(&server, 5, player, encode(p))).sequence == 0);
+    p.sequence = 2;
+    p.ack = (P2eNetWindow){.valid = 1, .newest = 1, .history = 1};
+    drop_server(&server, 6, player, encode(p));
+    p.kind = P2E_NET_ACK_ONLY;
+    drop_server(&server, 7, player, encode(p));
+    p.ack.newest = UINT32_MAX; /* would look one behind zero before first wrap */
+    drop_server(&server, 8, player, encode(p));
+
+    /* Seed the counter just before wrap instead of sending 2^32 packets. */
+    server.slots[0].next_sequence = UINT32_MAX;
+    drop_server(&server, 9, player, encode(p));
+    p.kind = P2E_NET_READY;
+    p.ack.newest = UINT32_MAX - 1u;
+    CHECK(decode(reply(&server, 10, player, encode(p))).sequence == UINT32_MAX);
+    ++p.sequence;
+    p.ack.newest = 0;
+    drop_server(&server, 11, player, encode(p));
+    p.ack.newest = UINT32_MAX;
+    CHECK(decode(reply(&server, 12, player, encode(p))).sequence == 0);
+    ++p.sequence;
+    p.kind = P2E_NET_ACK_ONLY;
+    p.ack.newest = 1;
+    drop_server(&server, 13, player, encode(p));
+    p.ack.newest = UINT32_C(0x80000000);
+    drop_server(&server, 14, player, encode(p));
+    p.ack.newest = UINT32_MAX; /* delayed across wrap */
+    link.blocked = 0;
+    link.calls = 0;
+    d = encode(p);
+    CHECK(p2e_net_server_receive(&server, 15, 0, &player, d.bytes, d.length,
+                                 enqueue, &link) == P2E_NET_CONSUMED);
+    CHECK(!link.calls && server.slots[0].last_ms == 15);
 }
 
 static void test_windows(void)
@@ -421,6 +505,8 @@ int main(void)
 {
     test_loss();
     test_validation();
+    test_reordered_receipts();
+    test_server_receipts();
     test_windows();
     test_pool();
     test_reject();

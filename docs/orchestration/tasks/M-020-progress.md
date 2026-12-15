@@ -95,3 +95,59 @@ passed and `git status -sb` showed a clean task branch. The worker snapshot's
 `node tools/orchestration/check.mjs` exited 1 for the base WORKERS.md entries
 and STATUS.md still pointing to `027500b`. The coordinator owns both records.
 Ready for independent review and integration checks. No uncommitted work.
+
+## M-021 follow-up
+
+Resumed from clean `1f0b84c` for the P2 finding in review `e55b71e`.
+The new directed assertions failed on the original client, then on the
+original server after the client fix. A history bit for READY 0 no longer
+allows a receipt headed by 32 when only READY 0 and 1 went out. The client
+checks the head directly against its successful contiguous sends. Both
+ACK_ONLY and READY with ACK_VALID now require a head the server could have
+sent before any receive window or deadline change. READY without ACK_VALID
+still works, including after a failed initial ACK send.
+
+A per-slot flag distinguishes the first sequence cycle from later cycles.
+Before wrap the head must be below the next sequence. Modular age from
+the latest successful send must also be less than half the sequence space.
+This admits delayed pre-wrap receipts after wrap while excluding future
+and ambiguous heads. The test seeds the server counter near wrap and then
+exercises actual sends across the boundary. Another test reverses READY
+and ACK delivery and accepts both receipts after a third READY. Drop
+helpers compare the whole state and check for unwanted server replies.
+
+Reran from this worktree root using the existing MSVC AddressSanitizer
+configuration and the same strict GCC options.
+
+```powershell
+$env:TEMP = $env:TMP = "$PWD\build\tmp"
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Iruntime/net/include runtime/net/src/codec.c runtime/net/src/window.c runtime/net/src/loopback.c tests/unit/net/test_net.c -o build/net.exe
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+./build/net.exe
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Iruntime/net/include runtime/net/src/codec.c runtime/net/src/window.c runtime/net/src/loopback.c runtime/net/src/session.c tests/unit/net/test_session.c -o build/session.exe
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+./build/session.exe
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+gcc -std=c99 -O2 -Wall -Wextra -Werror -Wpedantic -Wconversion -Wshadow -Wstrict-prototypes -Iruntime/net/include -c runtime/net/src/session.c -o build/session.o
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+size build/session.o
+nm -u build/session.o
+$env:TEMP = $env:TMP = "$PWD\build\tmp"
+& 'C:/Program Files/CMake/bin/cmake.exe' --build build --config RelWithDebInfo --target p2e_net_tests p2e_session_tests --parallel 1
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+$env:PATH = "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64;$env:PATH"
+& 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C RelWithDebInfo -R '^(net|session)$' -V --output-on-failure
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+dumpbin /dependents build/RelWithDebInfo/p2e_session_tests.exe | Select-String 'asan|WS2_'
+```
+
+GCC 15.3.0 passed both suites, including the same 15752 accepted and
+84248 rejected codec fixtures. The session object remains 2916 bytes text
+and zero data or BSS. It imports only decode, encode and record. Client,
+slot and server sizes remain 72, 48 and 784 bytes respectively. MSVC
+RelWithDebInfo CTest passed 2/2 with no sanitizer findings and dumpbin
+confirmed the ASan runtime import. No socket, full build, PCSX2 or console
+run. The startup records check still flags coordinator-owned WORKERS.md
+and STATUS.md in this snapshot. No uncommitted work after this step.
+Next the coordinator can review and integrate the corrected candidate.
