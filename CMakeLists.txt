@@ -117,14 +117,18 @@ target_link_libraries(p2e_headless_tests PRIVATE p2e_runtime)
 target_compile_definitions(p2e_headless_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 add_test(NAME headless COMMAND p2e_headless_tests)
 
-# Only this host test compiles the optional network module.
-add_executable(p2e_net_tests
+# Only these host tests compile the optional network protocol.
+set(net_test_sources
   runtime/net/src/codec.c
   runtime/net/src/window.c
-  runtime/net/src/loopback.c
-  tests/unit/net/test_net.c)
+  runtime/net/src/loopback.c)
+add_executable(p2e_net_tests ${net_test_sources} tests/unit/net/test_net.c)
 target_include_directories(p2e_net_tests PRIVATE runtime/net/include)
 add_test(NAME net COMMAND p2e_net_tests)
+
+add_executable(p2e_session_tests ${net_test_sources} runtime/net/src/session.c tests/unit/net/test_session.c)
+target_include_directories(p2e_session_tests PRIVATE runtime/net/include)
+add_test(NAME session COMMAND p2e_session_tests)
 
 add_library(p2e_udp_host STATIC runtime/net/host/udp.c)
 target_include_directories(p2e_udp_host PUBLIC runtime/net/include)
@@ -142,7 +146,7 @@ endif()
 
 # Windows programs take file names and arguments as UTF-8, whatever the system's code page.
 if(WIN32)
-  foreach(program p2cook p2e_tests p2e_headless_tests p2e_net_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
+  foreach(program p2cook p2e_tests p2e_headless_tests p2e_net_tests p2e_session_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
     endif()
