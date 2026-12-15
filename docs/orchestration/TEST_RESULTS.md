@@ -127,6 +127,23 @@ in 61.10 seconds. Logs are in `build/m006-integration/`. SDK `nm` found no `p2e_
 `p2e_udp_` or `lwip_` symbols in the default PS2 ELF from the running baseline. Its
 staged runtime sources are identical to those at the M-006 merge.
 
+### R-018 M-017 review of M-007, 2026-12-15, candidate `1a1deff`
+
+Independent Codex review passed the headless fixture, version-1 save bridge and a host-stubbed
+PS2 loader smoke. It found prebuilt ELF compatibility validation missing from CLI export,
+understated module masks accepted, and format notes to refresh. See
+[the review](tasks/M-017-progress.md) for checks and reproduction. Addressing the findings is
+part of M-007.
+
+### R-019 M-018 host UDP checks, 2026-12-15, `fc51e0e`
+
+The MSVC Release target `p2e_udp_tests` built without warnings, and
+`ctest --test-dir build -C Release -R '^udp$' --output-on-failure` passed on native Winsock.
+In Windows MSYS2 a strict GCC C99 build of the POSIX adapter, linked with the C++20 loopback
+test and `-pthread`, also passed. The first GCC link explicitly linked Winsock and failed
+because that GCC targets Cygwin; the POSIX-only link passed. Logs and GCC binaries are in
+`build/m018/`. Linux and macOS runtime behavior has not been measured here.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

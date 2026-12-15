@@ -21,9 +21,10 @@ in `bd2a9ad`. CTest and the offline PS2 symbol check passed R-017.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
-evidence R-014. The independent review is running as dispatch `ctx_2c4166691e26`. The coordinator
-runs the editor build, CTest and combined suite against the reviewed PAK 6 candidate once
-the baseline and the short Ethernet probe release the private instance.
+evidence R-014. Independent review R-018 found a CLI export compatibility gap and missing
+validation for understated module masks. Orca dispatch `ctx_3d4eb3209763` is addressing both.
+The coordinator runs the editor build, CTest and combined suite against the reviewed candidate
+once the baseline and the Ethernet probe release the private instance.
 
 **M-013:** the standalone probe and harness are committed through `fad08a3`. Build evidence is R-013.
 When the baseline releases the private emulator, run
@@ -31,10 +32,8 @@ When the baseline releases the private emulator, run
 Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The installed PS2Build
 packages have been verified with MCP. Hardware gate B-001 stays pending.
 
-**M-018:** the desktop adapter under `runtime/net/host/`, header `runtime/net/include/p2e/udp.h`,
-test `tests/unit/net/test_udp.cpp` and CMake wiring are uncommitted. The POSIX branch passed
-strict GCC in the Windows MSYS2 environment. The native Windows MSVC test build and CTest
-are running with logs in `build/m018/`. Obtain independent review after the native run.
+**M-018:** the desktop adapter is committed at `fc51e0e`. Focused native Windows and MSYS2
+POSIX tests passed R-019. Dispatch [M-019](tasks/M-019-brief.md) for independent review.
 
 ## 3. Starting a worker
 

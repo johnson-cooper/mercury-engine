@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-019 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-020 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -106,14 +106,17 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: one format change holding all three; golden fixtures updated as
   `tests/fixtures/README.md` says; old projects open; `ctest` and the emulator suite pass.
 - Candidate: `1a1deff`, worker tests R-014; review M-017 and integration tests pending.
+- Review follow-up: validation of resident module requirements and CLI preflight for the
+  supplied ELF before package creation. Editor export continues to build from the project profile.
 
 ### M-017 Independent review of M-007
-- Status: in-progress
+- Status: done
 - Priority: 1
 - Agent: separate Codex reviewer. Brief: `tasks/M-017-brief.md`.
 - Depends on: M-005
 - Acceptance: inspect exact M-007 candidate against revised C1 and preserve legacy source,
   streaming and save behavior. Report reviewed SHA, evidence and findings.
+- Evidence: R-018 and [the review](tasks/M-017-progress.md). M-007 addresses the findings.
 
 ### M-008 Split world.c
 - Status: planned
@@ -160,6 +163,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   Bounded caller buffers, explicit size/empty/failure outcomes, local endpoint discovery, and no
   network code linked in offline applications. Test real loopback sockets including oversize,
   undersized receive buffers, would-block, retry and teardown. No host firewall changes.
+- Candidate: `fc51e0e`, Windows MSVC and MSYS2 GCC results R-019. Independent review pending.
+
+### M-019 Independent review of M-018
+- Status: in-progress
+- Priority: 2
+- Agent: separate Codex reviewer. Brief: `tasks/M-019-brief.md`.
+- Depends on: M-015
+- Acceptance: check exact host adapter for socket and endpoint lifetime, Windows/POSIX
+  behavior, bounded datagram handling, tests and offline build isolation.
 
 ### M-013 EE lwIP prototype
 - Status: in-progress
