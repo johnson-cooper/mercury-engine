@@ -1,0 +1,386 @@
+#include "p2e/loopback.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define CHECK(expr) do { if (!(expr)) { \
+    fprintf(stderr, "%s:%d: %s\n", __FILE__, __LINE__, #expr); exit(1); \
+} } while (0)
+
+/* Independent wire fixtures, starting with the protocol's golden HELLO. */
+static const uint8_t hello[] = {
+    0x4d,0x45,0x52,0x43, 1,0,1,0, 0,0,0,0, 0,0,0,0,
+    0,0,0,0, 0,0,0,0, 16,0,0,0,
+    0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01, 0x88,0x77,0x66,0x55,0x44,0x33,0x22,0x11
+};
+static const uint8_t welcome[] = {
+    0x4d,0x45,0x52,0x43, 1,0,2,0, 1,2,3,0x84, 0,0,0,0,
+    0,0,0,0, 0,0,0,0, 24,0,0,0,
+    0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01, 0x88,0x77,0x66,0x55,0x44,0x33,0x22,0x11,
+    4,3,2,0xf1, 15,60,30,0
+};
+static const uint8_t reject[] = {
+    0x4d,0x45,0x52,0x43, 1,0,3,0, 0,0,0,0, 0,0,0,0,
+    0,0,0,0, 0,0,0,0, 12,0,0,0,
+    0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01, 2,0,0,0
+};
+static const uint8_t ack[] = {
+    0x4d,0x45,0x52,0x43, 1,0,4,1, 1,2,3,0x84, 9,8,7,0xf6,
+    0x78,0x56,0x34,0x12, 1,0,0,0x80, 0,0,0,0
+};
+static const uint8_t ready[] = {
+    0x4d,0x45,0x52,0x43, 1,0,5,0, 1,2,3,0x84, 0,0,0,0,
+    0,0,0,0, 0,0,0,0, 0,0,0,0
+};
+
+#define NONCE UINT64_C(0x0123456789abcdef)
+#define FINGERPRINT UINT64_C(0x1122334455667788)
+#define SESSION UINT32_C(0x84030201)
+
+static const struct {
+    const uint8_t *bytes;
+    size_t size;
+    P2eNetPacket packet;
+} fixtures[] = {
+    {hello, sizeof hello, {.kind = P2E_NET_HELLO, .nonce = NONCE, .fingerprint = FINGERPRINT}},
+    {welcome, sizeof welcome, {.kind = P2E_NET_WELCOME, .session = SESSION,
+        .nonce = NONCE, .fingerprint = FINGERPRINT, .server_tick = 0xf1020304,
+        .player_slot = 15, .simulation_hz = 60, .snapshot_hz = 30}},
+    {reject, sizeof reject, {.kind = P2E_NET_REJECT, .nonce = NONCE,
+        .reason = P2E_NET_CAPACITY_UNAVAILABLE}},
+    {ack, sizeof ack, {.kind = P2E_NET_ACK_ONLY, .session = SESSION, .sequence = 0xf6070809,
+        .ack = {.valid = 1, .newest = 0x12345678, .history = 0x80000001}}},
+    {ready, sizeof ready, {.kind = P2E_NET_READY, .session = SESSION}}
+};
+#define FIXTURES (sizeof fixtures / sizeof fixtures[0])
+
+static void invalid_wire(const uint8_t *data, size_t length)
+{
+    P2eNetPacket result;
+    uint8_t before[sizeof result];
+    memset(&result, 0xa5, sizeof result);
+    memcpy(before, &result, sizeof result);
+    CHECK(!p2e_net_decode(&result, data, length));
+    CHECK(!memcmp(before, &result, sizeof result));
+}
+
+static void invalid_packet(P2eNetPacket p)
+{
+    uint8_t data[P2E_NET_MAX_BYTES] = {0};
+    static const uint8_t zero[P2E_NET_MAX_BYTES] = {0};
+    CHECK(!p2e_net_encode(&p, data, sizeof data));
+    CHECK(!memcmp(data, zero, sizeof data));
+}
+
+static void golden(void)
+{
+    size_t i, n;
+    for (i = 0; i < FIXTURES; ++i) {
+        uint8_t storage[sizeof welcome + 2], *data = storage + 1;
+        uint8_t reference[sizeof storage];
+        const P2eNetPacket *p = &fixtures[i].packet;
+        size_t size = fixtures[i].size;
+        P2eNetPacket result;
+
+        memset(storage, 0xcc, sizeof storage);
+        memcpy(reference, storage, sizeof storage);
+        for (n = 0; n < size; ++n) {
+            CHECK(!p2e_net_encode(p, data, n));
+            CHECK(!memcmp(storage, reference, sizeof storage));
+            /* Put each prefix at the end of storage for ASan. */
+            if (n) memcpy(storage + sizeof storage - n, fixtures[i].bytes, n);
+            invalid_wire(storage + sizeof storage - n, n);
+            memset(storage, 0xcc, sizeof storage);
+        }
+        CHECK(p2e_net_encode(p, data, size) == size);
+        memcpy(reference + 1, fixtures[i].bytes, size);
+        CHECK(!memcmp(storage, reference, sizeof storage));
+        CHECK(p2e_net_decode(&result, reference + 1, size));
+        CHECK(result.kind == p->kind && result.session == p->session && result.sequence == p->sequence);
+        CHECK(result.ack.valid == p->ack.valid && result.ack.newest == p->ack.newest &&
+              result.ack.history == p->ack.history);
+        if (result.kind == P2E_NET_ACK_ONLY) {
+            CHECK(p2e_net_acked(&result.ack, 0x12345678u - 1u));
+            CHECK(!p2e_net_acked(&result.ack, 0x12345678u - 2u));
+            CHECK(p2e_net_acked(&result.ack, 0x12345678u - 32u));
+        }
+        CHECK(result.nonce == p->nonce && result.fingerprint == p->fingerprint);
+        CHECK(result.server_tick == p->server_tick && result.player_slot == p->player_slot &&
+              result.simulation_hz == p->simulation_hz && result.snapshot_hz == p->snapshot_hz &&
+              result.reason == p->reason);
+        invalid_wire(data, size + 1);
+        ++data[24]; /* Even a self-consistent header cannot add a body byte. */
+        invalid_wire(data, size + 1);
+        if (size > P2E_NET_HEADER_BYTES) {
+            data[24] -= 2;
+            invalid_wire(data, size - 1);
+        }
+    }
+}
+
+static void rejection(void)
+{
+    uint8_t data[P2E_NET_MAX_BYTES + 1] = {0};
+    P2eNetPacket p;
+    size_t i;
+    /* Change one field at a time. */
+    static const struct { unsigned fixture, offset, value; } cases[] = {
+        {0,0,0}, {0,4,2}, {0,5,1}, {0,6,0}, {0,6,6}, {0,7,2}, {3,7,129},
+        {0,16,1}, {0,23,1}, {0,24,0}, {0,25,1}, {0,26,1}, {0,27,1},
+        {0,8,1}, {2,11,1}, {1,48,16}, {1,49,0}, {1,49,61}, {1,50,0},
+        {1,50,61}, {1,51,1}, {2,36,0}, {2,36,3}, {2,37,1}, {2,38,1},
+        {2,39,1}, {4,16,1}, {4,20,1},
+        {1,49,29} /* Simulation at 29 Hz, snapshot stays at 30 Hz. */
+    };
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        unsigned f = cases[i].fixture;
+        memcpy(data, fixtures[f].bytes, fixtures[f].size);
+        data[cases[i].offset] = (uint8_t)cases[i].value;
+        invalid_wire(data, fixtures[f].size);
+    }
+    for (i = 0; i < FIXTURES; ++i) {
+        size_t size = fixtures[i].size;
+        p = fixtures[i].packet;
+        memcpy(data, fixtures[i].bytes, size);
+        if (p.session) {
+            memset(data + 8, 0, 4);
+            invalid_wire(data, size);
+            p.session = 0;
+            invalid_packet(p);
+            p = fixtures[i].packet;
+        }
+        if (p.nonce) {
+            memcpy(data, fixtures[i].bytes, size);
+            data[7] = 1;
+            invalid_wire(data, size);
+            data[7] = 0;
+            data[15] = 1;
+            invalid_wire(data, size);
+            data[15] = 0;
+            memset(data + 28, 0, 8);
+            invalid_wire(data, size);
+            p.nonce = 0;
+            invalid_packet(p);
+        }
+    }
+    memcpy(data, ack, sizeof ack);
+    data[7] = 0;
+    memset(data + 16, 0, 8);
+    invalid_wire(data, sizeof ack);
+    invalid_wire(data, P2E_NET_MAX_BYTES);
+    invalid_wire(data, sizeof data);
+    invalid_wire(data, SIZE_MAX);
+    invalid_wire(NULL, sizeof hello);
+    CHECK(!p2e_net_decode(NULL, hello, sizeof hello));
+    CHECK(!p2e_net_encode(NULL, data, sizeof data));
+    CHECK(!p2e_net_encode(&fixtures[0].packet, NULL, sizeof data));
+
+    p = fixtures[0].packet;
+    p.session = 1;
+    invalid_packet(p);
+    p.session = 0;
+    p.sequence = 1;
+    invalid_packet(p);
+    p.sequence = 0;
+    p.ack.valid = 1;
+    invalid_packet(p);
+    p = fixtures[1].packet;
+    p.snapshot_hz = 61;
+    invalid_packet(p);
+    p = fixtures[1].packet;
+    p.simulation_hz = 29;
+    invalid_packet(p);
+    p = fixtures[2].packet;
+    p.reason = 3;
+    invalid_packet(p);
+    p = fixtures[4].packet;
+    p.ack.history = 1;
+    invalid_packet(p);
+    p.ack.history = 0;
+    p.kind = P2E_NET_ACK_ONLY;
+    invalid_packet(p);
+    p.ack.valid = 2;
+    invalid_packet(p);
+    p.kind = 6;
+    p.ack.valid = 0;
+    invalid_packet(p);
+}
+
+static void window(void)
+{
+    P2eNetWindow w = {0};
+    unsigned age;
+    CHECK(!p2e_net_acked(&w, 0));
+    CHECK(p2e_net_record(&w, UINT32_MAX) == P2E_NET_ACCEPTED);
+    CHECK(w.valid && w.newest == UINT32_MAX && !w.history);
+    CHECK(p2e_net_record(&w, 0) == P2E_NET_ACCEPTED);
+    CHECK(p2e_net_acked(&w, 0) && p2e_net_acked(&w, UINT32_MAX));
+    CHECK(p2e_net_record(&w, 31) == P2E_NET_ACCEPTED);
+    CHECK(w.history == 0xc0000000);
+    CHECK(p2e_net_acked(&w, UINT32_MAX) && !p2e_net_acked(&w, 30));
+    CHECK(p2e_net_record(&w, UINT32_MAX) == P2E_NET_DUPLICATE);
+    CHECK(p2e_net_record(&w, UINT32_MAX - 1) == P2E_NET_STALE);
+    CHECK(p2e_net_record(&w, 0x8000001f) == P2E_NET_AMBIGUOUS);
+    CHECK(w.valid && w.newest == 31 && w.history == 0xc0000000);
+    CHECK(p2e_net_record(&w, 63) == P2E_NET_ACCEPTED);
+    CHECK(w.history == 0x80000000 && p2e_net_acked(&w, 31));
+    CHECK(p2e_net_record(&w, 96) == P2E_NET_ACCEPTED);
+    CHECK(w.history == 0 && !p2e_net_acked(&w, 63));
+    CHECK(p2e_net_record(&w, 96 + 0x7fffffffu) == P2E_NET_ACCEPTED);
+    CHECK(w.newest == 96 + 0x7fffffffu && !w.history);
+
+    w.newest = 0;
+    for (age = 32; age > 0; --age) {
+        uint32_t seq = 0u - age;
+        CHECK(!p2e_net_acked(&w, seq));
+        CHECK(p2e_net_record(&w, seq) == P2E_NET_ACCEPTED);
+        CHECK(w.newest == 0 && w.history == (UINT32_MAX << (age - 1)));
+        CHECK(p2e_net_acked(&w, seq));
+        CHECK(p2e_net_record(&w, seq) == P2E_NET_DUPLICATE);
+    }
+    CHECK(p2e_net_record(&w, 0) == P2E_NET_DUPLICATE);
+    CHECK(p2e_net_record(&w, 0u - 33) == P2E_NET_STALE);
+    CHECK(p2e_net_record(&w, 0x80000001) == P2E_NET_STALE);
+    CHECK(p2e_net_record(&w, 0x80000000) == P2E_NET_AMBIGUOUS);
+    CHECK(w.valid && w.newest == 0 && w.history == UINT32_MAX);
+    CHECK(!p2e_net_acked(&w, 1) && !p2e_net_acked(&w, 0u - 33) && !p2e_net_acked(&w, 0x80000000));
+}
+
+static void queues(void)
+{
+    P2eNetLoopback link = {0};
+    P2eNetQueue *q = &link.to_server;
+    uint8_t data[P2E_NET_MAX_BYTES + 1] = {0};
+    size_t n = 0;
+    unsigned i;
+    CHECK(p2e_net_receive(q, data, sizeof data, &n) == P2E_NET_EMPTY);
+    CHECK(p2e_net_send(q, NULL, 1) == P2E_NET_INVALID);
+    CHECK(p2e_net_send(q, data, 0) == P2E_NET_INVALID);
+    memset(data, 0x55, sizeof data);
+    CHECK(p2e_net_send(q, data, P2E_NET_MAX_BYTES) == P2E_NET_OK);
+    CHECK(p2e_net_send(q, data, sizeof data) == P2E_NET_TOO_LARGE);
+    for (i = 1; i < P2E_NET_QUEUE_SLOTS; ++i) {
+        data[0] = (uint8_t)i;
+        CHECK(p2e_net_send(q, data, 1) == P2E_NET_OK);
+    }
+    CHECK(p2e_net_send(q, ready, sizeof ready) == P2E_NET_FULL);
+    CHECK(p2e_net_send(&link.to_client, ready, sizeof ready) == P2E_NET_OK);
+    memset(data, 0, sizeof data);
+    CHECK(p2e_net_receive(q, data, P2E_NET_MAX_BYTES - 1, &n) == P2E_NET_SHORT_BUFFER);
+    CHECK(n == P2E_NET_MAX_BYTES && !data[0] && !data[n - 1]);
+    CHECK(p2e_net_send(q, data, 1) == P2E_NET_FULL);
+    CHECK(p2e_net_receive(q, data, P2E_NET_MAX_BYTES, &n) == P2E_NET_OK);
+    CHECK(n == P2E_NET_MAX_BYTES && !data[n]);
+    for (i = 0; i < n; ++i) CHECK(data[i] == 0x55);
+    /* Keep the queue full across three wraps, then drain in order. */
+    for (i = 1; i < 4 * P2E_NET_QUEUE_SLOTS; ++i) {
+        if (i <= 3 * P2E_NET_QUEUE_SLOTS) {
+            data[0] = (uint8_t)(i + P2E_NET_QUEUE_SLOTS - 1);
+            CHECK(p2e_net_send(q, data, 1) == P2E_NET_OK);
+        }
+        CHECK(p2e_net_receive(q, data, 1, &n) == P2E_NET_OK);
+        CHECK(n == 1 && data[0] == i);
+    }
+    CHECK(p2e_net_receive(q, data, 1, &n) == P2E_NET_EMPTY);
+    CHECK(p2e_net_receive(&link.to_client, data, sizeof data, &n) == P2E_NET_OK);
+    CHECK(n == sizeof ready && !memcmp(data, ready, n));
+}
+
+static P2eNetPacket transfer(P2eNetQueue *direction, P2eNetPacket packet)
+{
+    uint8_t data[P2E_NET_MAX_BYTES];
+    P2eNetPacket received;
+    size_t n = p2e_net_encode(&packet, data, sizeof data);
+    size_t bytes;
+    CHECK(n && p2e_net_send(direction, data, n) == P2E_NET_OK);
+    CHECK(p2e_net_receive(direction, data, sizeof data, &bytes) == P2E_NET_OK);
+    CHECK(bytes == n && p2e_net_decode(&received, data, bytes));
+    return received;
+}
+
+static void exchange(void)
+{
+    P2eNetLoopback link = {0};
+    P2eNetWindow server = {0}, client = {0};
+    P2eNetPacket p = {.kind = P2E_NET_HELLO, .nonce = NONCE};
+    P2eNetPacket reply = {.kind = P2E_NET_WELCOME, .session = SESSION,
+                          .simulation_hz = 1, .snapshot_hz = 1};
+    P2eNetPacket start = {.kind = P2E_NET_READY};
+    P2eNetPacket receipt = {.kind = P2E_NET_ACK_ONLY};
+    P2eNetPacket denied = {.kind = P2E_NET_REJECT, .nonce = NONCE,
+                           .reason = P2E_NET_CONTENT_MISMATCH};
+    p = transfer(&link.to_server, p);
+    CHECK(p.kind == P2E_NET_HELLO && p.nonce == NONCE && p.fingerprint == 0);
+    reply.nonce = p.nonce;
+    reply.fingerprint = p.fingerprint;
+    p = transfer(&link.to_client, reply);
+    CHECK(p.kind == P2E_NET_WELCOME && p.nonce == NONCE && p.fingerprint == 0);
+    start.session = p.session;
+    p = transfer(&link.to_server, start);
+    CHECK(p.kind == P2E_NET_READY && p.session == SESSION && !p.ack.valid);
+    CHECK(p2e_net_record(&server, p.sequence) == P2E_NET_ACCEPTED);
+    receipt.session = p.session;
+    receipt.ack = server;
+    p = transfer(&link.to_client, receipt);
+    CHECK(p.kind == P2E_NET_ACK_ONLY && p.session == SESSION && p2e_net_acked(&p.ack, 0));
+    CHECK(p2e_net_record(&client, p.sequence) == P2E_NET_ACCEPTED);
+    start.sequence = 1;
+    start.ack = client;
+    p = transfer(&link.to_server, start);
+    CHECK(p2e_net_acked(&p.ack, 0) && p2e_net_record(&server, p.sequence) == P2E_NET_ACCEPTED);
+    CHECK(transfer(&link.to_client, denied).reason == P2E_NET_CONTENT_MISMATCH);
+}
+
+static uint32_t random_word(uint32_t *seed)
+{
+    uint32_t x = *seed;
+    x ^= x << 13;
+    x ^= x >> 17;
+    x ^= x << 5;
+    *seed = x;
+    return x;
+}
+
+static void fuzz(void)
+{
+    uint32_t seed = 0x6d657263;
+    uint8_t data[P2E_NET_MAX_BYTES + 1], encoded[P2E_NET_MAX_BYTES];
+    unsigned i, accepted = 0;
+    for (i = 0; i < 100000; ++i) {
+        size_t n, j;
+        P2eNetPacket p;
+        if (i % 4 == 0) {
+            n = random_word(&seed) % (sizeof data + 1);
+            for (j = 0; j < n; ++j) data[j] = (uint8_t)random_word(&seed);
+        } else {
+            size_t f = random_word(&seed) % FIXTURES;
+            n = fixtures[f].size;
+            memcpy(data, fixtures[f].bytes, n);
+            for (j = 0; j < i % 4; ++j) {
+                size_t at = random_word(&seed) % n;
+                data[at] ^= (uint8_t)(1u << (random_word(&seed) % 8));
+            }
+        }
+        if (p2e_net_decode(&p, data, n)) {
+            CHECK(p2e_net_encode(&p, encoded, sizeof encoded) == n);
+            CHECK(!memcmp(data, encoded, n));
+            ++accepted;
+        }
+    }
+    CHECK(accepted > 0 && accepted < 100000);
+    printf("fuzz seed 0x6d657263: %u accepted, %u rejected\n", accepted, 100000 - accepted);
+}
+
+int main(void)
+{
+    printf("bytes: packet %zu, window %zu, queue %zu, loopback %zu\n",
+           sizeof(P2eNetPacket), sizeof(P2eNetWindow), sizeof(P2eNetQueue), sizeof(P2eNetLoopback));
+    golden();
+    rejection();
+    window();
+    queues();
+    exchange();
+    fuzz();
+    return 0;
+}
