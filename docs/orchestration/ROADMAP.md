@@ -70,7 +70,7 @@ M-001 contracts, plan (Claude)
                 └─ M-014 UI: glyph atlas, menus
 ```
 
-M-012 also needs M-006 and M-018. M-013 needs a console with a network adapter before it can be called
+M-012 also needs M-006, M-018 and M-020. M-013 needs a console with a network adapter before it can be called
 working.
 
 ## Phases

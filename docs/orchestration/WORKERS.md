@@ -4,8 +4,8 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** none. The two GPT-6.2 Sol high-effort retries completed in their
-original worktrees.
+**Running now:** M-020 on GPT-6.3 Astra at high effort. The two GPT-6.2 Sol retries
+completed in their original worktrees.
 
 ## Worktrees (2026-12-14)
 
@@ -21,6 +21,7 @@ original worktrees.
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
 | `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-session` | `johnson-cooper/mercury-net-session` | M-020 | Active, isolated. No emulator assigned |
 
 Stashes are shared by all worktrees: none.
 
@@ -50,6 +51,7 @@ Stashes are shared by all worktrees: none.
 | M-019 | Codex reviewer (gpt-6.2-sol, high) | `task_51c106b491a3`, `ctx_a80a196550d8` | `johnson-cooper/mercury-udp-review`, from `339f1b3` | Reviewing M-018 at `fc51e0e` |
 | M-007 retry | Codex (gpt-6.2-sol, high) | `task_52d828c769ca`, `ctx_b5a2feb5cd57` | `johnson-cooper/mercury-pak6` | Reported candidate `0b08838`, pending integration |
 | M-019 retry | Codex (gpt-6.2-sol, high) | `task_51c106b491a3`, `ctx_4bac153207e7` | `johnson-cooper/mercury-udp-review` | Review report `727d1e4`; coordinator addressed findings |
+| M-020 | Codex (gpt-6.3-astra, high) | `task_297f0d81e21b`, `ctx_d89086ab48c1` | `johnson-cooper/mercury-net-session`, from `c464479` | Implementing the isolated caller-owned UDP handshake |
 
 ## Files each changed
 

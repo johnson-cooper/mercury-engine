@@ -7,7 +7,7 @@ As of 2026-12-15. Synced with code at: `027500b`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-007 cooked format integration. M-013 passed in PCSX2 and awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | Both same-model retries finished. M-007 candidate awaits integration |
+| Workers running | M-020 bounded UDP handshake worker on GPT-6.3 Astra, high effort |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
