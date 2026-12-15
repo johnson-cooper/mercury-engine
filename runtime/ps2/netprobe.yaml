@@ -1,0 +1,28 @@
+project: netprobe
+targets:
+  - name: netprobe
+    type: ee
+    sources: [netprobe/main.c, netprobe/ethernet.c, ee/iop_memory.c]
+    include_dirs: [ee]
+    defines: [P2E_NET_DIAGNOSTIC=1]
+    libs: [debug, patches, ps2ip, netman]
+    embed_irx: [p2probe, dev9, netman, smap]
+    debug: true
+    ldflags: ["-Wl,--defsym=_heap_size=524288", "-Wl,-Map=netprobe.map"]
+    cflags: [-Wall, -Wextra, -std=c99]
+  - name: netprobe-base
+    type: ee
+    sources: [netprobe/main.c, ee/iop_memory.c]
+    include_dirs: [ee]
+    libs: [debug, patches]
+    embed_irx: [p2probe]
+    debug: true
+    ldflags: ["-Wl,--defsym=_heap_size=524288", "-Wl,-Map=netprobe-base.map"]
+    cflags: [-Wall, -Wextra, -std=c99]
+  - name: p2probe
+    type: iop
+    sources: [iop/probe/probe.c]
+    imports_lst: iop/probe/imports.inc
+    include_dirs: [iop/probe]
+    headers: [sifcmd, threadman, sysmem]
+    cflags: [-Wall, -Wextra, -std=c99]
