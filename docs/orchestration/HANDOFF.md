@@ -18,8 +18,9 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 
 **M-006: integrate the packet codec and loopback.** Orca dispatch `ctx_f8938d64aa5c` reported
 candidate `07b6304` and focused checks R-012. Independent review R-015 passed with two
-test-coverage findings. The original worker is adding the tests as Orca dispatch
-`ctx_64b8e9e6d5bc`. Run integration checks on its final candidate.
+test-coverage findings. The worker added both directed cases and passed focused ASan at
+`16561e9` (R-016). The merged candidate is `bd2a9ad`. Run integration CTest in
+`build/m006-integration/` (logs there) and verify offline PS2 linking.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host

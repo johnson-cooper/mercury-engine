@@ -1,13 +1,13 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `fad08a3`
+As of 2026-12-15. Synced with code at: `bd2a9ad`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-006 codec and loopback, M-007 cooked format and independent M-013 Ethernet probe. P0 console measurements remain pending |
 | Branch | `mercury/integration` |
-| Workers running | M-006 test follow-up and M-017 independent Codex reviewer |
+| Workers running | M-017 independent Codex reviewer |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

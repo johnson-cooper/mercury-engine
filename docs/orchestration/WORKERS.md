@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now: M-006 test follow-up and M-017 independent Codex reviewer. M-007 has reported.**
+**Running now: M-017 independent Codex reviewer. M-006 and M-007 have reported.**
 
 ## Worktrees (2026-12-14)
 
@@ -15,7 +15,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-runtime` | `mercury/ps2-features` | M-005 | Merged, clean. Untracked build outputs include the logs of R-005. Trusted by Codex: reuse it |
 | `E:/orca/workspaces/ps2game-engine/mercury-fixtures` | `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Worker reported; review and integration pending. No emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest pending. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Worker reported; review and integration pending. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Active, read-only for source |
@@ -40,7 +40,7 @@ Stashes are shared by all worktrees: none.
 | M-003 | Claude worker | `task_86d9cf5983e6`, `ctx_fabea6a53f0a` | `johnson-cooper/mercury-fixtures`, from `f412369` | Reviewed, merged `5724ff7` |
 | M-005 | Codex (gpt-6.3-astra, high) | `task_7c690081e228`, `ctx_ccb4fd143b71` | `mercury/ps2-features`, from `703ad27` | Usage limit; stopped and released; remainder by Claude; reviewed, merged `8a7f3a1` |
 | M-006 | Codex worker (gpt-6.3-astra, high) | `task_e6fd27cb7d41`, `ctx_f8938d64aa5c` | `johnson-cooper/mercury-net-codec`, from `fe80933` | Candidate `07b6304`. Changed `runtime/net/**`, `tests/unit/net/**`, CMakeLists.txt and worker report |
-| M-006 follow-up | Same Codex worker | `task_fb04a72ef42e`, `ctx_64b8e9e6d5bc` | `johnson-cooper/mercury-net-codec`, from `07b6304` | Two review-driven test changes pending |
+| M-006 follow-up | Same Codex context | `task_fb04a72ef42e`, `ctx_64b8e9e6d5bc` | `johnson-cooper/mercury-net-codec`, from `07b6304` | Directed tests `16561e9` passed and merged `bd2a9ad` |
 | M-007 | Codex worker (gpt-6.3-astra, high) | `task_5e5515bb544a`, `ctx_7d47103605cc` | `johnson-cooper/mercury-pak6`, from `12ad884` | Candidate `1a1deff`. Format, loader, cooker, golden fixtures, host tests and task report |
 | M-016 | Codex reviewer (gpt-6.2-sol, high) | `task_d638b2cd50cf`, `ctx_d6e31d5e701e` | `johnson-cooper/mercury-net-review`, from `5beeb94` | Reviewed M-006 at `07b6304`, report commit `27bc2b7` |
 | M-017 | Codex reviewer (gpt-6.2-sol, high) | `task_912c1f2b0729`, `ctx_2c4166691e26` | `johnson-cooper/mercury-pak6-review`, from `76d8687` | Reviewing M-007 at `1a1deff`. Owns its task report |

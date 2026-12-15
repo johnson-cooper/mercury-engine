@@ -87,7 +87,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-015, M-004
 - Acceptance: codec and loopback under `runtime/net/` with unit tests and fuzzing; offline builds
   link none of it; `ctest` passes.
-- Candidate: `07b6304`, worker tests R-012; review M-016 and integration tests pending.
+- Candidate `16561e9` merged as `bd2a9ad`. Worker tests R-012 and R-016, review R-015.
+  Integration CTest pending.
 
 ### M-016 Independent review of M-006
 - Status: done

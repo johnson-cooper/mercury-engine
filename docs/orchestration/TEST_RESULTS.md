@@ -112,6 +112,13 @@ passed. Two directed test gaps were found, for nonzero acknowledgment serializat
 inconsistent WELCOME frequencies when both values are individually in range.
 See [the review](tasks/M-016-progress.md) for the exact commands and findings.
 
+### R-016 Review-driven codec tests, 2026-12-15, `16561e9`
+
+The M-006 worker added independent bytes for a nonzero acknowledgment and history, kept the
+ACK-of-zero exchange, and verified encode/decode rejection of inconsistent WELCOME frequencies.
+Focused MSVC AddressSanitizer CTest passed 1/1 with no findings. The candidate merged as
+`bd2a9ad`. See the [worker report](tasks/M-006-progress.md) for commands.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
