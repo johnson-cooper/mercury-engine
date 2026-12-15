@@ -117,13 +117,12 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-018 and [the review](tasks/M-017-progress.md). M-007 addresses the findings.
 
 ### M-008 Split world.c
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Codex worker. Brief: `tasks/M-008-brief.md`.
 - Depends on: M-007
 - Acceptance: no behaviour change; replay hashes and golden tests unchanged.
-- Candidate `d34967d` merged as `bd8ae5d`. Worker and review evidence R-034 and R-036.
-  Combined desktop and private PCSX2 checks are pending.
+- Evidence: R-034, R-036, R-038 and R-039. Merged as `bd8ae5d`.
 
 ### M-022 Independent review of M-008
 - Status: done
@@ -135,9 +134,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-036 and [review report](tasks/M-022-progress.md).
 
 ### M-009 Several actors, input commands, tick
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: not assigned
+- Agent: isolated Codex worker. Brief: `tasks/M-009-brief.md`.
 - Depends on: M-008
 - Acceptance: contracts C3 and C5 settled; two actors driven by per-tick commands replay
   identically; single-player behaviour unchanged.

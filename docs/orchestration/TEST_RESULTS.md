@@ -333,6 +333,13 @@ reported mean 0.00 and 0.00% above threshold. A separate `heartbeat.mjs --platfo
 passed at frames 60 and 120 with the same five batches, four binds and 66 sprites.
 Logs are `build/m008-integration/compare.log` and `platformer.log`.
 
+### R-039 M-008 integrated Windows host, 2026-12-15, `bd8ae5d`
+
+Reconfigured with CMake, rebuilt Release editor and tests with `--parallel 2`, and
+ran `ctest --test-dir build -C Release --output-on-failure`. All 24 passed in 50.14
+seconds, including the golden and replay tests. Logs are `build/m008-integration/`.
+PS2Build, rendering and platformer evidence are in R-034, R-036 and R-038.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

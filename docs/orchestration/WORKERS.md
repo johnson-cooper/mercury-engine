@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-023 collision review. M-008 integration is in progress.
+**Running now:** M-023 collision review. M-008 is accepted.
 
 ## Worktrees (2026-12-14)
 
@@ -17,7 +17,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest passed R-017 |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Merged `3596e95`, integration passed R-033 |
-| `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Merged as `bd8ae5d`; integration verification pending |
+| `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Merged as `bd8ae5d`; integration passed R-038, R-039 |
 | `E:/orca/workspaces/ps2game-engine/mercury-world-review` | `johnson-cooper/mercury-world-review` | M-022 | Review report `d50ba73` integrated as `17e3702` |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Candidate `fed192d`, review pending |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Active, read-only for source |

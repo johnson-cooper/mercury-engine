@@ -39,13 +39,17 @@ and a fresh two-client UDP smoke (R-032). The session layer is available for M-0
 
 Orca dispatch `ctx_24c025d8731d` reported [M-008](tasks/M-008-brief.md) at `d34967d`,
 with exact replay trace agreement (R-034). Independent review R-036 completed.
-M-008 merged as `bd8ae5d`. Candidate private PCSX2 render and platformer checks passed
-R-038. The integration editor build and CTest run with logs in `build/m008-integration/`.
+M-008 merged as `bd8ae5d` and is done. Candidate private PCSX2 render and platformer
+checks passed R-038 and the integrated editor and all 24 host tests passed R-039.
 
 Dispatch `ctx_e4b2f7d7a25e` reported [M-010](tasks/M-010-brief.md) candidate `fed192d`
 with focused host test evidence R-037. [M-023](tasks/M-023-brief.md) is reviewing it
 as dispatch `ctx_ee8a61cf2343` while M-008 integration runs.
-M-009 has a C3/C5 draft in docs/INTERFACE_CONTRACTS.md. Finalize its API after M-008.
+Dispatch [M-009](tasks/M-009-brief.md) for the first two-actor slice under C3/C5.
+Use the 2D controller while the separate FPS collision review is open.
+
+Capture the pre-M-010 walkthrough and private emulator telemetry in
+`build/m010-integration/`, then rerun those cases against the reviewed collision candidate.
 
 The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate
 JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.

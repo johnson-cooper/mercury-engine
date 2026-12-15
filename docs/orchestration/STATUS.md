@@ -5,9 +5,9 @@ As of 2026-12-15. Synced with code at: `bd8ae5d`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-008 runtime source split and M-010 collision queries. M-013 awaits console Ethernet validation |
+| Active milestone | M-009 independent actor inputs and M-010 collision queries. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | M-023 collision review on GPT-6.2 Sol, high effort. M-008 integration in progress |
+| Workers running | M-023 collision review on GPT-6.2 Sol, high effort. M-009 queued |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -25,6 +25,7 @@ As of 2026-12-15. Synced with code at: `bd8ae5d`
 | M-018 | Nonblocking desktop UDP transport | R-019, R-020, R-023 |
 | M-020 | Bounded, endpoint-bound session handshake | R-027–R-032 |
 | M-007 | PAK 6 hashes, module requirements and stable IDs | R-024, R-026, R-029, R-033 |
+| M-008 | Shared 2D controller and render sources split | R-034, R-036, R-038, R-039 |
 
 ## Since the last release, in short
 

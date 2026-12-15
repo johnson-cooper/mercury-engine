@@ -402,7 +402,7 @@ wall from either side. The walkable-ground query filters unsuitable normals befo
 the closest contact. Keep iteration and scratch bounds explicit and preserve a safe position
 when the movement solver reaches its work limit.
 
-## Actor input and simulation boundary (C3/C5, draft for M-009)
+## Actor input and simulation boundary (C3/C5, planned)
 
 The platform owns wall-clock pacing and maps its devices into the existing logical pad buttons
 and axes. An authoritative tick accepts one command per active actor slot for that tick. Commands
@@ -416,8 +416,9 @@ Preserve the existing single-player entry point and the meaning of its script ca
 save hooks and button edges through a scene transition. Preserve the current fixed 1/60-second
 single-player step. Snapshot rates and wire quantization remain separate from simulation inputs.
 
-The first multi-actor fixture uses two bounded actor slots with independent commands and a
-repeatable fixed-step trace on the same build. It retains the existing PAK 6 single-player
-authoring path. Choose the new storage and binding API only after the world split is reviewed,
-then record maximum bytes and a full-capacity failure path. Network interpolation and prediction
-are separate from this shared simulation boundary.
+The first multi-actor fixture uses two caller-owned 2D actor slots, the existing controller
+configuration, and a repeatable fixed-step trace on the same build. Bind the second actor by
+its authored entity ID and rebind the set after world initialization. The primary retains
+ownership of existing scripts, triggers, saves and camera. The second actor obeys level
+collision and its own input. This keeps PAK 6 authoring and the default world arena intact
+while user-facing input configuration and 3D actor binding are developed separately.
