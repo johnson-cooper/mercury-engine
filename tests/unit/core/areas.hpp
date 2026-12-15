@@ -18,3 +18,4 @@ void scaleTests(const std::filesystem::path& dir);
 void streamingTests(const std::filesystem::path& dir);
 void goldenTests(const std::filesystem::path& dir);
 void replayTests(const std::filesystem::path& dir);
+void roundTripTests(const std::filesystem::path& dir);
