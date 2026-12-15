@@ -84,6 +84,12 @@ The final grep found no includes or calls (exit 1).
 
 ## Handoff
 
+Tests and CMake commit `bd918bc`. `git diff --check fe80933 HEAD` passed and
+`git status --short --branch` showed a clean branch. The final worker-side
+`node tools/orchestration/check.mjs` exited 1 for coordinator-owned records.
+This snapshot lacks the net-codec and pak6 branches/worktrees in WORKERS.md
+and STATUS.md predates both M-006 code commits.
+
 No uncommitted implementation remains. Next step is coordinator review and
 integration regression testing. This worker ran only focused host tests and
 static export checks. No full suite, PS2 build, emulator or hardware run.
