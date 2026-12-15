@@ -43,8 +43,8 @@ M-008 merged as `bd8ae5d`. Candidate private PCSX2 render and platformer checks 
 R-038. The integration editor build and CTest run with logs in `build/m008-integration/`.
 
 Dispatch `ctx_e4b2f7d7a25e` reported [M-010](tasks/M-010-brief.md) candidate `fed192d`
-with focused host test evidence R-037. Dispatch [M-023](tasks/M-023-brief.md) for
-independent review while M-008 integration runs.
+with focused host test evidence R-037. [M-023](tasks/M-023-brief.md) is reviewing it
+as dispatch `ctx_ee8a61cf2343` while M-008 integration runs.
 M-009 has a C3/C5 draft in docs/INTERFACE_CONTRACTS.md. Finalize its API after M-008.
 
 The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate

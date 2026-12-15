@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-010 collision queries. M-022 finished and M-008 is merged.
+**Running now:** M-023 collision review. M-008 integration is in progress.
 
 ## Worktrees (2026-12-14)
 
@@ -19,7 +19,8 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Merged `3596e95`, integration passed R-033 |
 | `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Merged as `bd8ae5d`; integration verification pending |
 | `E:/orca/workspaces/ps2game-engine/mercury-world-review` | `johnson-cooper/mercury-world-review` | M-022 | Review report `d50ba73` integrated as `17e3702` |
-| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Active, no emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Candidate `fed192d`, review pending |
+| `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Active, read-only for source |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
 | `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
@@ -65,6 +66,8 @@ dispatch `ctx_24c025d8731d`, and M-010 (same settings), task `task_ac9e71c7e679`
 dispatch `ctx_e4b2f7d7a25e`. Both started at `bdd764e`. M-008 reported `d34967d`.
 M-022 (GPT-6.2 Sol, high), task `task_c6f24a630251`, dispatch `ctx_b63287603aa3`,
 started at `910d6f2`. File scopes are in the briefs.
+M-023 (GPT-6.2 Sol, high), task `task_fccda5841ac8`, dispatch `ctx_ee8a61cf2343`,
+started at `d0f805f` and reviews M-010 `fed192d`.
 
 | Task | Commits | Paths |
 |---|---|---|
