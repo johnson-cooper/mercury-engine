@@ -48,8 +48,10 @@ as dispatch `ctx_ee8a61cf2343` while M-008 integration runs.
 [M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
 It uses the 2D controller while the separate FPS collision review is open.
 
-Capture the pre-M-010 walkthrough and private emulator telemetry in
-`build/m010-integration/`, then rerun those cases against the reviewed collision candidate.
+The pre-M-010 walkthrough passed in 1,711 updates. The first candidate run was interrupted
+after launch. Retry `fed192d` using the staged comparison script in `build/m010-integration/`.
+Keep the retry logs in `candidate-retry-walkthrough.log` and `candidate-retry-telemetry.log`.
+Both Codex dispatches are already live again with their prior model and effort.
 
 The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate
 JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.
