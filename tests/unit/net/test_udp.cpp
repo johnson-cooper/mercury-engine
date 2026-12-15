@@ -4,6 +4,7 @@
 #ifdef _WIN32
 #include <winsock2.h>
 #else
+#include <fcntl.h>
 #include <netinet/in.h>
 #include <sys/socket.h>
 #endif
@@ -27,6 +28,18 @@ struct Socket {
 bool same(const P2eUdpEndpoint& a, const P2eUdpEndpoint& b)
 {
     return a.port == b.port && std::memcmp(a.address, b.address, sizeof a.address) == 0;
+}
+
+bool closesOnExec(const P2eUdpSocket& socket)
+{
+#ifdef _WIN32
+    DWORD flags = 0;
+    return GetHandleInformation(reinterpret_cast<HANDLE>(socket.descriptor), &flags) &&
+           !(flags & HANDLE_FLAG_INHERIT);
+#else
+    const int flags = fcntl(static_cast<int>(socket.descriptor), F_GETFD);
+    return flags >= 0 && (flags & FD_CLOEXEC);
+#endif
 }
 
 P2eUdpResult receive(const P2eUdpSocket& socket, P2eUdpEndpoint& peer,
@@ -74,6 +87,7 @@ bool exercise()
 
     CHECK(p2e_udp_open(&client.value, &requested) == P2E_UDP_OK);
     CHECK(p2e_udp_open(&server.value, &requested) == P2E_UDP_OK);
+    CHECK(closesOnExec(client.value) && closesOnExec(server.value));
     CHECK(p2e_udp_local(&client.value, &a) == P2E_UDP_OK && a.port);
     CHECK(p2e_udp_local(&server.value, &b) == P2E_UDP_OK && b.port && a.port != b.port);
     CHECK(std::memcmp(b.address, requested.address, sizeof b.address) == 0);

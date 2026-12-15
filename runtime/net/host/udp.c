@@ -55,9 +55,11 @@ static int configure(NativeSocket fd)
            setsockopt(fd, SOL_SOCKET, SO_EXCLUSIVEADDRUSE, (const char *)&exclusive, (int)sizeof exclusive) == 0;
 #else
     int flags = fcntl(fd, F_GETFL);
+#if !defined(SOCK_CLOEXEC)
     int fd_flags = fcntl(fd, F_GETFD);
-    return flags >= 0 && fd_flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0 &&
-           fcntl(fd, F_SETFD, fd_flags | FD_CLOEXEC) == 0;
+    if (fd_flags < 0 || fcntl(fd, F_SETFD, fd_flags | FD_CLOEXEC) != 0) return 0;
+#endif
+    return flags >= 0 && fcntl(fd, F_SETFL, flags | O_NONBLOCK) == 0;
 #endif
 }
 
@@ -103,7 +105,14 @@ P2eUdpResult p2e_udp_open(P2eUdpSocket *channel, const P2eUdpEndpoint *local)
 {
     if (!channel || channel->open || !local) return P2E_UDP_INVALID;
     if (!platform_start()) return P2E_UDP_ERROR;
+#ifdef _WIN32
+    NativeSocket fd = WSASocketW(AF_INET, SOCK_DGRAM, IPPROTO_UDP, NULL, 0,
+                                WSA_FLAG_NO_HANDLE_INHERIT);
+#elif defined(SOCK_CLOEXEC)
+    NativeSocket fd = socket(AF_INET, SOCK_DGRAM | SOCK_CLOEXEC, IPPROTO_UDP);
+#else
     NativeSocket fd = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
+#endif
     const struct sockaddr_in addr = native_address(local);
     if (fd == INVALID_NATIVE_SOCKET || !configure(fd) ||
         bind(fd, (const struct sockaddr *)&addr, (AddressSize)sizeof addr) != 0) {
