@@ -37,6 +37,11 @@ __attribute__((noinline)) void memory_init(void)
     stack_size = status.stack_size;
 }
 
+int memory_stack_known(void)
+{
+    return stack_base != NULL;
+}
+
 // Lowest address ever written, found as the first word that lost its paint.
 static size_t stack_free(void)
 {

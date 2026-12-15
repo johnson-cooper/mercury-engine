@@ -8,6 +8,16 @@ and memory card boots the runtime resets the IOP and loads its own drivers; see
 [start-up by boot device](HARDWARE_VALIDATION.md#start-up-by-boot-device).
 `node tools/hardware/package.mjs` builds the [hardware test package](HARDWARE_VALIDATION.md#hardware-test-build-untested-on-hardware).
 
+## Build the standalone diagnostic
+
+From `runtime/ps2`, run `ps2build build -c diag.yaml -o build/diagnostic --toolchain gcc`.
+Use `build/diagnostic/bin/diag.elf` beside a freshly cooked default platformer
+`GAME.PAK`. The hardware package creates both. This target selects its own
+entry point outside ee/*.c, disables profiling, uses the same embedded IRXs
+as the game, and omits card saves and project scripts. Start only from USB
+or host. Check [the operator instructions](../tools/hardware/CHECKLIST.md)
+before testing. The diagnostic replaces only its own P2EDIAG.TXT.
+
 ## Build the game
 
 From the repository root in PowerShell with PS2Build and CMake on PATH,

@@ -15,6 +15,7 @@ typedef struct {
 #if P2E_MEMSTATS
 // First call of main: paint the unused part of the main thread's stack.
 void memory_init(void);
+int memory_stack_known(void);
 // Sample high-water marks and print one "P2E mem" line. A non-null return
 // means a budget was exceeded and is a terminal error.
 const char *memory_report(const MemoryBuffers *buffers);

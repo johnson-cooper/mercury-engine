@@ -1,0 +1,26 @@
+project: diag
+targets:
+  - name: diag
+    type: ee
+    sources: [diag/*.c, ee/boot.c, ee/iop_memory.c, ee/memory.c, ee/audio.c, ee/loader.c, ee/crash.c, ee/renderer.c, ee/mesh.c, ee/vu.c, ee/draw.vcl, ../common/src/*.c]
+    include_dirs: [ee, ../common/include]
+    defines: [P2E_PROFILE=0]
+    libs: [graph, dma, pad, mc, cdvd, debug, patches, m]
+    embed_irx: [libsd, p2audio, p2probe, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd, sio2man, padman, mcman, mcserv, mmceman]
+    debug: true
+    ldflags: ["-Wl,--defsym=_heap_size=524288", "-Wl,-Map=diag.map"]
+    cflags: [-Wall, -Wextra, -std=c99]
+  - name: p2probe
+    type: iop
+    sources: [iop/probe/probe.c]
+    imports_lst: iop/probe/imports.inc
+    include_dirs: [iop/probe]
+    headers: [sifcmd, threadman, sysmem]
+    cflags: [-Wall, -Wextra, -std=c99]
+  - name: p2audio
+    type: iop
+    sources: [iop/audio.c, iop/stream.c]
+    imports_lst: iop/imports.inc
+    include_dirs: [iop]
+    headers: [libsd, sifcmd, threadman, sysmem, ioman, sysclib]
+    cflags: [-Wall, -Wextra, -std=c99]
