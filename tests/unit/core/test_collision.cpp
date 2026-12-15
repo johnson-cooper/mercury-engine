@@ -537,7 +537,9 @@ void support(const fs::path& dir)
         l.player({4096 - p.radius, 0, 0}, p);
         l.build();
         l.walk(1, 1, 0, dt);
-        CHECK(l.position()[0] == 4096 - p.radius);
+        // 4096.01f - 0.01f rounds one float below 4096.
+        const float face = 4096.01f - 0.01f;
+        CHECK(l.position()[0] <= 4096 - p.radius && near(l.position()[0], face - p.radius, 0.00025f));
     }
     p.gravity = 200;
     p.maxFall = 100;

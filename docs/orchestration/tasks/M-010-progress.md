@@ -147,3 +147,15 @@ wall probe reached x=4115.94971 at dt=0.2, both floor probes stayed at
 -0.300000072 and the step put the head at 1.9000001 under a 1.8 ceiling.
 Next correct the query cases, then the support and clearance cases.
 Only the failing regressions and this report are committed at this step.
+
+## M-023 query changes after 41eaf71
+
+The GCC probe above now gives translated face entries at fractions
+0.00004882738 (radius 0.05) and 0.00004881620 (0.30), and both wall
+steps stop at 4095.94971 (the box face itself rounds one float below 4096).
+The direct shallow segment/sweep fractions are 0.5/0.25. The large triangle
+outside-edge and separating sweeps miss, the segment endpoint hits at 1,
+and the new API rejects the extreme-scale cases. Legacy tie normals are
++Y again, while the new API selects -X. Zero-step moving-box support works.
+The capped fall and unchecked step still reproduce. Next fix those in fps.c
+and run the four host regressions. No other files pending.
