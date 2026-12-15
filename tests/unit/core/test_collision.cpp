@@ -8,6 +8,8 @@
 
 #include "areas.hpp"
 #include "harness.hpp"
+#include "p2e/query.h"
+#include <limits>
 
 namespace {
 
@@ -148,6 +150,76 @@ void rays(const fs::path& dir)
         CHECK(l.ray({-half + 5, 1, -half + 5}, {1, 0, 1}, (half - 7) * corner) < 0);
         // Along an edge of the grid.
         CHECK(near(l.ray({-half + 5, 1, -half}, {1, 0, 0}, 3 * half), 2 * half - 6, 0.01f));
+    }
+}
+
+constexpr P2eQueryFilter all{P2E_QUERY_ALL, -1}, triangles{P2E_QUERY_STATIC, -1}, boxes{P2E_QUERY_BOX, -1};
+
+void casts(const fs::path& dir)
+{
+    Level l(dir, "casts");
+    l.floor();
+    l.solid({1, 1, 1}, {2, 2, 2});
+    l.box({-4, 1, 1}, {2, 2, 2});
+    l.box({1, 1, 1}, {2, 2, 2});
+    l.box({-8, 1, 1}, {2, 2, 2}).enabled = false;
+    l.build();
+    P2eQueryHit h{};
+    const auto segment = [&](V a, V b, P2eQueryFilter f) {
+        return p2e_query_segment(&l.w, a.data(), b.data(), f, &h);
+    };
+    const V a{-30, 1, 1}, b{30, 1, 1}, d{2, 0, 0}, zero{};
+    CHECK(segment(a, b, all) == P2E_QUERY_HIT && h.type == P2E_QUERY_BOX && h.index == 2);
+    CHECK(near(h.fraction, 25.0f / 60) && near(h.normal, {-1, 0, 0}));
+    CHECK(p2e_query_ray(&l.w, a.data(), d.data(), 25, boxes, &h) == P2E_QUERY_HIT);
+    CHECK(h.cells == 0 && h.candidates == 2 && near(h.fraction, 1));
+    CHECK(segment(a, b, triangles) == P2E_QUERY_HIT && h.type == P2E_QUERY_STATIC && h.index >= 12 && h.index < 24);
+    const auto triangle = h.index;
+    CHECK(near(h.fraction, 0.5f) && near(h.normal, {-1, 0, 0}));
+    CHECK(segment(a, {0, 1, 1}, triangles) == P2E_QUERY_HIT && h.index == triangle && near(h.fraction, 1));
+    CHECK(segment(b, a, all) == P2E_QUERY_HIT && h.type == P2E_QUERY_BOX && h.index == 3);
+    CHECK(near(h.normal, {1, 0, 0}));
+    CHECK(segment({1, 1, 1}, b, triangles) == P2E_QUERY_HIT && near(h.fraction, 1.0f / 29));
+    CHECK(segment({1, 1, 1}, b, boxes) == P2E_QUERY_HIT && h.fraction == 0 && near(h.normal, zero));
+    CHECK(segment(a, b, {0, -1}) == P2E_QUERY_MISS && !h.cells && !h.candidates);
+    CHECK(segment(a, b, {8, -1}) == P2E_QUERY_INVALID);
+    CHECK(segment(a, a, all) == P2E_QUERY_INVALID);
+    CHECK(segment(a, b, {P2E_QUERY_ALL, 1.01f}) == P2E_QUERY_INVALID);
+    CHECK(segment(a, {0, std::numeric_limits<float>::infinity(), 0}, all) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&l.w, a.data(), d.data(), -1, all, &h) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&l.w, a.data(), zero.data(), 1, all, &h) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&l.w, zero.data(), d.data(), 0, triangles, &h) == P2E_QUERY_HIT && h.fraction == 0);
+    CHECK(segment({-0.0001f, 1, 1}, {0.0001f, 1, 1}, triangles) == P2E_QUERY_HIT && near(h.fraction, 0.5f));
+
+    // Grid starts at (-20,-20), size 2. A vertical cast on a corner visits
+    // all four cells. A cast along a grid line visits both adjacent columns.
+    CHECK(segment({0, 4, 0}, {0, -1, 0}, triangles) == P2E_QUERY_HIT && h.cells == 4 && near(h.fraction, 0.4f));
+    CHECK(segment({0, 1, -30}, {0, 1, 30}, triangles) == P2E_QUERY_HIT && h.cells == 42 && near(h.fraction, 0.5f));
+    CHECK(segment({-20, 1, -20}, {-20, -1, -20}, triangles) == P2E_QUERY_HIT && h.cells == 1);
+    CHECK(segment({-21, 1, -20}, {-21, 1, 20}, triangles) == P2E_QUERY_MISS && !h.cells);
+    CHECK(segment({-30, 1, -30}, {30, 1, 30}, triangles) == P2E_QUERY_HIT && near(h.fraction, 0.5f));
+    CHECK(h.cells == 61); // 21 diagonal cells and two neighbours at each of 20 corners
+    CHECK(segment({30, 1, 30}, {-30, 1, -30}, triangles) == P2E_QUERY_HIT && h.cells == 61);
+}
+
+void traversalCost(const fs::path& dir)
+{
+    for (const int side : {40, 254}) {
+        Level l(dir, side == 40 ? "room" : "field");
+        l.floor(static_cast<float>(side));
+        l.solid({0, 1, 0}, {2, 2, 2});
+        l.build();
+        const auto* grid = static_cast<const P2eCollisionHeader*>(p2e_pak_blob(l.w.pak, l.w.scene->collision));
+        // Endpoints outside opposite corners. The old clipped rectangle
+        // visited the entire grid and tested exactly every index in the blob.
+        const V a{-150, 1, -150}, b{150, 1, 150};
+        P2eQueryHit hit{};
+        CHECK(p2e_query_segment(&l.w, a.data(), b.data(), triangles, &hit) == P2E_QUERY_HIT);
+        CHECK(near(hit.fraction, 149.0f / 300));
+        CHECK(hit.cells <= 2 * (grid->columns + grid->rows));
+        CHECK(hit.candidates < grid->index_count);
+        std::printf("  %ux%u diagonal: cells %u -> %u, candidates %u -> %u\n", grid->columns, grid->rows,
+                    grid->columns * grid->rows, hit.cells, grid->index_count, hit.candidates);
     }
 }
 
@@ -350,6 +422,8 @@ void thinWalls(const fs::path& dir)
 void collisionTests(const fs::path& dir)
 {
     rays(dir);
+    casts(dir);
+    traversalCost(dir);
     spheres(dir);
     slopes(dir);
     corners(dir);

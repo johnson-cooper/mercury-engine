@@ -36,3 +36,22 @@ is pending.
 MSVC 19.44.35228.0 x64 Release passed 3/3 in 18.12 s, including the old
 B-003 bug assertions. Next implement the query path in collision.c and query.h
 with direct tests in test_collision.cpp. Nothing uncommitted.
+
+## Ray and segment traversal
+
+Added `runtime/common/include/p2e/query.h`, shared casts in
+`runtime/common/src/collision.c` and cooked fixtures in
+`tests/unit/core/test_collision.cpp`. The three focused tests passed again
+in 25.13 s. Both diagonal endpoints lie outside opposite corners. The old
+rectangle necessarily visits all cells and all indices in these floor + cube
+scenes. The new calls count actual cell visits and triangle tests, including
+repeated references. See `build/Testing/Temporary/LastTest.log`.
+
+| Grid | Rectangle cells | Traversal cells | Rectangle candidates | Traversal candidates |
+|---|---:|---:|---:|---:|
+| 21 x 21 | 441 | 61 | 2048 | 304 |
+| 128 x 128 | 16384 | 382 | 67156 | 1624 |
+
+Closed boundaries may cost extra visits for axis-aligned casts (42 cells
+instead of 21 along a 21-row internal boundary). Next add sphere casts and
+FPS movement. No uncommitted changes.

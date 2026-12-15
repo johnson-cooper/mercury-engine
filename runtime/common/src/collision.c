@@ -1,7 +1,9 @@
 /* Queries against the static triangle grid and the moving boxes. No infinities
  * or NaNs are produced: the EE FPU has neither. */
 #include <math.h>
+#include <string.h>
 #include "internal.h"
+#include "p2e/query.h"
 
 typedef struct Grid {
     const P2eCollisionHeader *header;
@@ -243,57 +245,170 @@ static float ray_box(const float origin[3], const float direction[3], float reac
     return near_t;
 }
 
+typedef struct Cast {
+    const float *start, *dir;
+    float best, min_y;
+    P2eQueryHit *hit;
+} Cast;
+
+static void contact(Cast *c, float t, const float n[3], uint32_t type, uint32_t index)
+{
+    P2eQueryHit *h = c->hit;
+    if (t < 0.0f || t > c->best || n[1] < c->min_y) return;
+    if (t == c->best && (type < h->type || (type == h->type && index >= h->index))) return;
+    c->best = t;
+    h->type = type;
+    h->index = index;
+    memcpy(h->normal, n, sizeof h->normal);
+}
+
+static int face_normal(float n[3], const float *tri, const float dir[3])
+{
+    float ab[3], ac[3], length;
+    int k;
+    sub(ab, tri + 3, tri);
+    sub(ac, tri + 6, tri);
+    cross(n, ab, ac);
+    length = sqrtf(dot(n, n));
+    if (length <= 0.0f) return 0;
+    if (dot(n, dir) > 0.0f) length = -length;
+    for (k = 0; k < 3; k++) n[k] /= length;
+    return 1;
+}
+
+static void visit_cell(Cast *c, const Grid *g, uint32_t cell)
+{
+    uint32_t i;
+    c->hit->cells++;
+    for (i = g->cells[cell]; i < g->cells[cell + 1u]; i++) {
+        const uint32_t index = g->indices[i];
+        const float *tri = g->triangles + 9u * index;
+        const float t = ray_triangle(c->start, c->dir, tri);
+        float n[3];
+        c->hit->candidates++;
+        if (t >= 0.0f && t <= c->best && face_normal(n, tri, c->dir))
+            contact(c, t, n, P2E_QUERY_STATIC, index);
+    }
+}
+
+/* Clip the distance interval to a closed slab. A parallel ray on its
+ * boundary is in both slabs. No infinite reciprocals on the EE. */
+static int clip(float p, float d, float lo, float hi, float *enter, float *leave)
+{
+    float a, b;
+    if (fabsf(d) < 1e-20f) return p >= lo && p <= hi;
+    a = ((d > 0.0f ? lo : hi) - p) / d;
+    b = ((d > 0.0f ? hi : lo) - p) / d;
+    if (a > *enter) *enter = a;
+    if (b < *leave) *leave = b;
+    return *enter <= *leave;
+}
+
+static int cell_at(float x, uint32_t count)
+{
+    return (int)p2e_clamp(x, 0.0f, (float)(count - 1u));
+}
+
+/* Walk the supercover one z row at a time. Each row contains one x span.
+ * The total horizontal distance is at most the grid width, with constant
+ * extra cells per row for closed boundaries (four cells at a corner).
+ * The roundoff margin is in cells, below the cooker's 0.01 padding. */
+static void walk_grid(Cast *c, const Grid *g)
+{
+    const P2eCollisionHeader *h = g->header;
+    const float inv = 1.0f / h->cell_size;
+    const float x = (c->start[0] - h->origin[0]) * inv, z = (c->start[2] - h->origin[1]) * inv;
+    const float dx = c->dir[0] * inv, dz = c->dir[2] * inv;
+    const float pad = 0.0001f;
+    float enter = 0.0f, leave = c->best;
+    int row, last;
+    if (!clip(x, dx, -pad, (float)h->columns + pad, &enter, &leave) ||
+        !clip(z, dz, -pad, (float)h->rows + pad, &enter, &leave)) return;
+    row = cell_at(z + dz * (dz < 0.0f ? leave : enter) - pad, h->rows);
+    last = cell_at(z + dz * (dz < 0.0f ? enter : leave) + pad, h->rows);
+    for (; row <= last; row++) {
+        float a = enter, b = leave;
+        int col, end;
+        if (!clip(z, dz, (float)row - pad, (float)(row + 1) + pad, &a, &b)) continue;
+        col = cell_at(x + dx * (dx < 0.0f ? b : a) - pad, h->columns);
+        end = cell_at(x + dx * (dx < 0.0f ? a : b) + pad, h->columns);
+        for (; col <= end; col++) visit_cell(c, g, (uint32_t)row * h->columns + (uint32_t)col);
+    }
+}
+
+static float cast(const P2eWorld *w, const float start[3], const float dir[3], float reach,
+                  P2eQueryFilter filter, P2eQueryHit *hit)
+{
+    const P2eCollider *boxes = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
+    Cast c = {start, dir, reach, filter.min_normal_y, hit};
+    Grid g;
+    uint32_t i;
+    memset(hit, 0, sizeof *hit);
+    if ((filter.mask & P2E_QUERY_STATIC) && open_grid(w, &g)) walk_grid(&c, &g);
+    if (filter.mask & P2E_QUERY_BOX) {
+        for (i = 0; i < p2e_count(w->scene, P2E_SEC_COLLIDER); i++) {
+            float lo[3], hi[3], n[3], t;
+            if (!collider_box(w, &boxes[i], lo, hi)) continue;
+            hit->candidates++;
+            t = ray_box(start, dir, c.best, lo, hi, n);
+            if (t >= 0.0f) contact(&c, t, n, P2E_QUERY_BOX, boxes[i].entity);
+        }
+    }
+    if (!hit->type) return -1.0f;
+    if (reach > 0.0f) hit->fraction = c.best / reach;
+    return c.best;
+}
+
+/* Check bit patterns before arithmetic as in the PAK validator. Leave
+ * headroom for differences, squared lengths and dot products. */
+static int valid_scalar(float v)
+{
+    uint32_t bits;
+    memcpy(&bits, &v, sizeof bits);
+    return (bits & 0x7f800000u) != 0x7f800000u && fabsf(v) <= 1e12f;
+}
+
+static int valid_vector(const float v[3])
+{
+    return v && valid_scalar(v[0]) && valid_scalar(v[1]) && valid_scalar(v[2]);
+}
+
+static P2eQueryResult query(const P2eWorld *w, const float start[3], const float vector[3], float reach,
+                            P2eQueryFilter filter, P2eQueryHit *hit)
+{
+    float d[3], length;
+    int k;
+    if (!w || !w->scene || !hit || !valid_vector(start) || !valid_vector(vector) ||
+        (filter.mask & ~P2E_QUERY_ALL) || !valid_scalar(filter.min_normal_y) ||
+        filter.min_normal_y < -1.0f || filter.min_normal_y > 1.0f) return P2E_QUERY_INVALID;
+    length = sqrtf(dot(vector, vector));
+    if (length <= 0.0f) return P2E_QUERY_INVALID;
+    for (k = 0; k < 3; k++) d[k] = vector[k] / length;
+    if (reach < 0.0f) reach = length;
+    return cast(w, start, d, reach, filter, hit) < 0.0f ? P2E_QUERY_MISS : P2E_QUERY_HIT;
+}
+
+P2eQueryResult p2e_query_ray(const P2eWorld *w, const float start[3], const float direction[3],
+                             float reach, P2eQueryFilter filter, P2eQueryHit *hit)
+{
+    if (!valid_scalar(reach) || reach < 0.0f) return P2E_QUERY_INVALID;
+    return query(w, start, direction, reach, filter, hit);
+}
+
+P2eQueryResult p2e_query_segment(const P2eWorld *w, const float start[3], const float end[3],
+                                 P2eQueryFilter filter, P2eQueryHit *hit)
+{
+    float delta[3];
+    if (!valid_vector(start) || !valid_vector(end)) return P2E_QUERY_INVALID;
+    sub(delta, end, start);
+    return query(w, start, delta, -1.0f, filter, hit);
+}
+
 float p2e_world_raycast(const P2eWorld *w, const float origin[3], const float direction[3], float reach, float normal[3])
 {
-    const P2eCollider *colliders = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
-    const float *best_triangle = NULL;
-    float best = reach, box_normal[3] = {0.0f, 0.0f, 0.0f};
-    int found = 0, range[4], x, z, k;
-    uint32_t i;
-    Grid g;
-    const float x1 = origin[0] + direction[0] * reach, z1 = origin[2] + direction[2] * reach;
-    if (open_grid(w, &g) && cell_range(&g, origin[0] < x1 ? origin[0] : x1, origin[2] < z1 ? origin[2] : z1,
-                                       origin[0] < x1 ? x1 : origin[0], origin[2] < z1 ? z1 : origin[2], range)) {
-        for (z = range[1]; z <= range[3]; z++) {
-            for (x = range[0]; x <= range[2]; x++) {
-                const uint32_t cell = (uint32_t)z * g.header->columns + (uint32_t)x;
-                for (i = g.cells[cell]; i < g.cells[cell + 1u]; i++) {
-                    const float *tri = g.triangles + 9u * g.indices[i];
-                    const float t = ray_triangle(origin, direction, tri);
-                    if (t >= 0.0f && t <= best) {
-                        best = t;
-                        best_triangle = tri;
-                        found = 1;
-                    }
-                }
-            }
-        }
-    }
-    for (i = 0; i < p2e_count(w->scene, P2E_SEC_COLLIDER); i++) {
-        float lo[3], hi[3], n[3], t;
-        if (!collider_box(w, &colliders[i], lo, hi)) continue;
-        t = ray_box(origin, direction, best, lo, hi, n);
-        if (t >= 0.0f) {
-            best = t;
-            best_triangle = NULL;
-            found = 1;
-            for (k = 0; k < 3; k++) box_normal[k] = n[k];
-        }
-    }
-    if (!found) return -1.0f;
-    if (normal) {
-        if (best_triangle) {
-            float e1[3], e2[3], n[3], length;
-            sub(e1, best_triangle + 3, best_triangle);
-            sub(e2, best_triangle + 6, best_triangle);
-            cross(n, e1, e2);
-            length = sqrtf(dot(n, n));
-            if (length <= 0.0f) length = 1.0f;
-            if (dot(n, direction) > 0.0f) length = -length;
-            for (k = 0; k < 3; k++) normal[k] = n[k] / length;
-        } else {
-            for (k = 0; k < 3; k++) normal[k] = box_normal[k];
-        }
-    }
-    return best;
+    const P2eQueryFilter all = {P2E_QUERY_ALL, -1.0f};
+    P2eQueryHit hit;
+    const float t = cast(w, origin, direction, reach, all, &hit);
+    if (t >= 0.0f && normal) memcpy(normal, hit.normal, sizeof hit.normal);
+    return t;
 }
