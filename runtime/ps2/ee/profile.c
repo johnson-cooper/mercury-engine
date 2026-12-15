@@ -103,10 +103,12 @@ static void report(unsigned frame, unsigned scene, const RenderStats *s)
     char iop[72] = "", geometry[80] = "";
     if (!w.uncertain_counts)
         snprintf(geometry, sizeof geometry, " tris=%u clipped=%u gif_qw=%u", w.tris, w.clipped, w.gif);
+#if P2E_FEATURE_AUDIO
     AudioStatus audio;
     if (audio_status(&audio))
         snprintf(iop, sizeof iop, " iop_free_bytes=%u stream_underruns=%u",
                  audio.iop_free, audio.underruns);
+#endif
     // Nearest rank for exactly 60 observations, zero based.
     int len = snprintf(lines[next], sizeof lines[next],
         "P2E perf v=1 frame=%u scene=%u frames=%u late=%u frame_avg_us=%u frame_max_us=%u "

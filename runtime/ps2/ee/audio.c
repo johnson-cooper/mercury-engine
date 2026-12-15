@@ -1,5 +1,6 @@
-#include "crash.h"
 #include "audio.h"
+#if P2E_FEATURE_AUDIO
+#include "crash.h"
 #include "profile.h"
 
 #include <stdio.h>
@@ -233,3 +234,4 @@ int audio_status(AudioStatus *status)
     memcpy(status, UNCACHED_SEG(status_reply), sizeof *status);
     return 1;
 }
+#endif
