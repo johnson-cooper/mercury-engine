@@ -40,6 +40,7 @@ and a fresh two-client UDP smoke (R-032). The session layer is available for M-0
 Orca dispatch `ctx_24c025d8731d` is implementing the [M-008 world split](tasks/M-008-brief.md).
 Dispatch `ctx_e4b2f7d7a25e` owns [M-010 collision queries](tasks/M-010-brief.md). Both started
 from `bdd764e`. Review the reports independently, then run focused integration tests.
+M-009 has a C3/C5 draft in docs/INTERFACE_CONTRACTS.md. Finalize its API after M-008.
 
 The coordinator is running the benchmark gate on the verified PAK 6 runtime. Logs and
 candidate JSON are in `build/pak6-benchmarks/`; generated fixtures go under

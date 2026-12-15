@@ -401,3 +401,23 @@ touches and overlaps. Blocking contacts must oppose motion and agree when approa
 wall from either side. The walkable-ground query filters unsuitable normals before choosing
 the closest contact. Keep iteration and scratch bounds explicit and preserve a safe position
 when the movement solver reaches its work limit.
+
+## Actor input and simulation boundary (C3/C5, draft for M-009)
+
+The platform owns wall-clock pacing and maps its devices into the existing logical pad buttons
+and axes. An authoritative tick accepts one command per active actor slot for that tick. Commands
+carry held inputs, with edge detection derived from the actor's previously accepted held bits.
+The tick boundary receives inputs in stable slot order. A missing command is neutral and a
+duplicate, stale or unknown-slot command cannot overwrite another actor's input.
+
+The runtime associates an actor with the scene asset ID and authored entity ID, resolving to a
+dense entity index when it is bound. Controller state and prior input belong to that actor.
+Preserve the existing single-player entry point and the meaning of its script calls, camera,
+save hooks and button edges through a scene transition. Preserve the current fixed 1/60-second
+single-player step. Snapshot rates and wire quantization remain separate from simulation inputs.
+
+The first multi-actor fixture uses two bounded actor slots with independent commands and a
+repeatable fixed-step trace on the same build. It retains the existing PAK 6 single-player
+authoring path. Choose the new storage and binding API only after the world split is reviewed,
+then record maximum bytes and a full-capacity failure path. Network interpolation and prediction
+are separate from this shared simulation boundary.
