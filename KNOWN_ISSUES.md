@@ -4,7 +4,8 @@
 - MMCE boot has never read a file from an MMCE device (PCSX2 emulates none). It swaps in
   PS2SDK's SIO2, pad and memory card modules, which have not met real pads or cards either.
   Saves go to slot 1, into whatever virtual card the device presents; no game ID is sent.
-- Every ELF carries the MMCE modules, used or not: 145 KB more stripped ELF than before.
+- By default every ELF carries the MMCE modules, used or not: 145 KB more stripped ELF than
+  before. `P2E_MMCE=0` leaves them out, by hand only.
 - Disc boot was tried with PCSX2's virtual drive only: no burned media, loader emulation,
   disc swap or DVD-sized image.
 - PS2 audio has no volume or pan, and was checked in SPU2 memory and registers, never by ear.
@@ -17,7 +18,8 @@
   fit 9 MiB. Each texture takes whole 8 KiB pages, so small ones are not packed.
 - Streamed music was checked by SPU2 addresses and counters in PCSX2: nobody has listened to
   it, and real USB or card seek times are untried.
-- The hardware test package has no streamed music: no sample has a looping sound that long.
+- The hardware test package's streamed music is a sample theme repeated to pass the streaming
+  size; no real long track is in it.
 - Levels of detail are made by hand and switch abruptly; there is no automatic simplification.
 - Objects that move far make their cluster's culling box loose until the scene restarts.
 - Indexed textures are quantised per image with no dithering; the preview shows the result.

@@ -1,4 +1,4 @@
-/* Cooked data format, version 4. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 5. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H

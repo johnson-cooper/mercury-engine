@@ -13,8 +13,8 @@
 
 - **Undo** stores whole-scene JSON snapshots (limit 200). Simple and always consistent;
   cost grows with scene size. Replace with commands if large scenes make it slow.
-- **Play** runs `p2e_world_update` inside the editor process. There is no native gameplay
-  code yet; isolate in a separate process before adding it.
+- **Play** runs `p2e_world_update` inside the editor process, with the project's C scripts loaded
+  as a library. A script that crashes or loops takes the editor with it.
 - **Recook** happens when the document revision changes. A failed cook keeps the last good
   preview and logs the reason.
 - **Settings** (recent projects, theme, panels, layouts, PCSX2 path) live in the SDL preference
@@ -59,5 +59,4 @@ continuous integration ([CI.md](CI.md)); neither has had hands-on use on a deskt
 ## Missing against the specification
 
 Multi-select, material/animation/UI editors, asset thumbnails, rename/move/delete of assets,
-drag assets into the viewport, project templates and settings, and cancellable cooking on a
-worker thread.
+drag assets into the viewport, project settings, and cancellable cooking on a worker thread.

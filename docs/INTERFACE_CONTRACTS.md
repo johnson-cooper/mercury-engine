@@ -1,6 +1,8 @@
 # Interface contracts
 
-Version 6 (adds scene groups, streamed sound, levels of detail and clusters; PAK format 5). Claude owns changes.
+Version 7 (adds the inclusive frame series, the diagnostic program, the feature manifest and the source
+layout for optional modules; PAK format 5 is unchanged). Claude owns changes. A section marked
+**planned** is agreed but not yet in the code.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -12,8 +14,10 @@ The headers are normative; this file explains them.
 
 | Path | Owner |
 |---|---|
-| `runtime/common/**`, `editor/**`, `tools/asset_cooker/**`, `runtime/desktop/**` | Claude |
+| `runtime/common/**`, `editor/**`, `tools/asset_cooker/**` | Claude |
 | `runtime/ps2/**` | Codex |
+
+A task may delegate part of this; `docs/AGENT_COORDINATION.md` lists each task's paths.
 
 Hardware-oriented cooking (swizzling, palettes, VU batch layout) is Codex's to design; it
 lands in the cooker through a format change agreed here.
@@ -172,8 +176,7 @@ keeps the version; changing what an existing one means raises it.
 
 An export is a directory containing the ELF and `GAME.PAK`. The runtime reads `GAME.PAK`
 from the directory it was booted from (`host:` under PCSX2). The editor generates a PS2Build
-project that compiles `runtime/common` and `runtime/ps2`; Codex supplies the `ps2.yaml`
-template once T-002 settles how PS2Build references sources.
+project that compiles `runtime/common` and `runtime/ps2` from `runtime/ps2/staged.yaml`.
 
 ## PS2 targets agreed with T-002 (pending hardware validation)
 
@@ -213,8 +216,8 @@ Saves happen only on request and at most once a second.
 
 ## Indexed textures
 
-`P2eTextureHeader.psm` is PSMCT32, PSMT8 or PSMT4 (the PAK version stays 3: older PAKs are
-unchanged). Indexed pixel data is one byte per pixel (T8) or two pixels per byte with the
+`P2eTextureHeader.psm` is PSMCT32, PSMT8 or PSMT4 (indexed textures did not change the PAK
+version). Indexed pixel data is one byte per pixel (T8) or two pixels per byte with the
 left one in the low nibble (T4). `clut_offset` points at 256 or 16 RGBA8 entries in index
 order, alpha GS-native. Indexed textures are at least 8 texels on each side.
 
@@ -258,3 +261,76 @@ On hardware there is no console, so pressing SELECT+START writes `P2EPERF.TXT` b
 most 120) `P2E perf` lines, in that order, from a fixed buffer. The screen shows whether the
 write worked. `P2E_PROFILE=0` compiles the collection and the file out.
 
+### Every present (planned)
+
+The `P2E perf` window leaves out frames that save or write a report, so it cannot show those
+stalls. It stays as it is. A second line covers **every** present, 60 per window:
+
+```
+P2E present v=1 frame=600 scene=0 presents=60 late=0 dropped_ticks=0 gap_avg_us=16683 gap_p50_us=16683 gap_p95_us=16690 gap_max_us=16701 save_us=0 load_us=0 report_us=0 gif_wait_us=40 vif_wait_us=900 finish_wait_us=2100 vsync_us=11200
+```
+
+| Keys | Meaning over the window |
+|---|---|
+| `presents`, `late` | every frame flip; `late` as above |
+| `dropped_ticks` | whole 1/60 s simulation steps discarded by the catch-up limit |
+| `gap_*` | time from one present to the next, nothing excluded |
+| `save_us`, `load_us`, `report_us` | **total** time in the window spent in storage saves, scene loads and report writes |
+| `gif_wait_us`, `vif_wait_us`, `finish_wait_us`, `vsync_us` | averages per present of each separate wait |
+
+`P2EPERF.TXT` gains the latest window lines and one `P2E present-total v=1 presents= late=
+dropped_ticks= gap_p99_us= gap_max_us=` line covering the whole run, from a fixed histogram.
+`P2E mem` may gain `iop_min_free_bytes`, `iop_largest_bytes` and `iop_sample_frame`, sampled
+whether or not the audio service runs.
+
+## Diagnostic program (planned)
+
+A separate PS2Build target, `runtime/ps2/diag.yaml` with sources in `runtime/ps2/diag/`, for a
+person with a console. It links no module the normal game does not, writes nothing but its own
+report, and touches a memory card only after a button press. Before each risky call it shows the
+step on screen. It writes `P2EDIAG.TXT` beside its ELF and prints the same lines:
+
+```
+P2E diag v=1 step=iop result=PASS code=0 free=1433600 largest=1310720
+P2E diag v=1 step=summary result=PASS pass=9 fail=0 skip=1 unknown=2
+```
+
+- `result` is `PASS`, `FAIL`, `SKIP` or `UNKNOWN`; `code` is 0 or the failing call's return.
+- Further keys are numbers. Anything only a person can judge (picture, sound) is `UNKNOWN`
+  until they answer on the pad, and stays `UNKNOWN` if they do not.
+- Steps: `boot`, `modules`, `iop`, `memory`, `video`, `timing`, `pad`, `audio`, `storage`,
+  `card`, `render`, `summary`. New steps may be added.
+
+## Feature manifest (planned)
+
+`project.p2proj` format 3 adds `"features"`, an array of module names. Only modules that exist
+are listed; new ones are added with their code.
+
+| Name | Module | Needs |
+|---|---|---|
+| `2d` | tilemaps, sprites, text, 2D controller | |
+| `3d` | meshes, VU1 path, 3D collision, first-person controller | |
+| `audio` | sound effects and resident music | |
+| `music-stream` | music streamed from storage | `audio` |
+| `save` | memory card saves | |
+| `mmce` | booting from an MMCE device | |
+
+The shared core (entities, scripts, events, timers, input) is always present.
+
+- A project of format 1 or 2 has every feature, so nothing changes for it. Upgrading keeps a
+  backup, as format 1 to 2 does.
+- An unknown name is refused: the project needs a newer Mercury.
+- The cooker refuses content that needs a disabled feature and names the entity or asset.
+- A PS2 build receives `P2E_FEATURE_2D`, `_3D`, `_AUDIO`, `_MUSIC_STREAM`, `_SAVE` as 0 or 1,
+  and `P2E_MMCE` as today. Each defaults to 1. A disabled feature links no IRX and reserves no
+  pool of its own.
+- The desktop preview links everything; the cooker's refusal keeps the two in step.
+- A call into a disabled feature (a script saving without `save`) fails like a missing device.
+
+## Source layout for new modules
+
+`runtime/common/src/*.c` is compiled into every build. A module that an offline or single-player
+game must not carry lives in its own directory (`runtime/net/{include,src}` first), is staged only
+for projects that enable it, and depends on the core, never the other way round. Modules inside
+`common/` are gated with `#if P2E_FEATURE_*`. Nothing in either may include a platform header,
+allocate, or write a host pointer or a raw platform struct into a file or a packet.

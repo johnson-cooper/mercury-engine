@@ -1,7 +1,25 @@
 # Agent coordination
 
 Committed files and Orca task mail are the source of truth. Worktrees do not see each
-other's uncommitted changes.
+other's uncommitted changes. The task graph is in [MERCURY_ROADMAP.md](MERCURY_ROADMAP.md).
+
+## Current phase: general-purpose engine (from 2026-12-14)
+
+Integration branch `mercury/integration`, base `ef0d3f1` (0.1.0 plus the specifications).
+Orca run `run_851f81da7626`. At most one Claude and one Codex implementation worker at a time.
+
+| ID | Agent / model | Workspace | Base | Paths it owns | Depends on | Acceptance | Status |
+|---|---|---|---|---|---|---|---|
+| A-01 | Claude worker (claude-sonnet-5-5, medium) | integration, read-only | `ef0d3f1` | `build/audit/` | — | Evidence report | Done |
+| A-02 | Codex worker (gpt-6.3-astra, high) | integration, read-only | `ef0d3f1` | `build/audit/` | — | Evidence report | Done |
+| M-001 | Claude | integration | `ef0d3f1` | contracts, plan, docs | A-01, A-02 | Baseline recorded, contracts committed | In progress |
+| M-002 | Codex | `mercury-ps2-diag` | M-001 | `runtime/ps2/**`, `tests/emulator/**`, `tools/hardware/**`, `tools/benchmarks/**`, their docs | M-001 | Frame series and diagnostic ELF as contracted; no warnings; suite passes; measured costs | Planned |
+| M-003 | Claude worker | `mercury-fixtures` | M-001 | `tests/unit/**`, `tests/fixtures/**`, `CMakeLists.txt` | M-001 | Tests split by area; golden project and PAK, replay hash, component round trip, collision fixtures; `ctest` passes | Planned |
+
+Risks: `C:` has little free space; the baseline emulator suite cannot certify console timing;
+nothing from this phase is hardware-tested.
+
+## Release 0.1.0 (history)
 
 ## Workspaces
 
