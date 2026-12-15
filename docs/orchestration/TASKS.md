@@ -147,7 +147,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Agent: isolated Codex worker. Brief: `tasks/M-010-brief.md`.
 - Depends on: M-007
 - Acceptance: grid-walking ray, sweeps and layers with fixtures and measured cost; B-003 fixed.
-- Candidate: `fed192d`, worker checks R-037. Independent review and PS2 checks pending.
+- Candidate: `fed192d`, worker checks R-037 and private PCSX2 walkthrough R-040.
+  Independent review and integration pending.
 
 ### M-023 Independent review of M-010
 - Status: in-progress
@@ -158,9 +159,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   work, and coverage of B-003. Report findings and checks.
 
 ### M-011 Save schema 2
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Codex worker. Brief: `tasks/M-011-brief.md`.
 - Depends on: M-007
 - Acceptance: old saves load; fault injection tests; memory card cases pass in PCSX2.
 

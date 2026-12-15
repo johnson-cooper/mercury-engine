@@ -423,7 +423,7 @@ ownership of existing scripts, triggers, saves and camera. The second actor obey
 collision and its own input. This keeps PAK 6 authoring and the default world arena intact
 while user-facing input configuration and 3D actor binding are developed separately.
 
-## Save schema 2 (C6, draft for M-011)
+## Save schema 2 (C6, planned)
 
 Keep the three slot names, two copies per slot, game directory and stable scene identity.
 Read the 288-byte version-1 layout and map its scene identity, sequence and 64 variables

@@ -340,6 +340,21 @@ ran `ctest --test-dir build -C Release --output-on-failure`. All 24 passed in 50
 seconds, including the golden and replay tests. Logs are `build/m008-integration/`.
 PS2Build, rendering and platformer evidence are in R-034, R-036 and R-038.
 
+### R-040 M-010 private PCSX2 walkthrough A/B, 2026-12-15
+
+The M-008 integration baseline and a PS2Build GCC stage with the three M-010 source
+files from `fed192d` completed the same scripted first-person walkthrough in
+1,711 updates, with three collectibles, zero respawns and one restart. The first
+candidate launch was interrupted. Its retry passed with the same private instance.
+The usual `tests/emulator/walkthrough.mjs` built the baseline. The replayed copy
+`build/m010-integration/walkthrough-candidate.mjs` stages only the candidate collision,
+FPS and query files before running the same build and assertions.
+
+Across 27 matched telemetry windows (frames 120–1680), the median window update
+was 173 → 202 µs and the median window work was 713 → 747 µs. Maximum work was
+2,871 → 2,934 µs. Both logged zero late frames and zero dropped ticks. Full local
+telemetry and command outputs are in `build/m010-integration/`.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
