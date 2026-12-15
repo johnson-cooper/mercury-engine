@@ -1,7 +1,6 @@
 # Mercury network protocol
 
-Version 1.0 draft wire contract for M-006 packet codec and in-process loopback. A later
-task supplies the session state machine, socket adapters and game messages. This initial
+Version 1.0 wire contract for the bounded codec, handshake and two-actor game messages. This initial
 version is for a controlled LAN. Session identifiers and content fingerprints do not
 provide authentication or integrity.
 
@@ -37,8 +36,8 @@ have a sequence of zero and clear ACK_VALID. They sit outside established sequen
 ## Messages
 
 Body offsets below are relative to byte 28. Reserved body bytes are zero. A content
-fingerprint is an opaque 64-bit value. Its production definition and source are assigned
-to the asset/simulation contracts. For example vectors during M-006 use fixed values.
+fingerprint is an opaque 64-bit value. The generic control vectors use fixed values and
+the two-actor game profile derives it from the cooked data as specified below.
 
 | Kind | Name | Direction | Session | Body |
 |---:|---|---|---|---|
@@ -47,12 +46,41 @@ to the asset/simulation contracts. For example vectors during M-006 use fixed va
 | 3 | REJECT | Server → client | Zero | 12 bytes. Echoed nonce u64 at 0, reason u8 at 8, reserved bytes at 9–11 |
 | 4 | ACK_ONLY | Either | Nonzero | Zero bytes, ACK_VALID required |
 | 5 | READY | Client → server | Nonzero | Zero bytes, ACK_VALID optional |
+| 6 | INPUT | Client → server | Nonzero | 48 bytes, ACK_VALID optional |
+| 7 | SNAPSHOT | Server → client | Nonzero | 44 bytes, ACK_VALID optional |
 
 Nonces must be nonzero. WELCOME player slots are 0–15, with a lower cap enforced by the
 server's configured player capacity. Simulation Hz is 1–60, and snapshot Hz is 1 through
 simulation Hz. These encode scheduling parameters and do not guarantee performance or player
 capacity. REJECT reason 1 means content mismatch and 2 means capacity unavailable. Kind and
 reason identifiers outside these tables are rejected. A zero content fingerprint is encodable.
+
+### Two-actor gameplay messages
+
+INPUT contains the newest command tick as u32 at offset 0, the sample count as u8 at
+offset 4, and three reserved zero bytes. The count is 1 through 4. Four ten-byte sample
+positions follow at offset 8. Sample `i` is for `newest_tick - i` modulo 2³². Positions
+beyond the count are zero. Within a sample, offsets 0, 2, 4, 6 and 8 hold the u16 held-button
+mask followed by signed i16 left x, left y, right x and right y. The mask allows bits in
+`0xfcf9`. Each axis is in [-32767, 32767] and maps to [-1, 1] by division by 32767,
+with positive y down. The server binds the session and source endpoint to its assigned
+player slot and derives edges from accepted held state.
+
+SNAPSHOT contains the next simulation tick as u32 at offset 0 and scene asset ID as u64
+at offset 4. Two 16-byte actor entries follow at offset 12, in player-slot order. Within
+an entry, offset 0 holds the u64 authored entity ID and offsets 8 and 12 hold x and y
+as signed i32 counts of 1/256 world units. The scene ID and both actor IDs are nonzero,
+and the actor IDs are distinct. Snapshot values are authoritative samples of the world
+after its previous tick. A client validates the IDs against its cooked scene.
+
+Gameplay packets use the established per-direction sequence space. Receive paths check
+phase, endpoint, session and direction before recording packet receipt. Game logic checks
+tick windows independently of packet receipt and accepts at most one command per slot
+per tick. The first valid command for that tick wins and a missing command is neutral.
+The dedicated-server slice advances at the runtime's fixed 60 Hz. The first snapshot
+schedule uses 15 Hz. Use a gameplay fingerprint made with FNV-1a-64 over the ASCII bytes
+`MERCURY-2D-1` followed by the PAK 6 content hash in little-endian order. This separates
+the first game profile from generic handshake fixtures using the raw content hash.
 
 The client selects a fresh nonce per attempt and retries the same HELLO with a bounded
 deadline and increasing intervals. The server accepts exactly version 1.0 and compares

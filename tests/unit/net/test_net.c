@@ -33,6 +33,22 @@ static const uint8_t ready[] = {
     0x4d,0x45,0x52,0x43, 1,0,5,0, 1,2,3,0x84, 0,0,0,0,
     0,0,0,0, 0,0,0,0, 0,0,0,0
 };
+static const uint8_t input[] = {
+    0x4d,0x45,0x52,0x43, 1,0,6,1, 1,2,3,0x84, 2,0,0,0,
+    1,0,0,0, 3,0,0,0, 48,0,0,0,
+    1,0,0,0, 2,0,0,0,
+    0x20,0x40, 1,0x80, 0xff,0x7f, 0xff,0xff, 0x34,0x12,
+    0x09,0, 0,0, 1,0, 0xfe,0xff, 0,0,
+    0,0, 0,0, 0,0, 0,0, 0,0,
+    0,0, 0,0, 0,0, 0,0, 0,0
+};
+static const uint8_t snapshot[] = {
+    0x4d,0x45,0x52,0x43, 1,0,7,0, 1,2,3,0x84, 3,0,0,0,
+    0,0,0,0, 0,0,0,0, 44,0,0,0,
+    0xff,0xff,0xff,0xff, 0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01,
+    1,0,0,0,0,0,0,0, 0,0,0,0x80, 0xff,0xff,0xff,0x7f,
+    2,0,0,0,0,0,0,0, 0,0xff,0xff,0xff, 0x80,0,0,0
+};
 
 #define NONCE UINT64_C(0x0123456789abcdef)
 #define FINGERPRINT UINT64_C(0x1122334455667788)
@@ -51,7 +67,14 @@ static const struct {
         .reason = P2E_NET_CAPACITY_UNAVAILABLE}},
     {ack, sizeof ack, {.kind = P2E_NET_ACK_ONLY, .session = SESSION, .sequence = 0xf6070809,
         .ack = {.valid = 1, .newest = 0x12345678, .history = 0x80000001}}},
-    {ready, sizeof ready, {.kind = P2E_NET_READY, .session = SESSION}}
+    {ready, sizeof ready, {.kind = P2E_NET_READY, .session = SESSION}},
+    {input, sizeof input, {.kind = P2E_NET_INPUT, .session = SESSION, .sequence = 2,
+        .ack = {.valid = 1, .newest = 1, .history = 3},
+        .game.input = {.newest_tick = 1, .count = 2,
+            .samples = {{0x4020, -32767, 32767, -1, 0x1234}, {0x0009, 0, 1, -2, 0}}}}},
+    {snapshot, sizeof snapshot, {.kind = P2E_NET_SNAPSHOT, .session = SESSION, .sequence = 3,
+        .game.snapshot = {.scene_id = NONCE, .next_tick = UINT32_MAX,
+            .actors = {{1, INT32_MIN, INT32_MAX}, {2, -256, 128}}}}}
 };
 #define FIXTURES (sizeof fixtures / sizeof fixtures[0])
 
@@ -77,7 +100,7 @@ static void golden(void)
 {
     size_t i, n;
     for (i = 0; i < FIXTURES; ++i) {
-        uint8_t storage[sizeof welcome + 2], *data = storage + 1;
+        uint8_t storage[sizeof input + 2], *data = storage + 1;
         uint8_t reference[sizeof storage];
         const P2eNetPacket *p = &fixtures[i].packet;
         size_t size = fixtures[i].size;
@@ -109,6 +132,8 @@ static void golden(void)
         CHECK(result.server_tick == p->server_tick && result.player_slot == p->player_slot &&
               result.simulation_hz == p->simulation_hz && result.snapshot_hz == p->snapshot_hz &&
               result.reason == p->reason);
+        CHECK(p2e_net_encode(&result, data, size) == size);
+        CHECK(!memcmp(storage, reference, sizeof storage));
         invalid_wire(data, size + 1);
         ++data[24]; /* Even a self-consistent header cannot add a body byte. */
         invalid_wire(data, size + 1);
@@ -126,12 +151,14 @@ static void rejection(void)
     size_t i;
     /* Change one field at a time. */
     static const struct { unsigned fixture, offset, value; } cases[] = {
-        {0,0,0}, {0,4,2}, {0,5,1}, {0,6,0}, {0,6,6}, {0,7,2}, {3,7,129},
+        {0,0,0}, {0,4,2}, {0,5,1}, {0,6,0}, {0,6,8}, {0,7,2}, {3,7,129},
         {0,16,1}, {0,23,1}, {0,24,0}, {0,25,1}, {0,26,1}, {0,27,1},
         {0,8,1}, {2,11,1}, {1,48,16}, {1,49,0}, {1,49,61}, {1,50,0},
         {1,50,61}, {1,51,1}, {2,36,0}, {2,36,3}, {2,37,1}, {2,38,1},
         {2,39,1}, {4,16,1}, {4,20,1},
-        {1,49,29} /* Simulation at 29 Hz, snapshot stays at 30 Hz. */
+        {1,49,29}, /* Simulation at 29 Hz, snapshot stays at 30 Hz. */
+        {5,32,0}, {5,32,5}, {5,33,1}, {5,34,1}, {5,35,1},
+        {5,36,2}, {5,38,0}, {5,56,1}, {6,40,0}, {6,56,1}
     };
     for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         unsigned f = cases[i].fixture;
@@ -202,8 +229,14 @@ static void rejection(void)
     invalid_packet(p);
     p.ack.valid = 2;
     invalid_packet(p);
-    p.kind = 6;
+    p.kind = 8;
     p.ack.valid = 0;
+    invalid_packet(p);
+    p = fixtures[5].packet;
+    p.game.input.samples[1].right_y = INT16_MIN;
+    invalid_packet(p);
+    p = fixtures[6].packet;
+    p.game.snapshot.scene_id = 0;
     invalid_packet(p);
 }
 

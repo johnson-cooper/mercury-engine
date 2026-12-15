@@ -11,13 +11,17 @@ extern "C" {
 
 #define P2E_NET_HEADER_BYTES 28u
 #define P2E_NET_MAX_BYTES 1200u
+#define P2E_NET_INPUT_HISTORY 4u
+#define P2E_NET_SNAPSHOT_ACTORS 2u
 
 enum {
     P2E_NET_HELLO = 1,
     P2E_NET_WELCOME = 2,
     P2E_NET_REJECT = 3,
     P2E_NET_ACK_ONLY = 4,
-    P2E_NET_READY = 5
+    P2E_NET_READY = 5,
+    P2E_NET_INPUT = 6,
+    P2E_NET_SNAPSHOT = 7
 };
 
 enum { P2E_NET_CONTENT_MISMATCH = 1, P2E_NET_CAPACITY_UNAVAILABLE = 2 };
@@ -40,6 +44,28 @@ typedef enum P2eNetReceipt {
 P2eNetReceipt p2e_net_record(P2eNetWindow *window, uint32_t sequence);
 int p2e_net_acked(const P2eNetWindow *ack, uint32_t sequence);
 
+typedef struct P2eNetInputSample {
+    uint16_t buttons;
+    int16_t left_x, left_y, right_x, right_y;
+} P2eNetInputSample;
+
+typedef struct P2eNetInput {
+    uint32_t newest_tick;
+    uint8_t count;
+    P2eNetInputSample samples[P2E_NET_INPUT_HISTORY]; /* newest first */
+} P2eNetInput;
+
+typedef struct P2eNetActorPosition {
+    uint64_t entity_id;
+    int32_t x, y; /* 1/256 world unit */
+} P2eNetActorPosition;
+
+typedef struct P2eNetSnapshot {
+    uint64_t scene_id;
+    uint32_t next_tick;
+    P2eNetActorPosition actors[P2E_NET_SNAPSHOT_ACTORS]; /* slot order */
+} P2eNetSnapshot;
+
 /* Zero-initialize before filling. Fields absent for this kind must stay zero. */
 typedef struct P2eNetPacket {
     uint64_t nonce, fingerprint;
@@ -47,6 +73,10 @@ typedef struct P2eNetPacket {
     P2eNetWindow ack;
     uint32_t server_tick;
     uint8_t kind, player_slot, simulation_hz, snapshot_hz, reason;
+    union {
+        P2eNetInput input;
+        P2eNetSnapshot snapshot;
+    } game;
 } P2eNetPacket;
 
 /* Caller-owned, disjoint packet and byte buffers. Bytes may be unaligned.
