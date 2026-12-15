@@ -248,7 +248,8 @@ GCC `size` and `readelf -W -l` tools. Default runtime staging and profile were u
 | EE load segment in memory | 10,956,644 | 10,957,668 | +1,024 |
 
 This is a static build measurement. The combined private PCSX2 candidate suite is still
-running. Hardware execution remains pending.
+running. Its 13 editor/VU1/EE comparison scene summaries match the pre-PAK baseline.
+Hardware execution remains pending.
 
 ### R-030 M-021 independent handshake review, 2026-12-15, candidate `1f0b84c`
 

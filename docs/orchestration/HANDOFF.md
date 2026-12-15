@@ -56,7 +56,8 @@ independently once PAK 6 is accepted, using C4 in docs/INTERFACE_CONTRACTS.md.
 - Workers in new worktrees must avoid PCSX2 MCP unless the local proxy is verified (B-004).
   Work through the private instance scripts. Check liveness before reassigning a failing worker.
 - Serialize resource-heavy builds. Ubuntu WSL passed a focused build and test (R-020).
-- Do not pass `--model`; the user has not named one.
+- Use default configured models for unassigned work. For a user-requested same-model retry,
+  retain the last admitted model and effort from `orchestration worker-show`.
 
 ## 4. Build and test
 
