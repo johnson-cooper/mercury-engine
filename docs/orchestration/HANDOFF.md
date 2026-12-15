@@ -23,8 +23,9 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
 evidence R-014. Independent review R-018 found a CLI export compatibility gap and missing
 validation for understated module masks. Orca retry `ctx_b5a2feb5cd57` finished both fixes at
-`0b08838`. The coordinator reviews and integrates that candidate after the baseline tail,
-then runs the editor build, CTest and combined suite on the private instance.
+`0b08838` and the coordinator merged it as `3596e95`. The editor build, CTest and
+combined private PCSX2 suite run against that merge. Host logs in `build/pak6-integration/`,
+PS2 logs in `runtime/ps2/build/pak6-integration/`.
 
 **M-013:** the standalone probe passed in the private PCSX2 instance. Builds and measured
 EE/IOP costs are R-013 and R-021. The [retail test instructions](../HARDWARE_VALIDATION.md#ethernet-diagnostic-m-013)
@@ -82,10 +83,8 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resumed baseline was interrupted in MMCE after the disc check passed (R-020). The missing
-baseline steps are running serially with logs in `runtime/ps2/build/resume-baseline-tail/`.
-Next run the complete suite on the PAK 6 candidate in
-`runtime/ps2/build/pak6-integration/`. Both same-model retries have finished.
+The baseline and its resumed tail passed R-025. The PAK 6 integration run is active.
+Both same-model retries have finished. M-020 is active.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

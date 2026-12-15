@@ -1,8 +1,7 @@
 # Interface contracts
 
-Version 7 (adds the inclusive frame series, the diagnostic program, the feature manifest and the source
-layout for optional modules; PAK format 5 is unchanged). The integration coordinator owns changes. A section marked
-**planned** is agreed but not yet in the code.
+Version 8 adds PAK 6 metadata and stable entity lookup to the existing runtime interfaces.
+The integration coordinator owns changes. Sections marked **planned** describe agreed future work.
 The headers are normative; this file explains them.
 
 - Cooked layout: `runtime/common/include/p2e/format.h`
@@ -339,10 +338,11 @@ allocate, or write a host pointer or a raw platform struct into a file or a pack
 
 The wire format for the optional network module is in [NETWORK_PROTOCOL.md](NETWORK_PROTOCOL.md).
 
-## PAK 6 contract (C1, planned)
+## PAK 6 contract (C1)
 
 Version 6 changes the PAK and blob version together. An existing source project can be re-cooked
 without changing its project or scene schema. Existing PAKs stay with their original ELF.
+Version-1 saves keep their compatibility when the game and scene asset IDs remain the same.
 
 - Append `uint32_t required_modules`, a zero `uint32_t reserved`, and `uint64_t content_hash`
   at bytes 64, 68 and 72 of the PAK header. The header becomes 80 bytes. Keep all old field
@@ -353,7 +353,12 @@ without changing its project or scene schema. Existing PAKs stay with their orig
   bits. Save and MMCE remain export capabilities because they do not change cooked data and a
   disabled save backend still reports a missing device. All other bits are zero. The shared PAK
   parser rejects unknown bits, a streamed-music bit without audio, and a nonzero reserved field.
-  The PS2 loader rejects a required bit its build does not support, before world initialization.
+  It also rejects understated requirements identifiable from cooked entries, scenes and sound
+  headers. The PS2 loader rejects a required bit its build does not support before world initialization.
+- A CLI export preflights its prebuilt ELF before creating or replacing package outputs. The
+  loadable ELF section `.p2e_pak` contains three little-endian u32 words: `P2EL` magic, supported
+  PAK version and supported module mask. The runtime reads its version and mask from this section.
+  Build the ELF from the same project's native scripts.
 - `content_hash` is FNV-1a-64 over precisely `total_size` finalized bytes, including padding,
   with bytes 72–79 treated as zero. Offset basis 14695981039346656037, prime 1099511628211,
   and arithmetic modulo 2⁶⁴. Include scene groups and streamed sounds. Compute during cooking.

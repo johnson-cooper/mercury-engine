@@ -87,7 +87,7 @@ two copies per slot, checksums and verification.
 
 ## Scene loading, texture residency and streamed music
 
-[loader.c](../runtime/ps2/ee/loader.c) reads the 64-byte PAK header, then
+[loader.c](../runtime/ps2/ee/loader.c) reads the 80-byte PAK 6 header, then
 `resident_size` bytes, into the fixed 9 MiB buffer. On entering a scene whose
 group differs it reads that group behind the resident part, in 32 KiB chunks,
 and writes back and invalidates the data cache before and after. The load is

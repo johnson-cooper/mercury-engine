@@ -199,6 +199,15 @@ and ISO with the compatible ELF. Fourteen invalid or mismatched cases were rejec
 for both output types, preserving the existing outputs. The shared parser tests also
 covered understated requirements. Editor and PCSX2 integration remain pending.
 
+### R-025 Pre-PAK 6 baseline complete across two PCSX2 runs, 2026-12-15
+
+R-020 recorded 31 passing steps through disc, including four PS2Build variants. The
+coordinator then ran the six remaining steps with the unchanged PAK 5 staged runtime:
+`mmce.mjs`, `saves.mjs <p2cook> mmce`, `crash.mjs`, `recovery.mjs`,
+`soak.mjs <p2cook> 8 18` and `features.mjs`, all with the MSVC Release cooker.
+All six passed, including ten feature variants and the no-save script case. Logs:
+`runtime/ps2/build/resume-baseline-tail/`. No shared emulator was used.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

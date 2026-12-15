@@ -17,7 +17,7 @@ completed in their original worktrees.
 | `E:/orca/workspaces/ps2game-engine/mercury-fixtures` | `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest passed R-017 |
-| `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Review follow-up completed, candidate `0b08838`. No emulator assigned |
+| `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Candidate `0b08838` merged as `3596e95`. Integration tests pending |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
 | `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
