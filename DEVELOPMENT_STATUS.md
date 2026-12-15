@@ -1,4 +1,4 @@
-# Development status (2026-12-14)
+# Development status (2026-12-15)
 
 Milestones 0 and 3 to 10 pass **in PCSX2 and on the desktop only** (with the gaps listed in
 `docs/ROADMAP.md`). [Release 0.1.0](https://github.com/johnson-cooper/mercury-engine/releases/tag/v0.1.0) is
@@ -9,7 +9,8 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 5 (scene groups, LODs, clusters) | Tested on desktop (`ctest`, core tests under ASan); emulator suite passes with whole-file loading |
+| Shared runtime, cooked format 6 (feature requirements, stable entity IDs, content fingerprint) | PAK 6 passed desktop integration (R-026), with combined emulator testing in progress. PAK 5 baseline passed R-025 |
+| Optional networking foundations | Codec, loopback and desktop UDP host-tested. Bounded handshake in integration. Standalone PS2 Ethernet probe passed in private PCSX2. Retail Ethernet pending |
 | PS2 scene loading, per-scene textures, streamed music | Tested in PCSX2 (`host:`, USB, memory card) |
 | PS2 mesh submission (prebuilt VIF1 lists) and LODs | Tested in PCSX2; VU1 time not measurable |
 | Native C scripts, events, timers, pools, keyframes, fades | Tested on desktop; the sample is played on the PS2 build in PCSX2 |

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Cooked PAK 6 stores content fingerprints, required-module bits and stable entity IDs.
+  Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 6
+  export. CLI export checks the supplied ELF before creating a folder or ISO.
+- Added optional host UDP, packet codec and bounded session-handshake components for
+  multiplayer development. The standalone Ethernet probe passed in private PCSX2.
+  Physical Ethernet validation is pending.
+
 - Project format 3: a project lists the engine features it uses (File > Project features); the
   cooker refuses content that needs one that is off. Older projects keep every feature and are
   upgraded on open, keeping a backup.
