@@ -12,7 +12,7 @@ All art, sound and models are original: `make_golden.py` draws and synthesises t
 standard library only). The rest is built-in assets. Nothing third-party or from a game.
 
 The project was written once by `python tests/fixtures/make_golden.py` (it refuses to
-overwrite one) and the PAK cooked once with:
+overwrite one) and the PAK cooked once with the historical PAK 5 version of `p2cook`:
 
     p2cook cook tests/fixtures/golden/project/project.p2proj tests/fixtures/golden/GAME.PAK
 
@@ -26,6 +26,11 @@ bytes with 34,816 resident.
 `core.golden` checks the project loads, loses nothing on save and cooks to the
 PAK 6 asset table and scene sections. `headless` checks that the runtime alone
 refuses PAK 5 with `P2E_ERR_VERSION`, loads PAK 6 and plays both scenes.
+
+For the CLI export check, build the golden project's ELF with PS2Build and run
+`python tests/fixtures/check_export_elf.py <p2cook> <game.elf>` from the repository
+root. It verifies the linked marker and checks folder and ISO export with the
+original ELF and incompatible copies.
 
 ## When a format is bumped
 

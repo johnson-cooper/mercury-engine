@@ -18,6 +18,16 @@ static unsigned char data[P2E_MAX_PAK_BYTES] ALIGNED(64);
 static uint32_t group_base, group_offset, group_size, group_scene;
 static char message[160];
 
+// The loader reads these words through a volatile-qualified pointer so the
+// linker keeps the named section even with --gc-sections.
+static const uint32_t pak_build[] __attribute__((used, section(P2E_ELF_PAK_SECTION))) = {
+    P2E_ELF_PAK_MAGIC,
+    P2E_FORMAT_VERSION,
+    (P2E_FEATURE_2D ? P2E_MODULE_2D : 0u) | (P2E_FEATURE_3D ? P2E_MODULE_3D : 0u) |
+    (P2E_FEATURE_AUDIO ? P2E_MODULE_AUDIO : 0u) | (P2E_FEATURE_MUSIC_STREAM ? P2E_MODULE_MUSIC_STREAM : 0u)
+};
+P2E_STATIC_ASSERT(elf_pak_marker, sizeof pak_build == P2E_ELF_PAK_SIZE);
+
 // Opens GAME.PAK at `position` and reports its length. The stream stays off.
 static const char *open_at(int *fd, off_t *end, uint32_t position)
 {
@@ -77,11 +87,12 @@ static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t 
 const char *loader_open(P2ePak *pak)
 {
     const P2ePakHeader *header = (const P2ePakHeader *)data;
+    const volatile uint32_t *build = pak_build;
     uint32_t length = 0;
     const char *error = read_part(0, data, sizeof *header, &length);
     if (error) return error;
     if (length < 8u || header->magic != P2E_PAK_MAGIC) return "GAME.PAK is not a game PAK";
-    if (header->version != P2E_FORMAT_VERSION) return "GAME.PAK has an unsupported format version";
+    if (header->version != build[1]) return "GAME.PAK has an unsupported format version";
     if (length < sizeof *header) return "GAME.PAK is truncated or its header is damaged";
     uint32_t resident = header->resident_size, total = header->total_size;
     if (resident < sizeof *header || resident > total || total > length)
@@ -96,10 +107,7 @@ const char *loader_open(P2ePak *pak)
     FlushCache(0);
     P2eResult result = p2e_pak_open(pak, data, resident);
     if (result != P2E_OK) return p2e_result_string(result);
-    const uint32_t modules = (P2E_FEATURE_2D ? P2E_MODULE_2D : 0u) | (P2E_FEATURE_3D ? P2E_MODULE_3D : 0u) |
-                             (P2E_FEATURE_AUDIO ? P2E_MODULE_AUDIO : 0u) |
-                             (P2E_FEATURE_MUSIC_STREAM ? P2E_MODULE_MUSIC_STREAM : 0u);
-    if (!p2e_pak_supported(pak, modules)) return "GAME.PAK needs features missing from this build";
+    if (!p2e_pak_supported(pak, build[2])) return "GAME.PAK needs features missing from this build";
     group_base = (resident + 63u) & ~63u;
     return NULL;
 }

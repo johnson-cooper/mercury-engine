@@ -23,6 +23,12 @@
 #define P2E_MODULE_MUSIC_STREAM (1u << 3)
 #define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM)
 
+/* PS2 ELF section checked by CLI export, in uint32_t little-endian words:
+ * magic, supported PAK version, supported content module bits. */
+#define P2E_ELF_PAK_SECTION ".p2e_pak"
+#define P2E_ELF_PAK_MAGIC P2E_FOURCC('P', '2', 'E', 'L')
+#define P2E_ELF_PAK_SIZE 12u
+
 #define P2E_ALIGN 16u               /* every blob and vertex stream */
 #define P2E_NONE 0xFFFFFFFFu        /* "no texture", "no sound" */
 #define P2E_MAX_ASSETS 1024u

@@ -51,12 +51,15 @@ void malformed(const std::vector<std::uint8_t>& bytes, const P2ePak& good)
         auto data = aligned(bytes);
         std::memcpy(reinterpret_cast<std::uint8_t*>(data.data()) + offset, &replacement, sizeof replacement);
         P2ePak bad{};
+        CHECK(p2e_pak_open(&bad, data.data(), good.header->resident_size) == P2E_ERR_FORMAT);
         CHECK(p2e_pak_open(&bad, data.data(), bytes.size()) == P2E_ERR_FORMAT);
     };
     reject(offsetof(P2ePakHeader, reserved), 1u);
     reject(offsetof(P2ePakHeader, required_modules), 1u << 4); // save is not a content requirement
     reject(offsetof(P2ePakHeader, required_modules), 1u << 31);
     reject(offsetof(P2ePakHeader, required_modules), P2E_MODULE_MUSIC_STREAM);
+    for (auto omitted : {P2E_MODULE_2D, P2E_MODULE_3D, P2E_MODULE_AUDIO})
+        reject(offsetof(P2ePakHeader, required_modules), good.header->required_modules & ~omitted);
     reject(descriptor(P2E_SEC_ENTITY_ID), ids.count - 1);
     reject(descriptor(P2E_SEC_ENTITY_ORDER), order.count - 1);
     reject(descriptor(P2E_SEC_ENTITY_ID), P2eSection{ids.count, ids.offset + 4}); // misaligned uint64_t

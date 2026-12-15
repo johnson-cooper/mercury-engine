@@ -171,7 +171,8 @@ static P2eResult check_sound(const uint8_t *blob, uint32_t size, const P2ePakHea
     if (s->sample_rate < 4000u || s->sample_rate > 48000u || s->loop > 1u) return P2E_ERR_FORMAT;
     if (!s->data_size || s->data_size % 16u) return P2E_ERR_FORMAT;
     if (s->stream_offset) {
-        if (size != sizeof *s || s->data_offset || s->stream_offset % P2E_STREAM_ALIGN || s->stream_offset < pak->resident_size ||
+        if (!(pak->required_modules & P2E_MODULE_MUSIC_STREAM) || size != sizeof *s ||
+            s->data_offset || s->stream_offset % P2E_STREAM_ALIGN || s->stream_offset < pak->resident_size ||
             !fits(s->stream_offset, s->data_size, 1u, pak->total_size))
             return P2E_ERR_FORMAT;
         return P2E_OK;
@@ -251,6 +252,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
+    uint32_t required = 0;
     uint8_t meshed[(P2E_MAX_ENTITIES + 7u) / 8u];
     if (size < sizeof *s || s->magic != P2E_SCENE_MAGIC) return P2E_ERR_FORMAT;
     if (s->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
@@ -260,6 +262,14 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         if (!aligned_array(s->section[k].offset, n[k], stride[k], size)) return P2E_ERR_FORMAT;
         at[k] = blob + s->section[k].offset;
     }
+    /* Lower bound from cooked descriptors. Source-only features can set additional bits. */
+    if (n[P2E_SEC_SPRITE] || n[P2E_SEC_TILEMAP] || n[P2E_SEC_ANIMATOR] || n[P2E_SEC_PLAYER] ||
+        n[P2E_SEC_TEXT] || n[P2E_SEC_DRAW] || s->camera_follow >= 0)
+        required |= P2E_MODULE_2D;
+    if (n[P2E_SEC_CAMERA] || n[P2E_SEC_MESH] || n[P2E_SEC_ENVIRONMENT] || n[P2E_SEC_FPS_PLAYER] ||
+        n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || s->collision != P2E_NONE)
+        required |= P2E_MODULE_3D;
+    if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
         n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS)
@@ -489,6 +499,7 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     for (i = 0; i < h->asset_count; i++) {
         const P2ePakEntry *e = &pak->entries[i];
         if (e->offset % P2E_ALIGN || !fits(e->offset, e->size, 1u, total)) return P2E_ERR_FORMAT;
+        if (e->type == P2E_ASSET_SOUND && !(h->required_modules & P2E_MODULE_AUDIO)) return P2E_ERR_FORMAT;
         /* Wholly on one side of the boundary; scenes are always resident. */
         if (e->offset < resident && e->size > resident - e->offset) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_SCENE && e->offset >= resident) return P2E_ERR_FORMAT;

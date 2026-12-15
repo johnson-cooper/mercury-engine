@@ -4,11 +4,14 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <fstream>
 #include <memory>
 #include <sstream>
 #include <stdexcept>
 #include <system_error>
+
+#include "p2e/format.h"
 
 namespace fs = std::filesystem;
 
@@ -87,6 +90,16 @@ void check(const GamePackage& game)
         if (!fs::is_regular_file(*file)) throw std::runtime_error("Missing " + show(*file));
 }
 
+std::uint16_t readLE16(const std::uint8_t* p)
+{
+    return static_cast<std::uint16_t>(p[0] | (p[1] << 8));
+}
+
+std::uint32_t readLE32(const std::uint8_t* p)
+{
+    return readLE16(p) | (std::uint32_t{readLE16(p + 2)} << 16);
+}
+
 /* --- ISO 9660 ------------------------------------------------------------- */
 
 void both16(std::uint8_t* at, std::uint16_t v)
@@ -142,6 +155,75 @@ struct Entry {
 };
 
 } // namespace
+
+void verifyExportElf(const fs::path& elf, std::uint32_t version, std::uint32_t requiredModules)
+{
+    const auto reject = [&](const char* reason) -> void {
+        throw std::runtime_error(show(elf) + " " + reason +
+                                 ". Rebuild the PS2 ELF with the current runtime and matching project features, then recook and export.");
+    };
+    constexpr std::uint32_t kElfHeaderBytes = 52, kSectionHeaderBytes = 40;
+    std::ifstream in(elf, std::ios::binary | std::ios::ate);
+    const auto end = in.tellg();
+    if (end < kElfHeaderBytes) reject("is missing or has an incomplete ELF header");
+    const auto size = static_cast<std::uint64_t>(end);
+    const auto fits = [&](std::uint64_t offset, std::uint64_t count) {
+        return offset <= size && count <= size - offset;
+    };
+    const auto read = [&](std::uint64_t offset, auto& bytes) {
+        if (!fits(offset, bytes.size()) ||
+            !in.seekg(static_cast<std::streamoff>(offset)) ||
+            !in.read(reinterpret_cast<char*>(bytes.data()), bytes.size()))
+            reject("has truncated ELF section data");
+    };
+    std::array<std::uint8_t, kElfHeaderBytes> header;
+    read(0, header);
+    // ELF magic, ELFCLASS32, ELFDATA2LSB, EV_CURRENT, ET_EXEC, EM_MIPS.
+    if (std::memcmp(header.data(), "\x7f" "ELF\x01\x01\x01", 7) != 0 || readLE16(&header[16]) != 2 ||
+        readLE16(&header[18]) != 8 || readLE32(&header[20]) != 1 || readLE16(&header[40]) != kElfHeaderBytes)
+        reject("is not a little-endian MIPS ELF32 executable");
+
+    const auto table = readLE32(&header[32]);
+    const auto count = readLE16(&header[48]), namesIndex = readLE16(&header[50]);
+    // PS2Build emits the normal 16-bit section count and string table index.
+    constexpr std::uint16_t kReservedSectionIndex = 0xff00;
+    if (table < kElfHeaderBytes || readLE16(&header[46]) != kSectionHeaderBytes || count >= kReservedSectionIndex ||
+        !namesIndex || namesIndex >= count || !fits(table, std::uint64_t{count} * kSectionHeaderBytes))
+        reject("has no supported ELF section table");
+    const auto section = [&](std::uint16_t index) {
+        std::array<std::uint8_t, kSectionHeaderBytes> bytes;
+        read(table + std::uint64_t{index} * kSectionHeaderBytes, bytes);
+        return bytes;
+    };
+    const auto strings = section(namesIndex);
+    const auto names = readLE32(&strings[16]), namesSize = readLE32(&strings[20]);
+    if (readLE32(&strings[4]) != 3 || !fits(names, namesSize)) // SHT_STRTAB
+        reject("has an invalid ELF section name table");
+
+    bool found = false;
+    for (std::uint16_t i = 1; i < count; ++i) {
+        const auto entry = section(i);
+        const auto nameOffset = readLE32(entry.data());
+        std::array<std::uint8_t, sizeof P2E_ELF_PAK_SECTION> name;
+        if (nameOffset >= namesSize) reject("has an invalid ELF section name");
+        if (name.size() > namesSize - nameOffset) continue;
+        read(std::uint64_t{names} + nameOffset, name);
+        if (std::memcmp(name.data(), P2E_ELF_PAK_SECTION, name.size()) != 0) continue;
+
+        std::array<std::uint8_t, P2E_ELF_PAK_SIZE> marker;
+        if (found || readLE32(&entry[4]) != 1 || readLE32(&entry[20]) != marker.size()) // SHT_PROGBITS
+            reject("has an invalid or duplicate Mercury PAK compatibility marker");
+        read(readLE32(&entry[16]), marker);
+        const auto modules = readLE32(&marker[8]);
+        if (readLE32(marker.data()) != P2E_ELF_PAK_MAGIC || (modules & ~P2E_MODULE_MASK) ||
+            ((modules & P2E_MODULE_MUSIC_STREAM) && !(modules & P2E_MODULE_AUDIO)))
+            reject("has an invalid Mercury PAK compatibility marker");
+        if (readLE32(&marker[4]) != version) reject("supports a different PAK version");
+        if (requiredModules & ~modules) reject("is missing features required by the cooked PAK");
+        found = true;
+    }
+    if (!found) reject("has no Mercury PAK compatibility marker");
+}
 
 std::vector<std::pair<std::string, fs::path>> findSdkNotices()
 {

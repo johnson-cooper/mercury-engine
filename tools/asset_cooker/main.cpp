@@ -41,6 +41,9 @@ void exportGame(const std::filesystem::path& projectFile, std::filesystem::path 
     for (const auto& w : r.warnings) std::fprintf(stderr, "warning: %s\n", w.c_str());
     for (const auto& b : r.blockers) std::fprintf(stderr, "error: %s\n", b.c_str());
     if (!r.blockers.empty()) throw std::runtime_error("The project exceeds PS2 limits; nothing was exported.");
+    P2ePakHeader header;
+    std::memcpy(&header, r.pak.data(), sizeof header);
+    p2e::verifyExportElf(elf, header.version, header.required_modules);
     if (std::filesystem::is_directory(project.root / "scripts") && !r.behaviours.empty())
         std::printf("note: %s must have been built with the scripts of this project.\n", elf.string().c_str());
 
@@ -109,7 +112,8 @@ int main(int argc, char** argv)
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
                              "       p2cook budget <project.p2proj> [scene]\n"
                              "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n"
-                             "       p2cook ps2yaml <project.p2proj> <staged.yaml> <ps2.yaml>\n");
+                             "       p2cook ps2yaml <project.p2proj> <staged.yaml> <ps2.yaml>\n"
+                             "Export requires a prebuilt PS2 ELF with the matching PAK version, features and project scripts.\n");
         return 2;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

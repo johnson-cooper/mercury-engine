@@ -277,6 +277,12 @@ static void streaming(const fs::path& dir)
     // The console's way: the resident part first, then one group at a time.
     auto resident = aligned({cooked.pak.begin(), cooked.pak.begin() + header->resident_size});
     P2ePak pak{};
+    {
+        auto understated = resident;
+        auto* h = reinterpret_cast<P2ePakHeader*>(understated.data());
+        h->required_modules &= ~P2E_MODULE_MUSIC_STREAM;
+        CHECK(p2e_pak_open(&pak, understated.data(), header->resident_size) == P2E_ERR_FORMAT);
+    }
     CHECK(p2e_pak_open(&pak, resident.data(), header->resident_size) == P2E_OK);
     CHECK(!p2e_pak_supported(&pak, P2E_MODULE_MASK & ~P2E_MODULE_MUSIC_STREAM));
     CHECK(pak.header->content_hash == header->content_hash);
