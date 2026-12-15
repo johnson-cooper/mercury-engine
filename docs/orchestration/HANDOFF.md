@@ -36,7 +36,7 @@ under WSL2 and Windows MSYS2 checks passed R-023.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. M-010 can start independently once PAK 6 is
-accepted, when its query contract is agreed.
+accepted, using the C4 collision query contract in docs/INTERFACE_CONTRACTS.md.
 
 ## 3. Starting a worker
 

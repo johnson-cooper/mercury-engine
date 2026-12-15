@@ -103,8 +103,17 @@ decision by adding a new entry that names the old one.
 - A single transport interface lets the future server and an opt-in PS2 adapter share framing
   expectations while platform initialization and link recovery stay separate.
 
+## D-016 Collision query boundary (C4, 2026-12-15)
+
+- Preserve existing entry points and add geometry masks and deterministic hit results for
+  the cooked grid and moving boxes.
+- The first implementation does not change PAK 6. Defer author-defined layer data to
+  a later cooked layout contract. The query masks still let callers select which of
+  the two current geometry classes to include.
+- Measure candidate visits on repeatable fixtures before relying on traversal speed.
+
 ## Not yet decided
 
-C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema);
+C3 (simulation boundary), C5 (input actions), C6 (save schema);
 whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 (the audit advises starting on the CPU). See [ROADMAP.md](ROADMAP.md).

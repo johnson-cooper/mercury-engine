@@ -371,3 +371,28 @@ without changing its project or scene schema. Existing PAKs stay with their orig
   on the loaded PAK. Use binary search for ID-to-index. IDs are scoped to a scene asset, so
   a persistent reference pairs its scene asset ID with its entity ID. Include capability and
   identity tests with the retained PAK 5 fixture and a separate PAK 6 oracle.
+
+## Collision query contract (C4, planned)
+
+Add allocation-free queries for the existing static triangle grid and moving collider boxes.
+Expose a geometry mask with separate bits for static triangles and moving boxes. Matching both
+preserves the existing default. Content-authored gameplay layers can extend the mask when their
+cooked representation is agreed. The legacy raycast and sphere push-out entry points retain
+their documented behavior for existing callers.
+
+A ray is a start, direction and nonnegative reach. A segment uses the displacement between
+its endpoints. New calls report hit, miss or invalid input. On a hit return the fraction along
+the segment, normal and collider type. Moving box hits identify the dense entity and static
+hits identify the triangle. Persistent entity references can resolve through C1.
+
+Traverse the grid along the ray in x/z, clipping entry and exit to its bounds. Include points
+and segments along cell boundaries and use a deterministic rule for equal-distance hits.
+The traversal visits at most a number of cells proportional to the grid width plus height.
+Test entry from outside, axis-aligned motion, corners, short segments and hit ordering. Measure
+cell visits and candidate tests against the current rectangular scan before integration.
+
+Sphere or vertical capsule movement uses the full displacement for a sweep, including starting
+touches and overlaps. Blocking contacts must oppose motion and agree when approaching a thin
+wall from either side. The walkable-ground query filters unsuitable normals before choosing
+the closest contact. Keep iteration and scratch bounds explicit and preserve a safe position
+when the movement solver reaches its work limit.
