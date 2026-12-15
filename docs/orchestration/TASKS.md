@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-020 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-021 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -151,7 +151,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Status: planned
 - Priority: 2
 - Agent: not assigned
-- Depends on: M-006, M-009, M-018
+- Depends on: M-006, M-009, M-018, M-020
 - Acceptance: a dedicated server and two desktop clients play on one machine with simulated loss.
 
 ### M-018 Desktop UDP transport
@@ -173,6 +173,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: check exact host adapter for socket and endpoint lifetime, Windows/POSIX
   behavior, bounded datagram handling, tests and offline build isolation.
 - Evidence: R-023 and [the review](tasks/M-019-progress.md).
+
+### M-020 Bounded UDP session handshake
+- Status: in-progress
+- Priority: 2
+- Agent: isolated Codex worker. Brief: `tasks/M-020-brief.md`.
+- Depends on: M-006, M-018
+- Acceptance: complete the Mercury 1.0 handshake under simulated loss and duplicate traffic.
+  Verify endpoint checks, bounded retry/expiry and a caller-owned bounded server slot pool.
+  Offline binaries link none of the session code.
 
 ### M-013 EE lwIP prototype
 - Status: blocked

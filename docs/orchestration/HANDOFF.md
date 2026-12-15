@@ -34,6 +34,10 @@ was released and is ready for the PAK 6 integration suite.
 **M-018 is done.** The coordinator addressed both findings from M-019. Windows, Linux
 under WSL2 and Windows MSYS2 checks passed R-023.
 
+**M-020:** dispatch the [bounded handshake brief](tasks/M-020-brief.md) from its introducing
+commit while PAK 6 integration waits on the emulator. This is independent of the cooked
+format and actor simulation and supplies the session layer for M-012.
+
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. M-010 can start independently once PAK 6 is
 accepted, using the C4 collision query contract in docs/INTERFACE_CONTRACTS.md.
