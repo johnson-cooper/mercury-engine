@@ -22,7 +22,7 @@ Orca dispatch `ctx_d6e31d5e701e`. Run integration checks once findings are addre
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` reported PAK 6 candidate `1a1deff` and host
-evidence R-014. Dispatch [the independent review](tasks/M-017-brief.md). The coordinator
+evidence R-014. The independent review is running as dispatch `ctx_2c4166691e26`. The coordinator
 runs the editor build, CTest and combined suite against the reviewed PAK 6 candidate once
 the baseline and the short Ethernet probe release the private instance.
 

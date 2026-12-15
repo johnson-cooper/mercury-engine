@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now: M-016 independent Codex reviewer. M-006 and M-007 have reported.**
+**Running now: M-016 and M-017 independent Codex reviewers. M-006 and M-007 have reported.**
 
 ## Worktrees (2026-12-14)
 
@@ -18,6 +18,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Worker reported; review and integration pending. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Worker reported; review and integration pending. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Active, read-only for source |
+| `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Active, read-only for source |
 
 Stashes are shared by all worktrees: none.
 
@@ -41,6 +42,7 @@ Stashes are shared by all worktrees: none.
 | M-006 | Codex worker (gpt-6.3-astra, high) | `task_e6fd27cb7d41`, `ctx_f8938d64aa5c` | `johnson-cooper/mercury-net-codec`, from `fe80933` | Candidate `07b6304`. Changed `runtime/net/**`, `tests/unit/net/**`, CMakeLists.txt and worker report |
 | M-007 | Codex worker (gpt-6.3-astra, high) | `task_5e5515bb544a`, `ctx_7d47103605cc` | `johnson-cooper/mercury-pak6`, from `12ad884` | Candidate `1a1deff`. Format, loader, cooker, golden fixtures, host tests and task report |
 | M-016 | Codex reviewer (gpt-6.2-sol, high) | `task_d638b2cd50cf`, `ctx_d6e31d5e701e` | `johnson-cooper/mercury-net-review`, from `5beeb94` | Reviewing M-006 at `07b6304`. Owns its task report |
+| M-017 | Codex reviewer (gpt-6.2-sol, high) | `task_912c1f2b0729`, `ctx_2c4166691e26` | `johnson-cooper/mercury-pak6-review`, from `76d8687` | Reviewing M-007 at `1a1deff`. Owns its task report |
 
 ## Files each changed
 
