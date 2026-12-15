@@ -189,6 +189,16 @@ Platforms without that flag use `fcntl` as before. The new descriptor assertion 
 loopback tests passed on MSVC, strict GCC in MSYS2, and GCC 15.2 with ASan/UBSan on Ubuntu WSL2.
 See [the review report](tasks/M-019-progress.md) for the review evidence.
 
+### R-024 M-007 review follow-up, 2026-12-15, `0b08838`
+
+The same-model worker retry passed five selected MSVC CTest cases, the independent PAK
+oracle and the staged PS2Build GCC build. `python tests/fixtures/check_export_elf.py
+build/Release/p2cook.exe build/m017-ps2/build/review-fix/bin/game.elf` verified the
+12-byte ELF section after linker garbage collection. CLI export succeeded for folder
+and ISO with the compatible ELF. Fourteen invalid or mismatched cases were rejected
+for both output types, preserving the existing outputs. The shared parser tests also
+covered understated requirements. Editor and PCSX2 integration remain pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

@@ -105,9 +105,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-005
 - Acceptance: one format change holding all three; golden fixtures updated as
   `tests/fixtures/README.md` says; old projects open; `ctest` and the emulator suite pass.
-- Candidate: `1a1deff`, worker tests R-014; review M-017 and integration tests pending.
-- Review follow-up: validation of resident module requirements and CLI preflight for the
-  supplied ELF before package creation. Editor export continues to build from the project profile.
+- Final candidate: `0b08838`, worker tests R-014 and R-024, review R-018.
+  The follow-up validates resident module requirements and checks the supplied ELF before
+  CLI packaging. Editor export continues to build from the project profile. Integration pending.
 
 ### M-017 Independent review of M-007
 - Status: done
