@@ -187,14 +187,14 @@ static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
         return emit(&reply, peer, send, context);
     }
     if (!live(slot, now_ms)) {
-        uint32_t id = allocate_id(server);
-        if (!id) return P2E_NET_IGNORED;
-        memset(slot, 0, sizeof *slot);
-        slot->session = id;
-        slot->peer = *peer;
-        slot->nonce = request->nonce;
-        slot->server_tick = tick;
-        slot->last_ms = now_ms;
+        P2eNetSlot pending = {0};
+        pending.session = allocate_id(server);
+        if (!pending.session) return P2E_NET_IGNORED;
+        pending.peer = *peer;
+        pending.nonce = request->nonce;
+        pending.server_tick = tick;
+        pending.last_ms = now_ms;
+        *slot = pending;
     }
 
     /* The cached fields and immutable server settings reproduce the original
