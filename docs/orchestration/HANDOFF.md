@@ -26,7 +26,7 @@ M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence
 docs/INTERFACE_CONTRACTS.md. Obtain independent review before accepting the task. The
 coordinator runs the combined suite against PAK 6.
 
-**M-013:** the standalone probe and harness are committed at `b22cce7`. Build evidence is R-013.
+**M-013:** the standalone probe and harness are committed through `fad08a3`. Build evidence is R-013.
 When the baseline releases the private emulator, run
 `node tests/emulator/netprobe.mjs <host private IPv4> runtime/ps2/build/m013-probe`.
 Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The installed PS2Build

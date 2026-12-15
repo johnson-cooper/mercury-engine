@@ -90,7 +90,9 @@ triggered GCC's `-Wcomment`. The diagnostic now scopes that suppression to `ps2i
 rerun had no warnings. SDK binutils confirmed the object references `lwip_*` socket symbols
 directly. The load segment grew from `0x32844` to `0x8ca84` (369,216 bytes). The `size`
 text/data/BSS values changed from 163,832 / 7,484 / 35,268 to 270,960 / 46,640 / 258,180 bytes.
-This is a link comparison only. IOP and dynamic EE costs require live tests.
+This is a link comparison only. The same command at `fad08a3` passed without warnings after
+adding the heap measurements. Both ELF load segments increased by 128 bytes, leaving the same
+369,216-byte delta. IOP and dynamic EE costs require live tests.
 
 ## Not tested
 
