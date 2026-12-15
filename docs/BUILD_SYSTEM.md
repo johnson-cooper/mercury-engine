@@ -103,14 +103,16 @@ scheduling and optimization on console before changing defaults.
 Copy [staged.yaml](../runtime/ps2/staged.yaml) as `<stage>/ps2.yaml`,
 `runtime/common/{include,src}` to `<stage>/common/{include,src}` and
 `runtime/ps2/{ee,iop}` to `<stage>/ps2/{ee,iop}`. Do not recursively copy the PS2 build tree.
-Include all `.c`, `.h`, `.vcl` and `.inc` files in those directories. No other
-source directories are needed. From the repository root after cooking the demo,
+Include all `.c`, `.h`, `.vcl` and `.inc` files in those directories. Stage the
+project's `scripts/` or the runtime's default script beside them.
+From the repository root after cooking the demo,
 use a fresh stage to prevent stale glob matches.
 
 ```powershell
 $stage = 'runtime/ps2/build/stage3'
 New-Item -ItemType Directory -Force "$stage/ps2" | Out-Null
 Copy-Item -Recurse -Force runtime/common "$stage/"
+Copy-Item -Recurse -Force runtime/scripts "$stage/"
 Copy-Item -Recurse -Force runtime/ps2/ee,runtime/ps2/iop "$stage/ps2/"
 Copy-Item -Force runtime/ps2/staged.yaml "$stage/ps2.yaml"
 Push-Location $stage
@@ -123,7 +125,7 @@ Pop-Location
 
 The EE target builds `common/src/*.c`, `ps2/ee/*.c` and the VU1 program `ps2/ee/draw.vcl`, which
 includes `vu_layout.h` (the addresses C and VU1 share; `tests/emulator/vu_layout.mjs` checks them).
-The template now also builds the `p2audio` IOP module and embeds it with `libsd.irx`,
+The default template builds the `p2probe` and `p2audio` IOP modules and embeds them with `libsd.irx`,
 `iomanX.irx`, `bdm.irx`, `bdmfs_fatfs.irx`, `usbd.irx`, `usbmass_bd.irx`,
 `sio2man.irx`, `padman.irx`, `mcman.irx`, `mcserv.irx` and `mmceman.irx` (world tier)
 (`embed_irx` takes package names; the file name may differ in case). It links
@@ -141,14 +143,61 @@ Both configurations use `graph`, `dma`, `pad`, `mc`, `cdvd`, `debug`, `patches` 
 `defines: [P2E_MEMSTATS=0]` to the EE target to compile out
 [memory tracking](MEMORY_BUDGETS.md#runtime-memory-line).
 
-### Smaller exports for games that will never boot from MMCE
+### Feature selection for staged exports
 
-Universal boot stays enabled by default. To opt out, add `P2E_MMCE=0` to
-the EE target's `defines` in the staged YAML. Keep the `embed_irx` list.
-The compiler removes references to MMCEMAN, SIO2MAN, PADMAN, MCMAN and
-MCSERV, then section garbage collection drops their data. These versions
-of the last four are only needed for MMCE. Other devices still use ROM
-services. A disabled build reports an error if launched from an MMCE path.
+Generate `ps2.yaml` from a fresh copy of `staged.yaml` and the **resolved**
+project features on every export. [featureYaml](../tests/emulator/stage.mjs)
+is the executable reference. Format 1 and 2 projects and the unmodified
+template enable everything. Reject unknown names and any unresolved
+`music-stream` without `audio`. Keep the normal include paths, compiler and
+linker flags, debug setting and any instrumentation defines. Use one EE
+`defines` array with an explicit 0 or 1 for **each** key below.
+
+| Project feature | EE define | When disabled |
+|---|---|---|
+| `2d` | `P2E_FEATURE_2D` | No YAML changes beyond the define. Quads are also used by scene fades. |
+| `3d` | `P2E_FEATURE_3D` | Remove `ps2/ee/*.vcl`. The C guards omit VU, VIF and mesh storage even for the EE reference renderer. |
+| `audio` | `P2E_FEATURE_AUDIO` | Remove `libsd, p2audio` from EE embeds and the entire `p2audio` IOP target. Set the stream bit to 0. |
+| `music-stream` | `P2E_FEATURE_MUSIC_STREAM` | If audio stays enabled, build the resident-only IOP target below. |
+| `save` | `P2E_FEATURE_SAVE` | Remove `mc` from EE libraries and omit embedded `mcman, mcserv`. |
+| `mmce` | `P2E_MMCE` | Remove all five MMCE-related embeds, including both embedded card drivers even with saves enabled. |
+
+Apply all rows together. The following lists specify the resulting targets.
+
+* **game** always compiles `ps2/ee/*.c, common/src/*.c, scripts/*.c`. Keep
+  `ps2/ee/*.vcl` after the EE C glob only for 3D. Keep `libs: [graph, dma, pad,
+  mc, cdvd, debug, patches, m]` with `mc` only for saves.
+* Build **game.embed_irx** in template order. Start with `libsd, p2audio`
+  only for audio. Always append `p2probe, iomanx, bdm, bdmfs_fatfs, usbd,
+  usbmass_bd`. Only for MMCE, append `sio2man, padman`, then `mcman, mcserv`
+  if saving, then `mmceman`. USB needs iomanX independently of MMCE.
+* **p2probe** stays unchanged for all feature sets. Memory sampling works
+  without an audio service.
+* **p2audio**, only for audio, needs its **own**
+  `defines: [P2E_FEATURE_MUSIC_STREAM=0]` or `=1` matching the EE target.
+  Keep `imports_lst: ps2/iop/imports.inc` and `include_dirs: [ps2/iop]`.
+  With streaming use the template sources and headers. Without it use
+  `sources: [ps2/iop/audio.c]` and `headers: [libsd, sifcmd, threadman, sysmem]`.
+  The same define gates stream-only imports in the generated IOP C file.
+
+For example, a 2D-only export with no sound, saves or MMCE uses the following
+EE fields and the unchanged probe target alone after the EE target.
+
+```yaml
+    defines: [P2E_FEATURE_2D=1, P2E_FEATURE_3D=0, P2E_FEATURE_AUDIO=0, P2E_FEATURE_MUSIC_STREAM=0, P2E_FEATURE_SAVE=0, P2E_MMCE=0]
+    sources: [ps2/ee/*.c, common/src/*.c, scripts/*.c]
+    libs: [graph, dma, pad, cdvd, debug, patches, m]
+    embed_irx: [p2probe, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd]
+```
+
+Card boot still loads ROM SIO2MAN and MCMAN for file reads. Without saves,
+the shared save service receives a null device and returns `P2E_SAVE_NO_DEVICE`
+through the normal script events. With saves and no MMCE the ROM card
+services handle saves. An MMCE path fails before IOP reset if MMCE is off.
+Use a clean output directory when auditing generated IRX files to avoid
+counting stale outputs from a previous profile.
+
+### Historical MMCE size comparison
 
 On 2026-12-14, PS2Build GCC, VU1, default scripts, `debug: false`,
 `P2E_PROFILE=0` and `P2E_MEMSTATS=0`, the stripped ELF was 550,848 bytes
