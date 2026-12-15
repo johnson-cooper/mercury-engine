@@ -16,9 +16,9 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 
 ## 2. Next step
 
-**M-006: integrate the packet codec and loopback.** Orca dispatch `ctx_f8938d64aa5c` is
-implementing [the task brief](tasks/M-006-brief.md) from `fe80933`. When it reports, inspect
-its commits and evidence, obtain independent Codex review, then run integration checks before merge.
+**M-006: integrate the packet codec and loopback.** Orca dispatch `ctx_f8938d64aa5c` reported
+candidate `07b6304` and focused checks R-012. Dispatch
+[the independent review](tasks/M-016-brief.md), then run integration checks before accepting.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
 **M-007:** Orca dispatch `ctx_7d47103605cc` is implementing

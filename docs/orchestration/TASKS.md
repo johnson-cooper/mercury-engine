@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-016 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-017 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -87,6 +87,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-015, M-004
 - Acceptance: codec and loopback under `runtime/net/` with unit tests and fuzzing; offline builds
   link none of it; `ctest` passes.
+- Candidate: `07b6304`, worker tests R-012; review M-016 and integration tests pending.
+
+### M-016 Independent review of M-006
+- Status: in-progress
+- Priority: 1
+- Agent: separate Codex reviewer. Brief: `tasks/M-016-brief.md`.
+- Depends on: M-015
+- Acceptance: inspect exact M-006 candidate against the wire contract, including boundary
+  conditions, robustness, offline exclusion and test evidence. Report reviewed SHA and findings.
 
 ### M-007 PAK 6: module mask, content hash, stable entity IDs
 - Status: in-progress

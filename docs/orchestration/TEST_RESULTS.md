@@ -74,6 +74,14 @@ MSVC Release configured and built with CMake using `--parallel 2`, with no compi
 in the build log. `ctest --test-dir build -C Release --output-on-failure` passed 21/21 in
 47.95 seconds. Logs are in `build/resume-baseline/`. The combined emulator suite is still running.
 
+### R-012 M-006 worker checks, 2026-12-15, candidate `07b6304`
+
+Worker report `docs/orchestration/tasks/M-006-progress.md` on the task branch records MSVC x64
+RelWithDebInfo with AddressSanitizer, focused CTest 1/1, and a warning-free strict GCC 15.3.0
+run. Seeded fuzz inputs: 100,000, with 15,752 canonical accepts and 84,248 rejects. The two
+eight-slot queues total 19,236 host bytes in caller-owned memory. The offline PS2Build source
+lists omit the module. Integration baseline and independent review are pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
