@@ -47,6 +47,7 @@ with focused host test evidence R-037. [M-023](tasks/M-023-brief.md) is reviewin
 as dispatch `ctx_ee8a61cf2343` while M-008 integration runs.
 [M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
 It uses the 2D controller while the separate FPS collision review is open.
+The versioned save task M-011 has a C6 draft in docs/INTERFACE_CONTRACTS.md.
 
 The pre-M-010 walkthrough passed in 1,711 updates. The first candidate run was interrupted
 after launch. Retry `fed192d` using the staged comparison script in `build/m010-integration/`.

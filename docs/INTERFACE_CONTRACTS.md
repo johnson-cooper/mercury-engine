@@ -422,3 +422,25 @@ its authored entity ID and rebind the set after world initialization. The primar
 ownership of existing scripts, triggers, saves and camera. The second actor obeys level
 collision and its own input. This keeps PAK 6 authoring and the default world arena intact
 while user-facing input configuration and 3D actor binding are developed separately.
+
+## Save schema 2 (C6, draft for M-011)
+
+Keep the three slot names, two copies per slot, game directory and stable scene identity.
+Read the 288-byte version-1 layout and map its scene identity, sequence and 64 variables
+to the new reader's in-memory result. Existing callers keep the save service and scene
+fallback behavior. A successful new save writes version 2 to the older or damaged copy
+and verifies a complete readback before reporting success.
+
+Use a 32-byte little-endian header for version 2. It holds magic, version, game ID and
+sequence as u32, scene asset ID as u64, then payload byte count and CRC-32 as u32. CRC-32
+covers the entire file with its checksum field treated as zero. The body consists of
+records with u16 type and u16 byte count. Require exactly one variable record (type 1
+with 64 little-endian i32 values). Reject inconsistent lengths, duplicate mandatory
+records and an unsupported version. Inventory and actor state have later contracts.
+
+Cap the whole save at 512 bytes and use caller reads large enough to detect a trailing
+byte. Compare sequence numbers modulo 2³², with deterministic treatment of identical
+copies. A recognizable newer-version save must survive an attempted write from this
+runtime. Test legacy restore, mixed versions, wrap, readback failure, interruption and
+memory-card behavior. Save reads and writes remain bounded and run through the current
+platform service. Hardware evidence stays separate.
