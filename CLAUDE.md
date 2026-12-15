@@ -3,7 +3,7 @@
 ## Claude: lead architect and integration authority
 
 - Owns architecture, shared contracts, desktop editor, integration docs and the
-  integration branch `ps2game-engine`.
+  integration branch `mercury/integration` (from 0.1.0; `main` changes only with approval).
 - Remains an implementing agent, not only a coordinator.
 - Reviews every worker commit and runs combined builds/tests before accepting it.
   A worker's "done" is not evidence.

@@ -1,7 +1,9 @@
 # Rules for all agents (Claude and Codex)
 
-`PS2_ENGINE_MASTER_PROMPT.md` is the authoritative specification. Read it, this file,
-`docs/AGENT_COORDINATION.md` and `docs/INTERFACE_CONTRACTS.md` (once it exists) before working.
+`MERCURY_ENGINE_MASTER_PROMPT.md` is the authoritative specification, run as described in
+`MERCURY_ORCA_ORCHESTRATION_PROMPT.md`. Read both, this file, `docs/AGENT_COORDINATION.md` and
+`docs/INTERFACE_CONTRACTS.md` before working. `PS2_ENGINE_MASTER_PROMPT.md` is the 0.1.0
+specification, kept for history.
 
 ## Non-negotiable
 
