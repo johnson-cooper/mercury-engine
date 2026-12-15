@@ -160,7 +160,7 @@ void featuresPopup(Editor& e)
 {
     if (!ImGui::BeginPopupModal("Project features", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
     ImGui::TextUnformatted("Content that needs a feature you turn off will not cook.");
-    ImGui::TextDisabled("Console builds still contain every module for now.");
+    ImGui::TextDisabled("Console builds leave out what you turn off.");
     ImGui::Separator();
     unsigned& features = e.doc.project.features;
     for (const FeatureInfo& f : kFeatures) {

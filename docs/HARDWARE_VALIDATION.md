@@ -327,7 +327,7 @@ memory card. [memory.mjs](../tests/emulator/memory.mjs) exceeds each budget.
 
 ```powershell
 $p = 'runtime/ps2/build/plat'   # a platformer project with its cooked GAME.PAK
-node tests/emulator/boot.mjs $p
+node tests/emulator/boot.mjs $p build/Release/p2cook.exe
 node tests/emulator/memory.mjs $p
 ```
 

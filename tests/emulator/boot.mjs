@@ -1,6 +1,6 @@
 // Boot the platformer as if it had been started from a USB stick or a memory card,
 // using PCSX2's emulated mass storage device and folder memory card.
-//   node tests/emulator/boot.mjs <cooked platformer directory>
+//   node tests/emulator/boot.mjs <cooked platformer directory> <p2cook>
 // Needs ps2build on PATH and this worktree's instance set up and stopped.
 //
 // PCSX2 can only start an ELF from host:, so each test ELF wraps main() to pass
@@ -8,15 +8,15 @@
 // device wait, GAME.PAK) is the shipping code. The private INI is restored.
 import {setIni, superblock} from './card.mjs';
 import {fatImage} from './fat.mjs';
-import {featureYaml, stageRuntime} from './stage.mjs';
+import {stageRuntime} from './stage.mjs';
 import { execFileSync } from 'node:child_process';
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, join, resolve } from 'node:path';
 import { EMU_DIR } from '../../tools/emulator/lib.mjs';
 
-const project = process.argv[2];
-if (!project || !existsSync(join(project, 'GAME.PAK')))
-  throw new Error('Usage: node tests/emulator/boot.mjs <directory with a cooked platformer GAME.PAK>');
+const [project, cook] = process.argv.slice(2);
+if (!project || !existsSync(join(project, 'GAME.PAK')) || !cook)
+  throw new Error('Usage: node tests/emulator/boot.mjs <directory with a cooked platformer GAME.PAK> <p2cook>');
 const root = resolve(mkdtempSync('runtime/ps2/build/boot-'));
 const stage = join(root, 'stage');
 stageRuntime(stage, project);
@@ -53,7 +53,11 @@ const usb = build('usb', 'mass:/P2E/game.elf');
 const CARD_DIRECTORY = 'P2E-game';
 const mc = build('mc', `mc0:/${CARD_DIRECTORY}/game.elf`);
 // Same device path, but only ROM MCMAN for file reads, no libmc or MCSERV.
-const noSave = featureYaml(['2d', 'audio', 'mmce']);
+const manifest = join(root, 'nosave-project', 'project.p2proj');
+execFileSync(cook, ['new', join(root, 'nosave-project'), 'No saves']);
+writeFileSync(manifest, JSON.stringify({...JSON.parse(readFileSync(manifest)), features: ['2d', 'audio', 'mmce']}));
+execFileSync(cook, ['ps2yaml', manifest, 'runtime/ps2/staged.yaml', join(stage, 'ps2.yaml')]);
+const noSave = readFileSync(join(stage, 'ps2.yaml'), 'utf8');
 writeFileSync(join(stage, 'ps2.yaml'), noSave.replace('ldflags: [', 'ldflags: ["-Wl,--wrap=main", '));
 const readOnly = build('read-only', `mc0:/${CARD_DIRECTORY}/game.elf`);
 

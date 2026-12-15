@@ -2,6 +2,7 @@
 //   p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]
 //   p2cook cook <project.p2proj> <out/GAME.PAK> [scene]
 //   p2cook budget <project.p2proj> [scene]     exit 1 if something cannot fit
+//   p2cook ps2yaml <project.p2proj> <staged.yaml> <out/ps2.yaml>   the build file of an export
 #include <cstdio>
 #include <cstring>
 #include <exception>
@@ -10,6 +11,7 @@
 #include "budget.hpp"
 #include "cook.hpp"
 #include "package.hpp"
+#include "staging.hpp"
 
 namespace {
 
@@ -94,6 +96,11 @@ int main(int argc, char** argv)
             printBudget(report);
             return report.fits() ? 0 : 1;
         }
+        if (argc == 5 && !std::strcmp(argv[1], "ps2yaml")) {
+            const p2e::Project project = p2e::loadProject(argv[2]);
+            p2e::writeFileAtomic(argv[4], p2e::stagedBuildFile(p2e::readFile(argv[3]), project.features));
+            return 0;
+        }
         if (argc == 6 && !std::strcmp(argv[1], "export") && !std::strcmp(argv[4], "--elf")) {
             exportGame(argv[2], argv[3], argv[5]);
             return 0;
@@ -101,7 +108,8 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]\n"
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
                              "       p2cook budget <project.p2proj> [scene]\n"
-                             "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n");
+                             "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n"
+                             "       p2cook ps2yaml <project.p2proj> <staged.yaml> <ps2.yaml>\n");
         return 2;
     } catch (const std::exception& e) {
         std::fprintf(stderr, "error: %s\n", e.what());

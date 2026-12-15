@@ -95,7 +95,9 @@ it is generated and can be deleted.
 
 **Features.** File > Project features lists the optional parts of the engine: 2D, 3D, audio,
 streamed music, saving, MMCE boot. Content that needs a part you turn off does not cook, and the
-message names it. Turning parts off does not yet make the console build smaller.
+message names it. Build and Run and Export leave the turned-off parts out of the console program,
+except 2D, which the renderer always needs. New projects start with everything on; the templates
+turn 3D off where they do not use it.
 
 ## 5. Import assets
 

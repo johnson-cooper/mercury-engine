@@ -1,0 +1,77 @@
+#include "staging.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <stdexcept>
+#include <string_view>
+
+#include "project.hpp"
+
+namespace p2e {
+namespace {
+
+std::size_t need(const std::string& yaml, std::string_view text, std::size_t from = 0)
+{
+    const std::size_t at = yaml.find(text, from);
+    if (at == std::string::npos)
+        throw std::runtime_error("staged.yaml has no \"" + std::string(text) + "\"; the runtime does not match this editor.");
+    return at;
+}
+
+void replace(std::string& yaml, std::string_view text, std::string_view with)
+{
+    yaml.replace(need(yaml, text), text.size(), with);
+}
+
+} // namespace
+
+std::string stagedBuildFile(std::string yaml, unsigned features)
+{
+    features = resolveFeatures(features);
+    const auto has = [&](Feature f) { return (features & f) != 0; };
+    yaml.erase(std::remove(yaml.begin(), yaml.end(), '\r'), yaml.end()); // a Windows checkout
+
+    // Every switch is stated, so nothing depends on the defaults in the source.
+    std::string defines;
+    for (const FeatureInfo& f : kFeatures) {
+        std::string key = "P2E_MMCE";
+        if (f.bit != kFeatureMmce) {
+            key = "P2E_FEATURE_";
+            for (const char* c = f.name; *c; ++c)
+                key += *c == '-' ? '_' : static_cast<char>(std::toupper(static_cast<unsigned char>(*c)));
+        }
+        defines += (defines.empty() ? "" : ", ") + key + (has(f.bit) ? "=1" : "=0");
+    }
+    replace(yaml, "    debug: true\n", "    debug: true\n    defines: [" + defines + "]\n");
+
+    std::string modules = has(kFeatureAudio) ? "libsd, p2audio, " : "";
+    modules += "p2probe, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd";
+    if (has(kFeatureMmce)) {
+        modules += ", sio2man, padman";
+        if (has(kFeatureSave)) modules += ", mcman, mcserv";
+        modules += ", mmceman";
+    }
+    const std::string_view embed = "embed_irx: [";
+    const std::size_t list = need(yaml, embed) + embed.size();
+    yaml.replace(list, need(yaml, "]", list) - list, modules);
+
+    if (!has(kFeature3D)) replace(yaml, "ps2/ee/*.vcl, ", "");
+    if (!has(kFeatureSave)) replace(yaml, "pad, mc, ", "pad, ");
+
+    const std::string_view audio = "  - name: p2audio\n";
+    const std::size_t target = need(yaml, audio);
+    if (!has(kFeatureAudio)) {
+        const std::size_t next = yaml.find("\n  - name:", target + audio.size());
+        yaml.erase(target, next == std::string::npos ? std::string::npos : next + 1 - target);
+        return yaml;
+    }
+    const bool stream = has(kFeatureMusicStream);
+    if (!stream) {
+        replace(yaml, ", ps2/iop/stream.c", "");
+        replace(yaml, ", ioman, sysclib", "");
+    }
+    replace(yaml, audio, std::string(audio) + "    defines: [P2E_FEATURE_MUSIC_STREAM=" + (stream ? "1" : "0") + "]\n");
+    return yaml;
+}
+
+} // namespace p2e

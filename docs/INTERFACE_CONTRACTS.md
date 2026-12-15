@@ -303,7 +303,7 @@ P2E diag v=1 step=summary result=PASS pass=9 fail=0 skip=1 unknown=2
 
 ## Feature manifest
 
-Project file, editor and cooker: implemented. PS2 build defines: **planned** (M-005).
+Implemented: project file, editor, cooker and PS2 builds (tested in PCSX2, not on a console).
 
 `project.p2proj` format 3 adds `"features"`, an array of module names. Only modules that exist
 are listed; new ones are added with their code.

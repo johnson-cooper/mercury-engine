@@ -5,6 +5,7 @@
 
 #include "package.hpp"
 #include "setup.hpp"
+#include "staging.hpp"
 
 namespace fs = std::filesystem;
 
@@ -84,7 +85,13 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
     stageSources(runtime / "common" / "include", stage_ / "common" / "include");
     stageSources(runtime / "common" / "src", stage_ / "common" / "src");
     stageSources(runtime / "ps2", stage_ / "ps2");
-    stageFile(runtime / "ps2" / "staged.yaml", stage_ / "ps2.yaml");
+    // The build file leaves out what the project switched off. PS2Build's
+    // earlier outputs are not reused across a change of flags or targets.
+    const std::string yaml = stagedBuildFile(readFile(runtime / "ps2" / "staged.yaml"), project.features);
+    if (!fs::exists(stage_ / "ps2.yaml") || readFile(stage_ / "ps2.yaml") != yaml) {
+        fs::remove_all(stage_ / "build");
+        writeFileAtomic(stage_ / "ps2.yaml", yaml);
+    }
     bool scripted = false;
     if (fs::is_directory(project.root / "scripts"))
         for (const auto& entry : fs::recursive_directory_iterator(project.root / "scripts"))

@@ -4,7 +4,7 @@ import {execFileSync, spawnSync} from 'node:child_process';
 import {cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, statSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {run} from './diagnostics.mjs';
-import {featureYaml, stageRuntime} from './stage.mjs';
+import {stageRuntime} from './stage.mjs';
 import {fields, wav} from './streams.mjs';
 
 const cook = process.argv[2];
@@ -21,30 +21,11 @@ const cases = {
   silent: without('audio', 'music-stream'), resident: without('music-stream'),
   nosave: without('save'), nommce: without('mmce'), only2d: ['2d'], only3d: ['3d']
 };
-assert.throws(() => featureYaml(['unknown']), /Unknown feature/);
-// Exhaust the small manifest space without compiling 48 near-identical ELFs.
-for (let mask = 0; mask < 1 << all.length; ++mask) {
-  const features = all.filter((_, bit) => mask & (1 << bit));
-  const has = name => features.includes(name);
-  if (has('music-stream') && !has('audio')) {
-    assert.throws(() => featureYaml(features), /requires audio/);
-    continue;
-  }
-  const yaml = featureYaml(features);
-  const libs = yaml.match(/libs: \[([^\]]+)\]/)[1].split(', ');
-  const irx = yaml.match(/embed_irx: \[([^\]]+)\]/)[1].split(', ');
-  assert.equal(libs.includes('mc'), has('save'));
-  assert.equal(irx.includes('mcman'), has('mmce') && has('save'));
-  assert.equal(irx.includes('mcserv'), has('mmce') && has('save'));
-  assert.equal(irx.includes('mmceman'), has('mmce'));
-  assert.equal(yaml.includes('ps2/ee/*.vcl'), has('3d'));
-  assert.equal(yaml.includes('name: p2audio'), has('audio'));
-  assert.equal(yaml.includes('ps2/iop/stream.c'), has('music-stream'));
-}
-
-function build(stage, features, defaults = false) {
-  const yaml = defaults ? readFileSync('runtime/ps2/staged.yaml') : featureYaml(features);
-  writeFileSync(join(stage, 'ps2.yaml'), yaml);
+// The build file is the one the editor writes, or the template as it is.
+function build(stage, manifest, defaults = false) {
+  const template = 'runtime/ps2/staged.yaml', yaml = join(stage, 'ps2.yaml');
+  if (defaults) writeFileSync(yaml, readFileSync(template));
+  else execFileSync(cook, ['ps2yaml', manifest, template, yaml]);
   const result = spawnSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8'});
   if (result.error) throw result.error;
   const output = result.stdout + result.stderr;
@@ -125,7 +106,7 @@ for (const [name, features] of Object.entries(cases)) {
   const stage = join(root, name.padEnd(8, '_'));
   stageRuntime(stage);
   const manifest = project(stage, features);
-  const elf = build(stage, features, name === 'default');
+  const elf = build(stage, manifest, name === 'default');
   const sizes = inspect(stage, elf, features);
   execFileSync(cook, ['cook', manifest, join(stage, 'build/bin/GAME.PAK')]);
   const text = await run({root: stage, elf}, name, /P2E heartbeat frame=120 .*frame_us=\d+/, 35);
@@ -160,7 +141,7 @@ cpSync('tests/emulator/saves', demo, {recursive: true});
 const manifest = join(demo, 'project.p2proj');
 writeFileSync(manifest, JSON.stringify({...JSON.parse(readFileSync(manifest)), version: 3, features: cases.only2d}));
 stageRuntime(stage, demo);
-const elf = build(stage, cases.only2d);
+const elf = build(stage, manifest);
 execFileSync(cook, ['cook', manifest, join(stage, 'build/bin/GAME.PAK')]);
 const text = await run({root: stage, elf}, 'requests', /P2E heartbeat frame=120 /, 35);
 assert.doesNotMatch(text, /P2E (ERROR|CRASH|scripts unresolved)/);

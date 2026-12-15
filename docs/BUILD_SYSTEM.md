@@ -145,13 +145,17 @@ Both configurations use `graph`, `dma`, `pad`, `mc`, `cdvd`, `debug`, `patches` 
 
 ### Feature selection for staged exports
 
-Generate `ps2.yaml` from a fresh copy of `staged.yaml` and the **resolved**
-project features on every export. [featureYaml](../tests/emulator/stage.mjs)
-is the executable reference. Format 1 and 2 projects and the unmodified
-template enable everything. Reject unknown names and any unresolved
-`music-stream` without `audio`. Keep the normal include paths, compiler and
-linker flags, debug setting and any instrumentation defines. Use one EE
-`defines` array with an explicit 0 or 1 for **each** key below.
+Build and Run and both exports write `ps2.yaml` from `staged.yaml` and the
+project's features ([staging.cpp](../tools/asset_cooker/staging.cpp)). The same
+file for a hand-made staging directory:
+
+```powershell
+p2cook ps2yaml <project.p2proj> runtime/ps2/staged.yaml <stage>/ps2.yaml
+```
+
+Format 1 and 2 projects and the unmodified template enable everything. The
+editor removes its earlier PS2Build outputs when the file changes. It states
+an explicit 0 or 1 for **each** key below.
 
 | Project feature | EE define | When disabled |
 |---|---|---|

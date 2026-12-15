@@ -113,7 +113,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'compare' { node tests/emulator/compare.mjs $app $editor "$r/fps" $vu $ee }
     Invoke-SuiteStep 'indexed' { node tests/emulator/indexed.mjs $app $vu $ee }
     Invoke-SuiteStep 'walkthrough' { node tests/emulator/walkthrough.mjs $app }
-    Invoke-SuiteStep 'boot' { node tests/emulator/boot.mjs "$r/plat" }
+    Invoke-SuiteStep 'boot' { node tests/emulator/boot.mjs "$r/plat" $app }
     Invoke-SuiteStep 'memory' { node tests/emulator/memory.mjs "$r/plat" }
     Invoke-SuiteStep 'profile' { node tests/emulator/profile.mjs "$r/plat" }
     Invoke-SuiteStep 'diag' { node tests/emulator/diag.mjs "$r/plat" }

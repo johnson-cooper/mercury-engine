@@ -5,7 +5,8 @@
   PS2SDK's SIO2, pad and memory card modules, which have not met real pads or cards either.
   Saves go to slot 1, into whatever virtual card the device presents; no game ID is sent.
 - By default every ELF carries the MMCE modules, used or not: 145 KB more stripped ELF than
-  before. `P2E_MMCE=0` leaves them out, by hand only.
+  before. Turn **MMCE boot** off in Project features to leave them out.
+- Turning the 2D feature off does not shrink the console build: the 3D overlays and fades use it.
 - Disc boot was tried with PCSX2's virtual drive only: no burned media, loader emulation,
   disc swap or DVD-sized image.
 - PS2 audio has no volume or pan, and was checked in SPU2 memory and registers, never by ear.

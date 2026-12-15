@@ -4,7 +4,11 @@
 
 - Project format 3: a project lists the engine features it uses (File > Project features); the
   cooker refuses content that needs one that is off. Older projects keep every feature and are
-  upgraded on open, keeping a backup. Console builds still contain every module.
+  upgraded on open, keeping a backup.
+- Console builds leave out the 3D renderer, audio, streamed music, card saves and MMCE modules a
+  project switches off. With 3D, audio, saves and MMCE all off, the program loads about 0.4 MB
+  less on the EE and leaves about 0.27 MB more IOP memory free (measured in PCSX2,
+  `docs/MEMORY_BUDGETS.md`).
 - PS2: a second telemetry series covering every frame, including saves and scene loads; IOP
   memory measured whether or not audio runs; a diagnostic program in the hardware test package.
 - Fixed (PS2): a timed-out DMA could be followed by another submission into memory still in use.

@@ -12,6 +12,7 @@
 
 #include "areas.hpp"
 #include "harness.hpp"
+#include "staging.hpp"
 
 #define SAME(Type, ...)                                                                \
     static bool operator==(const Type& left, const Type& right)                        \
@@ -411,6 +412,36 @@ void features(const fs::path& dir)
     CHECK(p2e::cook(project, scene).blockers.empty()); // it needs nothing else
 }
 
+// The PS2Build file an export gets, for every mix of features, from the real template.
+void buildFile()
+{
+    const std::string source = p2e::readFile(fs::path(P2E_FIXTURE_DIR) / ".." / ".." / "runtime" / "ps2" / "staged.yaml");
+    for (unsigned mask = 0; mask <= p2e::kAllFeatures; ++mask) {
+        const unsigned on = p2e::resolveFeatures(mask);
+        const std::string yaml = p2e::stagedBuildFile(source, mask);
+        const auto has = [&](const char* text) { return yaml.find(text) != std::string::npos; };
+        const bool audio = on & p2e::kFeatureAudio, stream = on & p2e::kFeatureMusicStream;
+        const bool save = on & p2e::kFeatureSave, mmce = on & p2e::kFeatureMmce;
+        CHECK(has(on & p2e::kFeature2D ? "P2E_FEATURE_2D=1" : "P2E_FEATURE_2D=0"));
+        CHECK(has(audio ? "P2E_FEATURE_AUDIO=1" : "P2E_FEATURE_AUDIO=0"));
+        CHECK(has(stream ? "P2E_FEATURE_MUSIC_STREAM=1," : "P2E_FEATURE_MUSIC_STREAM=0,"));
+        CHECK(has(mmce ? "P2E_MMCE=1" : "P2E_MMCE=0"));
+        CHECK(has("ps2/ee/*.vcl") == static_cast<bool>(on & p2e::kFeature3D));
+        CHECK(has("pad, mc, cdvd") == save && has("pad, cdvd") == !save);
+        CHECK(has("name: p2audio") == audio && has("libsd, p2audio, p2probe") == audio);
+        CHECK(has("ps2/iop/stream.c") == stream && has("ioman, sysclib") == stream);
+        CHECK(has("mmceman") == mmce && has("mcserv") == (mmce && save));
+        CHECK(has("name: p2probe") && has("iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd"));
+    }
+    bool refused = false;
+    try {
+        p2e::stagedBuildFile("targets: []\n", p2e::kAllFeatures);
+    } catch (const std::exception&) {
+        refused = true;
+    }
+    CHECK(refused); // a runtime this editor does not know
+}
+
 } // namespace
 
 void roundTripTests(const fs::path& dir)
@@ -419,5 +450,6 @@ void roundTripTests(const fs::path& dir)
     omissions();
     unknownScene();
     projectFiles(dir);
+    buildFile();
     features(dir / "features");
 }
