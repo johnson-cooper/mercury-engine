@@ -30,3 +30,49 @@ build/Release/p2cook.exe cook build/golden/project.p2proj build/GAME6.PAK
 MSVC 19.44, Visual Studio 17 2022. All passed, no build warnings, trial PAK
 69,632 bytes in ignored build/. Next inspect it independently and commit the
 new oracle and tests. No tracked work left uncommitted at this checkpoint.
+
+## Worker report
+
+Baseline log `48c6f12`, runtime and cooker `d6dc08a`, tests and fixture in this
+report's commit. The implementation changes format.h, runtime.h, pak.c, loader.c
+and cook.cpp. The tests cover the original header prefix and exact PAK 5
+rejection, structural corruption, profile masks, 64-bit ID round trips and
+reordering, lookup before group load, repeated cooking and changing just the
+streamed music payload. The frozen project and GAME.PAK are unchanged.
+
+```powershell
+Copy-Item build/GAME6.PAK tests/fixtures/golden/GAME6.PAK
+python tests/fixtures/inspect_pak6.py
+cmake --build build --config Release --parallel 1 --target p2e_tests p2e_headless_tests
+ctest --test-dir build -C Release --output-on-failure -R '^core\.(document|golden|streaming|replay|roundtrip)$|^headless$'
+ctest --test-dir build -C Release --output-on-failure -E '^core\.(document|golden|streaming|replay|roundtrip)$|^headless$'
+cmake --build build --config Release --parallel 1 --target p2e_tests
+ctest --test-dir build -C Release --output-on-failure -R '^core\.(document|streaming)$'
+git diff --check
+```
+
+All passed. MSVC Release built without warnings. CTest passed 6/6 (18.37 s)
+and 12/12 (38.40 s), then 2/2 (3.63 s) after adding isolated profile tests and
+restoring test audio after the stream mutation. Python independently decoded
+17 assets and 31 entity IDs, checked the scene IDs and original section counts,
+and recomputed FNV-1a-64 `aefe3635c2aae441` over the complete file. Module mask 7.
+
+| Bytes | PAK 5 | PAK 6 | Delta |
+|---|---:|---:|---:|
+| File | 69632 | 69632 | 0 |
+| Resident | 34816 | 34816 | 0 |
+| Yard blob | 1776 | 1930 | +154 |
+| Hall blob | 2032 | 2228 | +196 |
+
+Existing alignment padding absorbs the growth here. Other projects pay a
+16-byte header increase, 16 bytes per scene and 10 per entity before alignment.
+No new arena data. As specified, the runtime consumes the stored content hash
+without rereading streamed bytes. Script API and ABI code are untouched. The
+editor's existing script compatibility key includes P2E_FORMAT_VERSION, so
+old compiled scripts need a rebuild.
+
+No pending source edits. Next for coordinator: review the branch from
+`12ad884`, run editor and combined PS2Build/PCSX2 validation, and sync the
+shared records on integration. The worker's `node tools/orchestration/check.mjs`
+reports the fixed base's stale WORKERS.md and code sync marker. Workers cannot
+edit them. No editor, PS2Build, emulator, sanitizer or hardware run here.
