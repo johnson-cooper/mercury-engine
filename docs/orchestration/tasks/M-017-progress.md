@@ -1,6 +1,6 @@
-﻿# M-017 independent review of M-007
+# M-017 independent review of M-007
 
-Reviewed [12ad884..1a1deff](https://github.com/johnson-cooper/mercury-engine/compare/12ad884...1a1deff)
+Reviewed the local Git range 12ad884..1a1deff
 at candidate 1a1deff34b50027fcf8f30f09662fda0939796f8 from the independent review
 checkout based on 76d8687. Used the revised C1 from 8c4a1e1 in that checkout.
 The candidate branch's copy of C1 predates the revision. Read AGENTS.md, both
