@@ -4,7 +4,8 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now: M-007 review follow-up and M-019 independent Codex reviewer.**
+**Recovery:** M-007 follow-up and M-019 exited. Preserve the PAK 6 worktree's edits and the
+UDP review's committed progress at `f2f6cb7`. Both previous attempts used GPT-6.2 Sol, high effort.
 
 ## Worktrees (2026-12-14)
 

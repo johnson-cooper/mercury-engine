@@ -144,6 +144,17 @@ test and `-pthread`, also passed. The first GCC link explicitly linked Winsock a
 because that GCC targets Cygwin; the POSIX-only link passed. Logs and GCC binaries are in
 `build/m018/`. Linux and macOS runtime behavior has not been measured here.
 
+### R-020 Interrupted baseline and Linux UDP check, 2026-12-15
+
+The baseline command in HANDOFF passed four PS2Build variants and all suite steps through
+disc boot. MMCE slot 1 and slot 2 missing-device checks passed. The run ended during the
+MMCE driver check. The final MMCE result, saves-mmce, crash, recovery, soak and feature
+matrix were not recorded. Logs remain in `runtime/ps2/build/resume-baseline/logs/`.
+
+M-018 passed IPv4 UDP loopback on Ubuntu WSL2 with GCC 15.2, strict warnings,
+AddressSanitizer and UndefinedBehaviorSanitizer. The root filesystem reported a read-write
+mount. The OS-specific test log is `build/m018/linux.log`.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

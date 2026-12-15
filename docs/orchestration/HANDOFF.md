@@ -80,7 +80,11 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resume PCSX2 suite is active. Desktop baseline passed (R-011). M-007, M-013 and M-018 are active.
+The resumed baseline was interrupted in MMCE after the disc check passed (R-020). The private
+instance is stopped. Run M-013 now, then run the complete suite on the PAK 6 candidate in
+`runtime/ps2/build/pak6-integration/`. M-007 follow-up and M-019 exited at the Codex usage limit.
+Retry both in their original worktrees with the previously admitted GPT-6.2 Sol, high effort.
+M-007 has uncommitted edits and M-019 has a committed progress report.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
