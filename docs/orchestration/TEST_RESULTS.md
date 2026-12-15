@@ -56,6 +56,11 @@ Not byte-identical: 312 bytes less code, the same data and BSS.
 Desktop build without warnings, `ctest` 21/21, and `cmake --install` of the editor component
 leaves `docs/orchestration/` and the moved roadmap out of the package.
 
+### R-009 Orchestration check, 2026-12-14, `0cd864d`
+`check.mjs` passes on the committed records. With errors planted and then removed, it reported a
+task done without a test record, a missing commit, a done task with an unfinished dependency,
+records older than the code and an unlisted branch. An earlier version skipped two-digit task IDs.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
