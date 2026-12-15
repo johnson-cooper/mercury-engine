@@ -2,6 +2,7 @@
 
 #if P2E_MEMSTATS
 #include "profile.h"
+#include "probe.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -52,15 +53,21 @@ const char *memory_report(const MemoryBuffers *buffers)
     if (heap > heap_high) heap_high = heap;
     size_t free_stack = stack_base ? stack_free() : 0;
     unsigned scan_us = (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK);
+    const IopMemory *sample = probe_latest();
+    char iop[128] = "";
+    if (sample)
+        snprintf(iop, sizeof iop, " iop_free_bytes=%u iop_min_free_bytes=%u "
+                 "iop_largest_bytes=%u iop_sample_frame=%u", sample->total,
+                 sample->minimum, sample->largest, sample->frame);
     // stack_used=0/0 means the kernel did not describe the stack: unknown.
     profile_log(PROFILE_MEM, "P2E mem image=%u text=%u data=%u bss=%u heap=%u heap_high=%u/%u "
-           "stack_used=%u/%u arena=%u/%u pak=%u/%u scan_us=%u\n",
+           "stack_used=%u/%u arena=%u/%u pak=%u/%u scan_us=%u%s\n",
            (unsigned)(&_end - &_ftext), (unsigned)(&_fdata - &_ftext),
            (unsigned)(&_fbss - &_fdata), (unsigned)(&_end - &_fbss),
            (unsigned)heap, (unsigned)heap_high, (unsigned)heap_limit,
            (unsigned)(stack_size - free_stack), (unsigned)stack_size,
            (unsigned)buffers->arena, (unsigned)buffers->arena_capacity,
-           (unsigned)buffers->pak, (unsigned)buffers->pak_capacity, scan_us);
+           (unsigned)buffers->pak, (unsigned)buffers->pak_capacity, scan_us, iop);
     if (heap_high > HEAP_BUDGET) return "EE heap budget exceeded";
     if (stack_base && free_stack < STACK_MARGIN) return "EE stack budget exceeded";
     return NULL;

@@ -12,7 +12,7 @@
 #include <unistd.h>
 
 enum { SAMPLES = 60, HISTORY = 120 };
-static char headers[PROFILE_HEADERS][320], lines[HISTORY][576];
+static char headers[PROFILE_HEADERS][400], lines[HISTORY][576];
 static unsigned next, count;
 static int notice, held;
 static unsigned remaining;

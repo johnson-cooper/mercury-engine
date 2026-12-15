@@ -4,6 +4,23 @@ Use [separate retail limits](PS2_HARDWARE.md). Track reserved capacity, current
 use, peak simultaneous use, alignment waste and failed allocations per domain.
 An uninstrumented value is unknown. A budget is a design input.
 
+## IOP sampling with P2E_MEMSTATS
+
+After game services start, p2probe takes one startup sample and requests another
+every 30 frames with one outstanding asynchronous SIF RPC at most. Each
+`P2E mem` uses the last valid reply. `iop_sample_frame` is its request frame,
+`iop_free_bytes` and `iop_largest_bytes` are sysmem totals and largest block,
+and `iop_min_free_bytes` is the minimum total sampled since startup. The queries
+run consecutively. Inconsistent snapshots are discarded. Missing fields mean
+unavailable, and a frozen frame number indicates stale data. The probe doesn't
+need libsd or p2audio. Perf v1 keeps its original optional audio counters.
+P2E_MEMSTATS=0 removes the EE references and skips probe startup.
+
+The GCC IRX has a 624-byte LOAD and a 2048-byte thread stack, plus kernel and
+module overhead. On the silent starter in private PCSX2, host boot, the frame
+90 sample showed 1,554,944 bytes free and 1,553,408 largest. This includes the
+probe itself and cannot rule out transient pressure between samples.
+
 ## Runtime evidence
 
 [Game build and run](HARDWARE_VALIDATION.md) on 2026-12-13. Image sizes

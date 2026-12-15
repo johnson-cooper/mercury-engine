@@ -6,6 +6,7 @@
 #include "p2e/game.h"
 #include "memory.h"
 #include "profile.h"
+#include "probe.h"
 #include "renderer.h"
 
 #include <stdio.h>
@@ -149,6 +150,9 @@ int main(int argc, char **argv)
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
 
     MemoryBuffers buffers = {bytes, loader_capacity(), used, sizeof arena};
+#if P2E_MEMSTATS
+    if (!probe_start()) printf("P2E WARNING IOP memory sample unavailable\n");
+#endif
     error = memory_report(&buffers);
     if (error) fatal(error);
     u64 previous = GetTimerSystemTime(), pending = 0;
@@ -239,6 +243,9 @@ int main(int argc, char **argv)
 #if P2E_PROFILE
         u64 end = GetTimerSystemTime();
         profile_frame(frame, scene, end, draw_start - start - audio, audio, end - draw_start, &stats, saving, dropped);
+#endif
+#if P2E_MEMSTATS
+        probe_update(frame);
 #endif
         if (frame % 60 == 0) {
             crash.heap = heap_bytes();

@@ -6,9 +6,16 @@ targets:
     sources: [ps2/ee/*.c, ps2/ee/*.vcl, common/src/*.c, scripts/*.c]
     include_dirs: [common/include]
     libs: [graph, dma, pad, mc, cdvd, debug, patches, m]
-    embed_irx: [libsd, p2audio, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd, sio2man, padman, mcman, mcserv, mmceman]
+    embed_irx: [libsd, p2audio, p2probe, iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd, sio2man, padman, mcman, mcserv, mmceman]
     debug: true
     ldflags: ["-Wl,--defsym=_heap_size=524288", "-Wl,-Map=game.map"]
+    cflags: [-Wall, -Wextra, -std=c99]
+  - name: p2probe
+    type: iop
+    sources: [ps2/iop/probe/probe.c]
+    imports_lst: ps2/iop/probe/imports.inc
+    include_dirs: [ps2/iop/probe]
+    headers: [sifcmd, threadman, sysmem]
     cflags: [-Wall, -Wextra, -std=c99]
   - name: p2audio
     type: iop
