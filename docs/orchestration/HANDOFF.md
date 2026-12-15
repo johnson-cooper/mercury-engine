@@ -38,11 +38,13 @@ under WSL2 and Windows MSYS2 checks passed R-023.
 and a fresh two-client UDP smoke (R-032). The session layer is available for M-012.
 
 Orca dispatch `ctx_24c025d8731d` reported [M-008](tasks/M-008-brief.md) at `d34967d`,
-with exact replay trace agreement (R-034). [M-022](tasks/M-022-brief.md) is reviewing
-it as dispatch `ctx_b63287603aa3`. Dispatch `ctx_e4b2f7d7a25e` still owns
+with exact replay trace agreement (R-034). Independent review R-036 completed.
+M-008 merged as `bd8ae5d` and awaits integration verification. Dispatch `ctx_e4b2f7d7a25e` still owns
 [M-010 collision queries](tasks/M-010-brief.md). Both started from `bdd764e`.
 M-008 candidate PCSX2 render and platformer checks run with output in
 `build/m008-integration/`, against the verified PAK 6 desktop and EE reference.
+After the comparison releases the editor executable, rebuild the integration editor
+and run full CTest with logs in that directory.
 M-009 has a C3/C5 draft in docs/INTERFACE_CONTRACTS.md. Finalize its API after M-008.
 
 The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate

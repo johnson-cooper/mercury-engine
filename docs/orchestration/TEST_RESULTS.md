@@ -307,6 +307,15 @@ The 1,500-entity scene had 5.76 ms median work and 7.34 ms maximum work.
 Local logs, results and gate output are in `build/pak6-benchmarks/`.
 These timings characterize only the private emulator run.
 
+### R-036 M-022 independent world split review, 2026-12-15
+
+Review `d50ba73` found no blocking source issues at M-008 candidate `d34967d`. Restoring
+the moved blocks, original names and linkage reconstructed all 957 lines of baseline
+`world.c` after line-ending normalization. The reviewer independently compared the two
+replay trace pairs byte for byte and checked both PS2Build staged compiler manifests.
+Replay hashes cover simulation state. Rendering and integration are checked separately.
+See [the review](tasks/M-022-progress.md) for exact checks and coverage limits.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

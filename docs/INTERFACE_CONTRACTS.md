@@ -108,10 +108,10 @@ triggered mover once.
 
 ## 2D gameplay (shared, not per platform)
 
-Tile collision (solid, one-way platform, hazard), the player controller, moving objects,
-collect/hazard/goal triggers, the camera, sprite animation and text layout live in
-`runtime/common/src/world.c`. Backends only draw, play sound and read the pad, so the
-console and the editor preview behave the same.
+Tile collision (solid, one-way platform, hazard) and 2D player movement live in
+`runtime/common/src/player2d.c`. The tick, moving objects, triggers and camera are in
+`world.c`. The shared sprite and text drawing code is in `render.c`. Backends draw,
+play sound and read the pad, so the console and editor share gameplay behavior.
 
 ## Scene groups and streamed sound
 

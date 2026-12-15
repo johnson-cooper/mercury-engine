@@ -122,15 +122,17 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Agent: isolated Codex worker. Brief: `tasks/M-008-brief.md`.
 - Depends on: M-007
 - Acceptance: no behaviour change; replay hashes and golden tests unchanged.
-- Candidate: `d34967d`, worker evidence R-034. Independent review and integration pending.
+- Candidate `d34967d` merged as `bd8ae5d`. Worker and review evidence R-034 and R-036.
+  Combined desktop and private PCSX2 checks are pending.
 
 ### M-022 Independent review of M-008
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: separate Codex reviewer. Brief: `tasks/M-022-brief.md`.
 - Depends on: M-007
 - Acceptance: review the world split, source-manifest wiring and replay evidence against the
   exact candidate. Record what was reviewed and any findings.
+- Evidence: R-036 and [review report](tasks/M-022-progress.md).
 
 ### M-009 Several actors, input commands, tick
 - Status: planned
