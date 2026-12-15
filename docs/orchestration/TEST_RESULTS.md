@@ -68,6 +68,12 @@ encoding of the documented HELLO matches the 44 bytes in docs/NETWORK_PROTOCOL.m
 1172-byte body limit plus 28-byte header is exactly 1200. Reviewed the state, bounds and reserved
 field tables for consistency. `git diff --check` passed. M-006 implements and tests the codec.
 
+### R-011 Resumed desktop baseline, 2026-12-15, code of `4511aa2`
+
+MSVC Release configured and built with CMake using `--parallel 2`, with no compiler warnings
+in the build log. `ctest --test-dir build -C Release --output-on-failure` passed 21/21 in
+47.95 seconds. Logs are in `build/resume-baseline/`. The combined emulator suite is still running.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

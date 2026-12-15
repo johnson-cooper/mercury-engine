@@ -16,13 +16,14 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 
 ## 2. Next step
 
-**M-006: implement the packet codec and loopback.** Start an isolated Codex worker from this
-committed snapshot using [the task brief](tasks/M-006-brief.md). M-015 is settled in
-[the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
+**M-006: integrate the packet codec and loopback.** Orca dispatch `ctx_f8938d64aa5c` is
+implementing [the task brief](tasks/M-006-brief.md) from `fe80933`. When it reports, inspect
+its commits and evidence, obtain independent Codex review, then run integration checks before merge.
+M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
-Advance the independent M-007 cooked format contract while the worker implements M-006.
-The coordinator owns the format and schema, and an independent Codex reviewer will check
-implementation before integration.
+**M-007:** settle the 80-byte PAK header, content hash and stable entity lookup layout in
+docs/INTERFACE_CONTRACTS.md, then implement cooker/runtime and recook the golden fixtures.
+The coordinator owns the format and schema. Obtain independent review before accepting the task.
 
 ## 3. Starting a worker
 
@@ -64,8 +65,8 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resume baseline is active. The initial scan found no unmerged worktree commits or
-dirty engine worktree. All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
+The resume PCSX2 suite is active. Desktop baseline passed (R-011). M-006 and M-007 are active.
+All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
 

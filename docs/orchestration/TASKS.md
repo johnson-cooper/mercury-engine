@@ -81,7 +81,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-010 and [network protocol](../NETWORK_PROTOCOL.md).
 
 ### M-006 Packet codec and loopback
-- Status: planned
+- Status: in-progress
 - Priority: 1
 - Agent: Codex worker. Brief: `tasks/M-006-brief.md`.
 - Depends on: M-015, M-004
@@ -89,7 +89,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   link none of it; `ctest` passes.
 
 ### M-007 PAK 6: module mask, content hash, stable entity IDs
-- Status: planned
+- Status: in-progress
 - Priority: 1
 - Agent: Codex coordinator
 - Depends on: M-005

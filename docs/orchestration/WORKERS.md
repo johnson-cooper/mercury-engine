@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now: no worker.**
+**Running now: M-006 Codex worker.**
 
 ## Worktrees (2026-12-14)
 
@@ -15,6 +15,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-runtime` | `mercury/ps2-features` | M-005 | Merged, clean. Untracked build outputs include the logs of R-005. Trusted by Codex: reuse it |
 | `E:/orca/workspaces/ps2game-engine/mercury-fixtures` | `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
 | `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Active, isolated. No emulator assigned |
 
 Stashes are shared by all worktrees: none.
 
@@ -35,6 +36,7 @@ Stashes are shared by all worktrees: none.
 | M-002 | Codex | `task_536ab30a1d2c`, `ctx_5260bb9b7761` | `mercury/ps2-diag`, from `df2b3c6` | Stopped by a provider safety check after committing its code; remainder committed by Claude; reviewed, merged `e9d46ac` |
 | M-003 | Claude worker | `task_86d9cf5983e6`, `ctx_fabea6a53f0a` | `johnson-cooper/mercury-fixtures`, from `f412369` | Reviewed, merged `5724ff7` |
 | M-005 | Codex (gpt-6.3-astra, high) | `task_7c690081e228`, `ctx_ccb4fd143b71` | `mercury/ps2-features`, from `703ad27` | Usage limit; stopped and released; remainder by Claude; reviewed, merged `8a7f3a1` |
+| M-006 | Codex worker | `task_e6fd27cb7d41`, `ctx_f8938d64aa5c` | `johnson-cooper/mercury-net-codec`, from `fe80933` | Running. Owns `runtime/net/**`, `tests/unit/net/**` and corresponding host CMake wiring |
 
 ## Files each changed
 
