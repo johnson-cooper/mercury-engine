@@ -1,11 +1,14 @@
 # Current task
 
-**0.1.0 is released** (tag `v0.1.0`, `07abd3f`): Milestone 10 as far as desktop and PCSX2 can
-take it. No task is open. The website deploys from `main`; a `v*` tag makes a draft release.
+**General-purpose engine, phase P0** (specification: `MERCURY_ENGINE_MASTER_PROMPT.md`), on
+`mercury/integration`; nothing pushed. In progress: M-002 (PS2 instrumentation and diagnostics,
+Codex) and M-003 (regression fixtures, Claude worker). Next for the coordinator: review and
+merge them, then M-004 (feature manifest). Plan: `docs/MERCURY_ROADMAP.md`; tasks:
+`docs/AGENT_COORDINATION.md`.
 
-The released Windows ZIP was checked here (Play with scripts, About, Export). The Linux and macOS
-archives have never been run on a desktop. GitHub's `macos-latest` runner was once never
-assigned, so CI uses `macos-15`.
+0.1.0 is released (tag `v0.1.0`, `07abd3f`). The released Windows ZIP was checked here (Play
+with scripts, About, Export). The Linux and macOS archives have never been run on a desktop.
+GitHub's `macos-latest` runner was once never assigned, so CI uses `macos-15`.
 
 Needs the user:
 1. A physical PS2 test: `node tools/hardware/package.mjs`, then its `CHECKLIST.md` (USB, card,
@@ -18,4 +21,4 @@ Needs the user:
 Open engineering: scripted entity lookups (`p2e_find`, `p2e_has_tag`, trigger lookup) are linear
 and not measured; named input actions (specification, shared input definitions).
 
-Next task ID: T-014.
+Next task ID: M-004 (0.1.0 used T-000 to T-013).
