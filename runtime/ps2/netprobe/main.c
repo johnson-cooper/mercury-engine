@@ -8,6 +8,7 @@
 #include <kernel.h>
 #include <loadfile.h>
 #include <sifrpc.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <timer.h>
 
@@ -46,6 +47,8 @@ static int reset_iop(void)
 
 int netprobe_sample(const char *step, unsigned serial)
 {
+    extern char _end;
+    extern void *_sbrk(size_t increment);
     if (serial) probe_update(serial);
     const u64 deadline = GetTimerSystemTime() + kBUSCLK;
     const IopMemory *sample;
@@ -53,9 +56,14 @@ int netprobe_sample(const char *step, unsigned serial)
         probe_update(0);
         sample = probe_latest();
         if (sample && sample->frame == serial) {
-            scr_printf("    %s IOP %u free, %u largest\n", step, sample->total, sample->largest);
-            printf("P2E netprobe step=%s result=PASS free=%u largest=%u\n",
-                   step, sample->total, sample->largest);
+            const uintptr_t heap_end = (uintptr_t)_sbrk(0);
+            const uintptr_t heap_base = (uintptr_t)&_end;
+            if (heap_end == (uintptr_t)-1 || heap_end < heap_base)
+                return netprobe_result("ee-heap", 0, -1);
+            const unsigned heap = (unsigned)(heap_end - heap_base);
+            scr_printf("    %s IOP %u/%u, EE heap %u\n", step, sample->total, sample->largest, heap);
+            printf("P2E netprobe step=%s result=PASS free=%u largest=%u ee_heap=%u\n",
+                   step, sample->total, sample->largest, heap);
             fflush(stdout);
             return 1;
         }
