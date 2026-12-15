@@ -95,3 +95,26 @@ integration regression testing. This worker ran only focused host tests and
 static export checks. No full suite, PS2 build, emulator or hardware run.
 Session and endpoint policy, real sockets, game traffic, thread synchronization
 and console memory measurements are outside this task.
+
+## M-016 review follow-up
+
+Addressed both test coverage findings from `27bc2b7`. The ACK_ONLY fixture
+checks the exact bytes `78 56 34 12 01 00 00 80` for newest
+`0x12345678` and history `0x80000001`. It decodes the independent golden
+bytes and queries the ACK at ages 1, 2 and 32. The loopback exchange still
+tests an ACK of sequence zero. Both the WELCOME encoder and decoder reject
+simulation at 29 Hz with snapshot at 30 Hz, with output preserved on failure.
+
+Reran the focused AddressSanitizer build and test from the worktree root
+using the existing `P2E_ASAN=ON` CMake cache.
+
+```powershell
+$env:TEMP = $env:TMP = "$PWD\build\tmp"
+& 'C:/Program Files/CMake/bin/cmake.exe' --build build --config RelWithDebInfo --target p2e_net_tests --parallel 1
+$env:PATH = "C:/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/VC/Tools/MSVC/14.44.35207/bin/Hostx64/x64;$env:PATH"
+& 'C:/Program Files/CMake/bin/ctest.exe' --test-dir build -C RelWithDebInfo -R '^net$' -V --output-on-failure
+```
+
+Build completed without diagnostics. CTest passed 1/1 with no ASan findings.
+Seed `0x6d657263` produced 15,752 accepts and 84,248 rejects. Log:
+`build/Testing/Temporary/LastTest.log`. Ready for coordinator integration.

@@ -27,7 +27,7 @@ static const uint8_t reject[] = {
 };
 static const uint8_t ack[] = {
     0x4d,0x45,0x52,0x43, 1,0,4,1, 1,2,3,0x84, 9,8,7,0xf6,
-    0,0,0,0, 1,2,3,0x80, 0,0,0,0
+    0x78,0x56,0x34,0x12, 1,0,0,0x80, 0,0,0,0
 };
 static const uint8_t ready[] = {
     0x4d,0x45,0x52,0x43, 1,0,5,0, 1,2,3,0x84, 0,0,0,0,
@@ -50,7 +50,7 @@ static const struct {
     {reject, sizeof reject, {.kind = P2E_NET_REJECT, .nonce = NONCE,
         .reason = P2E_NET_CAPACITY_UNAVAILABLE}},
     {ack, sizeof ack, {.kind = P2E_NET_ACK_ONLY, .session = SESSION, .sequence = 0xf6070809,
-        .ack = {.valid = 1, .newest = 0, .history = 0x80030201}}},
+        .ack = {.valid = 1, .newest = 0x12345678, .history = 0x80000001}}},
     {ready, sizeof ready, {.kind = P2E_NET_READY, .session = SESSION}}
 };
 #define FIXTURES (sizeof fixtures / sizeof fixtures[0])
@@ -96,10 +96,15 @@ static void golden(void)
         CHECK(p2e_net_encode(p, data, size) == size);
         memcpy(reference + 1, fixtures[i].bytes, size);
         CHECK(!memcmp(storage, reference, sizeof storage));
-        CHECK(p2e_net_decode(&result, data, size));
+        CHECK(p2e_net_decode(&result, reference + 1, size));
         CHECK(result.kind == p->kind && result.session == p->session && result.sequence == p->sequence);
         CHECK(result.ack.valid == p->ack.valid && result.ack.newest == p->ack.newest &&
               result.ack.history == p->ack.history);
+        if (result.kind == P2E_NET_ACK_ONLY) {
+            CHECK(p2e_net_acked(&result.ack, 0x12345678u - 1u));
+            CHECK(!p2e_net_acked(&result.ack, 0x12345678u - 2u));
+            CHECK(p2e_net_acked(&result.ack, 0x12345678u - 32u));
+        }
         CHECK(result.nonce == p->nonce && result.fingerprint == p->fingerprint);
         CHECK(result.server_tick == p->server_tick && result.player_slot == p->player_slot &&
               result.simulation_hz == p->simulation_hz && result.snapshot_hz == p->snapshot_hz &&
@@ -125,7 +130,8 @@ static void rejection(void)
         {0,16,1}, {0,23,1}, {0,24,0}, {0,25,1}, {0,26,1}, {0,27,1},
         {0,8,1}, {2,11,1}, {1,48,16}, {1,49,0}, {1,49,61}, {1,50,0},
         {1,50,61}, {1,51,1}, {2,36,0}, {2,36,3}, {2,37,1}, {2,38,1},
-        {2,39,1}, {4,16,1}, {4,20,1}
+        {2,39,1}, {4,16,1}, {4,20,1},
+        {1,49,29} /* Simulation at 29 Hz, snapshot stays at 30 Hz. */
     };
     for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
         unsigned f = cases[i].fixture;
@@ -160,7 +166,7 @@ static void rejection(void)
     }
     memcpy(data, ack, sizeof ack);
     data[7] = 0;
-    memset(data + 20, 0, 4);
+    memset(data + 16, 0, 8);
     invalid_wire(data, sizeof ack);
     invalid_wire(data, P2E_NET_MAX_BYTES);
     invalid_wire(data, sizeof data);
@@ -181,6 +187,9 @@ static void rejection(void)
     invalid_packet(p);
     p = fixtures[1].packet;
     p.snapshot_hz = 61;
+    invalid_packet(p);
+    p = fixtures[1].packet;
+    p.simulation_hz = 29;
     invalid_packet(p);
     p = fixtures[2].packet;
     p.reason = 3;
