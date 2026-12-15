@@ -155,6 +155,20 @@ M-018 passed IPv4 UDP loopback on Ubuntu WSL2 with GCC 15.2, strict warnings,
 AddressSanitizer and UndefinedBehaviorSanitizer. The root filesystem reported a read-write
 mount. The OS-specific test log is `build/m018/linux.log`.
 
+### R-021 M-013 private PCSX2 Ethernet, 2026-12-15, `fad08a3`
+
+`node tests/emulator/netprobe.mjs <host Wi-Fi private IPv4> runtime/ps2/build/m013-probe`
+built both PS2Build targets without warnings. The private Sockets backend completed DHCP.
+The empty nonblocking receive passed, and 32-byte and 1,200-byte round trips both succeeded on
+their first attempt. The logged RTTs were 30,190 and 15,161 microseconds for these two samples.
+The prototype closed the socket. The harness restored the private settings and stopped PCSX2.
+
+IOP free fell from 1,761,536 to 1,526,272 bytes (235,264 bytes), and the largest free block
+fell from 1,760,000 to 1,510,912 bytes. The sampled EE heap break rose 8,192 bytes within
+the Ethernet ELF, and was 11,712 bytes above the control's before-network sample. EE static
+load delta was 369,216 bytes (R-013). These are emulator measurements on a standalone probe.
+They do not cover an integrated game's resource use or peak allocation between samples.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

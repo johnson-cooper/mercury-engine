@@ -174,7 +174,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   behavior, bounded datagram handling, tests and offline build isolation.
 
 ### M-013 EE lwIP prototype
-- Status: in-progress
+- Status: blocked
 - Priority: 2
 - Agent: Codex coordinator
 - Depends on: M-002
@@ -183,6 +183,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Scope: standalone PS2Build probe with no shipping-runtime dependency. Use a local bounded UDP
   responder, report IOP free/largest deltas and linked EE size, and exercise DHCP and socket
   behavior on the integration worktree's private emulator after baseline completion.
+- Evidence: R-013 and R-021. Emulator exchange passed. Physical Ethernet verification
+  remains blocked by B-001.
 
 ### M-014 UI: glyph atlas and menus
 - Status: planned

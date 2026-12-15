@@ -26,11 +26,9 @@ validation for understated module masks. Orca retry `ctx_b5a2feb5cd57` is addres
 The coordinator runs the editor build, CTest and combined suite against the reviewed candidate
 once the baseline and the Ethernet probe release the private instance.
 
-**M-013:** the standalone probe and harness are committed through `fad08a3`. Build evidence is R-013.
-When the baseline releases the private emulator, run
-`node tests/emulator/netprobe.mjs <host private IPv4> runtime/ps2/build/m013-probe`.
-Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The installed PS2Build
-packages have been verified with MCP. Hardware gate B-001 stays pending.
+**M-013:** the standalone probe passed in the private PCSX2 instance. Builds and measured
+EE/IOP costs are R-013 and R-021. Hardware gate B-001 stays pending. The emulator was released
+and is ready for the PAK 6 integration suite.
 
 **M-018:** the desktop adapter is committed at `fc51e0e`. Focused native Windows and MSYS2
 POSIX tests passed R-019. [Independent review](tasks/M-019-brief.md) is active as Orca
@@ -80,8 +78,8 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-The resumed baseline was interrupted in MMCE after the disc check passed (R-020). The private
-instance was released and M-013 is running. Next run the complete suite on the PAK 6 candidate in
+The resumed baseline was interrupted in MMCE after the disc check passed (R-020). Next run
+the complete suite on the PAK 6 candidate in
 `runtime/ps2/build/pak6-integration/`. The M-007 follow-up and M-019 retries are active in
 their original worktrees with GPT-6.2 Sol, high effort. M-007 resumes its saved edits and
 M-019 resumes from its committed progress report.
