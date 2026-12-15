@@ -107,10 +107,12 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
                 delta[0] -= into * n[0];
                 delta[2] -= into * n[2];
             }
-            if (delta[1] * n[1] < 0.0f) delta[1] = 0.0f;
-        } else {
-            if (n[1] < 0.0f && w->player.rise > 0.0f) w->player.rise = 0.0f;
-            into = delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2];
+        } else if (n[1] < 0.0f && w->player.rise > 0.0f) {
+            w->player.rise = 0.0f;
+        }
+        /* Gravity still slides down a steep face. */
+        into = delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2];
+        if (into < 0.0f) {
             for (k = 0; k < 3; k++) delta[k] -= into * n[k];
         }
         for (k = 0; k < 3; k++) delta[k] *= 1.0f - fraction;

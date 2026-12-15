@@ -85,3 +85,47 @@ radius squared while slab entry was zero. Added a zero-time tolerance for this
 case and direct non-binary-radius touches. The focused rerun passed 3/3 in
 16.16 s. Strict GCC host C99 compilation also passed. Next check falling
 on a steep face and finish verification. Nothing uncommitted.
+
+## Falling on a slope and final checks
+
+Added a stationary drop onto the 60-degree ramp. The new fixture failed against
+`e9cf1a9` with `ctest --test-dir build -C Release -R '^core\.collision$' --output-on-failure`.
+Cancelling vertical displacement on steep contact could leave the walker suspended.
+Projecting the remaining gravity along the face after rejecting uphill input lets
+the walker reach the supporting floor. Rebuilt and ran the focused commands above.
+MSVC Release passed 3/3 in 16.35 s (firstperson 3.31 s, replay 5.21 s, collision
+7.41 s). These are host test durations including cooking and fixture I/O.
+The two grid counts reproduced. No change to the replay or first-person tests.
+
+Strict C99 compilation, GCC 15.3.0 x86_64-pc-cygwin, also passed:
+
+```powershell
+gcc -std=c99 -pedantic -Wall -Wextra -Werror -O2 -fstack-usage -Iruntime/common/include -c runtime/common/src/collision.c -o build/collision.o
+gcc -std=c99 -pedantic -Wall -Wextra -Werror -O2 -fstack-usage -Iruntime/common/include -c runtime/common/src/fps.c -o build/fps.o
+Get-Content build/collision.su,build/fps.su
+git diff --check bdd764e
+```
+
+The host .su files report only static frames (largest 544 bytes for cast,
+400 for p2e_fps_update, 224 for round_feature and closest_on_triangle).
+These are individual host frames, not a call-chain or EE stack measurement.
+
+### Limits and verification scope
+
+- Each cast uses local scalar and three-component scratch, no heap, recursion,
+  grid-sized storage or PAK changes. A ray walks at most the grid width plus
+  constant overhead per row, including both sides of boundaries. A wide
+  sphere can touch all 128 x 128 cells. Each cell is visited at most once,
+  at most 131072 static references and 64 enabled boxes per query.
+  Per shape at most 3 edges and 3 vertices for a triangle or 12 and 8 for a box.
+- The controller keeps up to 32 substeps, up to six sphere sweeps and a
+  ground ray per substep, plus up to six initial overlap corrections per tick.
+  This preserves the two sample heights. Small geometry entirely between the
+  sample spheres and relative motion of boxes between ticks are outside this
+  model. The ray and sphere APIs use float arithmetic with the input bounds
+  in query.h. Very long casts and nearly grazing hits remain precision-sensitive.
+- No emulator, PS2 build, hardware run or independent review in this worker.
+  Next step is coordinator review and validation on integration. Worker checks
+  of `node tools/orchestration/check.mjs` see the base WORKERS.md and STATUS.md
+  lagging new worktrees and task commits. The coordinator owns their updates.
+  No uncommitted changes.

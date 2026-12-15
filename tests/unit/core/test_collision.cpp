@@ -314,7 +314,7 @@ struct Walked {
 };
 
 // Walks +x from x = -3 onto a ramp that starts at x = 0 and rises at `degrees`.
-Walked slope(const fs::path& dir, float degrees, int frames)
+Walked slope(const fs::path& dir, float degrees, int frames, bool drop = false)
 {
     const std::string name = "slope" + std::to_string(static_cast<int>(degrees)) + "_" + std::to_string(frames);
     Level l(dir, name.c_str());
@@ -324,11 +324,11 @@ Walked slope(const fs::path& dir, float degrees, int frames)
     p2e::writeFileAtomic(dir / (name + ".obj"), obj);
     l.floor();
     l.solid({0, 0, 0}, {1, 1, 1}, l.project.importAsset(dir / (name + ".obj")));
-    l.player({-3, 0, 0});
+    l.player(drop ? V{2, 5, 0} : V{-3, 0, 0});
     l.build();
     float lowest = 0;
     for (int i = 0; i < frames; i++) {
-        l.walk(1, 1, 0);
+        l.walk(1, drop ? 0.0f : 1.0f, 0);
         lowest = std::min(lowest, l.feet());
     }
     return {l.position()[0], l.feet(), l.w.player.grounded != 0, lowest};
@@ -350,6 +350,9 @@ void slopes(const fs::path& dir)
         CHECK(std::fabs(at.x) < 0.1f);
         CHECK(at.grounded && near(at.lowest, 0) && near(at.feet, 0));
     }
+    // A fall onto a steep face must slide downhill instead of hanging in midair.
+    const Walked landed = slope(dir, 60, 120, true);
+    CHECK(landed.x < 0.1f && landed.grounded && near(landed.feet, 0) && near(landed.lowest, 0));
 }
 
 void corners(const fs::path& dir)
