@@ -121,7 +121,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-008 Split world.c
 - Status: planned
 - Priority: 2
-- Agent: not assigned
+- Agent: future isolated Codex worker. Draft brief: `tasks/M-008-brief.md`.
 - Depends on: M-007
 - Acceptance: no behaviour change; replay hashes and golden tests unchanged.
 

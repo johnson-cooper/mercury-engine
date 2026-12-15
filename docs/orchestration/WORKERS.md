@@ -4,7 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now: M-007 review follow-up. M-017 has reported.**
+**Running now: M-007 review follow-up and M-019 independent Codex reviewer.**
 
 ## Worktrees (2026-12-14)
 
@@ -19,6 +19,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Review follow-up active. No emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
+| `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Active, read-only for source |
 
 Stashes are shared by all worktrees: none.
 
@@ -45,6 +46,7 @@ Stashes are shared by all worktrees: none.
 | M-007 follow-up | Same Codex context | `task_52d828c769ca`, `ctx_3d4eb3209763` | `johnson-cooper/mercury-pak6`, from `1a1deff` | CLI ELF preflight and stronger required-module validation |
 | M-016 | Codex reviewer (gpt-6.2-sol, high) | `task_d638b2cd50cf`, `ctx_d6e31d5e701e` | `johnson-cooper/mercury-net-review`, from `5beeb94` | Reviewed M-006 at `07b6304`, report commit `27bc2b7` |
 | M-017 | Codex reviewer (gpt-6.2-sol, high) | `task_912c1f2b0729`, `ctx_2c4166691e26` | `johnson-cooper/mercury-pak6-review`, from `76d8687` | Reviewed M-007 at `1a1deff`, report commit `7582786` |
+| M-019 | Codex reviewer (gpt-6.2-sol, high) | `task_51c106b491a3`, `ctx_a80a196550d8` | `johnson-cooper/mercury-udp-review`, from `339f1b3` | Reviewing M-018 at `fc51e0e` |
 
 ## Files each changed
 

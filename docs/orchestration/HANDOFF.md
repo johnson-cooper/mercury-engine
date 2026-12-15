@@ -33,7 +33,12 @@ Compare the Ethernet/control logs for module, DHCP, socket and IOP costs. The in
 packages have been verified with MCP. Hardware gate B-001 stays pending.
 
 **M-018:** the desktop adapter is committed at `fc51e0e`. Focused native Windows and MSYS2
-POSIX tests passed R-019. Dispatch [M-019](tasks/M-019-brief.md) for independent review.
+POSIX tests passed R-019. [Independent review](tasks/M-019-brief.md) is active as Orca
+dispatch `ctx_a80a196550d8`.
+
+After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
+integration SHA. Preserve exact replay behavior. M-010 can start independently once PAK 6 is
+accepted, when its query contract is agreed.
 
 ## 3. Starting a worker
 

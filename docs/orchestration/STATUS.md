@@ -7,7 +7,7 @@ As of 2026-12-15. Synced with code at: `fc51e0e`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-007 cooked format, M-013 Ethernet probe and M-018 desktop UDP transport. P0 console measurements remain pending |
 | Branch | `mercury/integration` |
-| Workers running | M-007 review follow-up |
+| Workers running | M-007 review follow-up and M-019 independent Codex reviewer |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
