@@ -267,6 +267,15 @@ heads, READY with and without a receipt, successful receipt reordering, and sequ
 Strict GCC and MSVC AddressSanitizer CTest 2/2 passed. Client, slot and 16-slot server
 sizes remain 72, 48 and 784 host bytes. See the [worker report](tasks/M-020-progress.md).
 
+### R-032 M-020 integration, 2026-12-15, `98efa54`
+
+Reconfigured the Windows Release build, rebuilt `p2e_net_tests p2e_session_tests
+p2e_udp_tests` with CMake and ran full Release CTest. All 24 passed in 62.76 seconds.
+Rebuilt the integrated session object into the R-028 smoke harness: two real IPv4
+loopback clients again established distinct sessions. PS2Build GCC's `nm` on the PAK 6
+default suite ELF found no codec, session, UDP, lwIP or NETMAN symbols. Build logs:
+`build/m020-integration/`. There was no console session test.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

@@ -35,11 +35,8 @@ was released and is ready for the PAK 6 integration suite.
 **M-018 is done.** The coordinator addressed both findings from M-019. Windows, Linux
 under WSL2 and Windows MSYS2 checks passed R-023.
 
-**M-020:** Orca dispatch `ctx_d89086ab48c1` reported candidate `1f0b84c` and passing
-focused checks (R-027) and coordinator UDP smoke R-028. Independent review R-030 found
-that an impossible ACK head could establish or refresh a session. Follow-up `6b74706`
-fixed it and passed focused tests R-031. Merged as `98efa54`. Run integration CTest
-with logs in `build/m020-integration/`, and repeat local UDP smoke.
+**M-020 is done.** The reviewed retry, confirmation and expiry logic passed integration CTest
+and a fresh two-client UDP smoke (R-032). The session layer is available for M-012.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
 integration SHA. Preserve exact replay behavior. [M-010](tasks/M-010-brief.md) can start
@@ -87,7 +84,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The baseline and its resumed tail passed R-025. The PAK 6 integration run is active.
-Both same-model retries have finished. M-020 is active.
+Both same-model retries and M-020 are complete.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

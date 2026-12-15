@@ -112,6 +112,14 @@ decision by adding a new entry that names the old one.
   the two current geometry classes to include.
 - Measure candidate visits on repeatable fixtures before relying on traversal speed.
 
+## D-017 Bounded LAN handshake (M-020, 2026-12-15)
+
+- The session layer owns no sockets and uses caller-owned storage with a fixed maximum of
+  16 pending or connected slots. Transport callbacks and monotonic time are supplied by callers.
+- HELLO and READY have bounded retries. Server entries expire independently of new traffic.
+  Replies match the established endpoint and sent sequence before changing receive state.
+- Gameplay payloads, public service authentication and Internet deployment are later work.
+
 ## Not yet decided
 
 C3 (simulation boundary), C5 (input actions), C6 (save schema);

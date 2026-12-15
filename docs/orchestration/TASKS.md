@@ -175,15 +175,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-023 and [the review](tasks/M-019-progress.md).
 
 ### M-020 Bounded UDP session handshake
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Codex worker. Brief: `tasks/M-020-brief.md`.
 - Depends on: M-006, M-018
 - Acceptance: complete the Mercury 1.0 handshake under simulated loss and duplicate traffic.
   Verify endpoint checks, bounded retry/expiry and a caller-owned bounded server slot pool.
   Offline binaries link none of the session code.
-- Candidate `1f0b84c` passed R-027/R-028. Independent review R-030 found an ACK-head gap.
-  Fix `6b74706` passed R-031 and merged as `98efa54`. Integration checks pending.
+- Evidence: R-027, R-028, R-030 through R-032. Fix `6b74706` merged as `98efa54`.
 
 ### M-021 Independent review of M-020
 - Status: done

@@ -20,7 +20,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
 | `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-session` | `johnson-cooper/mercury-net-session` | M-020 | Merged `98efa54`, integration checks pending |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-session` | `johnson-cooper/mercury-net-session` | M-020 | Merged `98efa54`, integration passed R-032 |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-session-review` | `johnson-cooper/mercury-net-session-review` | M-021 | Review report integrated as `2a49d2d` |
 
 Stashes are shared by all worktrees: none.
