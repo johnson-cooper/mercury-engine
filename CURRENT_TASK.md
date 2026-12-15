@@ -4,7 +4,7 @@
 `mercury/integration`; nothing pushed. Done: M-001 to M-004 (plan, PS2 frame series and
 diagnostic program, regression fixtures, feature list on the host side). Next: M-005 (PS2
 builds leave disabled features out) and M-006 (packet codec, after `docs/NETWORK_PROTOCOL.md`).
-Blocked for parallel work until `C:` has space. Plan: `docs/MERCURY_ROADMAP.md`; tasks:
+In progress: M-005 (Codex). One worker at a time while `C:` is this tight. Plan: `docs/MERCURY_ROADMAP.md`; tasks:
 `docs/AGENT_COORDINATION.md`.
 
 0.1.0 is released (tag `v0.1.0`, `07abd3f`). The released Windows ZIP was checked here (Play
@@ -12,8 +12,8 @@ with scripts, About, Export). The Linux and macOS archives have never been run o
 GitHub's `macos-latest` runner was once never assigned, so CI uses `macos-15`.
 
 Needs the user:
-0. Free space on `C:` (0.2 GB left): close heavy programs, `wsl --shutdown`, or move the page
-   file to `E:`.
+0. Give `C:` more room (it fell to 0.2 GB while two agents built): close heavy programs, or move
+   the page file to `E:`.
 1. A physical PS2 test: `node tools/hardware/package.mjs`, then its `CHECKLIST.md`, starting with
    `P2EDIAG`. It produces the first console numbers.
 2. Play in PCSX2 with a pad and sound.
