@@ -136,7 +136,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-010 Query API
 - Status: planned
 - Priority: 2
-- Agent: not assigned
+- Agent: future isolated Codex worker. Draft brief: `tasks/M-010-brief.md`.
 - Depends on: M-007
 - Acceptance: grid-walking ray, sweeps and layers with fixtures and measured cost; B-003 fixed.
 

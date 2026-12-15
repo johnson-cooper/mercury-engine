@@ -39,8 +39,8 @@ under WSL2 and Windows MSYS2 checks passed R-023.
 of the cooked format and actor simulation and supplies the session layer for M-012.
 
 After accepting M-007, dispatch the [M-008 world split](tasks/M-008-brief.md) from the verified
-integration SHA. Preserve exact replay behavior. M-010 can start independently once PAK 6 is
-accepted, using the C4 collision query contract in docs/INTERFACE_CONTRACTS.md.
+integration SHA. Preserve exact replay behavior. [M-010](tasks/M-010-brief.md) can start
+independently once PAK 6 is accepted, using C4 in docs/INTERFACE_CONTRACTS.md.
 
 ## 3. Starting a worker
 
