@@ -336,3 +336,5 @@ game must not carry lives in its own directory (`runtime/net/{include,src}` firs
 for projects that enable it, and depends on the core, never the other way round. Modules inside
 `common/` are gated with `#if P2E_FEATURE_*`. Nothing in either may include a platform header,
 allocate, or write a host pointer or a raw platform struct into a file or a packet.
+
+The wire format for the optional network module is in [NETWORK_PROTOCOL.md](NETWORK_PROTOCOL.md).

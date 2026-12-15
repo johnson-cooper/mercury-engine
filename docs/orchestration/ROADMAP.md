@@ -48,8 +48,8 @@ detail yet. Nothing is hardware-tested.
 | 14 Testing and documents | all | See below |
 
 The documents section 14 names, or their equivalents here: this file (roadmap),
-[ARCHITECTURE](../ARCHITECTURE.md) (engine architecture), `docs/NETWORK_PROTOCOL.md` (not yet
-written, M-015), [HARDWARE_VALIDATION](../HARDWARE_VALIDATION.md), [GENRE_SUPPORT](../GENRE_SUPPORT.md),
+[ARCHITECTURE](../ARCHITECTURE.md) (engine architecture), [NETWORK_PROTOCOL](../NETWORK_PROTOCOL.md)
+(M-015), [HARDWARE_VALIDATION](../HARDWARE_VALIDATION.md), [GENRE_SUPPORT](../GENRE_SUPPORT.md),
 [MEMORY_BUDGETS](../MEMORY_BUDGETS.md) with [BENCHMARKS](../BENCHMARKS.md) (performance budgets),
 [DECISIONS](DECISIONS.md), [CHANGELOG](../../CHANGELOG.md), [KNOWN_ISSUES](../../KNOWN_ISSUES.md).
 
@@ -57,12 +57,12 @@ written, M-015), [HARDWARE_VALIDATION](../HARDWARE_VALIDATION.md), [GENRE_SUPPOR
 
 ```
 M-001 contracts, plan (Claude)
- ├─ M-015 network protocol contract (Claude) ── M-006
+ ├─ M-015 network protocol contract (Codex) ── M-006
  ├─ M-002 PS2 frame series + diagnostic ELF (Codex) ──┬─ M-006 packet codec + loopback (Codex)
  │                                                    └─ M-013 EE lwIP prototype (Codex) ── HW
  └─ M-003 regression fixtures, test split (Claude worker)
       └─ M-004 feature manifest, host side (Claude) ── M-005 PS2 honours features (Codex)
-           └─ M-007 PAK 6: module mask, content hash, stable entity IDs (Claude)
+           └─ M-007 PAK 6: module mask, content hash, stable entity IDs (Codex)
                 ├─ M-008 split world.c, no behaviour change
                 │    └─ M-009 several actors, input commands, tick ── M-012 headless server
                 ├─ M-010 query API: DDA ray, sweeps, layers
@@ -93,7 +93,6 @@ working.
 | C4 | Query API | M-010 |
 | C5 | Input action model | M-009 |
 | C6 | Save schema 2 | M-011 |
-| C8 | Wire conventions (`docs/NETWORK_PROTOCOL.md`, task M-015) | M-006 |
 
 The feature manifest, frame series, diagnostic lines and source layout are settled in
 [INTERFACE_CONTRACTS.md](../INTERFACE_CONTRACTS.md).

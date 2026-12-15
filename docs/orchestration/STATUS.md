@@ -5,7 +5,7 @@ As of 2026-12-15. Synced with code at: `0cd864d`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-015 network protocol contract. P0 console measurements remain pending |
+| Active milestone | M-015 settled. M-006 codec and loopback next. P0 console measurements remain pending |
 | Branch | `mercury/integration` |
 | Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
@@ -20,6 +20,7 @@ As of 2026-12-15. Synced with code at: `0cd864d`
 | M-003 | Tests split by area, golden fixtures, replay, round trip, collision | R-003 |
 | M-004 | Feature list in the project (format 3), three save fixes | R-004 |
 | M-005 | PS2 builds and exports leave disabled features out | R-005, R-006, R-007 |
+| M-015 | Version 1.0 network wire contract | R-010 |
 
 ## Since the last release, in short
 

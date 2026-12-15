@@ -16,18 +16,13 @@ How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../
 
 ## 2. Next step
 
-**M-015: write `docs/NETWORK_PROTOCOL.md`** (coordinator's own task, no worker needed).
+**M-006: implement the packet codec and loopback.** Start an isolated Codex worker from this
+committed snapshot using [the task brief](tasks/M-006-brief.md). M-015 is settled in
+[the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
-1. M-015 is `in-progress`. Finish the wire contract and record the evidence.
-2. Inputs: section 10 of `MERCURY_ENGINE_MASTER_PROMPT.md`,
-   `docs/research/mercury-audit-ps2.md` (networking), `docs/INTERFACE_CONTRACTS.md`
-   ("Source layout for new modules").
-3. Fix only what M-006 needs: byte order and widths, header, sequence and ack, message bounds
-   (UDP payload of at most 1200 bytes), version handshake, rejection rules.
-4. Record the choices in [DECISIONS.md](DECISIONS.md), mark M-015 done with its evidence.
-
-**Then M-006** (packet codec and loopback): write `docs/orchestration/tasks/M-006-brief.md`,
-commit it, then start one worker on it. Its paths are `runtime/net/**` and its own tests.
+Advance the independent M-007 cooked format contract while the worker implements M-006.
+The coordinator owns the format and schema, and an independent Codex reviewer will check
+implementation before integration.
 
 ## 3. Starting a worker
 
@@ -69,7 +64,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 
 ## 5. Unfinished work
 
-M-015 and the resume baseline are active. The initial scan found no unmerged worktree commits or
+The resume baseline is active. The initial scan found no unmerged worktree commits or
 dirty engine worktree. All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

@@ -71,8 +71,19 @@ decision by adding a new entry that names the old one.
 - Retain sequential heavy builds until current resource use is known. Read-only review and
   disjoint source work can run beside a build. Preserve all worker branches and worktrees.
 
+## D-013 Network wire framing (C8, 2026-12-15)
+
+- Version 1.0 has a 28-byte little-endian header with explicit widths, 32-bit sequence numbers,
+  a 32-packet acknowledgment window and a 1200-byte datagram cap. The initial handshake uses
+  a nonzero nonce, content fingerprint and server-issued session followed by READY.
+- Considered 16-bit sequences and network byte order. Using 32 bits extends the serial-number
+  comparison window for long sessions. Explicit little-endian loads match existing cooked-data
+  conventions and keep both host and EE parsing portable.
+- UDP reliability and game state remain session/replication policy. The codec has fixed message
+  layouts and no dependencies on sockets or the game simulation.
+
 ## Not yet decided
 
-C1 (PAK 6 layout), C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema),
-C8 (wire format); whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
+C1 (PAK 6 layout), C3 (simulation boundary), C4 (query API), C5 (input actions), C6 (save schema);
+whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 (the audit advises starting on the CPU). See [ROADMAP.md](ROADMAP.md).

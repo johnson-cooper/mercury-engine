@@ -61,6 +61,13 @@ leaves `docs/orchestration/` and the moved roadmap out of the package.
 task done without a test record, a missing commit, a done task with an unfinished dependency,
 records older than the code and an unlisted branch. An earlier version skipped two-digit task IDs.
 
+### R-010 M-015 wire contract, 2026-12-15
+
+Checked header offsets and size with Python `struct.Struct('<4sBBBBIIIIHH')`. The independent
+encoding of the documented HELLO matches the 44 bytes in docs/NETWORK_PROTOCOL.md, and the
+1172-byte body limit plus 28-byte header is exactly 1200. Reviewed the state, bounds and reserved
+field tables for consistency. `git diff --check` passed. M-006 implements and tests the codec.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes

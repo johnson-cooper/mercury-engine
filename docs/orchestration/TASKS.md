@@ -71,18 +71,19 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   reason and numbers in `docs/MEMORY_BUDGETS.md`, as the brief allows.
 
 ### M-015 Network protocol contract (C8)
-- Status: in-progress
+- Status: done
 - Priority: 1
 - Agent: Codex coordinator
 - Depends on: M-002
 - Acceptance: `docs/NETWORK_PROTOCOL.md` fixes byte order, field widths, message bounds (UDP
   payload at most 1200 bytes), version handshake, sequence and acknowledgment, and what is
   rejected; committed before M-006 starts.
+- Evidence: R-010 and [network protocol](../NETWORK_PROTOCOL.md).
 
 ### M-006 Packet codec and loopback
 - Status: planned
 - Priority: 1
-- Agent: not assigned
+- Agent: Codex worker. Brief: `tasks/M-006-brief.md`.
 - Depends on: M-015, M-004
 - Acceptance: codec and loopback under `runtime/net/` with unit tests and fuzzing; offline builds
   link none of it; `ctest` passes.
