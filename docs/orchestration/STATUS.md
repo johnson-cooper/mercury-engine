@@ -7,7 +7,7 @@ As of 2026-12-15. Synced with code at: `0cd864d`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-006 codec and loopback, M-007 cooked format. P0 console measurements remain pending |
 | Branch | `mercury/integration` |
-| Workers running | M-006 Codex worker |
+| Workers running | M-006 and M-007 Codex workers |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

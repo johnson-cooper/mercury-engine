@@ -21,9 +21,10 @@ implementing [the task brief](tasks/M-006-brief.md) from `fe80933`. When it repo
 its commits and evidence, obtain independent Codex review, then run integration checks before merge.
 M-015 is settled in [the network protocol](../NETWORK_PROTOCOL.md) with evidence R-010.
 
-**M-007:** the format is agreed in docs/INTERFACE_CONTRACTS.md. Dispatch
-[the implementation brief](tasks/M-007-brief.md). Obtain independent review before accepting
-the task. The coordinator runs the combined suite against PAK 6.
+**M-007:** Orca dispatch `ctx_7d47103605cc` is implementing
+[the PAK 6 brief](tasks/M-007-brief.md) from `12ad884`. The format is agreed in
+docs/INTERFACE_CONTRACTS.md. Obtain independent review before accepting the task. The
+coordinator runs the combined suite against PAK 6.
 
 ## 3. Starting a worker
 
