@@ -174,7 +174,13 @@ int main(int argc, char **argv)
             p2e_world_update(&world, 1.0f / 60.0f, &input);
             unsigned request = game.request;
             crash.subsystem = CR_CARD;
+#if P2E_PROFILE
+            u64 save_start = request ? GetTimerSystemTime() : 0;
+#endif
             p2e_save_service(&world, storage);
+#if P2E_PROFILE
+            if (request) present_time(PROFILE_SAVE, GetTimerSystemTime() - save_start);
+#endif
             pending -= STEP_TICKS;
             ++updates;
             if (request != P2E_REQUEST_NONE) {
@@ -182,7 +188,7 @@ int main(int argc, char **argv)
                        (unsigned)game.slot, (unsigned)game.status);
                 if (game.status != P2E_SAVE_OK && game.status != P2E_SAVE_EMPTY)
                     renderer_warning(request == P2E_REQUEST_SAVE ? WARNING_SAVE : WARNING_LOAD);
-                // Exclude synchronous I/O from simulation debt and present-to-present timing.
+                // Exclude synchronous I/O from simulation debt and perf v1.
                 previous = GetTimerSystemTime();
 #if P2E_PROFILE
                 saving = 1;
@@ -199,6 +205,9 @@ int main(int argc, char **argv)
         u64 audio = GetTimerSystemTime() - audio_start;
 #endif
         if (world.next_scene != P2E_NONE) {
+#if P2E_PROFILE
+            u64 load_start = GetTimerSystemTime();
+#endif
             scene = world.next_scene;
             uint32_t loaded = pak.group_offset;
             start_scene(&world, &pak, scene);
@@ -212,7 +221,9 @@ int main(int argc, char **argv)
             crash.subsystem = CR_AUDIO;
             audio_scene(&world);
 #if P2E_PROFILE
-            audio += GetTimerSystemTime() - audio_start;
+            u64 loaded_at = GetTimerSystemTime();
+            audio += loaded_at - audio_start;
+            present_time(PROFILE_LOAD, loaded_at - load_start);
 #endif
             printf("P2E scene entry=%u frame=%u collected=%u/%u arena=%u heap=%u\n",
                    (unsigned)scene, frame, (unsigned)world.collected, (unsigned)world.collectibles,
@@ -227,7 +238,7 @@ int main(int argc, char **argv)
         crash.subsystem = CR_PROFILE;
 #if P2E_PROFILE
         u64 end = GetTimerSystemTime();
-        profile_frame(frame, scene, end, draw_start - start - audio, audio, end - draw_start, &stats, saving);
+        profile_frame(frame, scene, end, draw_start - start - audio, audio, end - draw_start, &stats, saving, dropped);
 #endif
         if (frame % 60 == 0) {
             crash.heap = heap_bytes();

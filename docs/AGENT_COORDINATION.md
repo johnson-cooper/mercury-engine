@@ -13,8 +13,8 @@ Orca run `run_851f81da7626`. At most one Claude and one Codex implementation wor
 | A-01 | Claude worker (claude-sonnet-5-5, medium) | integration, read-only | `ef0d3f1` | `build/audit/` | — | Evidence report | Done |
 | A-02 | Codex worker (gpt-6.3-astra, high) | integration, read-only | `ef0d3f1` | `build/audit/` | — | Evidence report | Done |
 | M-001 | Claude | integration | `ef0d3f1` | contracts, plan, docs | A-01, A-02 | Baseline recorded, contracts committed | Done (`4d85cb6`) |
-| M-002 | Codex | `codex-ps2-runtime` (branch `mercury/ps2-diag`) | M-001 | `runtime/ps2/**`, `tests/emulator/**`, `tools/hardware/**`, `tools/benchmarks/**`, their docs | M-001 | Frame series and diagnostic ELF as contracted; no warnings; suite passes; measured costs | In progress |
-| M-003 | Claude worker | `mercury-fixtures` (new) | M-001 | `tests/unit/**`, `tests/fixtures/**`, `CMakeLists.txt` | M-001 | Tests split by area; golden project and PAK, replay hash, component round trip, collision fixtures; `ctest` passes | In progress |
+| M-002 | Codex | `mercury-ps2-diag` | M-001 | `runtime/ps2/**`, `tests/emulator/**`, `tools/hardware/**`, `tools/benchmarks/**`, their docs | M-001 | Frame series and diagnostic ELF as contracted; no warnings; suite passes; measured costs | In progress |
+| M-003 | Claude worker | `mercury-fixtures` | M-001 | `tests/unit/**`, `tests/fixtures/**`, `CMakeLists.txt` | M-001 | Tests split by area; golden project and PAK, replay hash, component round trip, collision fixtures; `ctest` passes | In progress |
 
 Baseline (code of `ef0d3f1`, Windows, private PCSX2 instance, NTSC): desktop build without
 warnings, `ctest` 4/4, benchmark-checker tests 9/9, four PS2Build variants without warnings, 30
