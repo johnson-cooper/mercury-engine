@@ -1,3 +1,5 @@
+#include "p2e_features.h"
+#if P2E_FEATURE_3D
 #include "vu.h"
 
 #include <string.h>
@@ -138,3 +140,4 @@ const char *vu_init(void)
     return NULL;
 #endif
 }
+#endif

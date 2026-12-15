@@ -1,6 +1,10 @@
 #include "crash.h"
 #include "renderer.h"
+#include "p2e_features.h"
+#include <packet2_types.h>
+#if P2E_FEATURE_3D
 #include "mesh.h"
+#endif
 #include "profile.h"
 
 #include <stdio.h>
@@ -39,10 +43,12 @@ static unsigned pending_upload, frames_started; // uploads between frames
 #endif
 static const char *error;
 static RenderStats *stats;
+#if P2E_FEATURE_3D
 static MeshStats meshes;
 static MeshTargets targets;
 static int in_3d;
 static unsigned frames;
+#endif
 static uint32_t bound_texture, overlay_prim, quad_tint;
 
 static void send_packet(unsigned size)
@@ -189,9 +195,12 @@ const char *renderer_scene(const P2ePak *data, uint32_t scene)
 {
     static uint8_t used[P2E_MAX_ASSETS];
     static char message[128];
+#if P2E_FEATURE_3D
     // The mesh bounds decide culling and clipping: check what has just arrived.
     const char *failure = mesh_init(data);
-    if (failure || scene == resident_scene) return failure;
+    if (failure) return failure;
+#endif
+    if (scene == resident_scene) return NULL;
 
     p2e_pak_scene_textures(data, scene, used);
     unsigned pages = 0, blocks = 0, large_blocks = 0, textures = 0;
@@ -251,10 +260,15 @@ const char *renderer_init(void)
     if (graph_get_region() == GRAPH_MODE_PAL)
         graph_set_screen(0, 32, WIDTH, HEIGHT);
     back = 1;
+#if P2E_FEATURE_3D
     targets = (MeshTargets){GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 0), tex0};
+#endif
     if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
     finish();
-    return error ? error : vu_init();
+#if P2E_FEATURE_3D
+    if (!error) return vu_init();
+#endif
+    return error;
 }
 
 static void clear(const uint8_t *color)
@@ -407,6 +421,7 @@ static void polygon(const Vertex *vertices, u32 color)
     }
 }
 
+#if P2E_FEATURE_3D
 static void set_view(void *ctx, const P2eView *view)
 {
     (void)ctx;
@@ -433,6 +448,17 @@ static void end_3d(void)
     bound_texture = P2E_NONE;
     overlay_prim = 0;
 }
+#else
+// Common code can set a camera even when there is nothing to draw.
+static void set_view(void *ctx, const P2eView *view) { (void)ctx; (void)view; }
+static void mesh(void *ctx, const P2eMeshDraw *draw)
+{
+    (void)ctx;
+    (void)draw;
+    error = "GAME.PAK requires 3D rendering";
+}
+static void end_3d(void) {}
+#endif
 
 // Same half-pixel origin as emit(). Adjacent edges round identically.
 static u64 corner(float x, float y)
@@ -496,6 +522,7 @@ static void sprite(void *ctx, const P2eSpriteDraw *s)
     ++stats->sprites;
 }
 
+#if P2E_FEATURE_3D
 // Adds the 3D pass to the frame counters and reports it once a second.
 static void account_3d(uint32_t hidden)
 {
@@ -533,6 +560,7 @@ static void account_3d(uint32_t hidden)
            (unsigned)(meshes.build_ticks * 1000000 / kBUSCLK),
            (unsigned)(meshes.chain.wait_ticks * 1000000 / kBUSCLK));
 }
+#endif
 
 static unsigned warning_frames, warning_kind;
 
@@ -587,7 +615,9 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
     if (frames_started++) stats->upload_bytes = pending_upload;
     pending_upload = 0;
 #endif
+#if P2E_FEATURE_3D
     meshes = (MeshStats){0};
+#endif
     clear(world->scene->clear_color);
     uint32_t hidden = p2e_world_draw(world, &renderer);
     end_3d();
@@ -604,7 +634,14 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
 #endif
     finish();
     if (error) return error;
+#if P2E_FEATURE_3D
     account_3d(hidden);
+#else
+    (void)hidden;
+#if P2E_PROFILE
+    stats->submitted_batches = stats->batches;
+#endif
+#endif
     u64 start = GetTimerSystemTime();
     *GS_REG_CSR = 8;
     if (!wait_event(8)) return "GS vertical sync timeout";
