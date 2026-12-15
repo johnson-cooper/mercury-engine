@@ -234,6 +234,22 @@ different sessions and server player slots through the existing API. The scratch
 test used `127.0.0.1` and ephemeral ports. Gameplay server and console networking
 remain separate work.
 
+### R-029 PAK 6 default PS2 image size, 2026-12-15
+
+Compared the baseline and PAK 6 private suite `vu/bin/game.elf` with the matching PS2Build
+GCC `size` and `readelf -W -l` tools. Default runtime staging and profile were unchanged.
+
+| Bytes | PAK 5 | PAK 6 | Delta |
+|---|---:|---:|---:|
+| ELF file | 1,893,888 | 1,899,868 | +5,980 |
+| Text | 293,712 | 294,620 | +908 |
+| Data | 268,316 | 268,316 | 0 |
+| BSS | 10,394,340 | 10,394,340 | 0 |
+| EE load segment in memory | 10,956,644 | 10,957,668 | +1,024 |
+
+This is a static build measurement. The combined private PCSX2 candidate suite is still
+running. Hardware execution remains pending.
+
 ## Not tested
 
 Any console. Benchmark gates on the merged tree since M-002. Linux and macOS since these changes
