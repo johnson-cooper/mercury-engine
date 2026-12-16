@@ -186,6 +186,13 @@ void componentsToJson(const Entity& e, json& c)
         }
     }
     if (const auto& v = e.sector) c["sector"] = {{"halfSize", v->half}, {"margin", v->margin}};
+    if (const auto& v = e.particles)
+        c["particleEmitter"] = {{"texture", idToString(v->texture)}, {"maximum", v->maximum}, {"rate", v->rate},
+                                {"burst", v->burst}, {"lifetime", v->lifetime}, {"lifetimeVariation", v->lifetimeVariation},
+                                {"speed", v->speed}, {"speedVariation", v->speedVariation}, {"spread", v->spread},
+                                {"gravity", v->gravity}, {"startSize", v->startSize}, {"endSize", v->endSize},
+                                {"startColor", v->startColor}, {"endColor", v->endColor},
+                                {"blend", v->additive ? "additive" : "alpha"}, {"emitting", v->emitting}};
     if (!e.joint.empty()) c["socket"] = {{"joint", e.joint}};
 }
 
@@ -369,6 +376,29 @@ void componentsFromJson(const json& c, Entity& e)
         x.half = v.value("halfSize", x.half);
         e.collider = x;
     }
+    if (c.contains("particleEmitter")) {
+        const json& v = c.at("particleEmitter");
+        ParticleEmitter p = e.transform2d && !e.transform3d ? canvasEmitter() : ParticleEmitter{};
+        p.texture = readId(v, "texture", 0);
+        p.maximum = v.value("maximum", p.maximum);
+        p.rate = v.value("rate", p.rate);
+        p.burst = v.value("burst", p.burst);
+        p.lifetime = v.value("lifetime", p.lifetime);
+        p.lifetimeVariation = v.value("lifetimeVariation", p.lifetimeVariation);
+        p.speed = v.value("speed", p.speed);
+        p.speedVariation = v.value("speedVariation", p.speedVariation);
+        p.spread = v.value("spread", p.spread);
+        p.gravity = v.value("gravity", p.gravity);
+        p.startSize = v.value("startSize", p.startSize);
+        p.endSize = v.value("endSize", p.endSize);
+        p.startColor = v.value("startColor", p.startColor);
+        p.endColor = v.value("endColor", p.endColor);
+        const std::string blend = v.value("blend", "alpha");
+        if (blend != "alpha" && blend != "additive") fail("Unknown particle blend: " + blend);
+        p.additive = blend == "additive";
+        p.emitting = v.value("emitting", p.emitting);
+        e.particles = p;
+    }
 }
 
 } // namespace
@@ -395,6 +425,15 @@ void Tilemap::resize(int newWidth, int newHeight)
     for (int y = 0; y < next.height; y++)
         for (int x = 0; x < next.width; x++) next.cells[static_cast<std::size_t>(y) * next.width + x] = cell(x, y);
     *this = std::move(next);
+}
+
+ParticleEmitter canvasEmitter()
+{
+    ParticleEmitter p;
+    p.speed = 60;
+    p.speedVariation = 15;
+    p.startSize = p.endSize = 8;
+    return p;
 }
 
 bool Entity::is2D() const

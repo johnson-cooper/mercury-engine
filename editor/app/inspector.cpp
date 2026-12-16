@@ -567,6 +567,33 @@ bool entityComponents(Editor& e, Entity& entity)
         changed |= ImGui::DragInt("Layer##text", &t.layer);
         changed |= ImGui::Checkbox("Moves with the world", &t.world);
     }
+    if (component(e, "Particle emitter", entity.particles)) {
+        ParticleEmitter& p = *entity.particles;
+        const bool flat = entity.is2D();
+        constexpr auto clamp = ImGuiSliderFlags_AlwaysClamp;
+        changed |= assetCombo(e, "Texture##particles", AssetType::Texture, p.texture);
+        changed |= ImGui::SliderInt("Max particles", &p.maximum, 1, int(P2E_MAX_EMITTER_PARTICLES), "%d", clamp);
+        changed |= ImGui::DragFloat("Rate (/s)", &p.rate, 0.5f, 0.0f, 12000.0f, "%.1f", clamp);
+        ImGui::SetItemTooltip("0: particles come only from bursts and scripts.");
+        changed |= ImGui::SliderInt("Burst at start", &p.burst, 0, p.maximum, "%d", clamp);
+        p.burst = std::min(p.burst, p.maximum);
+        changed |= ImGui::Checkbox("Emits at start", &p.emitting);
+        changed |= ImGui::DragFloat("Lifetime (s)", &p.lifetime, 0.02f, 1.0f / 60, 600.0f, "%.2f", clamp);
+        changed |= ImGui::DragFloat("Lifetime +/-", &p.lifetimeVariation, 0.01f, 0.0f, p.lifetime, "%.2f", clamp);
+        const float fine = flat ? 1.0f : 0.02f;
+        changed |= ImGui::DragFloat(flat ? "Speed (px/s)" : "Speed (m/s)", &p.speed, fine, 0.0f, 100000.0f, "%.2f", clamp);
+        changed |= ImGui::DragFloat("Speed +/-", &p.speedVariation, fine, 0.0f, 100000.0f, "%.2f", clamp);
+        changed |= ImGui::SliderFloat("Spread", &p.spread, 0.0f, 180.0f, "%.0f deg", clamp);
+        ImGui::SetItemTooltip("How far from the entity's up direction particles may start; 180 is every way.");
+        changed |= ImGui::DragFloat(flat ? "Gravity (px/s2)" : "Gravity (m/s2)", &p.gravity, fine, -100000.0f, 100000.0f, "%.2f",
+                                    clamp);
+        changed |= ImGui::DragFloat(flat ? "Start size (px)" : "Start size (m)", &p.startSize, fine, 0.0f, 100000.0f, "%.2f", clamp);
+        changed |= ImGui::DragFloat(flat ? "End size (px)" : "End size (m)", &p.endSize, fine, 0.0f, 100000.0f, "%.2f", clamp);
+        changed |= colorEdit("Start color", p.startColor);
+        changed |= colorEdit("End color", p.endColor);
+        changed |= ImGui::Checkbox("Additive", &p.additive);
+        ImGui::SetItemTooltip("Adds its light, for fire and sparks; otherwise alpha blended, as smoke.");
+    }
     if (component(e, "CameraFollow", entity.cameraFollow)) ImGui::TextDisabled("The 2D camera follows this entity.");
     if (component(e, "Spin", entity.spin)) changed |= ImGui::DragFloat3("Degrees/s", entity.spin->degreesPerSecond.data(), 1.0f);
     if (component(e, "Script", entity.script)) changed |= script(e, *entity.script);
@@ -638,8 +665,9 @@ void drawInspector(Editor& e)
                                         ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetItemTooltip("How many sectors are in memory at once. Each takes room for the largest one.");
         }
-        const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
-                                       [](const Entity& each) { return each.mesh.has_value(); });
+        const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(), [](const Entity& each) {
+            return each.mesh.has_value() || (each.particles && !each.is2D());
+        });
         if (three) {
             Environment& sky = e.doc.scene.environment;
             ImGui::SeparatorText("3D light and fog");
@@ -692,6 +720,10 @@ void drawInspector(Editor& e)
             item("Text", entity->text);
             item("CameraFollow", entity->cameraFollow);
             item("Spin", entity->spin);
+            if (ImGui::MenuItem("Particle emitter", nullptr, false, !entity->particles)) {
+                entity->particles = entity->is2D() ? canvasEmitter() : ParticleEmitter{};
+                changed = true;
+            }
             item("Sector", entity->sector);
             item("PointLight", entity->light);
             item("FpsPlayer", entity->fpsPlayer);

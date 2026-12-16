@@ -381,6 +381,19 @@ int p2e_skin_set_speed(P2eWorld *w, uint32_t entity, float speed);
  * entity, at the end of the step in which the playing clip passed their time. */
 int p2e_skin_root_motion(const P2eWorld *w, uint32_t entity, float out[3]);
 
+/* --- Particles (the `particles` feature) ---------------------------------- */
+/* For an entity with a Particle emitter component. A disabled or unloaded
+ * emitter has no particles and ignores these calls; enabling it starts it over,
+ * with its own settings. Particles are not saved. */
+/* Asks for `count` particles, born at the end of this step where the entity
+ * then is. Returns how many there is room for: the emitter's maximum is never
+ * passed. */
+uint32_t p2e_emit(P2eWorld *w, uint32_t entity, uint32_t count);
+/* Turns emission at the emitter's rate on or off. Living particles stay. */
+void p2e_emission(P2eWorld *w, uint32_t entity, int on);
+/* The living particles, and those asked for in this step. */
+uint32_t p2e_particle_count(const P2eWorld *w, uint32_t entity);
+
 #ifdef __cplusplus
 }
 #endif

@@ -58,6 +58,7 @@ private:
     static void drawMesh(void* ctx, const P2eMeshDraw* mesh);
     static void drawQuads(void* ctx, std::uint32_t texture, const P2eQuad* quads, std::uint32_t count, const std::uint8_t color[4]);
     static void drawSprite(void* ctx, const P2eSpriteDraw* sprite);
+    static void drawParticles(void* ctx, const P2eParticleDraw* particles);
     void draw2d(std::uint32_t texture, const std::uint8_t color[4]);
     unsigned textureFor(std::uint32_t entry) const;
     void resize(int width, int height);
@@ -70,6 +71,7 @@ private:
     std::vector<float> vertices_; // 2D triangles being built, x,y,z,u,v
     std::vector<float> skinned_;  // one skinned mesh's positions, then its normals
     unsigned skinVbo_ = 0;
+    unsigned particleVao_ = 0, particleVbo_ = 0;
     bool animate_ = false;
     float viewSize_[2] = {P2E_CANVAS_WIDTH, P2E_CANVAS_HEIGHT};
     View last_{};

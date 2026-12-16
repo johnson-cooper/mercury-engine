@@ -122,6 +122,9 @@ void memory(Editor& e, const BudgetReport& r)
     }
     ImGui::TextDisabled("GAME.PAK is %.0f KiB; %.0f KiB of it is streamed and never held whole.", kib(r.pakBytes), kib(r.streamedBytes));
     bar("Scene state in the arena (largest scene)", static_cast<double>(r.arenaBytes), P2E_ARENA_BYTES);
+    if (r.particles)
+        ImGui::Text("Particles: %u of %u in %u of %u emitters (the maxima of one scene).", r.particles, P2E_MAX_PARTICLES,
+                    r.emitters, P2E_MAX_EMITTERS);
 
     ImGui::SeparatorText("Reported by the running game");
     struct Row { const char* label; const char* key; const char* limit; };

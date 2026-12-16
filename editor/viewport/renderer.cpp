@@ -135,6 +135,15 @@ bool GlRenderer::init()
     makeBuffer(spriteVao_, spriteVbo_);
     quadLayout();
 
+    makeBuffer(particleVao_, particleVbo_); // x,y,z,w, u,v, r,g,b,a
+    const auto at = [](std::size_t floats) { return reinterpret_cast<void*>(floats * sizeof(float)); };
+    gl::VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 10 * sizeof(float), at(0));
+    gl::VertexAttribPointer(1, 2, GL_FLOAT, GL_FALSE, 10 * sizeof(float), at(4));
+    gl::VertexAttribPointer(3, 4, GL_FLOAT, GL_FALSE, 10 * sizeof(float), at(6));
+    gl::EnableVertexAttribArray(0);
+    gl::EnableVertexAttribArray(1);
+    gl::EnableVertexAttribArray(3);
+
     std::vector<float> lines; // x,y,z,u,v per endpoint
     for (int i = -10; i <= 10; i++) {
         const float a = static_cast<float>(i);
@@ -205,6 +214,8 @@ void GlRenderer::shutdown()
     gl::DeleteRenderbuffers(1, &depth_);
     gl::DeleteFramebuffers(1, &fbo_);
     gl::DeleteVertexArrays(1, &spriteVao_);
+    gl::DeleteVertexArrays(1, &particleVao_);
+    gl::DeleteBuffers(1, &particleVbo_);
     gl::DeleteVertexArrays(1, &gridVao_);
     gl::DeleteBuffers(1, &spriteVbo_);
     gl::DeleteBuffers(1, &gridVbo_);
@@ -405,6 +416,57 @@ void GlRenderer::drawSprite(void* ctx, const P2eSpriteDraw* s)
     self->draw2d(s->texture, s->color);
 }
 
+// World particles are squares already facing the camera; canvas ones are
+// rectangles that become two triangles here.
+void GlRenderer::drawParticles(void* ctx, const P2eParticleDraw* p)
+{
+    auto* self = static_cast<GlRenderer*>(ctx);
+    if (p->canvas && self->overridden_) return; // as the other canvas items
+    auto& out = self->vertices_;
+    out.clear();
+    const auto vertex = [&](float x, float y, float z, float u, float v, const std::uint8_t* c) {
+        out.insert(out.end(), {x, y, z, 1.0f, u, v, c[0] / 255.0f, c[1] / 255.0f, c[2] / 255.0f, c[3] / 255.0f});
+    };
+    static const float kUv[6][2] = P2E_PARTICLE_UV;
+    for (std::uint32_t i = 0; i < p->count; i++) {
+        if (p->canvas) {
+            const float* a = p->positions + 8u * i;
+            const float* b = a + 4;
+            for (const auto& c : kCorner)
+                vertex((c[0] ? b[0] : a[0]) / self->viewSize_[0] * 2.0f - 1.0f, 1.0f - (c[1] ? b[1] : a[1]) / self->viewSize_[1] * 2.0f,
+                       0.0f, c[0] ? b[2] : a[2], c[1] ? b[3] : a[3], p->colors + 8u * i);
+        } else {
+            for (int v = 0; v < 6; v++) {
+                const float* at = p->positions + 4u * (6u * i + v);
+                vertex(at[0], at[1], at[2], kUv[v][0], kUv[v][1], p->colors + 4u * (6u * i + v));
+            }
+        }
+    }
+    self->plainState();
+    P2eMat4 mvp;
+    const bool additive = (p->flags & P2E_MAT_ADDITIVE) != 0;
+    if (p->canvas) {
+        p2e_mat4_identity(&mvp);
+        glDisable(GL_DEPTH_TEST);
+    } else {
+        p2e_mat4_mul(&mvp, &self->last_.projection, &self->last_.view);
+        glEnable(GL_DEPTH_TEST);
+        const P2eEnvironment& e = self->environment_;
+        gl::Uniform2f(self->uFog_, e.fog_start, e.fog_end);
+        const float scale = additive ? 0.0f : 1.0f / 255.0f;
+        gl::Uniform3f(self->uFogColor_, e.fog_color[0] * scale, e.fog_color[1] * scale, e.fog_color[2] * scale);
+    }
+    gl::UniformMatrix4fv(self->uMvp_, 1, GL_FALSE, mvp.m);
+    gl::Uniform4f(self->uColor_, 1.0f, 1.0f, 1.0f, 1.0f);
+    glBlendFunc(GL_SRC_ALPHA, additive ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
+    glDepthMask(GL_FALSE);
+    glBindTexture(GL_TEXTURE_2D, self->textureFor(p->texture));
+    gl::BindVertexArray(self->particleVao_);
+    gl::BindBuffer(GL_ARRAY_BUFFER, self->particleVbo_);
+    gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(out.size() * sizeof(float)), out.data(), GL_STREAM_DRAW);
+    glDrawArrays(GL_TRIANGLES, 0, static_cast<int>(out.size() / 10));
+}
+
 void GlRenderer::resize(int width, int height)
 {
     if (width == width_ && height == height_) return;
@@ -473,7 +535,7 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
         viewSize_[1] = world->view_size[1];
         environment_ = *p2e_scene_environment(world->scene);
         P2eRenderer table{this, &GlRenderer::setView, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite,
-                          animate_ ? &GlRenderer::skinStreams : nullptr};
+                          animate_ ? &GlRenderer::skinStreams : nullptr, &GlRenderer::drawParticles};
         if (viewOverride) { // the HUD belongs to the game camera, not the editor's
             table.draw_quads = [](void*, std::uint32_t, const P2eQuad*, std::uint32_t, const std::uint8_t*) {};
             table.draw_sprite = [](void*, const P2eSpriteDraw*) {};

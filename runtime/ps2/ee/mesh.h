@@ -25,6 +25,10 @@ void mesh_forget(void);
 void mesh_view(const P2eView *view);
 // The first draw of a frame opens the chain; the GIF DMA channel must be idle.
 void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw);
+#if P2E_FEATURE_PARTICLES
+// World particles; like mesh_draw, the first of a frame opens the chain.
+void mesh_particles(const MeshTargets *targets, const P2eParticleDraw *particles);
+#endif
 // Closes and waits for the chain, if one is open, and fills `stats`.
 const char *mesh_end(MeshStats *stats);
 #if P2E_FEATURE_SKINNING

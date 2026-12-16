@@ -13,7 +13,8 @@
 | `golden/GAME10.PAK` | The same project cooked to PAK format 10, with module mask 7 and content hash `e2b4d9a6446079e8`. |
 | `golden/GAME11.PAK` | The same project cooked to PAK format 11, with module mask 7 and content hash `ec0a0a68591195f5`. |
 | `golden/GAME12.PAK` | The same project cooked to PAK format 12, with module mask 7 and content hash `996a4179a7e0e473`. |
-| `dialogue/` | The C13 test project, its replay, the expected result line and its format-12 PAK (`core.gameplay` compares a fresh cook byte for byte). |
+| `golden/GAME13.PAK` | The same project cooked to PAK format 13, with module mask 7 and content hash `0ac0d151c2f405f3`. |
+| `dialogue/` | The C13 test project, its replay, the expected result line and its format-13 PAK (`core.gameplay` compares a fresh cook byte for byte). |
 | `skin/` | `generate.mjs` writes the skinned test character (32 joints; idle, walk and wave clips); `character.gltf` is its 1008-vertex output. |
 
 All art, sound and models are original: `make_golden.py` draws and synthesises them (Python
@@ -43,10 +44,12 @@ version and an empty skin section. PAK 11 was cooked for M-040;
 `python tests/fixtures/inspect_pak11.py` checks that it differs from PAK 10 only in the
 version and two empty sections, for animation events and sockets. PAK 12 was cooked for
 M-044; `python tests/fixtures/inspect_pak12.py` checks that it differs from PAK 11 only in
-the version, an empty sector section and the resident-sectors header word. `core.golden`
-checks that the project loads, loses nothing on save and cooks to the PAK 12 asset table
-and scene sections. `headless` checks that the runtime refuses PAKs 5 to 11 with
-`P2E_ERR_VERSION`, loads PAK 12 and plays both scenes.
+the version, an empty sector section and the resident-sectors header word. PAK 13 was
+cooked for M-045; `python tests/fixtures/inspect_pak13.py` checks that it differs from
+PAK 12 only in the version and two empty sections, for particle emitters and the sky.
+`core.golden` checks that the project loads, loses nothing on save and cooks to the PAK 13
+asset table and scene sections. `headless` checks that the runtime refuses PAKs 5 to 12
+with `P2E_ERR_VERSION`, loads PAK 13 and plays both scenes.
 
 `fonts/Roboto-Medium.ttf` is used by `core.text` to cook a proportional atlas.
 See [third-party notices](../../THIRD_PARTY_NOTICES.md) for attribution.

@@ -36,6 +36,7 @@ SAME(Collider, a, b, c)
 SAME(SkinEvent, a, b, c)
 SAME(Skin, a, b, c, d, e, f)
 SAME(Sector, a, b)
+SAME(ParticleEmitter, a, b, c, d, e, f, g, h, i, j, k, l, m, n, o, p)
 SAME(SpriteRenderer, a, b, c, d, e)
 SAME(Spin, a)
 SAME(SpriteAnimation, a, b, c, d)
@@ -75,7 +76,7 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
 {
     const auto& [id, parent, name, enabled, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
                  player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, skin, sector,
-                 joint, tag, prefab, prefabPart] = was;
+                 particles, joint, tag, prefab, prefabPart] = was;
     CHECK(id == now.id);
     CHECK(parent == now.parent);
     CHECK(name == now.name);
@@ -100,6 +101,7 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
     CHECK(keyframes == now.keyframes);
     CHECK(skin == now.skin);
     CHECK(sector == now.sector);
+    CHECK(particles == now.particles);
     CHECK(joint == now.joint);
     CHECK(tag == now.tag);
     CHECK(prefab == now.prefab);
@@ -164,6 +166,8 @@ p2e::Scene full()
     a.keyframes = p2e::KeyframeAnimation{false, false, {{0, {1, 2, 3}, {4, 5, 6}, {2, 3, 4}}, {1.5f, {3, 2, 1}}}};
     a.skin = p2e::Skin{"wave", false, false, 2.5f, true, {{"wave", 0.25f, "hit"}, {"", 0, "start"}}};
     a.sector = p2e::Sector{{1, 2, 3}, 6.5f};
+    a.particles = p2e::ParticleEmitter{0x3009, 200, 12.5f, 7, 2.5f, 0.5f, 3, 1.5f, 75, -2.5f, 0.5f, 1.25f,
+                                       {9, 8, 7, 6}, {5, 4, 3, 2}, true, false};
 
     p2e::Entity b; // 2D, a child
     b.id = 0x2002;
@@ -192,6 +196,7 @@ p2e::Scene full()
     b.mover = p2e::Mover{{8, 9, 0}, 5, false};
     b.text = p2e::Text{"Score {v0}", 24, {4, 4, 4, 4}, 9, true};
     b.cameraFollow = p2e::CameraFollow{};
+    b.particles = p2e::ParticleEmitter{0, 16, 0, 16, 3, 0, 120, 30, 180, 400, 12, 2, {1, 2, 3, 4}, {4, 3, 2, 1}, true, false};
 
     s.entities = {a, b};
     return s;
@@ -221,7 +226,7 @@ void components()
     std::set<std::string> types;
     for (const auto& e : j.at("entities"))
         for (const auto& [key, value] : e.at("components").items()) written++, types.insert(key);
-    CHECK(written == 13 + 10 && types.size() == 21); // the two entities above
+    CHECK(written == 14 + 11 && types.size() == 22); // the two entities above
     for (const auto trigger : {p2e::TriggerKind::Collect, p2e::TriggerKind::Hazard, p2e::TriggerKind::Goal,
                                p2e::TriggerKind::Switch, p2e::TriggerKind::Script}) {
         p2e::Scene t = s;

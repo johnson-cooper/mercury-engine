@@ -15,6 +15,10 @@ extern "C" {
 #ifndef P2E_FEATURE_SECTORS
 #define P2E_FEATURE_SECTORS 1
 #endif
+/* Nor one without `particles` any of those. */
+#ifndef P2E_FEATURE_PARTICLES
+#define P2E_FEATURE_PARTICLES 1
+#endif
 
 #define P2E_CANVAS_WIDTH 640
 #define P2E_CANVAS_HEIGHT 448
@@ -262,6 +266,7 @@ typedef struct P2eWorld {
     uint8_t view_slot;      /* whose eyes the views draw for */
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
     struct P2eSectors *sectors; /* NULL in a scene without sectors */
+    struct P2eParticles *particles; /* NULL in a scene without emitters */
     uint32_t nav_expanded; /* node expansions of the last step */
     uint32_t nav_open_limit; /* P2E_NAV_OPEN; a test may lower it */
     uint8_t menu_highlight[4];
@@ -314,6 +319,28 @@ typedef struct P2eMeshDraw {
     const float *positions, *normals, *bounds;
 } P2eMeshDraw;
 
+/* The living particles of one emitter (C21), ready to draw: squares, not
+ * sorted among themselves, with the emitter's texture and the colours of the
+ * moment. Fogged and unlit, blended without writing depth. */
+typedef struct P2eParticleDraw {
+    uint32_t texture;        /* an entry index, or P2E_NONE */
+    uint32_t flags;          /* P2E_MAT_BLEND or P2E_MAT_ADDITIVE, and P2E_MAT_DOUBLE_SIDED */
+    int canvas;              /* 0: squares in the world; 1: rectangles of the canvas */
+    uint32_t count;          /* particles, at least 1 */
+    /* 4 floats and 4 colour bytes per vertex, each stream P2E_ALIGN aligned and
+     * unchanged until the frame is drawn. A world particle is 6 vertices,
+     * x, y, z, 1, counter-clockwise seen from the camera, with the texture
+     * coordinates P2E_PARTICLE_UV. A canvas one is 2, x, y, u, v of its top
+     * left and bottom right corners, clipped to the view, of one colour. */
+    const float *positions;
+    const uint8_t *colors;
+    float bounds[4];         /* world: a sphere around all of them, x, y, z, radius */
+} P2eParticleDraw;
+
+/* Of the six vertices of a world particle: top left, bottom left, bottom right,
+ * then top left, bottom right, top right. */
+#define P2E_PARTICLE_UV {{0, 0}, {0, 1}, {1, 1}, {0, 0}, {1, 1}, {1, 0}}
+
 /* Implemented by each platform backend. Frame begin/end, clearing and resource
  * upload belong to the platform, not to this table. */
 typedef struct P2eRenderer {
@@ -327,7 +354,13 @@ typedef struct P2eRenderer {
      * then the normal stream), P2E_ALIGN aligned, not touched again until the
      * frame is drawn. NULL, or returning NULL, draws the bind pose. */
     float *(*skin_streams)(void *ctx, uint32_t vertices);
+    /* NULL draws no particles. */
+    void (*draw_particles)(void *ctx, const P2eParticleDraw *particles);
 } P2eRenderer;
+
+/* One step of the particle emitters alone, so that an editor can show them in a
+ * world that does not run. */
+void p2e_particles_preview(P2eWorld *world);
 
 size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry);
 /* Enough arena for whichever scene of the PAK is loaded. */

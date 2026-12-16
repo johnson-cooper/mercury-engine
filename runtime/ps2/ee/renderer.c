@@ -625,7 +625,7 @@ static void account_3d(uint32_t hidden)
     stats->gif_qw += meshes.direct_qw;
     stats->finish_ticks += meshes.chain.wait_ticks;
     static int due;
-    if (frames++ % 60 == 0) due = meshes.meshes != 0;
+    if (frames++ % 60 == 0) due = meshes.meshes != 0 || meshes.batches != 0;
     if (!due || sectors_reading()) return; // a line would wait for the read
     due = 0;
     printf("P2E render frame=%u path=%s meshes=%u hidden=%u batches=%u culled=%u inside=%u "
@@ -681,6 +681,67 @@ static void draw_notice(const char *message, int ok)
     }
 }
 
+#if P2E_FEATURE_PARTICLES
+// Canvas particles: one sprite each with its own colour, over the frame as
+// every 2D item is. Additive ones change the blend equation and put it back.
+static void canvas_particles(const P2eParticleDraw *p)
+{
+    end_3d();
+    if (error) return;
+    const int textured = p->texture != P2E_NONE, additive = (p->flags & P2E_MAT_ADDITIVE) != 0;
+    const unsigned registers = textured ? 5 : 3, words = p->count * registers;
+    // The material, the blend equation, a tag and the data.
+    if (!reserve(16 + (words + 1) / 2)) return;
+    static const uint8_t white[4] = {255, 255, 255, 255};
+    material(p->texture, white, QUADS);
+    if (additive) reg(GS_REG_ALPHA, GS_SET_ALPHA(0, 2, 0, 1, 0));
+    end_ad();
+    qword_t *tag = packet + count++;
+    tag->dw[0] = GIF_SET_TAG(p->count, 1, 0, 0, GIF_FLG_REGLIST, registers);
+    tag->dw[1] = textured ? GIF_REG_RGBAQ | (GIF_REG_ST << 4) | (GIF_REG_XYZ2 << 8) |
+                                (GIF_REG_ST << 12) | (GIF_REG_XYZ2 << 16)
+                          : GIF_REG_RGBAQ | (GIF_REG_XYZ2 << 4) | (GIF_REG_XYZ2 << 8);
+    u64 *out = (u64 *)(packet + count);
+    for (unsigned i = 0; i < p->count; ++i) {
+        const float *a = p->positions + 8 * i, *b = a + 4;
+        const uint8_t *c = p->colors + 8 * i;
+        unsigned r = c[0], g = c[1], bl = c[2];
+        if (textured) r = unity(r), g = unity(g), bl = unity(bl);
+        quad_tint = r | (g << 8) | (bl << 16) | (unity(c[3]) << 24);
+        *out++ = quad_tint | ((u64)0x3f800000 << 32);
+        if (textured) *out++ = GS_SET_ST(bits(a[2]), bits(a[3]));
+        *out++ = corner(a[0], a[1]);
+        if (textured) *out++ = GS_SET_ST(bits(b[2]), bits(b[3]));
+        *out++ = corner(b[0], b[1]);
+    }
+    if (words & 1) *out = 0;
+    count += (words + 1) / 2;
+    if (additive) reg(GS_REG_ALPHA, GS_SET_ALPHA(0, 1, 0, 1, 0));
+    stats->sprites += p->count;
+    ++stats->batches;
+}
+
+static void particles(void *ctx, const P2eParticleDraw *p)
+{
+    (void)ctx;
+    if (error) return;
+    if (p->canvas) {
+        canvas_particles(p);
+        return;
+    }
+#if P2E_FEATURE_3D
+    if (!in_3d) flush(); // PATH3 must be idle before the chain starts
+    if (error) return;
+    in_3d = 1;
+    mesh_particles(&targets, p);
+#else
+    error = "GAME.PAK requires 3D rendering";
+#endif
+}
+#else
+#define particles NULL
+#endif
+
 #if P2E_FEATURE_SKINNING
 static float *skin_streams(void *ctx, uint32_t vertices)
 {
@@ -693,7 +754,7 @@ static float *skin_streams(void *ctx, uint32_t vertices)
 
 const char *renderer_frame(const P2eWorld *world, RenderStats *out)
 {
-    const P2eRenderer renderer = {NULL, set_view, mesh, quads, sprite, skin_streams};
+    const P2eRenderer renderer = {NULL, set_view, mesh, quads, sprite, skin_streams, particles};
     stats = out;
     *stats = (RenderStats){ .textures_bytes = texture_bytes };
 #if P2E_PROFILE

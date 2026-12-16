@@ -946,7 +946,8 @@ struct Cooker {
     {
         static_assert(kFeature2D == P2E_MODULE_2D && kFeature3D == P2E_MODULE_3D &&
                       kFeatureAudio == P2E_MODULE_AUDIO && kFeatureMusicStream == P2E_MODULE_MUSIC_STREAM &&
-                      kFeatureSkinning == P2E_MODULE_SKINNING && kFeatureSectors == P2E_MODULE_SECTORS);
+                      kFeatureSkinning == P2E_MODULE_SKINNING && kFeatureSectors == P2E_MODULE_SECTORS &&
+                      kFeatureParticles == P2E_MODULE_PARTICLES);
         requiredModules |= feature;
         if (project.features & feature) return;
         for (const FeatureInfo& f : kFeatures)
@@ -1345,6 +1346,10 @@ struct Cooker {
         std::vector<std::uint8_t> moves;    // it or an ancestor changes place
         std::vector<P2eSector> sectors;
         std::vector<std::uint32_t> sectorOf; // per entity: 1 + its sector, or 0
+        std::vector<P2eEmitter> emitters;    // by ascending entity, as they are cooked
+        std::size_t particles = 0;           // their maxima
+        bool worldEmitters = false;
+        std::vector<P2eSky> skies;
         sectorsCooked.clear();
         std::vector<P2eMat4> world;
         std::map<Id, std::uint32_t> indexOf;
@@ -1570,6 +1575,54 @@ struct Cooker {
                 v->text.copy(t.text, capacity - 1);
                 draw.emplace_back(v->layer, P2E_DRAW_ITEM(P2E_DRAW_TEXT, texts.size()));
                 texts.push_back(t);
+            }
+            if (const auto& v = e->particles) {
+                require(kFeatureParticles, name + " has a Particle emitter");
+                require(flat ? kFeature2D : kFeature3D, name + (flat ? " is 2D" : " is 3D"));
+                if (emitters.size() >= P2E_MAX_EMITTERS)
+                    fail(source.name + ": a scene has at most " + std::to_string(P2E_MAX_EMITTERS) + " particle emitters.");
+                if (v->maximum < 1 || v->maximum > int(P2E_MAX_EMITTER_PARTICLES))
+                    fail(name + ": the most particles of an emitter is 1 to " + std::to_string(P2E_MAX_EMITTER_PARTICLES) + ".");
+                if (v->burst < 0 || v->burst > v->maximum) fail(name + ": the burst is at most the emitter's maximum.");
+                particles += static_cast<std::size_t>(v->maximum);
+                if (particles > P2E_MAX_PARTICLES)
+                    fail(source.name + ": the emitters' maxima add up to more than " + std::to_string(P2E_MAX_PARTICLES) +
+                         " particles (at " + name + ").");
+                range(v->rate, 0, float(P2E_MAX_PARTICLE_RATE >> 16) * 60, name + " particle rate");
+                range(v->lifetime, 1.0f / 60, float(P2E_MAX_PARTICLE_LIFE) / 60, name + " particle lifetime");
+                range(v->lifetimeVariation, 0, v->lifetime, name + " particle lifetime variation");
+                range(v->lifetime + v->lifetimeVariation, 0, float(P2E_MAX_PARTICLE_LIFE) / 60,
+                      name + " particle lifetime with its variation");
+                range(v->speed, 0, P2E_MAX_PARTICLE_VALUE, name + " particle speed");
+                range(v->speedVariation, 0, P2E_MAX_PARTICLE_VALUE, name + " particle speed variation");
+                range(v->spread, 0, 180, name + " particle spread angle");
+                range(v->gravity, -P2E_MAX_PARTICLE_VALUE, P2E_MAX_PARTICLE_VALUE, name + " particle gravity");
+                range(v->startSize, 0, P2E_MAX_PARTICLE_VALUE, name + " particle start size");
+                range(v->endSize, 0, P2E_MAX_PARTICLE_VALUE, name + " particle end size");
+                P2eEmitter record{};
+                record.entity = index;
+                sector = 0; // its texture stays with the scene, also inside a sector
+                record.texture = asset(v->texture, AssetType::Texture, name);
+                sector = inside;
+                record.flags = (v->additive ? P2E_EMITTER_ADDITIVE : 0u) | (v->emitting ? P2E_EMITTER_EMITTING : 0u) |
+                            (flat ? P2E_EMITTER_CANVAS : 0u);
+                record.seed = static_cast<std::uint32_t>(fnv1a64(idToString(e->id))) | 1u;
+                record.max = static_cast<std::uint16_t>(v->maximum);
+                record.burst = static_cast<std::uint16_t>(v->burst);
+                record.rate = static_cast<std::uint32_t>(std::lround(double(v->rate) * 65536 / 60));
+                const long life = std::max(1L, std::lround(v->lifetime * 60));
+                record.life = static_cast<std::uint16_t>(life);
+                record.life_vary = static_cast<std::uint16_t>(std::min(life - 1, std::lround(v->lifetimeVariation * 60)));
+                record.speed = v->speed;
+                record.speed_vary = v->speedVariation;
+                record.spread = std::min(v->spread * kRadians, 3.14159274f);
+                record.gravity = v->gravity;
+                record.size[0] = v->startSize;
+                record.size[1] = v->endSize;
+                std::copy(v->startColor.begin(), v->startColor.end(), record.color[0]);
+                std::copy(v->endColor.begin(), v->endColor.end(), record.color[1]);
+                emitters.push_back(record);
+                worldEmitters |= !flat;
             }
             if (const auto& v = e->player) {
                 if (!players.empty() || !walkers.empty()) fail("A scene can have only one player.");
@@ -1842,7 +1895,7 @@ struct Cooker {
         arrange(meshes, clusters, world, travels, sectorOf);
         h.collision = solid.empty() ? P2E_NONE : add(P2E_ASSET_COLLISION, 0, source.name + " (collision)", collisionBlob(solid));
         std::vector<P2eEnvironment> environments;
-        if (!meshes.empty()) environments.push_back(environment);
+        if (!meshes.empty() || worldEmitters) environments.push_back(environment);
 
         NavGrid navigation;
         if (source.navigation) {
@@ -1876,6 +1929,8 @@ struct Cooker {
         }
         h.music = asset(source.music, AssetType::Sound, source.name + " music", true);
         if (!meshes.empty() && cameras.empty()) result.warnings.push_back(source.name + ": no camera, so meshes will not be drawn.");
+        if (worldEmitters && cameras.empty())
+            result.warnings.push_back(source.name + ": no camera, so particles in the world will not be drawn.");
         // The limit bounds memory, not time: skinning takes about 1 ms of EE
         // time per 1,000 vertices in view (docs/BENCHMARKS.md, emulator).
         constexpr std::size_t kSkinnedAdvice = P2E_MAX_SKINNED_VERTICES / 2;
@@ -1924,6 +1979,8 @@ struct Cooker {
         section(P2E_SEC_SKIN_EVENT, skinEvents);
         section(P2E_SEC_SOCKET, sockets);
         section(P2E_SEC_SECTOR, sectors);
+        section(P2E_SEC_EMITTER, emitters);
+        section(P2E_SEC_SKY, skies);
         put(b, 0, h);
         return b;
     }

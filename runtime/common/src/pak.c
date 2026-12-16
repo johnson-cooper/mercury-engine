@@ -537,7 +537,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
         sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid), sizeof(P2eSkinInstance),
-        sizeof(P2eSkinEvent), sizeof(P2eSocket), sizeof(P2eSector)};
+        sizeof(P2eSkinEvent), sizeof(P2eSocket), sizeof(P2eSector), sizeof(P2eEmitter), sizeof(P2eSky)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -561,12 +561,14 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         required |= P2E_MODULE_3D;
     if (n[P2E_SEC_SKIN] || n[P2E_SEC_SKIN_EVENT] || n[P2E_SEC_SOCKET]) required |= P2E_MODULE_3D | P2E_MODULE_SKINNING;
     if (n[P2E_SEC_SECTOR]) required |= P2E_MODULE_3D | P2E_MODULE_SECTORS;
+    if (n[P2E_SEC_EMITTER]) required |= P2E_MODULE_PARTICLES;
+    if (n[P2E_SEC_SKY]) required |= P2E_MODULE_3D;
     if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
         n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS ||
         n[P2E_SEC_SKIN] > P2E_MAX_SKINNED || n[P2E_SEC_SKIN_EVENT] > P2E_MAX_SKINNED * P2E_MAX_SKIN_EVENTS ||
-        n[P2E_SEC_SOCKET] > P2E_MAX_SOCKETS)
+        n[P2E_SEC_SOCKET] > P2E_MAX_SOCKETS || n[P2E_SEC_EMITTER] > P2E_MAX_EMITTERS || n[P2E_SEC_SKY] > 1u)
         return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
     if (n[P2E_SEC_ENTITY_ID] != entities || n[P2E_SEC_ENTITY_ORDER] != entities ||
@@ -816,6 +818,33 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
                 if (skins[k].entity == (uint32_t)placed[entity].parent) break;
             if (k == n[P2E_SEC_SKIN]) return P2E_ERR_FORMAT; /* the parent has no skin */
         }
+    }
+    {
+        const P2eEmitter *emitters = (const P2eEmitter *)at[P2E_SEC_EMITTER];
+        uint32_t particles = 0;
+        for (i = 0; i < n[P2E_SEC_EMITTER]; i++) {
+            const P2eEmitter *e = &emitters[i];
+            if (e->entity >= entities || (i && e->entity <= emitters[i - 1u].entity) ||
+                !optional_scene_asset(pak, s, e->texture, P2E_ASSET_TEXTURE) ||
+                e->flags > (P2E_EMITTER_ADDITIVE | P2E_EMITTER_EMITTING | P2E_EMITTER_CANVAS) || !e->seed ||
+                !e->max || e->max > P2E_MAX_EMITTER_PARTICLES || e->burst > e->max || e->rate > P2E_MAX_PARTICLE_RATE ||
+                !e->life || e->life_vary >= e->life || (uint32_t)e->life + e->life_vary > P2E_MAX_PARTICLE_LIFE ||
+                !in_range(e->speed, 0.0f, P2E_MAX_PARTICLE_VALUE) ||
+                !in_range(e->speed_vary, 0.0f, P2E_MAX_PARTICLE_VALUE) || !in_range(e->spread, 0.0f, 3.1416f) ||
+                !in_range(e->gravity, -P2E_MAX_PARTICLE_VALUE, P2E_MAX_PARTICLE_VALUE) ||
+                !in_range(e->size[0], 0.0f, P2E_MAX_PARTICLE_VALUE) ||
+                !in_range(e->size[1], 0.0f, P2E_MAX_PARTICLE_VALUE))
+                return P2E_ERR_FORMAT;
+            if (!(pak->header->required_modules & ((e->flags & P2E_EMITTER_CANVAS) ? P2E_MODULE_2D : P2E_MODULE_3D)))
+                return P2E_ERR_FORMAT;
+            particles += e->max;
+        }
+        if (particles > P2E_MAX_PARTICLES) return P2E_ERR_LIMIT;
+    }
+    if (n[P2E_SEC_SKY]) {
+        const P2eSky *sky = (const P2eSky *)at[P2E_SEC_SKY];
+        if (!scene_asset(pak, s, sky->mesh, P2E_ASSET_MESH) || !scene_asset(pak, s, sky->texture, P2E_ASSET_TEXTURE))
+            return P2E_ERR_FORMAT;
     }
 #if P2E_FEATURE_SKINNING
     if (n[P2E_SEC_SKIN]) {
@@ -1083,6 +1112,9 @@ void p2e_pak_scene_textures(const P2ePak *pak, uint32_t scene_entry, uint8_t use
             if (font) mark(used, font->atlas);
         } else mark(used, t->texture);
     }
+    for (i = 0; i < s->section[P2E_SEC_EMITTER].count; i++)
+        mark(used, ((const P2eEmitter *)(blob + s->section[P2E_SEC_EMITTER].offset) + i)->texture);
+    if (s->section[P2E_SEC_SKY].count) mark(used, ((const P2eSky *)(blob + s->section[P2E_SEC_SKY].offset))->texture);
     for (i = 0; i < s->section[P2E_SEC_SECTOR].count; i++) /* uploaded with their sectors */
         for (uint32_t e = 0; e < pak->header->asset_count; e++)
             if (used[e] && in_sector(pak, s, i + 1u, e)) used[e] = 0;

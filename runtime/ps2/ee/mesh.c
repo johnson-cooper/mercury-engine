@@ -506,14 +506,10 @@ static void triangle(const float *position, const float *uv, const float *normal
     }
 }
 
-static void batch(const P2eMeshHeader *h, const float *position, const float *normal,
-                  unsigned first, unsigned count, int full)
+// The streams of one batch: 16 bytes a vertex, and 4 of colour or none.
+static void batch(const float *position, const float *uv, const float *normal, const uint8_t *color,
+                  unsigned count, int full)
 {
-    const uint8_t *base = (const uint8_t *)h;
-    position += 4*first;
-    const float *uv = (const float *)(base + h->uv_offset) + 4*first;
-    normal += 4*first;
-    const uint8_t *color = h->color_offset ? base + h->color_offset + 4*first : NULL;
     for (unsigned i = 0; i < count; i += 3)
         triangle(position + 4*i, uv + 4*i, normal + 4*i, color ? color + 4*i : NULL, full);
     flush_triangles();
@@ -523,36 +519,35 @@ static void batch(const P2eMeshHeader *h, const float *position, const float *no
 
 // The tags that unpack one batch and run it. `last` is the tag that carries the
 // header: CNT to continue, RET to end a list.
-static qword_t *batch_tags(qword_t *q, const P2eMeshHeader *h, const float *position,
-                           const float *normal, unsigned first, unsigned count,
+static qword_t *batch_tags(qword_t *q, const float *position, const float *uv,
+                           const float *normal, const uint8_t *color, unsigned count,
                            int full, int lit, unsigned last)
 {
-    const uint8_t *base = (const uint8_t *)h;
-    vu_tag(q++, count, VU_TAG_REF, position + 4*first, VIF_NOP,
+    vu_tag(q++, count, VU_TAG_REF, position, VIF_NOP,
            VIF_UNPACK_V4_32(VU_IN_POSITION, count, VIF_TOPS));
-    vu_tag(q++, count, VU_TAG_REF, base + h->uv_offset + 16*first, VIF_NOP,
+    vu_tag(q++, count, VU_TAG_REF, uv, VIF_NOP,
            VIF_UNPACK_V4_32(VU_IN_UV, count, VIF_TOPS));
     if (lit)
-        vu_tag(q++, count, VU_TAG_REF, normal + 4*first, VIF_NOP,
+        vu_tag(q++, count, VU_TAG_REF, normal, VIF_NOP,
                VIF_UNPACK_V4_32(VU_IN_NORMAL, count, VIF_TOPS));
-    if (h->color_offset) {
+    if (color) {
         // Whole quadwords: up to three unused colours may follow the last one.
         unsigned rounded = (count + 3) & ~3u;
-        vu_tag(q++, rounded / 4, VU_TAG_REF, base + h->color_offset + 4*first, VIF_NOP,
+        vu_tag(q++, rounded / 4, VU_TAG_REF, color, VIF_NOP,
                VIF_UNPACK_V4_8(VU_IN_COLOR, rounded, VIF_TOPS));
     }
     vu_tag(q++, HEADER_QW, last, 0, VIF_NOP, VIF_UNPACK_V4_32(VU_IN_HEADER, 1, VIF_TOPS));
     Quad *data = (Quad *)q;
-    data[0] = (Quad){.i = {count, full, h->color_offset != 0, 0}};
+    data[0] = (Quad){.i = {count, full, color != NULL, 0}};
     data[1] = (Quad){.i = {VIF_MSCAL_0, VIF_NOP, VIF_NOP, VIF_NOP}};
     return q + HEADER_QW;
 }
 
-static void batch(const P2eMeshHeader *h, const float *position, const float *normal,
-                  unsigned first, unsigned count, int full)
+static void batch(const float *position, const float *uv, const float *normal, const uint8_t *color,
+                  unsigned count, int full)
 {
     qword_t *q = vu_space(BATCH_QW);
-    if (q) vu_commit(batch_tags(q, h, position, normal, first, count, full,
+    if (q) vu_commit(batch_tags(q, position, uv, normal, color, count, full,
                                 constants[VU_FLAGS].i[1], VU_TAG_CNT));
 }
 
@@ -568,8 +563,10 @@ static int call_list(uint32_t asset, const P2eMeshHeader *h, unsigned batches)
             unsigned count = h->vertex_count - first;
             if (count > h->batch_vertex_count) count = h->batch_vertex_count;
             const uint8_t *base = (const uint8_t *)h;
-            q = batch_tags(q, h, (const float *)(base + h->position_offset),
-                           (const float *)(base + h->normal_offset), first, count, 0, lit,
+            q = batch_tags(q, (const float *)(base + h->position_offset) + 4 * first,
+                           (const float *)(base + h->uv_offset) + 4 * first,
+                           (const float *)(base + h->normal_offset) + 4 * first,
+                           h->color_offset ? base + h->color_offset + 4 * first : NULL, count, 0, lit,
                            b + 1 == batches ? VU_TAG_RET : VU_TAG_CNT);
         }
         built[asset][lit].at = lists_used;
@@ -655,10 +652,56 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
             ready = 1;
         }
         frame.input_triangles += count / 3;
-        batch(h, position, normal, first, count, kind == CLIPPING);
+        batch(position + 4 * first, (const float *)(base + h->uv_offset) + 4 * first, normal + 4 * first,
+              h->color_offset ? base + h->color_offset + 4 * first : NULL, count, kind == CLIPPING);
     }
     frame.build_ticks += GetTimerSystemTime() - start - (vu_waited() - waited);
 }
+
+#if P2E_FEATURE_PARTICLES
+// World particles (C21) are batches of quads the portable runtime has already
+// turned to the camera: unlit, one texture, a colour per vertex.
+void mesh_particles(const MeshTargets *targets, const P2eParticleDraw *particles)
+{
+    static float uv[MAX_BATCH * 4] __attribute__((aligned(16)));
+    static const float corner[6][2] = P2E_PARTICLE_UV;
+    static const P2eMat4 identity __attribute__((aligned(16))) =
+        {{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1}};
+    static const uint8_t white[4] = {255, 255, 255, 255};
+    u64 start = GetTimerSystemTime();
+    if (!open) begin();
+    uint64_t waited = vu_waited();
+    if (uv[2] == 0.0f) // filled once
+        for (unsigned i = 0; i < MAX_BATCH; ++i) {
+            uv[4 * i] = corner[i % 6][0];
+            uv[4 * i + 1] = corner[i % 6][1];
+            uv[4 * i + 2] = 1.0f;
+        }
+    P2eMat4 mvp __attribute__((aligned(16)));
+    multiply(&mvp, &view_projection, &identity);
+    Plane object[10];
+    object_planes(object, &mvp);
+    const int kind = classify(object, particles->bounds);
+    const unsigned vertices = 6 * particles->count, batches = (vertices + MAX_BATCH - 1) / MAX_BATCH;
+    frame.batches += batches;
+    if (kind == CULLED) {
+        frame.culled += batches;
+    } else {
+        const P2eMeshDraw draw = {0, particles->texture, particles->flags, &identity, white, NULL, NULL, NULL};
+        prepare(targets, &draw, &mvp);
+        for (unsigned first = 0; first < vertices; first += MAX_BATCH) {
+            const unsigned count = vertices - first < MAX_BATCH ? vertices - first : MAX_BATCH;
+            if (kind == INSIDE) ++frame.inside;
+            else ++frame.clipping;
+            frame.input_triangles += count / 3;
+            // Unlit: the normals are never read.
+            batch(particles->positions + 4 * first, uv, particles->positions + 4 * first,
+                  particles->colors + 4 * first, count, kind == CLIPPING);
+        }
+    }
+    frame.build_ticks += GetTimerSystemTime() - start - (vu_waited() - waited);
+}
+#endif
 
 const char *mesh_end(MeshStats *stats)
 {

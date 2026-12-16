@@ -268,6 +268,34 @@ static void sectorFields(const fs::path& dir)
     CHECK(d.scene.residentSectors == 3 && e->sector && e->sector->half[2] == 5 && e->sector->margin == 6);
 }
 
+// The Particle emitter component is added, undone, redone and saved.
+static void particleFields(const fs::path& dir)
+{
+    p2e::createProject(dir, "Particles");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    const p2e::Id smoke = d.add(p2e::NewEntity::Empty, 0);
+    d.scene.find(smoke)->particles.emplace();
+    d.touch();
+    d.commit();
+    d.scene.find(smoke)->particles->maximum = 200;
+    d.scene.find(smoke)->particles->additive = true;
+    d.scene.find(smoke)->particles->endColor = {10, 20, 30, 40};
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.find(smoke)->particles->maximum == 64 && !d.scene.find(smoke)->particles->additive);
+    d.undo();
+    CHECK(!d.scene.find(smoke)->particles);
+    d.redo();
+    d.redo();
+    d.save();
+    d.open(dir / "project.p2proj");
+    const p2e::Entity* e = d.scene.find(smoke);
+    CHECK(e->particles && e->particles->maximum == 200 && e->particles->additive && e->particles->emitting &&
+          e->particles->endColor[1] == 20 && e->particles->endColor[3] == 40);
+}
+
 // A format 1 project is upgraded on open, once, keeping the old file.
 static void migration(const fs::path& dir)
 {
@@ -492,6 +520,7 @@ int main()
     migration(dir / "migration");
     animationFields(dir / "animation");
     sectorFields(dir / "sectors");
+    particleFields(dir / "particles");
     extensions(dir / "extensions-test");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);

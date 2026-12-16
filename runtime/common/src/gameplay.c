@@ -259,6 +259,9 @@ void p2e_activate(P2eWorld *w, uint32_t entity)
     for (i = entity; i < p2e_entity_count(w); i++)
         if (in_subtree(w, i, entity)) p2e_skins_reset(w, i);
 #endif
+#if P2E_FEATURE_PARTICLES
+    p2e_particles_reset(w, entity);
+#endif
 }
 
 uint32_t p2e_spawn(P2eWorld *w, uint32_t tag)
@@ -284,6 +287,9 @@ void p2e_despawn(P2eWorld *w, uint32_t entity)
     w->entities[entity].flags &= ~P2E_ENTITY_ENABLED; /* first, so destroy cannot recurse */
     cancel_timers(w, entity);
     cancel_paths(w, entity);
+#if P2E_FEATURE_PARTICLES
+    p2e_particles_reset(w, entity);
+#endif
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SCRIPT); i++) {
         P2eScript *s = &w->scripts[i];
         const P2eBehaviour *b = behaviour_of(w, s);
