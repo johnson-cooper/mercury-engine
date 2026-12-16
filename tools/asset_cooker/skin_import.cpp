@@ -121,7 +121,9 @@ struct Track {
         const auto value = [&](std::size_t key) { return values[cubic ? key * 3 + 1 : key]; };
         if (t <= times.front()) return value(0);
         if (t >= times.back()) return value(times.size() - 1);
-        const std::size_t next = static_cast<std::size_t>(std::upper_bound(times.begin(), times.end(), static_cast<float>(t)) - times.begin());
+        // Compared as doubles: rounded to float, a time just short of the last key would equal it.
+        const auto later = [](double time, float key) { return time < key; };
+        const std::size_t next = static_cast<std::size_t>(std::upper_bound(times.begin(), times.end(), t, later) - times.begin());
         const std::size_t i = next - 1;
         if (how == cgltf_interpolation_type_step) return value(i);
         const double span = times[next] - times[i];
