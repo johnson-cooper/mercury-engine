@@ -401,3 +401,34 @@ the Claude coordinator reviewed it). MSVC Release editor build without warnings 
 card drivers and with `mmce`, and `recovery.mjs` passed (save, audio, retry, group, damaged
 data, partial module startup). Logs are in `build/m011-integration/`. Retail hardware and a
 full emulator suite were not run.
+
+### R-045 M-009 candidate checks and review, 2026-12-15
+
+Candidate `33856d9`. The Codex worker ran out of usage during its final checks. The
+coordinator confirmed that its logs postdate the last source edit: traces identical to the
+base (12,850 and 2,016 hashes), CTest 22/22 and the AddressSanitizer actor run passed. A fresh
+PS2Build GCC build linked without warnings, 42 compile entries valid, +424 bytes of EE text,
+data and BSS unchanged. The separate Claude reviewer found no blocking defect
+([review](tasks/M-025-progress.md)); 16 of 23 one-line mutations passed the actor fixture,
+which is being extended.
+
+### R-046 Merged M-009 and M-010, 2026-12-15
+
+Integration at `49e2569`. MSVC Release editor build without warnings, CTest 25/25. A targeted
+subset in the private PCSX2 instance passed: `platformer`, `roundtrip`, `restart`, `dense` and
+`transforms` scene checks, `gameplay.mjs` and `walkthrough.mjs` (1,711 updates, 3 collectibles,
+0 respawns, 1 restart, as R-040). Output: `runtime/ps2/build/targeted-49e2569/`. The default
+ELF is 305,444 text, 268,316 data, 10,394,660 BSS bytes.
+
+Walkthrough medians over the 27 windows of R-040 (frames 120-1680), PCSX2 only:
+
+| | Before M-010 | `fed192d` | Merged |
+|---|---:|---:|---:|
+| Update, us | 173 | 202 | 285 |
+| Frame work, us | 713 | 747 | 831 |
+| Largest frame work, us | 2,871 | 2,934 | 3,246 |
+| Late frames, dropped ticks | 0 | 0 | 0 |
+
+The merged column also includes M-009 and M-011. The update cost is tracked as M-027. The
+first run of the scene checks used a faulty local script (wrong mode argument) and proved
+nothing; they were rerun. The full emulator suite and any console were not run.

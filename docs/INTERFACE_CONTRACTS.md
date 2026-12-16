@@ -377,7 +377,10 @@ Version-1 saves keep their compatibility when the game and scene asset IDs remai
   a persistent reference pairs its scene asset ID with its entity ID. Include capability and
   identity tests with the retained PAK 5 fixture and a separate PAK 6 oracle.
 
-## Collision query contract (C4, planned)
+## Collision query contract (C4)
+
+Implemented in `runtime/common/include/p2e/query.h` (M-010), which states the numeric limits
+and tie rules.
 
 Add allocation-free queries for the existing static triangle grid and moving collider boxes.
 Expose a geometry mask with separate bits for static triangles and moving boxes. Matching both
@@ -402,7 +405,10 @@ wall from either side. The walkable-ground query filters unsuitable normals befo
 the closest contact. Keep iteration and scratch bounds explicit and preserve a safe position
 when the movement solver reaches its work limit.
 
-## Actor input and simulation boundary (C3/C5, planned)
+## Actor input and simulation boundary (C3/C5)
+
+Implemented for two 2D actors in `runtime/common/include/p2e/actors.h` (M-009). Input
+configuration and 3D actor binding are still to come.
 
 The platform owns wall-clock pacing and maps its devices into the existing logical pad buttons
 and axes. An authoritative tick accepts one command per active actor slot for that tick. Commands

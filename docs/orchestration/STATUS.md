@@ -1,11 +1,11 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `ee2eea3`
+As of 2026-12-15. Synced with code at: `49e2569`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-009 and M-010 emulator check, then M-012. M-013 awaits console Ethernet validation |
+| Active milestone | M-012 headless server. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex at its usage limit (B-006) |
 | Workers running | M-009 test fixtures on Claude Sonnet 5.5, high effort |
@@ -28,6 +28,10 @@ As of 2026-12-15. Synced with code at: `ee2eea3`
 | M-007 | PAK 6 hashes, module requirements and stable IDs | R-024, R-026, R-029, R-033 |
 | M-023 | Independent collision review and reproductions | R-041 |
 | M-008 | Shared 2D controller and render sources split | R-034, R-036, R-038, R-039 |
+| M-024 | Input and snapshot packet codecs | R-043 |
+| M-011 | Save schema 2 with version 1 import | R-044 |
+| M-009 | Two actors with independent tick commands | R-045, R-046 |
+| M-010 | Collision queries and first-person fixes | R-046 |
 
 ## Since the last release, in short
 

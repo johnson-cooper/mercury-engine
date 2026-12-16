@@ -16,7 +16,7 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
 - Tried: one worker at a time, `TEMP`/`TMP` on `E:`, worker briefs forbid WSL. No failure since.
 - Needs: more room on `C:` or the page file moved to `E:`.
 
-## B-003 Two 3D collision defects
+## B-003 Two 3D collision defects (resolved by M-010, R-046)
 - At the foot of a slope too steep to stand on, the walker sinks into the floor (-0.12 units at
   55 degrees, -0.05 at 60). Likely: `ground()` in `runtime/common/src/fps.c` takes the nearest hit,
   rejects its normal and never looks past it.

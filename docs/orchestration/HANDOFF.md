@@ -42,17 +42,14 @@ with exact replay trace agreement (R-034). Independent review R-036 completed.
 M-008 merged as `bd8ae5d` and is done. Candidate private PCSX2 render and platformer
 checks passed R-038 and the integrated editor and all 24 host tests passed R-039.
 
-**Merged, emulator check running:** M-009 (`33856d9`) and M-010 (`4209b71`) are on integration;
-MSVC build without warnings, CTest 25/25. Targeted PCSX2 subset (2D replay scenes, gameplay,
-walkthrough) runs from `build/tmp/targeted.ps1`, output `runtime/ps2/build/targeted-<sha>/`.
-When it passes: record R-045, compare walkthrough telemetry with R-040, mark both done.
-The full suite is deferred to the end of the phase, a release, or a change to rendering, boot,
-streaming or memory.
+**M-009 and M-010 are done** (R-045, R-046). M-027 tracks the higher first-person update cost.
+The full emulator suite is deferred to the end of the phase, a release, or a change to
+rendering, boot, streaming or memory; record a targeted run as such.
 
 **M-011 is done** (R-044). **M-009 fixtures:** the M-025 reviewer is adding them as
 `ctx_f289098b93ef` in `mercury-actors-review`; merge when it reports.
 
-**Then:** dispatch M-012 from `tasks/M-012-brief.md`, to Codex if it is available (D-018, B-006).
+**Next:** dispatch M-012 from `tasks/M-012-brief.md`, to Codex if it is available (D-018, B-006).
 
 **M-024 is done** (R-043).
 

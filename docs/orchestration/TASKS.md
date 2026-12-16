@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-027 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-028 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -134,31 +134,30 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-036 and [review report](tasks/M-022-progress.md).
 
 ### M-009 Several actors, input commands, tick
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Codex worker. Brief: `tasks/M-009-brief.md`.
 - Depends on: M-008
 - Acceptance: contracts C3 and C5 settled; two actors driven by per-tick commands replay
   identically; single-player behaviour unchanged.
-- Candidate: `33856d9`. The focused actor fixture passed. Final worker checks and
-  independent review are pending.
+- Evidence: R-045 and R-046. Candidate `33856d9` merged.
 
 ### M-025 Independent review of M-009
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: separate Codex reviewer. Brief: `tasks/M-025-brief.md`.
 - Depends on: M-008
 - Acceptance: review exact actor candidate for C3/C5 correctness, lifecycle, legacy
   parity and bounded storage. Report reproducible findings and actual checks.
+- Evidence: R-045 and [the review](tasks/M-025-progress.md).
 
 ### M-010 Query API
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Codex worker. Brief: `tasks/M-010-brief.md`.
 - Depends on: M-007
 - Acceptance: grid-walking ray, sweeps and layers with fixtures and measured cost; B-003 fixed.
-- Candidate: `fed192d`, worker checks R-037 and private PCSX2 walkthrough R-040.
-  R-041 found regressions. Follow-up revision and integration pending.
+- Evidence: R-037, R-040, R-041 and R-046. Follow-up `4209b71` merged.
 
 ### M-023 Independent review of M-010
 - Status: done
@@ -201,6 +200,16 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-012
 - Acceptance: two people can play the M-012 slice in windows with pads or keyboard against the
   dedicated server.
+
+### M-027 First-person controller update cost
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-010
+- Acceptance: the walkthrough's median update time in PCSX2 (285 us in R-046, 173 before M-010)
+  is reduced, or a profile shows why it cannot be, with every collision fixture unchanged.
+  Likely place to look, not measured: `ground()` in `fps.c` runs two clearance sweeps on most
+  grounded substeps.
 
 ### M-018 Desktop UDP transport
 - Status: done
