@@ -643,7 +643,9 @@ NavGrid navGrid(const Bytes& collision, const P2eFpsPlayer& player, const float 
             const int nx = x + step[d][0], nz = z + step[d][1];
             if (nx < 0 || nz < 0 || nx >= width || nz >= depth) continue;
             const std::size_t to = std::size_t(nz) * width + nx;
-            if (done[to]) continue; // tried from that side
+            // Tried from that side, unless the two are on different floors: a
+            // way down may lead over or under a floor reached first.
+            if (done[to] && std::fabs(floors[to] - floors[at]) <= player.step_height) continue;
             float bx, bz, h = floors[at];
             centre(nx, nz, bx, bz);
             if (!probe.walk(ax, az, bx, bz, h)) continue;

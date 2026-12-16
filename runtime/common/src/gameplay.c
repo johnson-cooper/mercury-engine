@@ -62,6 +62,7 @@ static void nav_init(P2eWorld *w, uint8_t *at)
     uint32_t i;
     if (!g) return;
     cells = (size_t)g->width * g->height;
+    w->nav_open_limit = P2E_NAV_OPEN;
     nav = w->nav = (struct P2eNav *)at;
     at += P2E_ROUND_UP(sizeof *nav);
     memset(nav, 0, sizeof *nav);
@@ -567,12 +568,12 @@ static uint32_t nav_estimate(const struct P2eNav *nav, uint32_t cell)
                               : dz * NAV_STRAIGHT + dx * (NAV_DIAGONAL - NAV_STRAIGHT));
 }
 
-static int nav_push(struct P2eNav *nav, uint32_t cell, uint32_t cost)
+static int nav_push(struct P2eNav *nav, uint32_t limit, uint32_t cell, uint32_t cost)
 {
     const uint32_t h = nav_estimate(nav, cell);
     const uint64_t key = (uint64_t)(cost + h) << 32 | (uint64_t)h << 16 | cell;
     uint32_t at = nav->open_count;
-    if (at >= P2E_NAV_OPEN) return 0;
+    if (at >= limit) return 0;
     nav->open_count++;
     while (at && nav->open[(at - 1u) / 2u] > key) {
         nav->open[at] = nav->open[(at - 1u) / 2u];
@@ -645,7 +646,7 @@ static void nav_trace(struct P2eNav *nav)
 void p2e_nav_update(P2eWorld *w)
 {
     struct P2eNav *nav = w->nav;
-    uint32_t i, expanded = 0;
+    uint32_t i, limit, expanded = 0;
     w->nav_expanded = 0;
     if (!nav) return;
     for (i = 0; i < P2E_NAV_REQUESTS; i++)
@@ -668,8 +669,9 @@ void p2e_nav_update(P2eWorld *w)
         nav->open_count = 0;
         nav->cost[nav->start] = 0;
         nav->state[nav->start] = NAV_SEEN;
-        nav_push(nav, nav->start, 0);
+        nav_push(nav, P2E_NAV_OPEN, nav->start, 0);
     }
+    limit = w->nav_open_limit < P2E_NAV_OPEN ? w->nav_open_limit : P2E_NAV_OPEN;
     while (expanded < P2E_NAV_EXPANSIONS) {
         uint32_t cell;
         int d;
@@ -693,7 +695,7 @@ void p2e_nav_update(P2eWorld *w)
             if ((nav->state[next] & NAV_CLOSED) || ((nav->state[next] & NAV_SEEN) && cost >= nav->cost[next])) continue;
             nav->cost[next] = cost;
             nav->state[next] = (uint8_t)(NAV_SEEN | d);
-            if (!nav_push(nav, next, cost)) {
+            if (!nav_push(nav, limit, next, cost)) {
                 nav_finish(nav, P2E_PATH_OPEN_LIMIT);
                 w->nav_expanded = expanded;
                 return;

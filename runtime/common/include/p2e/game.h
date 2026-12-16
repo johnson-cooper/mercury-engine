@@ -146,7 +146,7 @@ int p2e_aim(const P2eWorld *w, float origin[3], float direction[3]);
  * time, with at most P2E_NAV_EXPANSIONS node expansions in each step. */
 #define P2E_NAV_REQUESTS 8u
 #define P2E_NAV_EXPANSIONS 128u
-#define P2E_NAV_OPEN 2048u      /* entries in the open list */
+#define P2E_NAV_OPEN 4096u      /* entries in the open list */
 #define P2E_NAV_WAYPOINTS 64u   /* turns of one path, its end included */
 
 typedef enum P2ePathStatus {

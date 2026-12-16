@@ -181,6 +181,7 @@ typedef struct P2eWorld {
     uint32_t menu_focus;    /* entity, or P2E_NONE */
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
     uint32_t nav_expanded; /* node expansions of the last step */
+    uint32_t nav_open_limit; /* P2E_NAV_OPEN; a test may lower it */
     uint8_t menu_highlight[4];
 
     /* Cached so that only what moved is recomputed, and culling stays cheap.
