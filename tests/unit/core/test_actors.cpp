@@ -153,10 +153,13 @@ void commands(const P2ePak& pak)
     reject({a.tick - 1, 1, {}});
     reject({a.tick + 1, 1, {}});
     auto bad = secondary;
-    bad.input.left_x = std::numeric_limits<float>::quiet_NaN();
-    reject(bad);
-    bad.input = {0, 0, 0, 0, -1.1f};
-    reject(bad);
+    for (auto axis : {&P2eInput::left_x, &P2eInput::left_y, &P2eInput::right_x, &P2eInput::right_y}) {
+        for (float value : {-1.1f, 1.1f, std::numeric_limits<float>::quiet_NaN()}) {
+            bad = secondary;
+            bad.input.*axis = value;
+            reject(bad);
+        }
+    }
     bad.input = {UINT32_MAX, 0, 0, 0, 0};
     reject(bad);
 
@@ -171,6 +174,176 @@ void commands(const P2ePak& pak)
     CHECK(!g.w.input.buttons && !a.slots[0].input.buttons && !a.slots[1].input.buttons);
     g.step(P2E_PAD_LEFT, P2E_PAD_RIGHT);
     CHECK(a.slots[0].pressed == P2E_PAD_LEFT && a.slots[1].pressed == P2E_PAD_RIGHT);
+    const P2eActorCommand limits{a.tick, 1, {0, -1, 1, -1, 1}};
+    CHECK(p2e_actors_step(&a, &g.w, &limits, 1) == P2E_OK);
+}
+
+// A world that already ran has a real button history for the primary.
+void lateBind(const P2ePak& pak)
+{
+    for (const std::uint32_t held : {0u, P2E_PAD_SQUARE}) {
+        Game g(pak);
+        const P2eInput input{held, 0, 0, 0, 0};
+        for (int i = 0; i < 60; i++) p2e_world_update(&g.w, dt, &input);
+        g.bind();
+        g.step(P2E_PAD_CROSS | P2E_PAD_SQUARE, P2E_PAD_CROSS);
+        const std::uint32_t expected = (P2E_PAD_CROSS | P2E_PAD_SQUARE) & ~held;
+        CHECK(g.actors.slots[0].pressed == expected && g.game.var[1] == static_cast<int>(expected));
+        CHECK(g.w.player.velocity[1] < 0);
+        CHECK(!g.actors.slots[1].pressed && g.actors.secondary.velocity[1] >= 0);
+    }
+}
+
+// No scripts here: they would recompute the matrices and hide a missing pass.
+void absent(const P2ePak& pak)
+{
+    {
+        Game g(pak);
+        CHECK(!g.w.scene->section[P2E_SEC_SCRIPT].count);
+        g.bind();
+        for (int i = 0; i < 60; i++) g.step();
+        p2e_despawn(&g.w, g.actors.slots[1].entity);
+        const float x = g.pos(1)[0], y = g.pos(1)[1];
+        g.step(0, P2E_PAD_RIGHT | P2E_PAD_CROSS);
+        CHECK(g.pos(1)[0] == x && g.pos(1)[1] == y);
+        CHECK(g.actors.slots[1].pressed == (P2E_PAD_RIGHT | P2E_PAD_CROSS));
+    }
+    {
+        Game g(pak);
+        g.bind();
+        for (int i = 0; i < 60; i++) g.step();
+        const auto primary = g.actors.slots[0].entity, second = g.actors.slots[1].entity;
+        p2e_despawn(&g.w, primary);
+        const float still = g.pos(0)[0], x = g.pos(1)[0];
+        g.step(P2E_PAD_RIGHT, P2E_PAD_RIGHT);
+        CHECK(g.pos(0)[0] == still && g.pos(1)[0] > x);
+        CHECK(g.w.matrices[second].m[12] == g.pos(1)[0] && g.w.matrices[second].m[13] == g.pos(1)[1]);
+        CHECK(p2e_actors_bind(&g.actors, &g.w, secondId) == P2E_ERR_FORMAT);
+    }
+    {
+        Game g(pak);
+        p2e_load_scene(&g.w, P2E_NONE);
+        CHECK(g.w.next_scene != P2E_NONE);
+        const auto history = g.w.previous_buttons;
+        CHECK(p2e_actors_bind(&g.actors, &g.w, secondId) == P2E_ERR_FORMAT);
+        CHECK(!g.actors.world && g.w.previous_buttons == history);
+    }
+}
+
+// One entity per rule: each is an accepted entity plus only the thing the rule
+// refuses. Binding reads the authored pose, so no step is needed.
+void eligibility(p2e::Project project, p2e::Scene scene)
+{
+    project.features = p2e::kAllFeatures; // camera, mesh and collider need 3D
+    for (auto& e : scene.entities) e.cameraFollow.reset();
+    const auto playerSprite =
+        std::find_if(scene.entities.begin(), scene.entities.end(), [](const auto& e) { return !!e.player; })->sprite;
+
+    struct Case {
+        const char* rule;
+        p2e::Id id;
+        P2eResult expected;
+    };
+    std::vector<Case> cases;
+    const auto add = [&](const char* rule, p2e::Entity e, P2eResult expected = P2E_ERR_FORMAT) {
+        e.id = p2e::newId();
+        e.name = rule;
+        cases.push_back({rule, e.id, expected});
+        scene.entities.push_back(e);
+        return e.id;
+    };
+    p2e::Entity flat; // bare 2D transform
+    flat.transform2d = p2e::Transform2D{{160, 337}};
+    p2e::Entity drawn = flat; // with a world sprite
+    drawn.sprite = playerSprite;
+    p2e::Entity solid; // bare transform on the canvas plane, for 3D components
+    solid.transform3d.emplace().position = {160, 337, 0};
+
+    add("bare 2D", flat, P2E_OK);
+    add("world sprite", drawn, P2E_OK);
+    add("bare 3D on the plane", solid, P2E_OK);
+    auto e = solid;
+    e.transform3d->position[2] = 1;
+    add("depth", e);
+    e = solid;
+    e.transform3d->scale[2] = 2;
+    add("depth scale", e);
+    e = solid;
+    e.transform3d->rotation[0] = 10;
+    add("pitch", e);
+    e = solid;
+    e.transform3d->rotation[1] = 10;
+    add("yaw", e);
+    e = solid;
+    e.camera.emplace();
+    add("camera", e);
+    e = solid;
+    e.mesh.emplace();
+    add("mesh", e);
+    // Only a moving collider reaches the runtime, and whatever moves it has its
+    // own rule. So cook one on a spinning carrier and hand it to a bare entity.
+    const auto holder = add("collider", solid);
+    e = solid;
+    e.id = p2e::newId();
+    e.collider.emplace().box = true;
+    e.spin.emplace();
+    const auto carrier = e.id;
+    scene.entities.push_back(e);
+    e = drawn;
+    e.script.emplace().behaviour = "observe";
+    add("script", e);
+    e = drawn;
+    e.cameraFollow.emplace();
+    add("camera follow", e);
+    e = drawn;
+    e.sprite->screen = true;
+    add("screen-space sprite", e);
+    e = drawn;
+    e.mover.emplace();
+    add("mover", e);
+    e = drawn;
+    e.spin.emplace();
+    add("spin", e);
+    e = drawn;
+    e.keyframes.emplace().keys.emplace_back();
+    add("keyframes", e);
+    e = flat;
+    e.tilemap.emplace();
+    add("tilemap", e);
+    e = drawn;
+    e.trigger.emplace();
+    add("trigger", e);
+    e = drawn;
+    e.text.emplace();
+    add("text", e);
+    e = drawn;
+    e.enabled = false;
+    add("disabled", e);
+    e = drawn;
+    e.parent = add("has a child", drawn);
+    add("has a parent", e);
+
+    const auto cooked = p2e::cook(project, scene);
+    CHECK(cooked.blockers.empty());
+    const auto data = aligned(cooked.pak);
+    P2ePak pak{};
+    CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+    if (!pak.header) return;
+    const auto entry = pak.header->startup_scene;
+    const auto* header = static_cast<const P2eSceneHeader*>(p2e_pak_blob(&pak, entry));
+    CHECK(header->section[P2E_SEC_COLLIDER].count == 1);
+    if (header->section[P2E_SEC_COLLIDER].count != 1) return;
+    auto* box = reinterpret_cast<P2eCollider*>(const_cast<std::uint8_t*>(
+        reinterpret_cast<const std::uint8_t*>(header) + header->section[P2E_SEC_COLLIDER].offset));
+    CHECK(box->entity == p2e_pak_entity_index(&pak, entry, carrier));
+    box->entity = p2e_pak_entity_index(&pak, entry, holder);
+    CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+    Game g(pak);
+    for (const auto& c : cases) {
+        const P2eResult got = p2e_actors_bind(&g.actors, &g.w, c.id);
+        if (got != c.expected) std::printf("eligibility rule: %s\n", c.rule);
+        CHECK(got == c.expected);
+    }
 }
 
 void gameplay(const P2ePak& pak)
@@ -254,14 +427,17 @@ void actorTests(const fs::path& dir)
 {
     const auto project = p2e::createPlatformerProject(dir, "Actors");
     auto scene = p2e::loadScene(project);
+    const auto original = scene;
     auto& player = *std::find_if(scene.entities.begin(), scene.entities.end(), [](const auto& e) { return !!e.player; });
     const auto playerId = player.id;
-    player.script.emplace().behaviour = "observe";
     p2e::Entity second;
     second.name = "Second";
     second.id = secondId;
     second.transform2d = p2e::Transform2D{{160, 337}};
     second.sprite = player.sprite;
+    auto unscripted = original;
+    unscripted.entities.push_back(second);
+    player.script.emplace().behaviour = "observe";
     scene.entities.push_back(second);
     second.id = p2e::newId();
     second.enabled = false;
@@ -288,6 +464,14 @@ void actorTests(const fs::path& dir)
     commands(pak);
     gameplay(pak);
     replay(pak);
+    lateBind(pak);
+    eligibility(project, original);
+    const auto quiet = p2e::cook(project, unscripted);
+    CHECK(quiet.blockers.empty());
+    const auto quietData = aligned(quiet.pak);
+    P2ePak quietPak{};
+    CHECK(p2e_pak_open(&quietPak, quietData.data(), quiet.pak.size()) == P2E_OK);
+    if (quietPak.header) absent(quietPak);
 
     // The same slots with top-down control. Fade-out freezes both bodies
     // and script updates, but accepts each tick through the transition.
