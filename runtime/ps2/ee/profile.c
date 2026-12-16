@@ -3,6 +3,7 @@
 #if P2E_PROFILE
 #include "audio.h"
 #include "boot.h"
+#include "sectors.h"
 #include <fcntl.h>
 #include <graph.h>
 #include <stdarg.h>
@@ -13,6 +14,7 @@
 
 enum { SAMPLES = 60, HISTORY = 120 };
 static char headers[PROFILE_HEADERS][400], lines[HISTORY][576];
+static const char *due; // a window's line, not printed yet
 static unsigned next, count;
 static int notice, held;
 static unsigned remaining;
@@ -130,9 +132,19 @@ static void report(unsigned frame, unsigned scene, const RenderStats *s)
         printf("P2E ERROR profile line overflow\n");
         return;
     }
-    fputs(lines[next], stdout);
+    due = lines[next];
     next = (next + 1) % HISTORY;
     if (count < HISTORY) ++count;
+}
+
+// While a sector is read a printed line waits for the read, and the frame with
+// it: the reports are held until no read is in flight.
+static void print_due(void)
+{
+    if (sectors_reading()) return;
+    present_print();
+    if (due) fputs(due, stdout);
+    due = NULL;
 }
 
 void profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t update,
@@ -146,7 +158,10 @@ void profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t update
     if (!period) period = graph_get_region() == GRAPH_MODE_PAL ? kBUSCLK / 50 : kBUSCLK * 1001ull / 60000;
     int late = elapsed > period * 3 / 2;
     present_frame(frame, scene, elapsed, late, dropped, s);
-    if (!frame || saving) return;
+    if (!frame || saving) {
+        print_due();
+        return;
+    }
     uint64_t work = elapsed - s->vsync_ticks;
     w.elapsed += elapsed;
     w.work += work;
@@ -179,6 +194,7 @@ void profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t update
         report(frame, scene, s);
         memset(&w, 0, sizeof w);
     }
+    print_due();
 }
 #else
 typedef int profile_disabled;

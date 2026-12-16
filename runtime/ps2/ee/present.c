@@ -14,6 +14,7 @@ typedef struct {
 
 static Record history[HISTORY];
 static unsigned next, count;
+static const Record *due; // a window's line, not printed yet
 static struct {
     uint64_t gap, ticks[PROFILE_TIMERS], vif, vsync;
     unsigned sorted[WINDOW], n, late, dropped;
@@ -83,10 +84,16 @@ void present_frame(unsigned frame, unsigned scene, uint64_t gap, int late,
         us(window.vif / WINDOW), us(window.ticks[PROFILE_FINISH] / WINDOW),
         us(window.vsync / WINDOW)
     };
-    if (!emit(-1, &history[next])) printf("P2E ERROR present output failed\n");
+    due = &history[next];
     next = (next + 1) % HISTORY;
     if (count < HISTORY) ++count;
     memset(&window, 0, sizeof window);
+}
+
+void present_print(void)
+{
+    if (due && !emit(-1, due)) printf("P2E ERROR present output failed\n");
+    due = NULL;
 }
 
 int present_write(int fd)

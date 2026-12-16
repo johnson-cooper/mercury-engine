@@ -11,6 +11,7 @@ enum { PROFILE_SAVE, PROFILE_LOAD, PROFILE_REPORT, PROFILE_GIF, PROFILE_FINISH, 
 void present_time(unsigned timer, uint64_t ticks);
 void present_frame(unsigned frame, unsigned scene, uint64_t gap, int late,
                    unsigned dropped, const RenderStats *stats);
+void present_print(void);
 int present_write(int fd);
 int profile_write_line(int fd, const char *line);
 // Returns nonzero only on the frame that attempted a save.
