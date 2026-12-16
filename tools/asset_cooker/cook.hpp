@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <string>
@@ -39,10 +40,25 @@ struct CookResult {
     // What the console holds in memory: the resident part, then one scene's
     // group at a time. Streamed sounds stay in the file.
     std::size_t residentBytes = 0, largestGroupBytes = 0, streamedBytes = 0;
+    // Models drawn from an atlas (contract C19), with its GS memory.
+    std::map<Id, std::size_t> atlases;
 };
 
-// Cooked asset blobs by ID. Clear it when asset files change.
-using CookCache = std::map<Id, std::vector<std::uint8_t>>;
+struct ModelSurfaces;
+struct ModelAtlas;
+// Cooked asset blobs by ID, and what was read of models with several textures.
+// Clear it when asset files or their settings change.
+struct CookCache {
+    std::map<Id, std::vector<std::uint8_t>> blobs;
+    std::map<Id, std::shared_ptr<const ModelSurfaces>> models;
+    std::map<Id, std::shared_ptr<const ModelAtlas>> atlases;
+    void clear()
+    {
+        blobs.clear();
+        models.clear();
+        atlases.clear();
+    }
+};
 
 // Cooks what the scene references, including scenes its triggers lead to.
 // `scenePath` is where `scene` lives (default: the project's startup scene), so

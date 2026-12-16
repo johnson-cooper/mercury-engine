@@ -25,8 +25,27 @@ struct Vertex {
 using Triangle = std::array<float, 9>; // corners a, b, c
 
 std::vector<Vertex> cubeVertices();
-// `name` is used in messages and warnings.
-std::vector<Vertex> loadMesh(const std::filesystem::path& file, const std::string& name, std::vector<std::string>& warnings);
+
+// What a glTF model's materials draw its triangles with (contract C19).
+struct Surfaces {
+    struct Image {
+        std::string label;   // its name or file, for messages
+        Bytes bytes;         // the image file
+        std::string problem; // why there are no bytes
+    };
+    std::vector<Image> images; // the different base colour images, in the order used
+    std::vector<int> corner;   // per vertex of loadMesh: an index into images, or -1
+    bool mixedModes = false;   // alpha modes or double-sidedness differ
+};
+// `name` is used in messages and warnings. `surfaces` is filled for glTF files
+// and left empty for others.
+std::vector<Vertex> loadMesh(const std::filesystem::path& file, const std::string& name, std::vector<std::string>& warnings,
+                             Surfaces* surfaces = nullptr);
+// How many different base colour images the triangles of a glTF model use.
+// Reads only its JSON.
+std::size_t gltfImageCount(const std::filesystem::path& file);
+// Those of them that are files of their own, relative to the model.
+std::vector<std::filesystem::path> gltfImageFiles(const std::filesystem::path& file);
 
 // Triangles are sorted so that each batch is spatially compact. `colors` keeps
 // the colour stream even when every vertex is white. `order` receives the

@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "mesh.hpp"
 #include "skin_import.hpp"
 
 #include <algorithm>
@@ -487,7 +488,9 @@ void assets(Editor& e)
                 ImGui::SetScrollHereY();
                 e.scrollToAsset = false;
             }
-            if (a.type == AssetType::Texture && !a.path.empty() && ImGui::BeginPopupContextItem("format")) {
+            const bool formatted = !a.path.empty() && (a.type == AssetType::Texture || (a.type == AssetType::Mesh && e.hasSeveralTextures(a.id)));
+            if (formatted && ImGui::BeginPopupContextItem("format")) {
+                if (a.type == AssetType::Mesh) ImGui::TextDisabled("Format of its texture atlas");
                 static const char* const names[4] = {"RGBA32 (full colour)", "Auto (lossless)", "Indexed 8-bit", "Indexed 4-bit"};
                 for (int i = 0; i < 4; i++)
                     if (ImGui::MenuItem(names[i], nullptr, static_cast<int>(a.format) == i)) e.setTextureFormat(a.id, static_cast<TextureFormat>(i));
@@ -685,6 +688,7 @@ void Editor::openProject(const fs::path& file)
         open = true;
         cache.clear();
         skins.clear();
+        severalTextures.clear();
         renderer.clearCache();
         play.reset();
         sceneChanged();
@@ -835,6 +839,7 @@ void Editor::reimport()
 {
     doc.project.scanAssets();
     cache.clear();
+    severalTextures.clear();
     renderer.clearCache();
     play.reset();
     doc.bumpRevision();
@@ -867,10 +872,29 @@ const Editor::SkinInfo& Editor::skinInfo(Id mesh)
     return info;
 }
 
+bool Editor::hasSeveralTextures(Id mesh)
+{
+    const auto [at, added] = severalTextures.try_emplace(mesh, false);
+    const Asset* asset = added ? doc.project.findAsset(mesh) : nullptr;
+    if (asset && asset->type == AssetType::Mesh && !asset->path.empty()) {
+        try {
+            const fs::path file = doc.project.root / asset->path;
+            std::string extension = file.extension().string();
+            std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+            at->second = (extension == ".gltf" || extension == ".glb") && gltfImageCount(file) >= 2;
+        } catch (const std::exception&) { // the cook reports a model that cannot be read
+        }
+    }
+    return at->second;
+}
+
 void Editor::assignMesh(Entity& entity, Id mesh)
 {
     if (!entity.mesh) return;
     entity.mesh->mesh = mesh;
+    // The checker is what a new renderer holds, not a choice: it would hide the
+    // textures of a model that brings its own.
+    if (entity.mesh->texture == kBuiltinChecker && hasSeveralTextures(mesh)) entity.mesh->texture = 0;
     const SkinInfo& info = skinInfo(mesh);
     if (!info.skinned) {
         entity.skin.reset();

@@ -18,6 +18,7 @@
 #include <stb_image.h>
 #include <stb_truetype.h>
 
+#include "atlas.hpp"
 #include "audio.hpp"
 #include "mesh.hpp"
 #include "skin_import.hpp"
@@ -29,6 +30,19 @@
 #include "p2e/utf8.h"
 
 namespace p2e {
+
+struct ModelSurfaces {
+    std::vector<Vertex> vertices;
+    Surfaces surfaces;
+    std::vector<std::string> warnings; // of loading the mesh
+};
+struct ModelAtlas {
+    bool several = false; // the model uses at least two images
+    std::string problem;  // why it cannot be drawn from an atlas
+    std::string note;     // the cells were halved
+    Atlas atlas;
+};
+
 namespace {
 
 constexpr float kPi = 3.14159265358979323846f;
@@ -122,13 +136,6 @@ Image fontImage()
     return im;
 }
 
-int powerOfTwo(int v)
-{
-    int p = 8;
-    while (p < v && p < static_cast<int>(P2E_MAX_TEXTURE_SIZE)) p *= 2;
-    return p;
-}
-
 Image loadImage(const std::string& file, const std::string& name, std::vector<std::string>& warnings)
 {
     const std::string bytes = readFile(std::filesystem::path(file));
@@ -140,18 +147,7 @@ Image loadImage(const std::string& file, const std::string& name, std::vector<st
     if (!px) fail(name + ": " + stbi_failure_reason());
     Image out{powerOfTwo(w), powerOfTwo(h), {}};
     out.rgba.resize(static_cast<std::size_t>(out.width) * out.height * 4);
-    // Box filter over each destination texel's source area (nearest when enlarging).
-    for (int y = 0; y < out.height; y++) {
-        const int y0 = y * h / out.height, y1 = std::max(y0 + 1, (y + 1) * h / out.height);
-        for (int x = 0; x < out.width; x++) {
-            const int x0 = x * w / out.width, x1 = std::max(x0 + 1, (x + 1) * w / out.width);
-            unsigned sum[4] = {0, 0, 0, 0}, count = 0;
-            for (int sy = y0; sy < y1; sy++)
-                for (int sx = x0; sx < x1; sx++, count++)
-                    for (int c = 0; c < 4; c++) sum[c] += px[(static_cast<std::size_t>(sy) * w + sx) * 4 + c];
-            for (int c = 0; c < 4; c++) out.rgba[(static_cast<std::size_t>(y) * out.width + x) * 4 + c] = static_cast<std::uint8_t>((sum[c] + count / 2) / count);
-        }
-    }
+    boxResize(px, w, h, out.rgba.data(), out.width, out.height);
     stbi_image_free(px);
     if (out.width != w || out.height != h)
         warnings.push_back(name + ": resized " + std::to_string(w) + "x" + std::to_string(h) + " to " + std::to_string(out.width) + "x" + std::to_string(out.height) + ".");
@@ -927,6 +923,9 @@ struct Cooker {
     std::vector<std::set<std::uint32_t>> users; // per entry, the scenes that use it
     std::uint32_t current = 0;                  // entry of the scene being cooked
     std::uint32_t requiredModules = 0;
+    CookCache* models = nullptr;                // never null while cooking
+    const std::set<Id>* withoutAtlas = nullptr; // models whose atlas does not fit
+    std::set<Id> unreported;                    // atlas problems already in the warnings
 
     std::uint32_t add(std::uint32_t type, Id id, const std::string& name, Bytes blob)
     {
@@ -973,16 +972,153 @@ struct Cooker {
         }
         const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
         Bytes blob;
-        if (cache && cache->count(key)) blob = cache->at(key);
+        if (cache && cache->blobs.count(key)) blob = cache->blobs.at(key);
         else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : loadMesh(file, a->name, result.warnings), false);
         else if (type == AssetType::Sound) blob = soundBlob(file, loop, a->loops);
         else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
         else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
         else if (id == kBuiltinFont) blob = textureBlob(fontImage());
         else blob = textureBlob(loadImage(file, a->name, result.warnings), a->format, a->name, &result.warnings);
-        if (cache) cache->emplace(key, blob);
+        if (cache) cache->blobs.emplace(key, blob);
         const std::uint32_t index = add(type == AssetType::Mesh ? P2E_ASSET_MESH : type == AssetType::Sound ? P2E_ASSET_SOUND : P2E_ASSET_TEXTURE,
                                         id, a->name, std::move(blob));
+        entryOf[key] = index;
+        return index;
+    }
+
+    void warnOnce(const std::string& message)
+    {
+        if (std::find(result.warnings.begin(), result.warnings.end(), message) == result.warnings.end())
+            result.warnings.push_back(message);
+    }
+
+    static bool isGltf(const Asset& a)
+    {
+        std::string extension = a.path.extension().string();
+        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+        return extension == ".gltf" || extension == ".glb";
+    }
+
+    const ModelSurfaces& surfacesOf(const Asset& a)
+    {
+        auto& slot = models->models[a.id];
+        if (!slot) {
+            auto out = std::make_shared<ModelSurfaces>();
+            out->vertices = a.id == kBuiltinCube ? cubeVertices()
+                                                 : loadMesh(project.root / a.path, a.name, out->warnings, &out->surfaces);
+            slot = std::move(out);
+        }
+        return *slot;
+    }
+
+    // The atlas of a model, built once. `several` is false for one that is
+    // cooked as it always was.
+    const ModelAtlas& atlasOf(const Asset& a)
+    {
+        auto& slot = models->atlases[a.id];
+        if (!slot) {
+            auto out = std::make_shared<ModelAtlas>();
+            if (!a.path.empty() && isGltf(a) && gltfImageCount(project.root / a.path) >= 2) {
+                out->several = true;
+                const ModelSurfaces& model = surfacesOf(a);
+                if (buildAtlas(model.surfaces, out->atlas, out->note, out->problem)) {
+                    std::vector<Vertex> moved = model.vertices;
+                    mapToAtlas(out->atlas, model.surfaces, moved, out->problem);
+                }
+            }
+            slot = std::move(out);
+        }
+        return *slot;
+    }
+
+    static Id derived(const char* what, Id a, Id b)
+    {
+        return fnv1a64(std::string(what) + idToString(a) + idToString(b));
+    }
+
+    // Why this renderer cannot draw its model's atlas, or nothing.
+    std::string atlasProblem(const MeshRenderer& v, const ModelAtlas& atlas, bool baked)
+    {
+        if (!atlas.problem.empty()) return atlas.problem;
+        if (baked && v.tiling > 0) return "the renderer is Baked with Tiling (m)";
+        for (std::size_t level = 0; level < v.lods.size() && v.lods[level].mesh; level++) {
+            const Asset* a = project.findAsset(v.lods[level].mesh);
+            if (!a || a->type != AssetType::Mesh) return {}; // the cook fails on it
+            const ModelSurfaces& model = surfacesOf(*a);
+            std::vector<Vertex> moved = model.vertices;
+            std::string why;
+            if (!mapToAtlas(atlas.atlas, model.surfaces, moved, why))
+                return "the level of detail " + a->name + " " + why;
+        }
+        return {};
+    }
+
+    struct AtlasDraw {
+        const Asset* model;
+        const ModelAtlas* atlas;
+        std::uint32_t texture;
+    };
+
+    // The atlas a mesh renderer without a texture draws, if its model has one
+    // and it can be shown; otherwise the instance is cooked as before.
+    std::optional<AtlasDraw> atlasFor(const Entity& e, const MeshRenderer& v, bool baked)
+    {
+        if (v.texture) return std::nullopt;
+        const Asset* a = project.findAsset(v.mesh);
+        if (!a || a->type != AssetType::Mesh || (withoutAtlas && withoutAtlas->count(a->id))) return std::nullopt;
+        const ModelAtlas& atlas = atlasOf(*a);
+        if (!atlas.several) return std::nullopt;
+        const std::string why = atlasProblem(v, atlas, baked);
+        if (!why.empty()) {
+            const std::string what = a->name + " has several textures, but ";
+            const std::string subject = why.rfind("has ", 0) == 0 || why.rfind("uses ", 0) == 0 ? "it " : "";
+            warnOnce(e.name + ": " + what + subject + why + ". It is drawn without a texture.");
+            return std::nullopt;
+        }
+        const Id key = derived("atlas", a->id, a->id);
+        const std::string name = a->name + " (atlas)";
+        if (!atlas.note.empty()) warnOnce(a->name + ": " + atlas.note);
+        if (surfacesOf(*a).surfaces.mixedModes)
+            warnOnce(a->name + ": its materials differ in alpha mode or double-sidedness; the mesh renderer's settings apply to all of them.");
+        if (const auto it = entryOf.find(key); it != entryOf.end()) {
+            users[it->second].insert(current);
+            return AtlasDraw{a, &atlas, it->second};
+        }
+        Bytes blob;
+        if (models->blobs.count(key)) blob = models->blobs.at(key);
+        else {
+            blob = textureBlob({atlas.atlas.width, atlas.atlas.height, atlas.atlas.rgba}, a->format, name, &result.warnings);
+            models->blobs.emplace(key, blob);
+        }
+        // The model's ID, as a font atlas has its font's: the budget window
+        // then offers the format setting that applies.
+        const std::uint32_t index = add(P2E_ASSET_TEXTURE, a->id, name, std::move(blob));
+        entryOf[key] = index;
+        return AtlasDraw{a, &atlas, index};
+    }
+
+    // A copy of a mesh with its UVs in `draw`'s atlas.
+    std::uint32_t atlasMesh(const AtlasDraw& draw, Id mesh)
+    {
+        const Asset* a = project.findAsset(mesh);
+        if (!a || a->type != AssetType::Mesh) return asset(mesh, AssetType::Mesh, draw.model->name); // fails
+        const Id key = derived("atlas-mesh", mesh, draw.model->id);
+        const ModelSurfaces& model = surfacesOf(*a);
+        for (const auto& warning : model.warnings) warnOnce(warning);
+        if (const auto it = entryOf.find(key); it != entryOf.end()) {
+            users[it->second].insert(current);
+            return it->second;
+        }
+        Bytes blob;
+        if (models->blobs.count(key)) blob = models->blobs.at(key);
+        else {
+            std::vector<Vertex> moved = model.vertices;
+            std::string why;
+            if (!mapToAtlas(draw.atlas->atlas, model.surfaces, moved, why)) fail(a->name + " " + why + "."); // checked before
+            blob = meshBlob(std::move(moved), false);
+            models->blobs.emplace(key, blob);
+        }
+        const std::uint32_t index = add(P2E_ASSET_MESH, key, a->name + " (atlas UVs)", std::move(blob));
         entryOf[key] = index;
         return index;
     }
@@ -1514,10 +1650,13 @@ struct Cooker {
             if (const auto& v = e.mesh) {
                 P2eMeshInstance out{};
                 out.entity = index;
-                mesh = asset(v->mesh, AssetType::Mesh, e.name);
+                // A baked instance gets its own copy of each mesh, lit where it stands.
+                const bool baked = v->lighting == Lighting::Baked && !e.skin;
+                const std::optional<AtlasDraw> atlas = atlasFor(e, *v, baked);
+                mesh = atlas ? atlasMesh(*atlas, v->mesh) : asset(v->mesh, AssetType::Mesh, e.name);
                 out.mesh = mesh;
                 out.lod = P2E_NONE;
-                out.texture = asset(v->texture, AssetType::Texture, e.name);
+                out.texture = atlas ? atlas->texture : asset(v->texture, AssetType::Texture, e.name);
                 std::copy(v->color.begin(), v->color.end(), out.color);
                 // A skin the engine cannot animate is a blocker: the mesh is
                 // still cooked, so the preview shows it in its bind pose.
@@ -1561,8 +1700,6 @@ struct Cooker {
                 out.flags = (v->lighting == Lighting::Lit ? P2E_MAT_LIT : 0u) | (v->blend == Blend::Cutout ? P2E_MAT_ALPHA_TEST : 0u) |
                             (v->blend == Blend::Alpha ? P2E_MAT_BLEND : 0u) | (v->blend == Blend::Additive ? P2E_MAT_ADDITIVE : 0u) |
                             (v->doubleSided || mirrored ? P2E_MAT_DOUBLE_SIDED : 0u) | (v->fog ? 0u : P2E_MAT_NO_FOG);
-                // A baked instance gets its own copy of each mesh, lit where it stands.
-                const bool baked = v->lighting == Lighting::Baked && !e.skin;
                 const auto lit = [&](std::uint32_t plain, const std::string& what) {
                     if (!baked) return plain;
                     return add(P2E_ASSET_MESH, e.id, e.name + what, meshBlob(bake(meshVertices(blobs[plain]), matrix, baking), true));
@@ -1578,7 +1715,9 @@ struct Cooker {
                 for (std::size_t level = 0; !skinned && level < v->lods.size() && v->lods[level].mesh; level++) {
                     range(v->lods[level].distance, previous, 1000000, e.name + " level of detail distance (ascending)");
                     previous = v->lods[level].distance;
-                    lod.mesh[level] = lit(asset(v->lods[level].mesh, AssetType::Mesh, e.name), " (baked, level " + std::to_string(level + 1) + ")");
+                    const Id coarser = v->lods[level].mesh;
+                    lod.mesh[level] = lit(atlas ? atlasMesh(*atlas, coarser) : asset(coarser, AssetType::Mesh, e.name),
+                                          " (baked, level " + std::to_string(level + 1) + ")");
                     lod.distance[level] = previous;
                 }
                 for (std::size_t level = 0; level < P2E_LOD_LEVELS; level++)
@@ -1755,16 +1894,14 @@ void validateGameData(std::string_view source)
     (void)GameDataSource(source);
 }
 
-CookResult cook(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath,
-                std::optional<std::string_view> gameDataSource)
+namespace {
+
+CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath,
+                    const GameDataSource& gameData, bool present, CookCache& models, const std::set<Id>& withoutAtlas)
 {
-    const auto dataPath = project.root / "data/game.p2data";
-    const bool present = gameDataSource.has_value() || std::filesystem::exists(dataPath);
-    const auto original = !gameDataSource && present ? readFile(dataPath) : std::string();
-    const auto source = gameDataSource.value_or(original);
-    if (present && source.empty()) fail("data/game.p2data: Expected a JSON object.");
-    const GameDataSource gameData(source);
     Cooker c{project, cache, gameData};
+    c.models = &models;
+    c.withoutAtlas = &withoutAtlas;
     const std::string startPath = scenePath.empty() ? project.startupScene : scenePath;
     c.add(P2E_ASSET_SCENE, sceneId(startPath), scene.name, {});
     c.sceneOf[startPath] = 0;
@@ -1807,8 +1944,12 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
         for (std::size_t i = 0; i < count; i++) {
             if (c.types[i] != P2E_ASSET_TEXTURE || !c.users[i].count(used.entry)) continue;
             const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
-            bytes += P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
+            const std::size_t own = P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
+            bytes += own;
             clutBlocks += P2E_CLUT_BLOCKS(t->psm);
+            const Id id = result.assets[i].id;
+            if (const auto it = c.entryOf.find(Cooker::derived("atlas", id, id)); it != c.entryOf.end() && it->second == i)
+                result.atlases[id] = own;
         }
         bytes += P2E_CLUT_BYTES(clutBlocks);
         result.textureBytes = std::max(result.textureBytes, bytes);
@@ -1900,6 +2041,41 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
                                       std::to_string(P2E_ARENA_BYTES / 1024) + " KiB the PS2 runtime gives it.");
     }
     return std::move(result);
+}
+
+} // namespace
+
+CookResult cook(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath,
+                std::optional<std::string_view> gameDataSource)
+{
+    const auto dataPath = project.root / "data/game.p2data";
+    const bool present = gameDataSource.has_value() || std::filesystem::exists(dataPath);
+    const auto original = !gameDataSource && present ? readFile(dataPath) : std::string();
+    const auto source = gameDataSource.value_or(original);
+    if (present && source.empty()) fail("data/game.p2data: Expected a JSON object.");
+    const GameDataSource gameData(source);
+    CookCache local;
+    CookCache& models = cache ? *cache : local;
+    std::set<Id> without;
+    CookResult result = cookPass(project, scene, cache, scenePath, gameData, present, models, without);
+    if (result.blockers.empty() || result.atlases.empty()) return result;
+    // No project that builds stops building over an atlas (C19): if leaving
+    // some out is enough, their instances are cooked as before.
+    CookResult next = result;
+    std::map<Id, std::size_t> left;
+    while (!next.blockers.empty() && !next.atlases.empty()) {
+        const auto largest = std::max_element(next.atlases.begin(), next.atlases.end(),
+                                              [](const auto& a, const auto& b) { return a.second < b.second; });
+        without.insert(largest->first);
+        left.insert(*largest);
+        next = cookPass(project, scene, cache, scenePath, gameData, present, models, without);
+    }
+    if (!next.blockers.empty()) return result;
+    for (const auto& [id, bytes] : left)
+        next.warnings.push_back(project.findAsset(id)->name + ": its atlas (" + std::to_string(bytes / 1024) +
+                                " KiB of GS memory) does not fit beside the rest, so it is drawn without a texture. "
+                                "Choose an indexed format for the model in the asset list.");
+    return next;
 }
 
 } // namespace p2e

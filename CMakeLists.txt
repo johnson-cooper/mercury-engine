@@ -83,6 +83,7 @@ p2e_embed(${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/data/game.p2data rpg_data.h kR
 
 add_library(p2e_cooker STATIC
   tools/asset_cooker/arena.cpp
+  tools/asset_cooker/atlas.cpp
   tools/asset_cooker/audio.cpp
   tools/asset_cooker/benchmark.cpp
   tools/asset_cooker/budget.cpp
@@ -115,6 +116,7 @@ add_executable(p2e_tests
   tests/unit/core/harness.cpp
   tests/unit/core/test_actors.cpp
   tests/unit/core/test_assets.cpp
+  tests/unit/core/test_atlas.cpp
   tests/unit/core/test_audio.cpp
   tests/unit/core/test_budgets.cpp
   tests/unit/core/test_collision.cpp
@@ -136,7 +138,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text skinning animation)
+    streaming golden replay roundtrip collision actors text skinning animation atlas)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 

@@ -95,6 +95,10 @@ struct Editor {
     };
     std::map<Id, SkinInfo> skins;
     const SkinInfo& skinInfo(Id mesh);
+    // Whether a model's materials use several images, so that a renderer without
+    // a texture draws an atlas of them. Read once; forgotten on reimport.
+    std::map<Id, bool> severalTextures;
+    bool hasSeveralTextures(Id mesh);
     // Sets the entity's mesh, adding or removing its Skin component to match.
     void assignMesh(Entity& entity, Id mesh);
     std::uint64_t cookedRevision = 0;
@@ -235,7 +239,8 @@ void drawViewport(Editor& editor, float dt);
 void drawBudget(Editor& editor);
 void drawInspector(Editor& editor);
 // `optional` offers "None" for meshes too.
-bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value, bool optional = false);
+bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value, bool optional = false,
+                const char* none = nullptr); // what choosing no asset is called
 
 void gameDataWindow(Editor& editor);
 

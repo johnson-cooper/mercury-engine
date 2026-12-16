@@ -186,7 +186,88 @@ void skinWeights(const cgltf_primitive& primitive, const cgltf_skin& skin, std::
     v.weights = {static_cast<std::uint8_t>(255 - share), share};
 }
 
-std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, std::vector<std::string>& warnings)
+bool drawable(const cgltf_primitive& primitive)
+{
+    if (primitive.type != cgltf_primitive_type_triangles) return false;
+    for (std::size_t a = 0; a < primitive.attributes_count; a++)
+        if (primitive.attributes[a].type == cgltf_attribute_type_position) return true;
+    return false;
+}
+
+const cgltf_texture* baseTexture(const cgltf_primitive& primitive)
+{
+    const cgltf_material* m = primitive.material;
+    return m && m->has_pbr_metallic_roughness ? m->pbr_metallic_roughness.base_color_texture.texture : nullptr;
+}
+
+// What tells base colour images apart: the image, or the texture that names
+// none this cooker reads. Null without a base colour texture.
+const void* imageKey(const cgltf_primitive& primitive)
+{
+    const cgltf_texture* t = baseTexture(primitive);
+    if (!t) return nullptr;
+    return t->image ? static_cast<const void*>(t->image) : static_cast<const void*>(t);
+}
+
+// One per different image that a drawn triangle uses, in the order they are met.
+std::vector<const cgltf_texture*> usedImages(const cgltf_data& data)
+{
+    std::vector<const cgltf_texture*> out;
+    std::vector<const void*> keys;
+    for (std::size_t n = 0; n < data.nodes_count; n++) {
+        const cgltf_mesh* mesh = data.nodes[n].mesh;
+        for (std::size_t p = 0; mesh && p < mesh->primitives_count; p++) {
+            const void* key = drawable(mesh->primitives[p]) ? imageKey(mesh->primitives[p]) : nullptr;
+            if (!key || std::find(keys.begin(), keys.end(), key) != keys.end()) continue;
+            keys.push_back(key);
+            out.push_back(baseTexture(mesh->primitives[p]));
+        }
+    }
+    return out;
+}
+
+// The bytes of a base colour image. Never throws: a problem is recorded.
+Surfaces::Image readImage(const fs::path& file, const cgltf_texture& texture, std::size_t number)
+{
+    Surfaces::Image out;
+    out.label = "image " + std::to_string(number + 1);
+    const cgltf_image* image = texture.image;
+    if (!image) {
+        out.problem = "is in a format the cooker does not read";
+        return out;
+    }
+    if (image->name && *image->name) out.label = image->name;
+    else if (image->uri && !isData(image->uri)) out.label = image->uri;
+    try {
+        if (image->buffer_view) {
+            const auto* start = static_cast<const std::uint8_t*>(image->buffer_view->buffer->data) + image->buffer_view->offset;
+            out.bytes.assign(start, start + image->buffer_view->size);
+        } else if (isData(image->uri)) {
+            const std::string uri = image->uri;
+            const std::size_t comma = uri.find(',');
+            if (comma == std::string::npos || uri.rfind(";base64", comma) == std::string::npos) fail("is not base64 data");
+            std::size_t length = uri.size() - comma - 1;
+            while (length && uri[comma + length] == '=') length--;
+            const std::size_t size = length * 3 / 4;
+            const cgltf_options options{};
+            void* decoded = nullptr;
+            if (!size || cgltf_load_buffer_base64(&options, size, uri.c_str() + comma + 1, &decoded) != cgltf_result_success)
+                fail("is damaged base64 data");
+            const auto* start = static_cast<const std::uint8_t*>(decoded);
+            out.bytes.assign(start, start + size);
+            std::free(decoded);
+        } else if (image->uri) {
+            const std::string content = readFile(file.parent_path() / localUri(image->uri));
+            out.bytes.assign(content.begin(), content.end());
+        }
+        if (out.bytes.empty()) out.problem = "is empty";
+    } catch (const std::exception& error) {
+        out.problem = std::string("cannot be read (") + error.what() + ")";
+    }
+    return out;
+}
+
+std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, std::vector<std::string>& warnings, Surfaces* surfaces)
 {
     const std::string bytes = readFile(file);
     const Gltf data = parseGltf(file, bytes);
@@ -195,6 +276,15 @@ std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, 
     std::vector<Vertex> out;
     bool skipped = false;
     Dropped dropped;
+    std::vector<const void*> images;
+    if (surfaces) {
+        for (const cgltf_texture* t : usedImages(*data)) {
+            images.push_back(t->image ? static_cast<const void*>(t->image) : static_cast<const void*>(t));
+            surfaces->images.push_back(readImage(file, *t, surfaces->images.size()));
+        }
+    }
+    const cgltf_material* first = nullptr;
+    bool any = false;
     for (std::size_t n = 0; n < data->nodes_count; n++) {
         const cgltf_node& node = data->nodes[n];
         if (!node.mesh) continue;
@@ -227,6 +317,18 @@ std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, 
                 std::copy_n(primitive.material->pbr_metallic_roughness.base_color_factor, 4, factor);
             const std::size_t count = primitive.indices ? primitive.indices->count : position->count;
             checkCount(out.size() + count);
+            if (surfaces) {
+                const void* key = imageKey(primitive);
+                const auto at = std::find(images.begin(), images.end(), key);
+                surfaces->corner.insert(surfaces->corner.end(), count / 3 * 3, key ? static_cast<int>(at - images.begin()) : -1);
+                // No material is opaque and single-sided, as glTF says.
+                const auto mode = [](const cgltf_material* m) {
+                    return m ? static_cast<int>(m->alpha_mode) * 2 + (m->double_sided ? 1 : 0) : 0;
+                };
+                if (any && mode(primitive.material) != mode(first)) surfaces->mixedModes = true;
+                else if (!any) first = primitive.material;
+                any = true;
+            }
             const std::size_t from = out.size();
             for (std::size_t i = 0; i + 2 < count; i += 3) {
                 for (int corner = 0; corner < 3; corner++) {
@@ -366,11 +468,33 @@ std::vector<Vertex> cubeVertices()
     return out;
 }
 
-std::vector<Vertex> loadMesh(const fs::path& file, const std::string& name, std::vector<std::string>& warnings)
+std::vector<Vertex> loadMesh(const fs::path& file, const std::string& name, std::vector<std::string>& warnings, Surfaces* surfaces)
 {
     std::string extension = file.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return extension == ".obj" ? objVertices(readFile(file)) : gltfVertices(file, name, warnings);
+    return extension == ".obj" ? objVertices(readFile(file)) : gltfVertices(file, name, warnings, surfaces);
+}
+
+std::size_t gltfImageCount(const fs::path& file)
+{
+    const std::string bytes = readFile(file);
+    const Gltf data = parseGltf(file, bytes);
+    return usedImages(*data).size();
+}
+
+std::vector<fs::path> gltfImageFiles(const fs::path& file)
+{
+    const std::string bytes = readFile(file);
+    const Gltf data = parseGltf(file, bytes);
+    std::vector<fs::path> out;
+    for (const cgltf_texture* t : usedImages(*data)) {
+        if (!t->image || t->image->buffer_view || !t->image->uri || isData(t->image->uri)) continue;
+        try {
+            out.push_back(localUri(t->image->uri));
+        } catch (const std::exception&) { // outside the folder: the cook says so
+        }
+    }
+    return out;
 }
 
 Bytes meshBlob(std::vector<Vertex> vertices, bool colors, std::vector<Vertex>* order)

@@ -382,7 +382,8 @@ bool entityComponents(Editor& e, Entity& entity)
             e.assignMesh(entity, mesh);
             changed = true;
         }
-        changed |= assetCombo(e, "Texture##mesh", AssetType::Texture, m.texture);
+        changed |= assetCombo(e, "Texture##mesh", AssetType::Texture, m.texture, false,
+                              e.hasSeveralTextures(m.mesh) ? "None (the model's own)" : nullptr);
         changed |= colorEdit("Tint##mesh", m.color);
         static const char* const lighting[] = {"Unlit", "Lit (sun and ambient)", "Baked (static)"};
         static const char* const blend[] = {"Opaque", "Cutout", "Alpha blend", "Additive"};
@@ -566,10 +567,10 @@ bool entityComponents(Editor& e, Entity& entity)
 
 } // namespace
 
-bool assetCombo(Editor& e, const char* label, AssetType type, Id& value, bool optional)
+bool assetCombo(Editor& e, const char* label, AssetType type, Id& value, bool optional, const char* none)
 {
     const Asset* current = e.doc.project.findAsset(value);
-    const char* empty = type == AssetType::Font ? "Built-in bitmap" : "None";
+    const char* empty = none ? none : type == AssetType::Font ? "Built-in bitmap" : "None";
     const std::string preview = current ? current->name : value ? "Missing: " + idToString(value) : empty;
     bool changed = false;
     if (ImGui::BeginCombo(label, preview.c_str())) {
