@@ -614,6 +614,30 @@ static void platform(const Level& l, const p2e::CookResult& cooked)
     CHECK(r.state(1) == U && p2e_sector_in_slot(&r.w, slot, nullptr) == P2E_NONE);
 }
 
+// Nothing but the sectors' own content: the scene group is empty, and so is a
+// sector without any, which the world loads itself.
+static void bare(const Level& l)
+{
+    p2e::Scene scene = l.scene;
+    std::erase_if(scene.entities, [&](const p2e::Entity& e) {
+        const bool sectorOwn = e.id == l.own[0] || e.id == l.own[1];
+        return !e.camera && !e.sector && !sectorOwn;
+    });
+    Level only = l;
+    only.own[2] = l.sector[2];
+    const p2e::CookResult cooked = p2e::cook(l.project, scene);
+    CHECK(cooked.blockers.empty() && cooked.scenes.size() == 1);
+    const auto* h = reinterpret_cast<const P2ePakHeader*>(cooked.pak.data());
+    Run r(only, cooked, h->resident_size);
+    if (!r.pak.header) return;
+    CHECK(sceneOf(r.pak, r.scene)->group_size == 0);
+    const P2eSector* empty = p2e_sector_record(&r.w, 2);
+    CHECK(empty && !empty->group_size && !empty->group_offset && !empty->texture_pages);
+    CHECK(p2e_pak_check_sector(&r.pak, r.scene, 2, nullptr, nullptr, nullptr) == P2E_OK);
+    r.go(40);
+    CHECK(r.state(2) == L && !p2e_sector_waiting(&r.w, 0) && !p2e_sector_waiting(&r.w, 1));
+}
+
 static void saving(const Level& l, const p2e::CookResult& cooked)
 {
     Run r(l, cooked);
@@ -645,6 +669,7 @@ void sectorTests(const fs::path& dir)
     sectors::loader(l, cooked);
     sectors::policy(l, cooked);
     sectors::platform(l, cooked);
+    sectors::bare(l);
     sectors::saving(l, cooked);
     sectors::budgets(l, dir);
 }

@@ -158,9 +158,12 @@ static void forget(P2ePak *pak, unsigned i)
 {
     Slot *s = &slots[i];
     if (s->placed) {
+        const u64 start = GetTimerSystemTime();
         renderer_sector_release(pak, s->offset, s->size);
         p2e_pak_clear_sector(pak, i);
-        say("P2E sector release sector=%u slot=%u bytes=%u", (unsigned)s->sector, i, (unsigned)s->size);
+        // Unloading is immediate: no frame goes by.
+        say("P2E sector release sector=%u slot=%u bytes=%u us=%u frames=0", (unsigned)s->sector, i, (unsigned)s->size,
+            (unsigned)((GetTimerSystemTime() - start) * 1000000 / kBUSCLK));
     }
     s->sector = P2E_NONE;
     s->placed = 0;
