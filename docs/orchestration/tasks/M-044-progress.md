@@ -11,10 +11,13 @@
   policy (`runtime/common/src/sector.c`), unloaded behaviour, script calls and events.
   `p2e_runtime` builds with MSVC Release without warnings.
 
+- Cooker (Sector component, scene setting, `sectors` feature, grouping, budgets) and editor
+  (component, setting, boxes, budget window). Full MSVC Release build without warnings.
+
 ## Next
-- Cooker: Sector component, scene setting, `sectors` feature, grouping and budgets.
-- Tests (`core.sectors`), PAK 12 fixtures.
-- Editor: component, setting, boxes, budget window.
+- PAK 12 fixtures and the five tests that expect PAK 11 (`core.gameplay`, `core.streaming`,
+  `core.golden`, `core.skinning`, `headless`).
+- Tests (`core.sectors`).
 - PS2 runtime: loader thread, slots, GS regions, telemetry.
 - PCSX2 check in `tests/emulator/suite.ps1`, docs, full suite.
 

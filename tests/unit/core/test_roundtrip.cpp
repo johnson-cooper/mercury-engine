@@ -35,6 +35,7 @@ SAME(FpsPlayer, a, b, c, d, e, f, g, h, i, j, k)
 SAME(Collider, a, b, c)
 SAME(SkinEvent, a, b, c)
 SAME(Skin, a, b, c, d, e, f)
+SAME(Sector, a, b)
 SAME(SpriteRenderer, a, b, c, d, e)
 SAME(Spin, a)
 SAME(SpriteAnimation, a, b, c, d)
@@ -73,8 +74,8 @@ using json = nlohmann::ordered_json;
 void compare(const p2e::Entity& was, const p2e::Entity& now)
 {
     const auto& [id, parent, name, enabled, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
-                 player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, skin, joint, tag,
-                 prefab, prefabPart] = was;
+                 player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, skin, sector,
+                 joint, tag, prefab, prefabPart] = was;
     CHECK(id == now.id);
     CHECK(parent == now.parent);
     CHECK(name == now.name);
@@ -98,6 +99,7 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
     CHECK(script == now.script);
     CHECK(keyframes == now.keyframes);
     CHECK(skin == now.skin);
+    CHECK(sector == now.sector);
     CHECK(joint == now.joint);
     CHECK(tag == now.tag);
     CHECK(prefab == now.prefab);
@@ -106,13 +108,15 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
 
 void compare(const p2e::Scene& was, const p2e::Scene& now)
 {
-    const auto& [environment, name, clearColor, music, entities, fade, navigation] = was;
+    const auto& [environment, name, clearColor, music, entities, fade, navigation,
+                 residentSectors] = was;
     CHECK(environment == now.environment);
     CHECK(name == now.name);
     CHECK(clearColor == now.clearColor);
     CHECK(music == now.music);
     CHECK(fade == now.fade);
     CHECK(navigation == now.navigation);
+    CHECK(residentSectors == now.residentSectors);
     CHECK(entities.size() == now.entities.size());
     for (std::size_t i = 0; i < entities.size() && i < now.entities.size(); i++) compare(entities[i], now.entities[i]);
 }
@@ -127,6 +131,7 @@ p2e::Scene full()
     s.music = 0x1000;
     s.fade = 0.75f;
     s.navigation = true;
+    s.residentSectors = 4;
     s.environment = {{10, 11, 12, 13}, {0.5f, 0.25f, -1}, {20, 21, 22, 23}, {30, 31, 32, 33}, 2.5f, 80};
 
     p2e::Entity a; // 3D
@@ -158,6 +163,7 @@ p2e::Scene full()
     a.script = p2e::Script{"behave", {1, 2, 3, 4}, 0x2002, "scenes/s.p2scene", 0x3008};
     a.keyframes = p2e::KeyframeAnimation{false, false, {{0, {1, 2, 3}, {4, 5, 6}, {2, 3, 4}}, {1.5f, {3, 2, 1}}}};
     a.skin = p2e::Skin{"wave", false, false, 2.5f, true, {{"wave", 0.25f, "hit"}, {"", 0, "start"}}};
+    a.sector = p2e::Sector{{1, 2, 3}, 6.5f};
 
     p2e::Entity b; // 2D, a child
     b.id = 0x2002;
@@ -215,7 +221,7 @@ void components()
     std::set<std::string> types;
     for (const auto& e : j.at("entities"))
         for (const auto& [key, value] : e.at("components").items()) written++, types.insert(key);
-    CHECK(written == 12 + 10 && types.size() == 20); // the two entities above
+    CHECK(written == 13 + 10 && types.size() == 21); // the two entities above
     for (const auto trigger : {p2e::TriggerKind::Collect, p2e::TriggerKind::Hazard, p2e::TriggerKind::Goal,
                                p2e::TriggerKind::Switch, p2e::TriggerKind::Script}) {
         p2e::Scene t = s;

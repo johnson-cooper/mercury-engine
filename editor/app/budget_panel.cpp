@@ -101,6 +101,25 @@ void memory(Editor& e, const BudgetReport& r)
     }
     if (!e.elf) ImGui::TextDisabled("Build and Run once to read the program's size from its ELF.");
     bar("Resident data and the largest scene", static_cast<double>(r.loadedBytes), P2E_MAX_PAK_BYTES);
+    for (const SceneUse& s : r.scenes) {
+        if (s.sectors.empty()) continue;
+        const double slots = static_cast<double>(s.sectorSlots) * static_cast<double>(s.slotBytes);
+        ImGui::Spacing();
+        ImGui::TextWrapped("%s: %.0f KiB resident + %.0f KiB scene + %d sector slots of %.0f KiB = %.0f KiB, set aside when it loads.",
+                           s.path.c_str(), kib(r.residentBytes), kib(s.groupBytes), s.sectorSlots, kib(s.slotBytes),
+                           kib(r.residentBytes + s.groupBytes) + slots / 1024.0);
+        ImGui::TextWrapped("GS: %.0f KiB of the scene's textures + %d slots of %.0f KiB.", kib(s.sceneTextureBytes), s.sectorSlots,
+                           kib(s.slotTextureBytes));
+        if (table(s.path.c_str(), {"Sector", "KiB", "GS KiB"})) {
+            for (const CookedSector& sector : s.sectors) {
+                ImGui::TableNextRow();
+                cell("%s", sector.name.c_str());
+                cell("%.0f", kib(sector.bytes));
+                cell("%.0f", kib(sector.textureBytes));
+            }
+            ImGui::EndTable();
+        }
+    }
     ImGui::TextDisabled("GAME.PAK is %.0f KiB; %.0f KiB of it is streamed and never held whole.", kib(r.pakBytes), kib(r.streamedBytes));
     bar("Scene state in the arena (largest scene)", static_cast<double>(r.arenaBytes), P2E_ARENA_BYTES);
 
@@ -137,9 +156,11 @@ void graphicsMemory(Editor& e, const BudgetReport& r)
 {
     ImGui::SeparatorText("GS memory, 4 MiB");
     bar("Frame and depth buffers (640x448 CT32 twice, Z16S)", 2800.0 * 1024, 4096.0 * 1024);
-    bar("Textures and palettes (largest scene)", static_cast<double>(r.textureBytes + r.clutBytes), P2E_GS_TEXTURE_BYTES);
-    ImGui::TextWrapped("Palettes: %.0f KiB. A scene's textures are uploaded when it loads and stay; nothing is uploaded during play.",
-                       kib(r.clutBytes));
+    bar("Textures and palettes (largest scene)", static_cast<double>(r.textureBytes + r.clutBytes + r.sectorTextureBytes),
+        P2E_GS_TEXTURE_BYTES);
+    if (r.sectorTextureBytes) ImGui::TextDisabled("%.0f KiB of it is set aside for sector slots.", kib(r.sectorTextureBytes));
+    ImGui::TextWrapped("Palettes: %.0f KiB. A scene's textures are uploaded when it loads and stay; only a sector's are uploaded "
+                       "during play, into its slot.", kib(r.clutBytes));
     if (table("textures", {"Texture", "Size", "KiB", "Format"})) {
         for (std::size_t i = 0; i < r.textures.size(); ++i) {
             const TextureUse& t = r.textures[i];

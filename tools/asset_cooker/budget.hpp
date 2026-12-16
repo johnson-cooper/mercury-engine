@@ -42,6 +42,11 @@ struct SceneUse {
     std::uint32_t entities, triangles, visibleTriangles, culledMeshes, transparentDraws;
     std::uint32_t quads, rotatedSprites, textureSwitches, drawCalls;
     float overdraw; // 2D pixels drawn, in screens
+    // With sectors (C20), what is set aside at scene load: the scene's own group
+    // and textures, and `sectorSlots` slots each as large as the largest sector.
+    int sectorSlots = 0;
+    std::size_t groupBytes = 0, sceneTextureBytes = 0, slotBytes = 0, slotTextureBytes = 0;
+    std::vector<CookedSector> sectors;
 };
 
 enum class Severity { Advice, Warning, Error };
@@ -63,6 +68,8 @@ struct BudgetReport {
     // textureBytes and clutBytes are those of the scene that needs most GS memory.
     std::size_t textureBytes = 0, clutBytes = 0, soundBytes = 0, pakBytes = 0, arenaBytes = 0;
     std::size_t loadedBytes = 0, streamedBytes = 0; // held in memory at once; left in the file
+    std::size_t residentBytes = 0; // the part that stays in memory
+    std::size_t sectorTextureBytes = 0; // the sector slots' share of that scene's GS memory
     bool fits() const; // no errors
 };
 

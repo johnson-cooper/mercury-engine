@@ -185,6 +185,7 @@ void componentsToJson(const Entity& e, json& c)
             c["skin"]["events"] = events;
         }
     }
+    if (const auto& v = e.sector) c["sector"] = {{"halfSize", v->half}, {"margin", v->margin}};
     if (!e.joint.empty()) c["socket"] = {{"joint", e.joint}};
 }
 
@@ -324,6 +325,13 @@ void componentsFromJson(const json& c, Entity& e)
             s.events.push_back(std::move(event));
         }
         e.skin = std::move(s);
+    }
+    if (c.contains("sector")) {
+        const json& v = c.at("sector");
+        Sector s;
+        s.half = v.value("halfSize", s.half);
+        s.margin = v.value("margin", s.margin);
+        e.sector = s;
     }
     if (c.contains("socket")) e.joint = c.at("socket").value("joint", e.joint);
     if (c.contains("cameraFollow")) e.cameraFollow = CameraFollow{};
@@ -481,6 +489,7 @@ std::string sceneToJson(const Scene& scene)
     if (scene.music) j["music"] = idToString(scene.music);
     if (scene.fade > 0) j["fade"] = scene.fade;
     if (scene.navigation) j["navigation"] = true;
+    if (scene.residentSectors != int(P2E_DEFAULT_SECTOR_SLOTS)) j["residentSectors"] = scene.residentSectors;
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
     if (three || !isDefault(scene.environment)) {
         const Environment& v = scene.environment;
@@ -535,6 +544,7 @@ Scene sceneFromJson(const std::string& text)
         scene.music = readId(j, "music", 0);
         scene.fade = j.value("fade", scene.fade);
         scene.navigation = j.value("navigation", scene.navigation);
+        scene.residentSectors = j.value("residentSectors", scene.residentSectors);
         if (j.contains("environment")) {
             const json& v = j.at("environment");
             Environment& x = scene.environment;

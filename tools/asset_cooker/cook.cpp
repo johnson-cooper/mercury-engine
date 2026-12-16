@@ -920,16 +920,22 @@ struct Cooker {
     std::map<Id, std::uint32_t> entryOf;            // assets, keyed like the cache
     std::map<std::string, std::uint32_t> sceneOf;   // scene path to entry
     std::vector<std::pair<std::string, std::uint32_t>> pending;
-    std::vector<std::set<std::uint32_t>> users; // per entry, the scenes that use it
-    std::uint32_t current = 0;                  // entry of the scene being cooked
+    // Per entry, where it is used: the scene's entry and the sector of the
+    // entity that uses it (0: none), as place() packs them.
+    std::vector<std::set<std::uint32_t>> users;
+    std::uint32_t current = 0; // entry of the scene being cooked
+    std::uint32_t sector = 0;  // 1 + the sector of the entity being cooked, or 0
+    static constexpr std::uint32_t kPlaces = P2E_MAX_SECTORS + 1u;
+    std::uint32_t place() const { return current * kPlaces + sector; }
     std::uint32_t requiredModules = 0;
     CookCache* models = nullptr;                // never null while cooking
+    std::vector<CookedSector> sectorsCooked;    // of the scene just cooked
     const std::set<Id>* withoutAtlas = nullptr; // models whose atlas does not fit
 
     std::uint32_t add(std::uint32_t type, Id id, const std::string& name, Bytes blob)
     {
         const auto index = static_cast<std::uint32_t>(blobs.size());
-        users.push_back({current});
+        users.push_back({place()});
         blobs.push_back(std::move(blob));
         types.push_back(type);
         result.assets.push_back({id, name, 0});
@@ -940,7 +946,7 @@ struct Cooker {
     {
         static_assert(kFeature2D == P2E_MODULE_2D && kFeature3D == P2E_MODULE_3D &&
                       kFeatureAudio == P2E_MODULE_AUDIO && kFeatureMusicStream == P2E_MODULE_MUSIC_STREAM &&
-                      kFeatureSkinning == P2E_MODULE_SKINNING);
+                      kFeatureSkinning == P2E_MODULE_SKINNING && kFeatureSectors == P2E_MODULE_SECTORS);
         requiredModules |= feature;
         if (project.features & feature) return;
         for (const FeatureInfo& f : kFeatures)
@@ -966,7 +972,7 @@ struct Cooker {
         }
         const Id key = loop ? ~id : id; // a sound used as music needs its own, looping copy
         if (const auto it = entryOf.find(key); it != entryOf.end()) {
-            users[it->second].insert(current);
+            users[it->second].insert(place());
             return it->second;
         }
         const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
@@ -1073,7 +1079,7 @@ struct Cooker {
         if (surfacesOf(*a).surfaces.mixedModes)
             warnOnce(a->name + ": its materials differ in alpha mode or double-sidedness; the mesh renderer's settings apply to all of them.");
         if (const auto it = entryOf.find(key); it != entryOf.end()) {
-            users[it->second].insert(current);
+            users[it->second].insert(place());
             return AtlasDraw{a, &atlas, it->second};
         }
         Bytes blob;
@@ -1098,7 +1104,7 @@ struct Cooker {
         const ModelSurfaces& model = surfacesOf(*a);
         for (const auto& warning : model.warnings) warnOnce(warning);
         if (const auto it = entryOf.find(key); it != entryOf.end()) {
-            users[it->second].insert(current);
+            users[it->second].insert(place());
             return it->second;
         }
         Bytes blob;
@@ -1139,7 +1145,7 @@ struct Cooker {
     const CookedSkin& skinAsset(Id id)
     {
         if (const auto it = skinOf.find(id); it != skinOf.end()) {
-            if (it->second.entry != P2E_NONE) users[it->second.entry].insert(current);
+            if (it->second.entry != P2E_NONE) users[it->second.entry].insert(place());
             return it->second;
         }
         CookedSkin& out = skinOf[id];
@@ -1231,9 +1237,10 @@ struct Cooker {
 
     // Orders instances so that neighbours are culled together and, among them,
     // equal materials are drawn in a row. Ones that travel get clusters of their
-    // own: they would stretch the boxes of the rest.
+    // own: they would stretch the boxes of the rest. So does each sector, whose
+    // instances come and go together.
     static void arrange(std::vector<P2eMeshInstance>& meshes, std::vector<P2eCluster>& clusters, const std::vector<P2eMat4>& world,
-                        const std::vector<std::uint8_t>& travels)
+                        const std::vector<std::uint8_t>& travels, const std::vector<std::uint32_t>& sectorOf)
     {
         constexpr std::size_t kLeaf = 16;
         const auto material = [&](const P2eMeshInstance& a, const P2eMeshInstance& b) {
@@ -1243,8 +1250,7 @@ struct Cooker {
             std::sort(meshes.begin(), meshes.end(), material);
             return;
         }
-        std::vector<P2eMeshInstance> still, moving, out;
-        for (const auto& m : meshes) (travels[m.entity] ? moving : still).push_back(m);
+        std::vector<P2eMeshInstance> out;
         const std::function<void(std::vector<P2eMeshInstance>&, std::size_t, std::size_t)> split =
             [&](std::vector<P2eMeshInstance>& list, std::size_t first, std::size_t end) {
                 const auto begin = list.begin() + static_cast<std::ptrdiff_t>(first), stop = list.begin() + static_cast<std::ptrdiff_t>(end);
@@ -1272,8 +1278,13 @@ struct Cooker {
                 split(list, first, middle);
                 split(list, middle, end);
             };
-        if (!still.empty()) split(still, 0, still.size());
-        if (!moving.empty()) split(moving, 0, moving.size());
+        for (std::uint32_t part = 0; part <= P2E_MAX_SECTORS; part++) {
+            std::vector<P2eMeshInstance> still, moving;
+            for (const auto& m : meshes)
+                if (sectorOf[m.entity] == part) (travels[m.entity] ? moving : still).push_back(m);
+            if (!still.empty()) split(still, 0, still.size());
+            if (!moving.empty()) split(moving, 0, moving.size());
+        }
         meshes = std::move(out);
     }
 
@@ -1332,6 +1343,9 @@ struct Cooker {
         std::vector<Triangle> solid;
         std::vector<const Entity*> sources; // document entity of each cooked one
         std::vector<std::uint8_t> moves;    // it or an ancestor changes place
+        std::vector<P2eSector> sectors;
+        std::vector<std::uint32_t> sectorOf; // per entity: 1 + its sector, or 0
+        sectorsCooked.clear();
         std::vector<P2eMat4> world;
         std::map<Id, std::uint32_t> indexOf;
         P2eSceneHeader h{};
@@ -1350,6 +1364,27 @@ struct Cooker {
             entityIds.push_back(e->id);
 
             const Entity* parent = e->parent ? source.find(e->parent) : nullptr;
+            std::uint32_t inside = parent ? sectorOf[indexOf.at(e->parent)] : 0;
+            if (const auto& v = e->sector) {
+                require(kFeatureSectors, name + " has a Sector");
+                if (flat) fail(name + ": a sector needs a 3D transform.");
+                if (inside) fail(name + " is a sector inside the sector " + sectorsCooked[inside - 1].name + "; sectors cannot nest.");
+                if (sectors.size() >= P2E_MAX_SECTORS) fail(source.name + ": a scene has at most 16 sectors.");
+                for (int k = 0; k < 3; k++) range(v->half[k], 0.01f, P2E_MAX_SECTOR_EXTENT, name + " sector half size");
+                range(v->margin, 0, P2E_MAX_SECTOR_EXTENT, name + " sector margin");
+                P2eSector s{};
+                s.entity = index;
+                std::copy(v->half.begin(), v->half.end(), s.half);
+                s.margin = v->margin;
+                sectors.push_back(s);
+                sectorsCooked.push_back({e->id, name, 0, 0});
+                inside = static_cast<std::uint32_t>(sectors.size());
+            }
+            sectorOf.push_back(inside);
+            sector = inside;
+            if (inside && (e->camera || e->player || e->fpsPlayer))
+                fail(name + " is in the sector " + sectorsCooked[inside - 1].name +
+                     ": a camera or a player cannot be, as it would be unloaded with it.");
             if (flat && (e->mesh || e->camera)) fail(name + " mixes 2D components with a mesh or 3D camera.");
             if (e->transform2d || e->sprite || e->tilemap || e->animation || e->player || e->text || e->cameraFollow)
                 require(kFeature2D, name + " is 2D");
@@ -1514,7 +1549,11 @@ struct Cooker {
                 t.flags = v->world ? 0 : P2E_SCREEN_SPACE;
                 if (v->font) {
                     auto [it, inserted] = fonts.try_emplace(v->font, P2E_NONE);
-                    if (inserted) it->second = fontAsset(v->font, fontGlyphs.at(v->font));
+                    if (inserted) {
+                        sector = 0; // a font stays with the scene, atlas and all
+                        it->second = fontAsset(v->font, fontGlyphs.at(v->font));
+                        sector = sectorOf[index];
+                    }
                     t.texture = it->second;
                     t.flags |= P2E_TEXT_FONT;
                 } else t.texture = asset(kBuiltinFont, AssetType::Texture, name);
@@ -1581,6 +1620,15 @@ struct Cooker {
             }
         }
 
+        sector = 0;
+        if (!sectors.empty()) {
+            if (cameras.empty()) fail(source.name + ": sectors need a camera.");
+            if (!players.empty()) fail(source.name + ": sectors are for 3D scenes, and this one has a 2D player.");
+            if (source.residentSectors < 1 || source.residentSectors > int(P2E_MAX_SECTOR_SLOTS))
+                fail(source.name + ": the number of resident sectors must be 1 to " + std::to_string(P2E_MAX_SECTOR_SLOTS) + ".");
+            h.sector_slots = static_cast<std::uint32_t>(source.residentSectors);
+        }
+
         for (auto& t : triggers) { // a switch may point at an entity that comes later
             if (t.kind != P2E_TRIGGER_SWITCH) continue;
             const Entity& by = *sources[t.entity];
@@ -1639,6 +1687,7 @@ struct Cooker {
                                       m[8] * (m[1] * m[6] - m[2] * m[5]) <
                                   0;
             std::uint32_t mesh = P2E_NONE;
+            sector = sectorOf[i];
             if (const auto& v = e.mesh) {
                 P2eMeshInstance out{};
                 out.entity = index;
@@ -1788,8 +1837,9 @@ struct Cooker {
                 }
             }
         }
+        sector = 0;
         std::vector<P2eCluster> clusters;
-        arrange(meshes, clusters, world, travels);
+        arrange(meshes, clusters, world, travels, sectorOf);
         h.collision = solid.empty() ? P2E_NONE : add(P2E_ASSET_COLLISION, 0, source.name + " (collision)", collisionBlob(solid));
         std::vector<P2eEnvironment> environments;
         if (!meshes.empty()) environments.push_back(environment);
@@ -1873,6 +1923,7 @@ struct Cooker {
         section(P2E_SEC_SKIN, skins);
         section(P2E_SEC_SKIN_EVENT, skinEvents);
         section(P2E_SEC_SOCKET, sockets);
+        section(P2E_SEC_SECTOR, sectors);
         put(b, 0, h);
         return b;
     }
@@ -1899,6 +1950,7 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
     c.sceneOf[startPath] = 0;
     c.blobs[0] = c.scene(scene, c.result.entities);
     c.result.scenes.push_back({0, startPath, c.result.entities});
+    c.result.scenes.back().sectors = c.sectorsCooked;
     // Scenes reached from triggers, each cooked once.
     for (std::size_t i = 0; i < c.pending.size(); i++) {
         const auto [path, index] = c.pending[i];
@@ -1907,6 +1959,7 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
         Bytes blob = c.scene(loadScene(project, path), entities);
         c.blobs[index] = std::move(blob);
         c.result.scenes.push_back({static_cast<std::uint32_t>(index), path, std::move(entities)});
+        c.result.scenes.back().sectors = c.sectorsCooked;
     }
 
     if (present) c.add(P2E_ASSET_DATA, fnv1a64(std::string_view("data/game.p2data")), "Game data", gameData.blob());
@@ -1918,11 +1971,26 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
         const auto* h = reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data());
         return h->loop != 0 && h->data_size > P2E_STREAM_SOUND_BYTES;
     };
-    // The scene whose group an entry belongs to, or none: it is resident.
-    const auto owner = [&](std::size_t i) -> std::optional<std::uint32_t> {
+    // The scene whose group an entry belongs to, and 1 + the sector's when only
+    // one sector's entities use it; none: the entry is resident.
+    struct Owner {
+        std::uint32_t scene, sector;
+    };
+    const auto owner = [&](std::size_t i) -> std::optional<Owner> {
         const std::uint32_t type = c.types[i];
-        if (type == P2E_ASSET_SCENE || type == P2E_ASSET_SOUND || type == P2E_ASSET_DATA || c.users[i].size() != 1) return std::nullopt;
-        return *c.users[i].begin();
+        if (type == P2E_ASSET_SCENE || type == P2E_ASSET_SOUND || type == P2E_ASSET_DATA || c.users[i].empty()) return std::nullopt;
+        const std::uint32_t first = *c.users[i].begin();
+        Owner own{first / Cooker::kPlaces, first % Cooker::kPlaces};
+        for (const std::uint32_t place : c.users[i]) {
+            if (place / Cooker::kPlaces != own.scene) return std::nullopt;
+            if (place % Cooker::kPlaces != own.sector) own.sector = 0;
+        }
+        if (type != P2E_ASSET_MESH && type != P2E_ASSET_TEXTURE) own.sector = 0; // only those stream
+        return own;
+    };
+    const auto usedBy = [&](std::size_t i, std::uint32_t scene) {
+        const auto at = c.users[i].lower_bound(scene * Cooker::kPlaces);
+        return at != c.users[i].end() && *at < (scene + 1) * Cooker::kPlaces;
     };
 
     std::size_t soundBytes = 0;
@@ -1931,23 +1999,47 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
             soundBytes += reinterpret_cast<const P2eSoundHeader*>(c.blobs[i].data())->data_size;
     result.soundBytes = soundBytes;
     // The console keeps only the current scene's textures in GS memory.
-    for (const CookedScene& used : result.scenes) {
+    // What each sector's textures take, for its record.
+    std::map<std::pair<std::uint32_t, std::uint32_t>, std::pair<std::size_t, std::size_t>> sectorPages; // pages, CLUT blocks
+    for (CookedScene& used : result.scenes) {
         std::size_t bytes = 0, clutBlocks = 0;
         for (std::size_t i = 0; i < count; i++) {
-            if (c.types[i] != P2E_ASSET_TEXTURE || !c.users[i].count(used.entry)) continue;
+            if (c.types[i] != P2E_ASSET_TEXTURE || !usedBy(i, used.entry)) continue;
             const auto* t = reinterpret_cast<const P2eTextureHeader*>(c.blobs[i].data());
             const std::size_t own = P2E_TEXTURE_PAGES(t->psm, t->width, t->height) * P2E_PAGE_BYTES;
-            bytes += own;
-            clutBlocks += P2E_CLUT_BLOCKS(t->psm);
+            const auto where = owner(i);
+            if (where && where->sector) {
+                auto& [pages, blocks] = sectorPages[{used.entry, where->sector}];
+                pages += own / P2E_PAGE_BYTES;
+                blocks += P2E_CLUT_BLOCKS(t->psm);
+            } else {
+                bytes += own;
+                clutBlocks += P2E_CLUT_BLOCKS(t->psm);
+            }
             const Id id = result.assets[i].id;
             if (const auto it = c.entryOf.find(Cooker::derived("atlas", id, id)); it != c.entryOf.end() && it->second == i)
                 result.atlases[id] = own;
         }
         bytes += P2E_CLUT_BYTES(clutBlocks);
+        used.textureBytes = bytes;
+        for (std::size_t k = 0; k < used.sectors.size(); k++) {
+            const auto [pages, blocks] = sectorPages[{used.entry, static_cast<std::uint32_t>(k + 1)}];
+            used.sectors[k].textureBytes = pages * P2E_PAGE_BYTES + P2E_CLUT_BYTES(blocks);
+        }
+        if (!used.sectors.empty()) {
+            used.sectorSlots = static_cast<int>(reinterpret_cast<const P2eSceneHeader*>(c.blobs[used.entry].data())->sector_slots);
+            bytes += static_cast<std::size_t>(used.sectorSlots) * used.slotTextureBytes();
+        }
         result.textureBytes = std::max(result.textureBytes, bytes);
         if (bytes > P2E_GS_TEXTURE_BYTES)
-            result.blockers.push_back("The textures of " + used.path + " need " + std::to_string(bytes / 1024) + " KiB, more than the " +
-                                      std::to_string(P2E_GS_TEXTURE_BYTES / 1024) + " KiB of GS memory left beside the frame buffers.");
+            result.blockers.push_back(
+                "The textures of " + used.path + " need " + std::to_string(bytes / 1024) + " KiB" +
+                (used.sectors.empty() ? std::string()
+                                      : " (" + std::to_string(used.textureBytes / 1024) + " KiB of the scene and " +
+                                            std::to_string(used.sectorSlots) + " sector slots of " +
+                                            std::to_string(used.slotTextureBytes() / 1024) + " KiB)") +
+                ", more than the " + std::to_string(P2E_GS_TEXTURE_BYTES / 1024) +
+                " KiB of GS memory left beside the frame buffers.");
     }
     if (soundBytes > P2E_SPU_SAMPLE_BYTES)
         result.blockers.push_back("Sounds need " + std::to_string(soundBytes / 1024) + " KiB, more than the " +
@@ -1974,16 +2066,41 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
     if (later) pad();
     const std::size_t resident = pak.size();
 
-    for (const CookedScene& cooked : result.scenes) {
-        const std::size_t start = pak.size();
-        for (std::size_t i = 0; i < count; i++)
-            if (owner(i) == cooked.entry) place(i, c.blobs[i].data(), c.blobs[i].size());
-        if (pak.size() == start) continue;
-        pad();
-        auto* h = reinterpret_cast<P2eSceneHeader*>(pak.data() + entries[cooked.entry].offset);
-        h->group_offset = static_cast<std::uint32_t>(start);
-        h->group_size = static_cast<std::uint32_t>(pak.size() - start);
-        result.largestGroupBytes = std::max(result.largestGroupBytes, pak.size() - start);
+    for (CookedScene& cooked : result.scenes) {
+        // The scene's group, then each sector's.
+        for (std::uint32_t sector = 0; sector <= cooked.sectors.size(); sector++) {
+            const std::size_t start = pak.size();
+            for (std::size_t i = 0; i < count; i++) {
+                const auto where = owner(i);
+                if (where && where->scene == cooked.entry && where->sector == sector)
+                    place(i, c.blobs[i].data(), c.blobs[i].size());
+            }
+            if (pak.size() != start) pad();
+            const std::size_t size = pak.size() - start, at = entries[cooked.entry].offset;
+            P2eSceneHeader h;
+            std::memcpy(&h, pak.data() + at, sizeof h);
+            if (!sector) {
+                cooked.groupBytes = size;
+                if (!size) continue;
+                h.group_offset = static_cast<std::uint32_t>(start);
+                h.group_size = static_cast<std::uint32_t>(size);
+                put(pak, at, h);
+            } else {
+                cooked.sectors[sector - 1].bytes = size;
+                if (!size) continue;
+                const std::size_t record = at + h.section[P2E_SEC_SECTOR].offset + (sector - 1) * sizeof(P2eSector);
+                P2eSector s;
+                std::memcpy(&s, pak.data() + record, sizeof s);
+                const auto [pages, blocks] = sectorPages[{cooked.entry, sector}];
+                s.group_offset = static_cast<std::uint32_t>(start);
+                s.group_size = static_cast<std::uint32_t>(size);
+                s.texture_pages = static_cast<std::uint16_t>(pages);
+                s.clut_blocks = static_cast<std::uint16_t>(blocks);
+                put(pak, record, s);
+            }
+        }
+        const std::size_t need = cooked.groupBytes + static_cast<std::size_t>(cooked.sectorSlots) * cooked.slotBytes();
+        result.largestGroupBytes = std::max(result.largestGroupBytes, need);
     }
     for (std::size_t i = 0; i < count; i++) {
         if (!streamed(i)) continue;
@@ -2015,7 +2132,19 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
     put(pak, 0, ph); // Finalized bytes, including groups, streams and padding, with the hash still zero.
     put(pak, offsetof(P2ePakHeader, content_hash), fnv1a64(pak));
     result.residentBytes = resident;
-    if (resident + result.largestGroupBytes > P2E_MAX_PAK_BYTES)
+    bool sectorsOver = false;
+    for (const CookedScene& used : result.scenes) {
+        const std::size_t slots = static_cast<std::size_t>(used.sectorSlots) * used.slotBytes();
+        if (used.sectors.empty() || resident + used.groupBytes + slots <= P2E_MAX_PAK_BYTES) continue;
+        sectorsOver = true;
+        result.blockers.push_back(used.path + " needs " + std::to_string((resident + used.groupBytes + slots + 1023) / 1024) +
+                                  " KiB: " + std::to_string((resident + 1023) / 1024) + " KiB resident, " +
+                                  std::to_string((used.groupBytes + 1023) / 1024) + " KiB of the scene and " +
+                                  std::to_string(used.sectorSlots) + " sector slots of " +
+                                  std::to_string((used.slotBytes() + 1023) / 1024) + " KiB, more than the " +
+                                  std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime has for them.");
+    }
+    if (!sectorsOver && resident + result.largestGroupBytes > P2E_MAX_PAK_BYTES)
         result.blockers.push_back("The resident data and the largest scene need " +
                                   std::to_string((resident + result.largestGroupBytes + 1023) / 1024) + " KiB, more than the " +
                                   std::to_string(P2E_MAX_PAK_BYTES / 1024) + " KiB the PS2 runtime has for them.");

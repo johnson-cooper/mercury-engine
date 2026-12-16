@@ -162,6 +162,13 @@ struct Skin {
     bool rootMotion = false; // the root joint's horizontal movement goes to scripts
     std::vector<SkinEvent> events;
 };
+// A world sector (C20): the entity and everything below it, whose meshes and
+// textures are in memory only near the camera. The box is world aligned around
+// the entity; the margin keeps it loaded a little further out.
+struct Sector {
+    std::array<float, 3> half{8, 4, 8}; // metres
+    float margin = 4;
+};
 struct KeyframeAnimation {
     bool loop = true, autoplay = true;
     std::vector<Keyframe> keys;
@@ -191,6 +198,7 @@ struct Entity {
     std::optional<Script> script;
     std::optional<KeyframeAnimation> keyframes;
     std::optional<Skin> skin;
+    std::optional<Sector> sector;
     std::string joint; // of the parent's skin: the entity is attached to it
     std::string tag;    // scripts find and spawn entities by tag
     std::string prefab; // on the root of a prefab instance: its file
@@ -218,6 +226,8 @@ struct Scene {
     float fade = 0; // seconds to fade in from and out to black
     // Cook a navigation grid from the static collision (first-person scenes).
     bool navigation = false;
+    // How many sectors are in memory at once, 1..P2E_MAX_SECTOR_SLOTS.
+    int residentSectors = P2E_DEFAULT_SECTOR_SLOTS;
 
     Entity* find(Id id);
     const Entity* find(Id id) const;
@@ -268,6 +278,7 @@ enum Feature : unsigned {
     kFeatureSave = 1 << 4,
     kFeatureMmce = 1 << 5,
     kFeatureSkinning = 1 << 6, // the bit of P2E_MODULE_SKINNING
+    kFeatureSectors = 1 << 7,  // the bit of P2E_MODULE_SECTORS
 };
 struct FeatureInfo {
     Feature bit;
@@ -284,9 +295,10 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureSave, "save", "Saving", "Memory card saves", 0},
     {kFeatureMmce, "mmce", "MMCE boot", "Starting the game from an MMCE device", 0},
     {kFeatureSkinning, "skinning", "Skeletal animation", "Skinned glTF characters and their clips, skinned on the CPU", kFeature3D},
+    {kFeatureSectors, "sectors", "World sectors", "Parts of a 3D scene whose meshes and textures are loaded near the camera", kFeature3D},
 };
 inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
-                                         kFeatureSkinning;
+                                         kFeatureSkinning | kFeatureSectors;
 // The set with everything its members need added.
 unsigned resolveFeatures(unsigned features);
 // The set after turning one feature on or off, keeping it consistent.

@@ -472,17 +472,17 @@ static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
 #endif
 
 #if P2E_FEATURE_SECTORS
-static uint32_t align64(uint32_t v) { return (v + 63u) & ~63u; }
-
 /* The sector records of a scene whose entities have been checked. `of` gets
- * 1 + the sector each entity belongs to, or 0. */
+ * 1 + the sector each entity belongs to, or 0. Whether the slots fit the
+ * console's memory is for the platform to say: a PAK too large for it still
+ * opens on a computer, as with scene groups. */
 static P2eResult check_sectors(const P2ePak *pak, const P2eSceneHeader *s, uint8_t *of)
 {
     const P2eEntity *entities = (const P2eEntity *)p2e_section(s, P2E_SEC_ENTITY);
     const P2eSector *sectors = (const P2eSector *)p2e_section(s, P2E_SEC_SECTOR);
     const uint32_t n = p2e_count(s, P2E_SEC_SECTOR), count = p2e_count(s, P2E_SEC_ENTITY);
     const uint32_t resident = pak->header->resident_size, total = pak->header->total_size;
-    uint32_t i, k, largest = 0, pages = 0, blocks = 0;
+    uint32_t i, k;
     if (!n) return s->sector_slots ? P2E_ERR_FORMAT : P2E_OK;
     if (n > P2E_MAX_SECTORS) return P2E_ERR_LIMIT;
     if (!(pak->header->required_modules & P2E_MODULE_SECTORS) || !s->sector_slots ||
@@ -517,9 +517,6 @@ static P2eResult check_sectors(const P2ePak *pak, const P2eSceneHeader *s, uint8
                 e->size > r->group_size - (e->offset - r->group_offset))
                 return P2E_ERR_FORMAT;
         }
-        if (r->group_size > largest) largest = r->group_size;
-        if (r->texture_pages > pages) pages = r->texture_pages;
-        if (r->clut_blocks > blocks) blocks = r->clut_blocks;
     }
     for (i = 0; i < count; i++) { /* parents come first */
         const int32_t parent = entities[i].parent;
@@ -527,13 +524,6 @@ static P2eResult check_sectors(const P2ePak *pak, const P2eSceneHeader *s, uint8
         if (of[i]) return P2E_ERR_FORMAT; /* a sector inside a sector */
         of[i] = of[parent];
     }
-    /* Every slot is as large as the largest sector. */
-    if (largest > P2E_MAX_PAK_BYTES || pages * P2E_PAGE_BYTES + P2E_CLUT_BYTES(blocks) > P2E_GS_TEXTURE_BYTES)
-        return P2E_ERR_LIMIT;
-    if ((uint64_t)align64(resident) + align64(s->group_size) + (uint64_t)s->sector_slots * align64(largest) >
-            P2E_MAX_PAK_BYTES ||
-        s->sector_slots * (pages * P2E_PAGE_BYTES + P2E_CLUT_BYTES(blocks)) > P2E_GS_TEXTURE_BYTES)
-        return P2E_ERR_LIMIT;
     return P2E_OK;
 }
 #endif

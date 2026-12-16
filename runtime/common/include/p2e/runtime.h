@@ -352,9 +352,10 @@ uint32_t p2e_sector_in_slot(const P2eWorld *world, uint32_t slot, uint32_t *tick
 int p2e_sector_waiting(const P2eWorld *world, uint32_t slot);
 void p2e_sector_loaded(P2eWorld *world, uint32_t sector); /* its group must be in the PAK */
 void p2e_sector_failed(P2eWorld *world, uint32_t sector);
-/* Every sector as loaded, whatever the camera does: the editor's Scene view.
- * Needs the whole file in memory. */
-void p2e_sector_show_all(P2eWorld *world);
+/* On: every sector as loaded, whatever the camera does, as the editor's Scene
+ * view shows them. Off: back to what the camera wants, as at the scene's start.
+ * Needs the whole file in memory; sends no events. */
+void p2e_sector_show_all(P2eWorld *world, int on);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
 /* The rotation of a first-person actor looking along yaw (zero is -Z) and

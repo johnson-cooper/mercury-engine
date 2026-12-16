@@ -166,19 +166,24 @@ void p2e_sectors_start(P2eWorld *w)
         if (q->state[i] == P2E_SECTOR_LOADING && at_hand(w, i)) p2e_sector_loaded(w, i);
 }
 
-void p2e_sector_show_all(P2eWorld *w)
+void p2e_sector_show_all(P2eWorld *w, int on)
 {
     struct P2eSectors *q = w->sectors;
     uint32_t i;
-    if (!q) return;
-    q->show_all = 1;
+    if (!q || q->show_all == (on != 0)) return;
+    q->show_all = (uint8_t)(on != 0);
     for (i = 0; i < q->count; i++) {
-        if (q->state[i] == P2E_SECTOR_LOADED || !at_hand(w, i)) continue;
-        q->state[i] = P2E_SECTOR_LOADED;
-        p2e_sector_bounds(w, i);
+        if (on ? q->state[i] == P2E_SECTOR_LOADED || !at_hand(w, i) : q->state[i] == P2E_SECTOR_UNLOADED) continue;
+        q->state[i] = on ? P2E_SECTOR_LOADED : P2E_SECTOR_UNLOADED;
+        if (on) p2e_sector_bounds(w, i);
         touch(w, i);
     }
+    if (!on) {
+        memset(q->in_slot, 0, sizeof q->in_slot);
+        memset(q->near, 0, sizeof q->near);
+    }
     p2e_update_transforms(w);
+    if (!on) p2e_sectors_start(w);
 }
 
 uint32_t p2e_sector_count(const P2eWorld *w) { return w->sectors ? w->sectors->count : 0; }
