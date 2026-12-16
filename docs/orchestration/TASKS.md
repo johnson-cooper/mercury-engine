@@ -324,9 +324,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   and chase, cost measured in PCSX2. Contract C12 first.
 
 ### M-034 FPS arena slice
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: not assigned
+- Agent: isolated Codex worker. Brief `tasks/M-034-brief.md`.
 - Depends on: M-032, M-033
 - Acceptance: the specification's arena: two weapons, hitscan and projectile, bots, respawn and score, played
   on the PS2 build by injected input with frame cost recorded.

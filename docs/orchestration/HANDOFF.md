@@ -56,7 +56,8 @@ M-009 to M-014 batch.
 **P1 is closed** (R-055: full suite and benchmark gate passed). P2 is broken into M-032 to M-039.
 
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
-**Next:** M-034 (FPS arena), brief `tasks/M-034-brief.md`: start one Codex worker.
+**Running now:** M-034 (FPS arena), Codex worker in `mercury-arena`. On its report: review,
+merge, run the targeted emulator checks for what it changed, record them.
 
 **M-012 is done** (R-049).
 
