@@ -47,7 +47,7 @@ SAME(Keyframe, a, b, c, d)
 SAME(KeyframeAnimation, a, b, c)
 SAME(Environment, a, b, c, d, e, f)
 SAME(BudgetProfile, a, b, c, d, e, f, g, h, i, j, k)
-SAME(Asset, a, b, c, d, e)
+SAME(Asset, a, b, c, d, e, f)
 
 // `cells` may be shorter than the map, so it is compared cell by cell.
 static bool operator==(const Tilemap& left, const Tilemap& right)

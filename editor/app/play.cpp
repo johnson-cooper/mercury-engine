@@ -171,12 +171,31 @@ void PlayDevices::start(Voice& voice, const std::vector<std::int16_t>& data, int
     voice.data = data.empty() ? nullptr : &data;
     voice.at = 0;
     voice.loop = loop;
-    p2e_mixer_gain(&mixer_, static_cast<std::uint32_t>(&voice - voices_.data()), &voice.left, &voice.right);
+    const auto index = static_cast<std::uint32_t>(&voice - voices_.data());
+    p2e_mixer_gain(&mixer_, index, &voice.left, &voice.right);
+    SDL_SetAudioStreamFrequencyRatio(voice.stream, ratio(index));
     SDL_UnlockAudioStream(voice.stream);
+}
+
+float PlayDevices::ratio(std::uint32_t index) const
+{
+    return static_cast<float>(mixer_.voice[index].pitch) / static_cast<float>(P2E_GAIN_ONE);
+}
+
+void PlayDevices::apply(const P2eMix& mix)
+{
+    for (std::uint32_t v = 0; v < P2E_VOICES; v++) {
+        const std::uint32_t bit = 1u << v;
+        if (mix.stopped & bit) halt(voices_[v]);
+        if (mix.started & bit) continue; // start() sets its level and rate
+        if (mix.levels & bit) level(v);
+        if ((mix.pitch & bit) && voices_[v].stream) SDL_SetAudioStreamFrequencyRatio(voices_[v].stream, ratio(v));
+    }
 }
 
 void PlayDevices::scene(const P2eWorld& world)
 {
+    apply(p2e_mixer_scene(&mixer_, &world));
     const std::uint32_t music = world.scene->music;
     if (music == P2E_NONE || !open()) {
         halt(voices_[0]);
@@ -194,15 +213,13 @@ void PlayDevices::scene(const P2eWorld& world)
 void PlayDevices::update(P2eWorld& world)
 {
     const P2eMix mix = p2e_mixer_update(&mixer_, &world);
+    apply(mix);
     for (std::uint32_t v = 0; v < P2E_VOICES; v++) {
-        if ((mix.started & (1u << v)) && open()) {
-            int rate = 0;
-            std::uint64_t id = 0;
-            const auto& data = samples(*world.pak, mixer_.voice[v].sound, rate, id);
-            start(voices_[v], data, rate, false);
-        } else if (mix.levels & (1u << v)) {
-            level(v);
-        }
+        if (!(mix.started & (1u << v)) || !open()) continue;
+        int rate = 0;
+        std::uint64_t id = 0;
+        const auto& data = samples(*world.pak, mixer_.voice[v].sound, rate, id);
+        start(voices_[v], data, rate, mixer_.voice[v].loop != 0);
     }
 }
 

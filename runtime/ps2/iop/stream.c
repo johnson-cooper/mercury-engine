@@ -212,6 +212,9 @@ void stream_set(const StreamRequest *next)
         // Silence the old music now; the voice thread keys on once both
         // halves have been read.
         sceSdSetSwitch(CORE | SD_SWITCH_KOFF, 1u << MUSIC);
+        // The new music may start faded: its level is here before its key-on.
+        sceSdSetParam(SD_VOICE(CORE, MUSIC) | SD_VPARAM_VOLL, request.volume & 0xFFFF);
+        sceSdSetParam(SD_VOICE(CORE, MUSIC) | SD_VPARAM_VOLR, request.volume >> 16);
         ++counters.starts;
         // Samples in a half, times system clock ticks per sample.
         half_ticks = BLOCKS * 28 * (SPU_CLOCK / (request.pitch * 48000u / 4096u + 1));

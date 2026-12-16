@@ -18,10 +18,11 @@ public:
     // Keyboard and the first gamepad, as a DualShock 2 would report them.
     P2eInput input(bool keyboard, bool firstPerson);
 
-    // Starts or keeps the scene's music.
+    // When a world has been loaded: stops the last one's loops, and starts or
+    // keeps the scene's music.
     void scene(const P2eWorld& world);
-    // After a frame's steps: gives the world's sounds the voices the console
-    // would (p2e/mixer.h) and applies its volume changes.
+    // After a frame's steps: gives the world's sounds and loops the voices the
+    // console would (p2e/mixer.h) and applies its volume and pitch changes.
     void update(P2eWorld& world);
     // Silences everything and sets the volumes back to full.
     void stop();
@@ -42,6 +43,8 @@ private:
     bool open();
     const std::vector<std::int16_t>& samples(const P2ePak& pak, std::uint32_t entry, int& rate, std::uint64_t& id);
     void start(Voice& voice, const std::vector<std::int16_t>& data, int rate, bool loop);
+    void apply(const P2eMix& mix); // stops, levels and rates of what is playing
+    float ratio(std::uint32_t index) const;
     static void halt(Voice& voice);
     void level(std::uint32_t index);
     void silence();

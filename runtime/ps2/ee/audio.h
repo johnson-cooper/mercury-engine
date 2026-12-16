@@ -15,10 +15,12 @@
 const char *audio_init(const P2ePak *pak, const char *path);
 // Module startup failed before playback. No audio RPCs will be submitted.
 const char *audio_silent_reason(void);
-// After a world is loaded: start the scene's music, or keep it if unchanged.
+// After a world is loaded: stop the last one's loops, and start the scene's
+// music, or keep it if unchanged.
 void audio_scene(const P2eWorld *world);
 // After the update steps of a frame: apply the world's volume changes, give
-// world->sounds their voices (p2e/mixer.h) and reset what was taken.
+// world->sounds and world->loops their voices (p2e/mixer.h) and reset what was
+// taken.
 void audio_update(P2eWorld *world);
 // Send queued commands now, before the main loop stops to load.
 void audio_flush(void);

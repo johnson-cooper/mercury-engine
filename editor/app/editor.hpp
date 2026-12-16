@@ -197,6 +197,7 @@ struct Editor {
     // Takes the user to what a warning is about.
     void reveal(const std::string& scene, Id entity, Id asset);
     void setTextureFormat(Id asset, TextureFormat format);
+    void setSoundLoops(Id asset, bool loops);
     void saveTargets();
     void openReport(const std::filesystem::path& file);
     void openReportDialog();

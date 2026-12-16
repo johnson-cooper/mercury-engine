@@ -500,6 +500,16 @@ void drawInspector(Editor& e)
     Entity* entity = e.doc.scene.find(e.selected);
     bool changed = false;
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7);
+    // The import setting of the sound selected in Assets, above what is selected in the scene.
+    if (const Asset* a = e.doc.project.findAsset(e.selectedAsset); a && a->type == AssetType::Sound && !a->path.empty()) {
+        ImGui::SeparatorText("Sound asset");
+        ImGui::TextUnformatted(a->name.c_str());
+        bool loops = a->loops;
+        if (ImGui::Checkbox("Loops", &loops)) e.setSoundLoops(a->id, loops);
+        ImGui::SetItemTooltip("Scripts can start it as a loop (p2e_loop_sound). It then stays in sound memory,\n"
+                              "at most 256 KiB cooked, and Player and Trigger sound fields will not play it.\n"
+                              "Scene music repeats either way.");
+    }
     if (!entity) {
         ImGui::SeparatorText("Scene");
         ImGui::TextDisabled("%s", e.doc.scenePath.c_str());

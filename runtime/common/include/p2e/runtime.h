@@ -15,6 +15,7 @@ extern "C" {
 #define P2E_CANVAS_HEIGHT 448
 #define P2E_MAX_QUADS_PER_DRAW 64u
 #define P2E_MAX_SOUND_EVENTS 8u
+#define P2E_MAX_LOOPS 8u
 /* Full volume of a sound request or a volume bus. */
 #define P2E_GAIN_ONE 4096u
 #define P2E_BUS_EFFECTS 0u
@@ -120,6 +121,7 @@ typedef struct P2eGame {
     int32_t var[P2E_VARS];
     uint32_t request, slot; /* P2E_REQUEST_* from scripts; p2e_save_service clears it */
     uint32_t status;        /* P2E_SAVE_* result of the last request */
+    uint32_t loop_serial;   /* counts sound loops, so a handle never returns; not saved */
     float save_cooldown;    /* seconds before another save is accepted */
     uint8_t inventory[P2E_DATA_ITEMS];
     uint8_t stages[P2E_DATA_QUESTS];
@@ -160,6 +162,18 @@ typedef struct P2eSoundRequest {
     uint32_t priority; /* 0 to 255, higher matters more; 32 bits leave no padding */
 } P2eSoundRequest;
 
+/* A looping sound a script started (p2e/game.h). The platform gives it a voice
+ * while it can (p2e/mixer.h). */
+typedef struct P2eLoop {
+    uint32_t handle;      /* 0: this place is free */
+    uint32_t sound;       /* PAK entry of a resident looping sound */
+    float position[3];    /* of a positional loop */
+    float range;          /* 0: not positional, and left and right are its gains */
+    uint16_t left, right; /* in P2E_GAIN_ONE units */
+    uint16_t pitch;       /* of the sound's rate, in P2E_GAIN_ONE units */
+    uint16_t priority;    /* 0 to 255 */
+} P2eLoop;
+
 struct P2eActorSet;
 struct P2eView;
 struct P2eBehaviour;
@@ -191,6 +205,9 @@ typedef struct P2eWorld {
     uint32_t sound_steps;   /* fixed steps run since the platform last mixed */
     uint16_t bus_volume[2]; /* asked for, by P2E_BUS_* */
     uint8_t bus_set;        /* a bit for each entry of bus_volume to apply */
+    /* Loops live as long as the scene. The platform reads them every frame. */
+    P2eLoop loops[P2E_MAX_LOOPS];
+    uint32_t loop_serial; /* handles of a world without a game */
 
     /* Gameplay: see p2e/game.h. */
     P2eGame *game;         /* may be NULL */
@@ -208,6 +225,7 @@ typedef struct P2eWorld {
     P2eTimer timers[P2E_MAX_TIMERS];
     float fade;            /* 0 clear .. 1 black */
     uint32_t pending_scene; /* becomes next_scene when the fade-out ends */
+    uint32_t switch_steps;  /* steps the pending switch has been fading out */
     uint32_t menu_focus;    /* entity, or P2E_NONE */
     struct P2eActorSet *actors; /* the bound actor set, or NULL; see p2e/actors.h */
     uint32_t view_camera;   /* entity a script chose to look through, or P2E_NONE */

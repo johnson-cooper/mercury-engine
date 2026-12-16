@@ -1,0 +1,9 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "B",
+  "clearColor": [20, 20, 30, 255],
+  "music": "00000000000001a6",
+  "fade": 0.5,
+  "entities": []
+}

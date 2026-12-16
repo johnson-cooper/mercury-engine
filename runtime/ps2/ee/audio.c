@@ -36,7 +36,7 @@ static const char *path;
 enum { stream_queued = 0 };
 #endif
 static Playback pending, sending ALIGNED(64);
-static unsigned status_reply[32] ALIGNED(64);
+static unsigned status_reply[48] ALIGNED(64);
 P2E_STATIC_ASSERT(status_packet, sizeof(AudioStatus) % 16 == 0 && sizeof(AudioStatus) <= sizeof status_reply);
 static volatile int busy, have_status, sampling;
 static int status_due;
@@ -157,6 +157,40 @@ static void set_level(unsigned voice)
     pending.set_volume |= 1u << voice;
 }
 
+// A voice's pitch register: its sample's, times the mixer's rate.
+static unsigned pitch_of(unsigned voice)
+{
+    return (samples[mixer.voice[voice].sound].pitch * mixer.voice[voice].pitch + P2E_GAIN_ONE / 2) / P2E_GAIN_ONE;
+}
+
+// Adds an effect's or the mixer's choices to the next command. The music's
+// sample and key belong to audio_scene.
+static void apply(P2eMix mix)
+{
+    for (unsigned voice = 0; voice <= EFFECT_VOICES; ++voice) {
+        const unsigned bit = 1u << voice;
+        if (mix.stopped & bit) {
+            pending.key_on &= ~bit;
+            pending.key_off |= bit;
+        }
+        if (mix.started & bit) {
+            pending.voice[voice].address = samples[mixer.voice[voice].sound].address;
+            pending.voice[voice].pitch = pitch_of(voice);
+            pending.key_off &= ~bit;
+            pending.key_on |= bit;
+        } else if (mix.pitch & bit) {
+            pending.voice[voice].pitch = pitch_of(voice);
+            pending.set_pitch |= bit;
+        }
+        if (mix.levels & bit) set_level(voice);
+    }
+}
+
+static int commands_waiting(void)
+{
+    return pending.key_on | pending.key_off | pending.set_volume | pending.set_pitch;
+}
+
 static int send_status(void)
 {
     sampling = 1;
@@ -181,10 +215,10 @@ static void submit(void)
 #endif
     // status_due counts the frames a status request has waited.
     if (status_due > STATUS_PATIENCE && send_status()) return;
-    if (pending.key_on | pending.key_off | pending.set_volume) {
+    if (commands_waiting()) {
         sending = pending;
         if (call(AUDIO_PLAY, &sending, sizeof sending, NULL, 0, NULL))
-            pending.key_on = pending.key_off = pending.set_volume = 0;
+            pending.key_on = pending.key_off = pending.set_volume = pending.set_pitch = 0;
     } else if (status_due) {
         send_status();
     }
@@ -201,7 +235,7 @@ static int wait_idle(void)
 void audio_flush(void)
 {
     status_due = 0;
-    while (client.server && (stream_queued || (pending.key_on | pending.key_off | pending.set_volume))) {
+    while (client.server && (stream_queued || commands_waiting())) {
         if (!wait_idle()) return;
         submit();
     }
@@ -224,7 +258,11 @@ void audio_lock(int lock)
 void audio_scene(const P2eWorld *world)
 {
     if (!client.server) return;
-    if (music == world->scene->music) return;
+    apply(p2e_mixer_scene(&mixer, world)); // stops the old loops, starts the fade
+    if (music == world->scene->music) {
+        submit();
+        return;
+    }
     music = world->scene->music;
 #if P2E_FEATURE_MUSIC_STREAM
     int stream = music != P2E_NONE && streams[music].size;
@@ -235,6 +273,8 @@ void audio_scene(const P2eWorld *world)
             request.offset = streams[music].offset;
             request.size = streams[music].size;
             request.pitch = samples[music].pitch;
+            set_level(0);
+            request.volume = pending.volume[0].left | (unsigned)pending.volume[0].right << 16;
             strcpy(request.path, path); // length checked in audio_init
             streamed = 1;
         }
@@ -267,14 +307,7 @@ void audio_update(P2eWorld *world)
         world->sound_count = world->sound_steps = world->bus_set = 0;
         return;
     }
-    P2eMix mix = p2e_mixer_update(&mixer, world);
-    for (unsigned voice = 0; voice <= EFFECT_VOICES; ++voice) {
-        if (mix.started & (1u << voice)) {
-            pending.voice[voice] = samples[mixer.voice[voice].sound];
-            pending.key_on |= 1u << voice;
-        }
-        if (mix.levels & (1u << voice)) set_level(voice);
-    }
+    apply(p2e_mixer_update(&mixer, world));
     if (status_due) ++status_due;
     else if (++frames % STATUS_FRAMES == 0) status_due = 1;
     submit();

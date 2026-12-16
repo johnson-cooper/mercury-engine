@@ -953,6 +953,16 @@ struct Cooker {
         const Asset* a = project.findAsset(id);
         const char* kind = type == AssetType::Mesh ? "mesh " : type == AssetType::Sound ? "sound " : "texture ";
         if (!a || a->type != type) fail(user + " references a missing " + kind + idToString(id) + ".");
+        // An effect that loops is the looping copy, and it stays in sound memory.
+        if (type == AssetType::Sound && !loop && a->loops) {
+            const std::uint32_t entry = asset(id, type, user, true);
+            const std::size_t bytes = reinterpret_cast<const P2eSoundHeader*>(blobs[entry].data())->data_size;
+            if (bytes > P2E_STREAM_SOUND_BYTES)
+                fail(user + ": " + a->name + " has Loops on, so it stays in sound memory and may be at most " +
+                     std::to_string(P2E_STREAM_SOUND_BYTES / 1024) + " KiB cooked. It is " +
+                     std::to_string((bytes + 1023) / 1024) + " KiB.");
+            return entry;
+        }
         const Id key = loop ? ~id : id; // a sound used as music needs its own, looping copy
         if (const auto it = entryOf.find(key); it != entryOf.end()) {
             users[it->second].insert(current);
@@ -972,6 +982,15 @@ struct Cooker {
                                         id, a->name, std::move(blob));
         entryOf[key] = index;
         return index;
+    }
+
+    // The sound of a Player or Trigger field, which is played once.
+    std::uint32_t oneShot(Id id, const std::string& user, const char* field)
+    {
+        const std::uint32_t entry = asset(id, AssetType::Sound, user);
+        if (const Asset* a = id ? project.findAsset(id) : nullptr; a && a->loops)
+            result.warnings.push_back(user + ": " + a->name + " has Loops on, so it will not play as the " + field + ".");
+        return entry;
     }
 
     // The skin of a mesh asset, cooked once: its entry, or P2E_NONE with the
@@ -1259,8 +1278,8 @@ struct Cooker {
                 range(v->gravity, 0, 200, name + " gravity");
                 range(v->maxFall, 0, 100, name + " fall speed");
                 walkers.push_back({index, v->radius, v->height, v->eyeHeight, v->stepHeight, v->moveSpeed, v->turnSpeed, v->jumpSpeed,
-                                   v->gravity, v->maxFall, asset(v->jumpSound, AssetType::Sound, name),
-                                   asset(v->hurtSound, AssetType::Sound, name)});
+                                   v->gravity, v->maxFall, oneShot(v->jumpSound, name, "jump sound"),
+                                   oneShot(v->hurtSound, name, "hurt sound")});
             }
             if (e->animation && !e->sprite) fail(name + ": a sprite animation needs a sprite.");
             if (e->sprite) {
@@ -1355,8 +1374,8 @@ struct Cooker {
                 p.jump_speed = v->jumpSpeed;
                 p.gravity = v->gravity;
                 p.max_fall = v->maxFall;
-                p.jump_sound = asset(v->jumpSound, AssetType::Sound, name);
-                p.hurt_sound = asset(v->hurtSound, AssetType::Sound, name);
+                p.jump_sound = oneShot(v->jumpSound, name, "jump sound");
+                p.hurt_sound = oneShot(v->hurtSound, name, "hurt sound");
                 players.push_back(p);
             }
             if (const auto& v = e->trigger) {
@@ -1371,7 +1390,7 @@ struct Cooker {
                 t.half[1] = v->halfSize[1];
                 t.half[2] = v->halfDepth;
                 t.target = v->kind == TriggerKind::Goal && !v->scene.empty() ? sceneEntry(v->scene, name) : P2E_NONE;
-                t.sound = asset(v->sound, AssetType::Sound, name);
+                t.sound = oneShot(v->sound, name, "trigger sound");
                 triggers.push_back(t);
             }
             if (const auto& v = e->mover) {

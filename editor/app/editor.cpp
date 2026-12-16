@@ -949,6 +949,18 @@ void Editor::setTextureFormat(Id asset, TextureFormat format)
     }
 }
 
+void Editor::setSoundLoops(Id asset, bool loops)
+{
+    try {
+        doc.project.setSoundLoops(asset, loops);
+        cache.clear();
+        play.reset();
+        doc.bumpRevision();
+    } catch (const std::exception& error) {
+        log(error.what());
+    }
+}
+
 void Editor::saveTargets()
 {
     try {
