@@ -131,4 +131,23 @@ endif()
 target_link_libraries(p2e_compiler_tests PRIVATE p2e_document SDL3::SDL3-static)
 add_test(NAME compiler COMMAND p2e_compiler_tests)
 
+# Standalone network slice, using the editor's existing desktop renderer.
+add_executable(netplay_desktop ${PROJECT_SOURCE_DIR}/tools/netplay/desktop.cpp viewport/renderer.cpp)
+target_include_directories(netplay_desktop PRIVATE viewport)
+target_link_libraries(netplay_desktop PRIVATE p2e_netgame p2e_udp_host SDL3::SDL3-static OpenGL::GL)
+if(WIN32)
+  target_link_libraries(netplay_desktop PRIVATE winmm)
+endif()
+
+find_program(NETPLAY_NODE node)
+find_program(NETPLAY_XVFB_RUN xvfb-run)
+find_program(NETPLAY_XAUTH xauth)
+if(CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NETPLAY_NODE AND NETPLAY_XVFB_RUN AND NETPLAY_XAUTH)
+  add_test(NAME netplay_desktop COMMAND "${NETPLAY_XVFB_RUN}" -a "${NETPLAY_NODE}"
+    "${PROJECT_SOURCE_DIR}/tools/netplay/desktop-demo.mjs" --check
+    "$<TARGET_FILE:netplay_server>" "$<TARGET_FILE:netplay_desktop>" "$<TARGET_FILE:p2e_netgame_tests>"
+    "${CMAKE_BINARY_DIR}/netplay-desktop")
+  set_tests_properties(netplay_desktop PROPERTIES TIMEOUT 45 ENVIRONMENT "SDL_VIDEO_DRIVER=x11")
+endif()
+
 include(package.cmake)

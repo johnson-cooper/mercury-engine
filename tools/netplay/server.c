@@ -113,7 +113,7 @@ int main(int argc, char **argv)
     int started = 0;
 
     host_begin();
-    if (!parse_options(&o, argc, argv, 0)) {
+    if (!parse_options(&o, argc, argv, NETPLAY_SERVER)) {
         fprintf(stderr, "usage: netplay_server --pak <GAME.PAK> --actor <hex id> [--address a.b.c.d]\n"
                         "       [--port n] [--port-file path] [--wait 0..2] [--ticks n] [--loss percent]\n"
                         "       [--seed n] [--result path]\n");
