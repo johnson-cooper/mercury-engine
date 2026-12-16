@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-024 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-027 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -190,7 +190,16 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Priority: 2
 - Agent: not assigned
 - Depends on: M-006, M-009, M-018, M-020, M-024
-- Acceptance: a dedicated server and two desktop clients play on one machine with simulated loss.
+- Acceptance: a dedicated server and two desktop client processes play on one machine over UDP
+  with simulated loss and finish in agreement. Full criteria: `tasks/M-012-brief.md`.
+
+### M-026 Interactive desktop client
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-012
+- Acceptance: two people can play the M-012 slice in windows with pads or keyboard against the
+  dedicated server.
 
 ### M-018 Desktop UDP transport
 - Status: done
