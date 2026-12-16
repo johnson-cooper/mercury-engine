@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-028 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-029 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -211,6 +211,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   Likely place to look, not measured: `ground()` in `fps.c` runs two clearance sweeps on most
   grounded substeps.
 - Evidence: R-048. 285 to 252 us; the clearance sweeps remain, which is most of the gap to 173.
+
+### M-028 Independent review of M-012
+- Status: in-progress
+- Priority: 2
+- Agent: separate Codex reviewer. Brief: `tasks/M-028-brief.md`.
+- Depends on: M-009, M-024
+- Acceptance: review the exact candidate for wire-level robustness, C3/D-019 behaviour and test
+  strength. Report reviewed SHA, findings and actual checks.
 
 ### M-018 Desktop UDP transport
 - Status: done
