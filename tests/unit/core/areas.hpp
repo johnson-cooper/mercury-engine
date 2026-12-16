@@ -28,3 +28,4 @@ void atlasTests(const std::filesystem::path& dir);
 void sectorTests(const std::filesystem::path& dir);
 void particleTests(const std::filesystem::path& dir);
 void skyTests(const std::filesystem::path& dir);
+void decalTests(const std::filesystem::path& dir);

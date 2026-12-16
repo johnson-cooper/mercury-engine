@@ -89,7 +89,7 @@ void goldenTests(const fs::path& dir)
     CHECK(project.formatVersion == 2 && project.name == "Golden Fixture" && project.gameId == "golden-fixture-v2");
     CHECK(project.startupScene == "scenes/yard.p2scene" && project.sceneFiles().size() == 2);
     CHECK(project.budget.name == "custom" && project.budget.targetFps == 30 && project.budget.eeReserveKiB == 3072);
-    CHECK(project.assets.size() == 4 + 8);
+    CHECK(project.assets.size() == 5 + 8);
     CHECK(project.findAssetByName("tiles.tga") && project.findAssetByName("tiles.tga")->format == p2e::TextureFormat::Indexed4);
     CHECK(project.findAssetByName("hero.png") && project.findAssetByName("hero.png")->format == p2e::TextureFormat::Auto);
 

@@ -131,6 +131,15 @@ void p2e_activate(P2eWorld *w, uint32_t entity);
 /* Activates the first disabled entity with `tag`: a pool. P2E_NONE if all are in use. */
 uint32_t p2e_spawn(P2eWorld *w, uint32_t tag);
 void p2e_despawn(P2eWorld *w, uint32_t entity);
+/* Puts an entity on a surface: at `point` (world), its front (+Z, the face of
+ * the built-in Quad) along `normal`, lifted off along it by `lift` metres. Its
+ * top keeps to +Y; on a floor or a ceiling it points to -Z. The scale stays. A
+ * parent is allowed for, as of the last transform update; a parent with unequal
+ * or negative scale skews the result. Sets local position and rotation, which
+ * take effect with the next transform update. Returns 0, changing nothing, for
+ * an entity out of range, a normal of no length, a negative lift or a value
+ * that is not finite. */
+int p2e_place_on_surface(P2eWorld *w, uint32_t entity, const float point[3], const float normal[3], float lift);
 
 /* --- Collision, between entities that have triggers ------------------------ */
 int p2e_overlap(const P2eWorld *w, uint32_t a, uint32_t b);

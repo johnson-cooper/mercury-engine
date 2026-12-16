@@ -468,6 +468,15 @@ std::vector<Vertex> cubeVertices()
     return out;
 }
 
+std::vector<Vertex> quadVertices()
+{
+    // The front face of the cube, at z = 0.
+    std::vector<Vertex> out = cubeVertices();
+    out.resize(6);
+    for (auto& v : out) v.position[2] = 0;
+    return out;
+}
+
 std::vector<Vertex> skySphereVertices()
 {
     constexpr int kAround = 24, kDown = 12;

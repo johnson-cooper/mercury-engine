@@ -776,6 +776,7 @@ void Project::scanAssets()
         {kBuiltinChecker, AssetType::Texture, "Checker (built-in)", {}},
         {kBuiltinBadge, AssetType::Texture, "Badge (built-in)", {}},
         {kBuiltinFont, AssetType::Texture, "Font (built-in)", {}},
+        {kBuiltinQuad, AssetType::Mesh, "Quad (built-in)", {}},
     };
     const fs::path dir = root / "assets";
     if (!fs::exists(dir)) return;

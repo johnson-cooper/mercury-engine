@@ -275,6 +275,105 @@ uint32_t p2e_spawn(P2eWorld *w, uint32_t tag)
     return P2E_NONE;
 }
 
+/* The unit quaternion of the rotation that takes x, y and z to the three unit
+ * columns, which are at right angles and right handed. */
+static void quat_from_axes(float q[4], const float x[3], const float y[3], const float z[3])
+{
+    const float trace = x[0] + y[1] + z[2];
+    float s;
+    if (trace > 0.0f) {
+        s = sqrtf(trace + 1.0f) * 2.0f;
+        q[0] = (y[2] - z[1]) / s;
+        q[1] = (z[0] - x[2]) / s;
+        q[2] = (x[1] - y[0]) / s;
+        q[3] = s * 0.25f;
+    } else if (x[0] > y[1] && x[0] > z[2]) {
+        s = sqrtf(1.0f + x[0] - y[1] - z[2]) * 2.0f;
+        q[0] = s * 0.25f;
+        q[1] = (y[0] + x[1]) / s;
+        q[2] = (z[0] + x[2]) / s;
+        q[3] = (y[2] - z[1]) / s;
+    } else if (y[1] > z[2]) {
+        s = sqrtf(1.0f + y[1] - x[0] - z[2]) * 2.0f;
+        q[0] = (y[0] + x[1]) / s;
+        q[1] = s * 0.25f;
+        q[2] = (z[1] + y[2]) / s;
+        q[3] = (z[0] - x[2]) / s;
+    } else {
+        s = sqrtf(1.0f + z[2] - x[0] - y[1]) * 2.0f;
+        q[0] = (z[0] + x[2]) / s;
+        q[1] = (z[1] + y[2]) / s;
+        q[2] = s * 0.25f;
+        q[3] = (x[1] - y[0]) / s;
+    }
+}
+
+static int unit(float v[3])
+{
+    const float length = sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+    int i;
+    if (!(length > 1e-6f) || !isfinite(length)) return 0;
+    for (i = 0; i < 3; i++) v[i] /= length;
+    return 1;
+}
+
+static void cross(float out[3], const float a[3], const float b[3])
+{
+    out[0] = a[1] * b[2] - a[2] * b[1];
+    out[1] = a[2] * b[0] - a[0] * b[2];
+    out[2] = a[0] * b[1] - a[1] * b[0];
+}
+
+int p2e_place_on_surface(P2eWorld *w, uint32_t entity, const float point[3], const float normal[3], float lift)
+{
+    float x[3], y[3], z[3], at[3], up[3] = {0.0f, 1.0f, 0.0f};
+    P2eEntity *e;
+    int i;
+    if (entity >= p2e_entity_count(w) || !(lift >= 0.0f) || !isfinite(lift)) return 0;
+    for (i = 0; i < 3; i++) z[i] = normal[i];
+    if (!unit(z)) return 0;
+    for (i = 0; i < 3; i++) {
+        at[i] = point[i] + z[i] * lift;
+        if (!isfinite(at[i])) return 0;
+    }
+    if (fabsf(z[1]) > 0.999f) { /* a floor or a ceiling: the top points to -z */
+        up[1] = 0.0f;
+        up[2] = -1.0f;
+    }
+    cross(x, up, z);
+    unit(x);
+    cross(y, z, x);
+    e = &w->entities[entity];
+    if (e->parent >= 0) { /* into the parent's space */
+        const float *m = w->matrices[e->parent].m;
+        float axis[3][3], world[3];
+        P2eMat4 inverse;
+        float *rotated[3];
+        int column, row;
+        if (!p2e_mat4_inverse_affine(&inverse, &w->matrices[e->parent])) return 0;
+        for (column = 0; column < 3; column++) {
+            for (row = 0; row < 3; row++) axis[column][row] = m[4 * column + row];
+            if (!unit(axis[column])) return 0;
+        }
+        memcpy(world, at, sizeof world);
+        for (row = 0; row < 3; row++)
+            at[row] = inverse.m[row] * world[0] + inverse.m[4 + row] * world[1] + inverse.m[8 + row] * world[2] +
+                      inverse.m[12 + row];
+        rotated[0] = x;
+        rotated[1] = y;
+        rotated[2] = z;
+        for (i = 0; i < 3; i++) {
+            memcpy(world, rotated[i], sizeof world);
+            for (column = 0; column < 3; column++)
+                rotated[i][column] =
+                    axis[column][0] * world[0] + axis[column][1] * world[1] + axis[column][2] * world[2];
+        }
+    }
+    memcpy(e->position, at, sizeof at);
+    quat_from_axes(e->rotation, x, y, z);
+    return 1;
+}
+
 static const P2eBehaviour *behaviour_of(const P2eWorld *w, const P2eScript *s)
 {
     return s->behaviour < w->behaviour_count ? &w->behaviours[s->behaviour] : NULL;

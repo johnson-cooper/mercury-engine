@@ -525,6 +525,10 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
         } else if (c && selected && entity->mesh) { // the triangles are the mesh: outline its bounds
             const float zero[3] = {0, 0, 0}, half[3] = {0.5f, 0.5f, 0.5f};
             if (entity->mesh->mesh == kBuiltinCube) box(m, zero, half, IM_COL32(90, 220, 255, 220), width);
+            if (entity->mesh->mesh == kBuiltinQuad) {
+                const float flat[3] = {half[0], half[1], 0};
+                box(m, zero, flat, IM_COL32(90, 220, 255, 220), width);
+            }
         }
         if (const auto& s = entity->sector) {
             const ImU32 color = IM_COL32(190, 150, 255, selected ? 255 : 170);

@@ -329,7 +329,7 @@ void projectFiles(const fs::path& dir)
         CHECK(name == project.name);
         CHECK(gameId == project.gameId);
         CHECK(startupScene == project.startupScene);
-        CHECK(assets.size() == 4); // built-ins only
+        CHECK(assets.size() == 5); // built-ins only
     }
 
     json j = json::parse(p2e::readFile(file));
@@ -375,7 +375,7 @@ void projectFiles(const fs::path& dir)
     project.setTextureFormat(texture, p2e::TextureFormat::Indexed8);
     CHECK(p2e::readFile(meta).find("futureSetting") != std::string::npos);
     const p2e::Project again = p2e::loadProject((p2e::saveProject(project), file));
-    CHECK(again.assets == project.assets && again.findAsset(sound) && again.assets.size() == 6);
+    CHECK(again.assets == project.assets && again.findAsset(sound) && again.assets.size() == 7);
 }
 
 // Which modules a project uses, and the cooker holding content to it.

@@ -19,6 +19,7 @@ constexpr Id kBuiltinCube = 1;
 constexpr Id kBuiltinChecker = 2;
 constexpr Id kBuiltinBadge = 3;
 constexpr Id kBuiltinFont = 4;
+constexpr Id kBuiltinQuad = 5; // 1 by 1 in the XY plane, facing +Z: decals
 // Not an asset of the project: the cooker's own mesh for a scene's sky.
 constexpr Id kBuiltinSkySphere = 6;
 

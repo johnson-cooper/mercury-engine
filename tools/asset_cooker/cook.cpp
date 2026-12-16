@@ -979,7 +979,10 @@ struct Cooker {
         const std::string file = a->path.empty() ? std::string() : (project.root / a->path).string();
         Bytes blob;
         if (cache && cache->blobs.count(key)) blob = cache->blobs.at(key);
-        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : loadMesh(file, a->name, result.warnings), false);
+        else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube   ? cubeVertices()
+                                                        : id == kBuiltinQuad ? quadVertices()
+                                                                             : loadMesh(file, a->name, result.warnings),
+                                                        false);
         else if (type == AssetType::Sound) blob = soundBlob(file, loop, a->loops);
         else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
         else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
@@ -1003,8 +1006,9 @@ struct Cooker {
         auto& slot = models->models[a.id];
         if (!slot) {
             auto out = std::make_shared<ModelSurfaces>();
-            out->vertices = a.id == kBuiltinCube ? cubeVertices()
-                                                 : loadMesh(project.root / a.path, a.name, out->warnings, &out->surfaces);
+            out->vertices = a.id == kBuiltinCube   ? cubeVertices()
+                            : a.id == kBuiltinQuad ? quadVertices()
+                                                   : loadMesh(project.root / a.path, a.name, out->warnings, &out->surfaces);
             slot = std::move(out);
         }
         return *slot;
