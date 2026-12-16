@@ -546,3 +546,56 @@ First-person scenes only in this contract. 2D tilemap pathfinding is a later add
   none, limit), read its waypoints, cancel it, and a helper that moves an entity along a path at a
   speed, following the cell floor heights. Despawning the owner cancels its request.
 - Same results on desktop and PS2 for the same inputs: integer costs, fixed tie order.
+
+## Game data: items, quests, dialogue (C13, planned, M-035)
+
+**Source.** At most one `data/game.p2data` per project (JSON, stable key order, so it diffs).
+It holds items, quests and dialogues. Each has a stable nonzero u64 `id`, unique in the file and
+never reused, and a `name` (identifier, at most 31 bytes, unique within its kind) that scripts
+pass as `p2e_hash(name)`. A project without the file cooks as before.
+
+| Record | Fields |
+|---|---|
+| Item | title, description, max count 1..255, slot: none, weapon, armor, accessory |
+| Quest | title, 1..8 stages, each a journal text |
+| Dialogue | 1..64 nodes |
+| Node | speaker, text, up to 2 effects on entry, up to 4 choices, next node or end (used without choices) |
+| Choice | text, up to 2 conditions (all must hold), up to 2 effects, next node or end |
+
+Conditions: item count at least n; quest stage equal to or at least n; variable equal to or at
+least n. Effects: give n of an item, take n of an item, set a quest stage, set or add to a
+variable. Limits: 128 items, 32 quests, 64 dialogues, 512 nodes in all, strings UTF-8 of at most
+127 bytes, 32 KiB of string data. The cooker reports an exceeded limit, a duplicate or a
+dangling reference as a blocker.
+
+**Cooked.** PAK and blob version 9. A new asset type `P2E_ASSET_DATA`, at most one entry, loaded
+with every scene group. The loader checks every count, index, string offset and terminator and
+rejects duplicate ids and name hashes.
+
+**State.** In `P2eGame`, so it outlives scenes: a u8 count per item, the equipped item of each of
+the three slots and a u8 stage per quest (0 not started, 1..stages, 255 done). The open
+conversation (dialogue and node) lives in the world and is not saved. No allocation.
+
+**Save.** Schema 2 has not been released, so it grows rather than becoming 3. New record type 2:
+per held item its u64 id, u8 count, u8 equipped flag. New record type 3: per started quest its
+u64 id and u8 stage. An id the loaded game lacks is dropped. The cap on a whole save rises from
+512 to 2048 bytes. Version-1 and earlier schema-2 saves load with an empty inventory and no
+quests.
+
+**Script API** (`p2e/game.h`): item lookup, count, give (returns how many fitted), take (returns
+how many were removed), equip, equipped; quest stage get and set; start a dialogue for an entity,
+ask whether one is open, how many choices are available now, take an available choice, advance a
+node without choices, close it. Closing sends `p2e.dialogue_end` to the entity that started it.
+A call with an unknown name does nothing and says so in its result.
+
+**Display.** Ordinary Text components gain string tokens, expanded by the shared text code:
+`{ds}` speaker, `{dt}` line, `{d1}`..`{d4}` the available choices in order, `{j1}`..`{j4}` the
+journal text of the nth active quest, `{n1}`..`{n8}` the title and count of the nth held item.
+A token with nothing to show expands to nothing. A cooked font used by a Text with such a token
+gets the glyphs of the game data's strings. Choices are picked with the menu focus of C10 on the
+choice Text entities; there is no built-in dialogue box.
+
+**Editor.** A game data window to add, edit, reorder and remove items, quests, dialogues, nodes
+and choices, with the cooker's complaints shown beside the record, and undo like other edits.
+
+Same results on desktop and PS2 for the same inputs.
