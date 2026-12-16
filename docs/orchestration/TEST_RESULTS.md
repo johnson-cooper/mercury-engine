@@ -490,3 +490,16 @@ view. Windows, MSVC Release, PS2Build GCC, private PCSX2 instance.
   duplicate another check or enforce a layout rule without a memory hazard.
 - The new TrueType checks, mirrored in a script, refuse none of 331 installed Windows fonts.
 - Not run: website build (Python `markdown` not installed), console, macOS, Linux.
+
+### R-052 M-030 command lead, 2026-12-15
+
+Candidate `cae7fcb` (report `6f5ac54`), coordinator review, merged `e846a9e`.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 28/28. Net, session, UDP, netgame and
+  netplay 5/5 under MSVC AddressSanitizer.
+- `p2e_netgame_tests`, in-process transport, no loss: each slot applied 200 of 200 ticks of its
+  own commands at 0 to 24 ticks each way (0 to 800 ms RTT) and after steps up and down. At 60
+  ticks RTT nothing applies and `rtt_limited` counts why.
+- Worker's own runs, not repeated here: GCC ASan/UBSan 5/5 and strict C99 in WSL.
+- 296 more bytes per client. Wire format and server unchanged.
+- Not run: two machines, a real slow link. PS2 and emulator not affected (host-only code).

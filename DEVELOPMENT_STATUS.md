@@ -11,7 +11,7 @@ real pad.** Emulator results are not hardware results.
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
 | Shared runtime, cooked format 7 (feature requirements, stable entity IDs, content fingerprint, font atlases) | Passed desktop integration and the combined private PCSX2 suite (R-051) |
 | TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
-| Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049). Standalone PS2 Ethernet probe passed in private PCSX2. No client and no PS2 networking in the runtime. Retail Ethernet pending |
+| Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. No client and no PS2 networking in the runtime. Retail Ethernet pending |
 | PS2 scene loading, per-scene textures, streamed music | Tested in PCSX2 (`host:`, USB, memory card) |
 | PS2 mesh submission (prebuilt VIF1 lists) and LODs | Tested in PCSX2; VU1 time not measurable |
 | Native C scripts, events, timers, pools, keyframes, fades | Tested on desktop; the sample is played on the PS2 build in PCSX2 |

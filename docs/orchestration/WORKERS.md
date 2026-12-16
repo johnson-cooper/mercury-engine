@@ -4,9 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
-**Running now:** Codex gpt-6.2-sol (medium) on M-030, task `task_95e46254acdf`, dispatch
-`ctx_0e7398866f9f`, branch `johnson-cooper/mercury-net-lead`. M-014 (`e2c0115`), M-012 with its
-fixes and M-027 (`a349c89`) are merged.
+**Running now:** a Codex worker on M-029. M-030 (`cae7fcb`) and M-014 are merged.
 
 M-012: Claude sonnet-5-5 (high), task `task_56451f9d5207`, dispatch `ctx_5c7aa8acb367`, branch
 `johnson-cooper/mercury-headless-server`. M-009 fixtures: dispatch `ctx_f289098b93ef`.
@@ -45,7 +43,7 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | `E:/orca/workspaces/ps2game-engine/mercury-fps-cost` | `johnson-cooper/mercury-fps-cost` | M-027 | Merged `a349c89`, R-048 |
 | `E:/orca/workspaces/ps2game-engine/mercury-glyph-atlas` | `johnson-cooper/mercury-glyph-atlas` | M-014 | Codex gpt-6.2-sol, task `task_7e4770390339`, dispatch `ctx_6433ba34adb9`, follow-up `ctx_9a1f261df3ec`; `835c3e8` returned (R-050), `e2c0115` merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-glyph-review` | `johnson-cooper/mercury-glyph-review` | M-031 | Claude reviewer, task `task_fa4d7343ecef`, dispatch `ctx_b80be489cbe0`; report `19a6a71` |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-lead` | `johnson-cooper/mercury-net-lead` | M-030 | Codex gpt-6.2-sol, task `task_95e46254acdf`, dispatch `ctx_0e7398866f9f`; running |
+| `E:/orca/workspaces/ps2game-engine/mercury-net-lead` | `johnson-cooper/mercury-net-lead` | M-030 | Codex gpt-6.2-sol, task `task_95e46254acdf`, dispatch `ctx_0e7398866f9f`; merged `e846a9e`. Its build is at `E:/orca/mercury-M030-release` (196 MB, outside the worktree) |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |

@@ -223,12 +223,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-049. Two medium and two low findings, fixed in `54b99e7`.
 
 ### M-030 Command lead that follows the round trip
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Codex worker. Brief: `tasks/M-030-brief.md`.
 - Depends on: M-012
 - Acceptance: commands still apply at a simulated round trip well above 133 ms, with the server's
   32-tick window and the wire format unchanged. See finding on lead in `tasks/M-028-progress.md`.
+- Evidence: R-052.
 
 ### M-031 Independent review of M-014
 - Status: done
@@ -304,12 +305,12 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-051. Fixes `e2c0115`, merged `0a3c7e3`.
 
 ### M-029 UI: focus-navigated menus
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Codex worker
 - Depends on: M-014
 - Acceptance: menus navigated by pad focus, same on desktop and PCSX2. Contract C10, brief
-  `tasks/M-029-brief.md`. Starts when M-030 reports, so builds do not run side by side (B-002).
+  `tasks/M-029-brief.md`.
 
 ### H-001 Console run of the hardware package
 - Status: blocked
