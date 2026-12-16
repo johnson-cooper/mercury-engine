@@ -497,3 +497,28 @@ Menus stay ordinary scenes and scripts. No PAK change. The runtime only adds foc
   appearance. `p2e_focused(w)` returns the focus or `P2E_NONE`.
 - One focus per world. A scene change or restart clears it. It is not saved. Analog sticks and
   key repeat are not part of this contract.
+
+## Combat core (C11, planned, M-032)
+
+Script-level combat for both slices. No PAK change. Desktop and PS2 share the code.
+
+- **Health.** Two `uint16` per entity in the world arena (counted by `p2e_world_memory`):
+  current and maximum. Maximum 0, the initial value, means the entity is not a target.
+  `p2e_set_health(w, e, max)` sets both. `p2e_health`, `p2e_health_max` read them.
+  `p2e_heal(w, e, amount)` adds up to the maximum and does nothing to the dead.
+- **Damage.** `p2e_damage(w, e, amount)` subtracts, stopping at 0, and returns what is left. It
+  does nothing to a disabled, dead or non-target entity. It sends `p2e.damaged` (value: the
+  health actually removed) to the entity, then `p2e.died` once on reaching 0. The queue is
+  bounded, so scripts that must not miss a death also check `p2e_health`. Nothing is despawned.
+- `p2e_activate` and `p2e_spawn` refill to the maximum. Scene change and restart clear health.
+  It is not saved.
+- **Hitscan.** `p2e_hitscan(w, origin, direction, reach, ignore, &shot)` returns a
+  `P2eQueryResult` with the limits of C4. It takes the nearest of the static triangles, the
+  moving boxes and the trigger boxes of living, enabled targets, skipping entity `ignore`
+  (both its boxes). A hit on the moving box of a living target is a hit on that target. On a
+  tie a target wins over geometry, then the lower entity index. `shot` holds fraction, point,
+  normal and the target entity, or `P2E_NONE` for geometry.
+- **Aim.** `p2e_aim(w, origin, direction)` gives the first-person eye and unit look direction,
+  and returns 0 in a scene without a first-person player.
+- Ammunition and pickups need no engine state: game variables and `P2E_TRIGGER_SCRIPT`
+  triggers. Weapons, fire rates and projectiles belong to scripts (M-034).

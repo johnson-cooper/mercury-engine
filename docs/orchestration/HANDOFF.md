@@ -55,7 +55,7 @@ M-009 to M-014 batch.
 
 **P1 is closed** (R-055: full suite and benchmark gate passed). P2 is broken into M-032 to M-039.
 
-**Next:** write contract C11, brief M-032 (combat core) and delegate it; then C12 and M-033
+**Running now:** M-032 (combat core, contract C11), a Claude worker. **Next:** C12 and M-033
 (navigation). Codex was out of usage until 06:46Z on 2026-12-16 (B-006).
 
 **M-012 is done** (R-049).
