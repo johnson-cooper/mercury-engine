@@ -569,3 +569,16 @@ Claude worker commits `4659c6b..2484d78`; coordinator review; merged `d61292c`.
   770 us; worst work 3,034 us before the closing restart; 0 late (R-051: 252, 783, 3,034).
 - Worker's own runs, not repeated: MSVC ASan 25/25, `inspect_pak8.py`.
 - Not run: console, editor checkbox clicked by hand, cooking time on a large uneven level.
+
+### R-058 M-034 FPS arena slice, targeted run, 2026-12-16
+
+Codex worker commits `bf54761..41fbfff`; coordinator review; merged `fda00e7`.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 29/29 (new `core.arena`), MSVC ASan 26/26.
+- PCSX2 `arena.mjs`: a 616-step match from scripted pad input prints the host's result line
+  (score 5:0:1:1, kills with both weapons, one death and respawn). 615 presents, 0 late, 0 dropped
+  ticks; work 1.43 ms average, 3.45 ms worst; with all bots alive and up to 3 projectiles flying
+  1.51 / 3.18 ms. Emulator figures, not hardware.
+- Looked at the worker's PCSX2 and editor screenshots, and a new editor screenshot.
+- Not run: full suite (last pass R-057; no format, loader or renderer change), a match played by
+  a person with a pad or keyboard, console.
