@@ -55,7 +55,17 @@ assert.equal(build.status, 0, output);
 assert.doesNotMatch(output, /\bwarning:/i);
 
 const bin = join(root, 'build/bin');
-execFileSync(cook, ['cook', join(project, 'project.p2proj'), join(bin, 'GAME.PAK')], {stdio: 'inherit'});
+// The fixture puts a looping sound in a trigger's field on purpose. That warning
+// is the only one the cook may give, and it is not repeated here: the suite
+// fails a step that prints one.
+const cooked = spawnSync(cook, ['cook', join(project, 'project.p2proj'), join(bin, 'GAME.PAK')], {encoding: 'utf8'});
+if (cooked.error) throw cooked.error;
+const said = cooked.stdout + cooked.stderr;
+writeFileSync(join(root, 'cook.log'), said);
+assert.equal(cooked.status, 0, said);
+assert.deepEqual(said.match(/^warning:.*$/gm)?.map(line => line.trim()),
+  ['warning: Hum: hum.wav has Loops on, so it will not play as the trigger sound.']);
+process.stdout.write(said.replace(/^warning:.*\r?\n/gm, ''));
 const log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
 let text = '';
 rmSync(log, {force: true});

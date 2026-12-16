@@ -346,6 +346,35 @@ without symbols and debug data:
 
 With `audio` off the script calls still link and queue requests that nothing plays.
 
+## Loops and music fades (M-041)
+
+No heap. A world holds its 8 loops; nothing grows with their number.
+
+| What | Bytes | Where |
+|---|---:|---|
+| Mixer: 17 voices, two volumes and the fade | 508 (was 352) | EE BSS |
+| Play command, pending and being sent | 224 each (unchanged) | EE BSS |
+| Audio status reply, with volume, pitch and envelope registers | 192 (was 128) | EE BSS |
+| 8 loops of 32 bytes, handle counter and fade-out count | 264 | `P2eWorld` |
+| `p2audio.irx` | 7,065 (was 6,889) | IOP module file |
+| Mixer, loops, fades and sound calls, all of `mixer.o` | 8,016 text (was 3,676) | EE. A call no script makes is left out of the ELF |
+
+A looping sound stays in SPU2 memory, at most 256 KiB each, inside the 1.5 MiB for samples.
+
+The default game ELF, built as above on 2026-12-16 at M-041's base commit (`5286a22`) and its
+tree:
+
+| Build | ELF file | stripped | text | data | bss |
+|---|---:|---:|---:|---:|---:|
+| Before | 2,232,548 | 598,256 | 328,668 | 268,460 | 10,792,228 |
+| After | 2,262,060 | 602,608 | 332,820 | 268,636 | 10,792,484 |
+| Change | +29,512 | +4,352 | +4,152 | +176 | +256 |
+
+With `audio` off (the `silent` profile of `tests/emulator/features.mjs`) the build still links:
+ELF 2,206,108, stripped 569,892, text 323,180, data 245,724, bss 10,774,116. Against M-038's
+`audio` off row that is +896 bytes stripped and +808 of text with data and bss unchanged; the ELF
+file sizes come from build folders with different paths, which their debug data includes.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
