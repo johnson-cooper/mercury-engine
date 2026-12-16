@@ -294,6 +294,32 @@ None of this was measured on a console.
 removes nothing yet: scene fades and overlays use the same quad path. The
 largest EE saving from one feature is 3D, at 205,568 bytes of BSS.
 
+## Skeletal animation (M-037)
+
+Only builds with the `skinning` feature reserve or link anything for it.
+
+| What | Bytes | Where |
+|---|---:|---|
+| Skinned vertex streams | 395,264 | Static BSS: 12,352 vertices of position and normal. The frame's characters are skinned into it one after another; the VU1 path has finished with it before the next frame writes |
+| Code | 6,560 | Text the feature adds to the default ELF (the other 400 bytes of M-037 are loader and draw changes) |
+| State | 32 per skinned entity, 1 per mesh instance, rounded to 16 | Scene's world arena |
+| One skin's data | 64 + 64 per joint + 4 per vertex + 16 per clip + 20 per joint per sampled frame | PAK, within the 9 MiB |
+
+The largest skin the limits allow (32 joints, 1200 frames, 12,288 vertices) is about 820 KB. The
+generated test character (32 joints, 138 frames in three clips) is 94,512 bytes at 1,008 vertices
+and 139,632 at 12,288. Frames dominate: 40 s of 32 joints is 768,000 bytes.
+
+The default game ELF (`runtime/ps2/staged.yaml`, PS2Build GCC, `debug: true`), measured
+2026-12-16 from M-037's base commit and its tree:
+
+| Build | ELF file | text | data | bss |
+|---|---:|---:|---:|---:|
+| Before M-037 | 2,148,456 | 319,500 | 268,316 | 10,396,324 |
+| `skinning` off | 2,152,472 | 319,900 | 268,316 | 10,396,324 |
+| `skinning` on | 2,203,192 | 326,460 | 268,316 | 10,791,652 |
+
+With the feature off no skinning symbol is linked.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

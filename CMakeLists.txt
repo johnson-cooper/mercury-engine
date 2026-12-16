@@ -151,6 +151,10 @@ target_link_libraries(p2e_rpg_tests PRIVATE p2e_cooker)
 add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/rpg/expected.txt")
 
 # The golden PAK played by the runtime alone: no cooker, no editor.
+# Host half of the PCSX2 skinning check (tests/emulator/skinning.mjs).
+add_executable(p2e_skin_dump tests/unit/skin_dump.c)
+target_link_libraries(p2e_skin_dump PRIVATE p2e_runtime)
+
 add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)
 target_link_libraries(p2e_headless_tests PRIVATE p2e_runtime)
 target_compile_definitions(p2e_headless_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")

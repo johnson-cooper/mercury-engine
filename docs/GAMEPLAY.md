@@ -66,7 +66,8 @@ script without calling `destroy`.
   hierarchy's **Make a pool of 8** creates them.
 - **Events and timers**: `p2e_send`, `p2e_timer`, `p2e_cancel_timer`.
 - **Scenes**: `p2e_load_scene` with a scene reference. A scene's **Fade** setting fades out and in.
-- **Presentation**: sounds, keyframe animations, sprite sheet clips.
+- **Presentation**: sounds, keyframe animations, sprite sheet clips,
+  [skeletal animation](#skeletal-animation).
 
 ## Combat
 
@@ -278,6 +279,8 @@ until it is fixed.
 | Dialogue nodes | 64 each, 512 in all | The cook fails |
 | Game data strings | 127 bytes each, 32 KiB in all | The cook fails |
 | Keyframe animations, keys | 128 and 2048 a scene | The cook fails |
+| Skin: joints, clips, sampled frames | 32, 16, 1200 (40 s at 30 a second) | The cook refuses the mesh |
+| Skinned entities, their vertices together | 16 and 12288 a scene | The cook fails |
 | Save slots | 3 | Out-of-range requests do nothing |
 | Entities holding a path | 8 | `P2E_PATH_FULL` |
 | Turns in a path, open search entries | 64 and 4096 | The path status says which |
@@ -307,7 +310,43 @@ at a stage that no longer exists starts over. A save is at most 2 KiB.
 The **Keyframes** component moves an entity relative to where it was placed: offset, rotation and
 scale at times in seconds, linear between keys, optionally looping and starting by itself.
 `p2e_play` restarts it, `p2e_stop` holds it. It cannot be combined with a player, mover or spin.
-This is not skeletal animation.
+This moves a whole entity; for a jointed character use a skin.
+
+## Skeletal animation
+
+A glTF or GLB mesh with one skin plays the animations that move its joints. Each is a clip with
+the name it has in the file (31 bytes at most, no two alike). Choosing such a mesh adds a **Skin**
+component: the clip it starts with, whether it starts playing and loops, and its speed (0 to 16).
+The project needs the **Skeletal animation** feature, which needs 3D.
+
+| Call | Does |
+|---|---|
+| `p2e_skin_play(w, entity, p2e_hash("walk"), 0.2f, 1)` | Plays a clip, blending from the current one over 0.2 s (at most 10), looping or not. Asking again for the clip that is playing does not restart it |
+| `p2e_skin_clip(w, entity)` | The current clip's name hash |
+| `p2e_skin_finished(w, entity)` | A clip that does not loop has reached its end; it holds its last pose |
+| `p2e_skin_set_speed(w, entity, 1.5f)` | 0 holds the pose |
+
+`p2e_skin_play` and `p2e_skin_set_speed` return 0, and change nothing, for an entity without a
+skin, a clip it does not have or a speed out of range. The animation's state is not saved.
+
+What the engine does with the file:
+
+- A vertex keeps its two largest joint weights. Cooking warns when the others it drops hold more
+  than 0.05.
+- Clips are sampled 30 times a second.
+- A uniform scale on a joint in the bind pose is kept. Animated scale, a different scale on each
+  axis, shear and morph targets are refused.
+- The skinned mesh's own node transform is ignored, as glTF says.
+
+Limits on the entity: no levels of detail (**Hide past** works), no baked light, and it adds
+nothing to static collision. Give it a box collider if things should bump into it. There are no
+animation events, state machines, root motion, attachment points or ragdolls.
+
+Vertices are skinned on the PS2's main processor, only for characters in view, every frame.
+Measured cost is in [BENCHMARKS.md](BENCHMARKS.md#skeletal-animation-pcsx2-testsemulatorskinningmjs):
+about 1 to 1.25 ms for each 1000 vertices plus 0.2 ms for each character, in the emulator. A character
+of 1000 vertices or so is a sensible size; a scene at the 12288 vertex limit spends most of a
+60 Hz frame on skinning alone.
 
 ## Prefabs
 

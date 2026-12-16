@@ -4,6 +4,7 @@ param(
     [string]$OutDir = ("runtime/ps2/build/suite-" + [guid]::NewGuid().ToString('N').Substring(0, 8)),
     [string]$Cook = 'build/Release/p2cook.exe',
     [string]$Editor = 'build/editor/Release/mercury-engine.exe',
+    [string]$SkinDump = 'build/Release/p2e_skin_dump.exe',
     [switch]$Cleanup
 )
 
@@ -12,6 +13,7 @@ $root = (Resolve-Path "$PSScriptRoot/../..").Path
 if ($PWD.Path -ne $root) { throw "Run from $root" }
 $app = (Resolve-Path -LiteralPath $Cook).Path
 $editor = (Resolve-Path -LiteralPath $Editor).Path
+$dump = (Resolve-Path -LiteralPath $SkinDump).Path
 $instance = 'tools/emulator/pcsx2-instance.mjs'
 $status = node $instance status | ConvertFrom-Json
 if ($LASTEXITCODE -or !$status -or $status.running) { throw 'Set up and stop the private instance first' }
@@ -133,6 +135,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'crash' { node tests/emulator/crash.mjs $app }
     Invoke-SuiteStep 'recovery' { node tests/emulator/recovery.mjs $app }
     Invoke-SuiteStep 'soak-short' { node tests/emulator/soak.mjs $app 8 18 }
+    Invoke-SuiteStep 'skinning' { node tests/emulator/skinning.mjs $app $editor $dump }
     Invoke-SuiteStep 'features' { node tests/emulator/features.mjs $app }
     $status = node $instance status | ConvertFrom-Json
     if ($LASTEXITCODE -or !$status -or $status.running) { throw 'Private emulator did not stop' }
