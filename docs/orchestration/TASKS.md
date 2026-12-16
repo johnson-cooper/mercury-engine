@@ -195,9 +195,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-049.
 
 ### M-026 Interactive desktop client
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Codex worker. Brief: `tasks/M-026-brief.md`.
 - Depends on: M-012
 - Acceptance: two people can play the M-012 slice in windows with pads or keyboard against the
   dedicated server.
