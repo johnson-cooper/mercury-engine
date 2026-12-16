@@ -88,8 +88,7 @@ The independent in-process probe kept the seed at 1234, used zero loss and dupli
 and replaced the transport delay with a constant on both legs. Over 600 server ticks,
 three ticks one way applied 590 commands per slot. Four, six and ten ticks one way
 applied zero per slot. At four ticks, each slot counted 2360 old samples. Four ticks each
-way is about 133 ms RTT at 60 Hz. This is a result for the fixture's scheduling phase,
-not a universal RTT cliff. The server can move on between snapshot capture and command
+way is about 133 ms RTT at 60 Hz. The observed cutoff depends on the fixture's scheduling phase. The server can move on between snapshot capture and command
 arrival, and startup and clock corrections target only six ticks beyond the captured tick.
 
 The smallest sound extension for a known imperfect link is a bounded configurable
@@ -140,6 +139,8 @@ Each mutation was made independently in the source archive. Rebuild
 | Disable same-scene actor-ID equality in `p2e_netgame_client_snapshot` | Netgame failed on actor mismatch and state. |
 
 After restoring the mutations, the targeted session and netgame tests passed 2/2.
+After restoring the latency probe, rebuilding the fixture and rerunning CTest with
+`-R '^(session|netgame|netplay)$'`, all 3 passed.
 Logs and scratch probes are under `%TEMP%/mercury-M028-4784fda`. The startup
 orchestration check reported stale shared worker and code-sync records in this historical
 review checkout. Record reconciliation belongs to the integration coordinator.
