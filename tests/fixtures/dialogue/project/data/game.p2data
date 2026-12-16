@@ -1,0 +1,139 @@
+{
+  "items": [
+    {
+      "id": "0000000000000001",
+      "name": "lantern",
+      "title": "Lantern",
+      "description": "A guide through the dark.",
+      "max_count": 2,
+      "slot": "accessory"
+    },
+    {
+      "id": "0000000000000004",
+      "name": "token",
+      "title": "Token",
+      "description": "",
+      "max_count": 255,
+      "slot": "weapon"
+    }
+  ],
+  "quests": [
+    {
+      "id": "0000000000000002",
+      "name": "find_road",
+      "title": "Find the Road",
+      "stages": [
+        "Follow the lantern light.",
+        "Speak to the keeper."
+      ]
+    }
+  ],
+  "dialogues": [
+    {
+      "id": "0000000000000003",
+      "name": "keeper",
+      "nodes": [
+        {
+          "speaker": "Keeper",
+          "text": "Take a lantern and find your way to the old road.",
+          "effects": [
+            {
+              "kind": "set_var",
+              "target": 0,
+              "value": 7
+            }
+          ],
+          "choices": [
+            {
+              "text": "A secret route",
+              "conditions": [
+                {
+                  "kind": "var_at_least",
+                  "target": 0,
+                  "value": 99
+                }
+              ],
+              "next": null
+            },
+            {
+              "text": "Accept the quest",
+              "conditions": [
+                {
+                  "kind": "stage_at_least",
+                  "target": "0000000000000002",
+                  "value": 0
+                },
+                {
+                  "kind": "var_equal",
+                  "target": 0,
+                  "value": 7
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "set_stage",
+                  "target": "0000000000000002",
+                  "value": 1
+                },
+                {
+                  "kind": "give",
+                  "target": "0000000000000001",
+                  "value": 1
+                }
+              ],
+              "next": 1
+            },
+            {
+              "text": "Leave",
+              "next": null
+            }
+          ],
+          "next": null
+        },
+        {
+          "speaker": "Keeper",
+          "text": "The light has found the road.",
+          "effects": [
+            {
+              "kind": "add_var",
+              "target": 0,
+              "value": 4
+            }
+          ],
+          "choices": [
+            {
+              "text": "Finish the quest",
+              "conditions": [
+                {
+                  "kind": "item_at_least",
+                  "target": "0000000000000001",
+                  "value": 1
+                },
+                {
+                  "kind": "stage_equal",
+                  "target": "0000000000000002",
+                  "value": 1
+                }
+              ],
+              "effects": [
+                {
+                  "kind": "set_stage",
+                  "target": "0000000000000002",
+                  "value": 255
+                }
+              ],
+              "next": 2
+            }
+          ],
+          "next": null
+        },
+        {
+          "speaker": "Keeper",
+          "text": "Safe travels.",
+          "choices": [],
+          "next": null
+        }
+      ]
+    }
+  ]
+}

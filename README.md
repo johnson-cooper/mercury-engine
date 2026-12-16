@@ -221,7 +221,7 @@ mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
 ```
 
-For `p2cook export`, use PS2Build to build a PAK 8 runtime with the project's
+For `p2cook export`, use PS2Build to build a PAK 9 runtime with the project's
 features and scripts linked in. Keep the ELF's section
 table and `.p2e_pak` compatibility section. CLI export checks the PAK version and
 required content modules before writing a folder or ISO. You can recook existing

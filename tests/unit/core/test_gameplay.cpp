@@ -199,9 +199,10 @@ static void saveSchema()
 
     // One well-formed extension up to the cap. Appending one byte must be observable.
     b = current;
-    b.insert(b.end(), {7, 0, 216, 0});
-    b.resize(512);
-    b[24] = 224; // payload = 0x01e0
+    b.insert(b.end(), {7, 0, 216, 6});
+    b.resize(P2E_SAVE_MAX_BYTES);
+    b[24] = 224; // payload = 0x07e0
+    b[25] = 7;
     seal(b);
     CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN);
     b.push_back(0);
@@ -429,6 +430,7 @@ static void run(const fs::path& dir)
     CHECK(p2e_load_slot(&storage, &r.pak, 2, &loaded, &at) == P2E_SAVE_CORRUPT);
     CHECK(p2e_save_slot(&storage, &r.world, 3) == P2E_SAVE_IO_ERROR);
     saveSchema();
+    storyTests();
 
     // Through scripts: change scene with a fade, save there, load back into it.
     r.start(r.pak.header->startup_scene);
@@ -481,5 +483,7 @@ static void run(const fs::path& dir)
 }
 
 } // namespace play
+
+#include "story_tests.hpp"
 
 void gameplayTests(const fs::path& dir) { play::run(dir); }

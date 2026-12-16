@@ -169,7 +169,7 @@ int main()
         CHECK(p2e_pak_open(&pak, data.data(), 8) == P2E_ERR_VERSION);
         CHECK(p2e_pak_open(&pak, data.data(), 7) == P2E_ERR_FORMAT);
     }
-    const std::vector<std::uint8_t> bytes = read(P2E_FIXTURE_DIR "/golden/GAME8.PAK");
+    const std::vector<std::uint8_t> bytes = read(P2E_FIXTURE_DIR "/golden/GAME9.PAK");
     CHECK(!bytes.empty() && bytes.size() < 200 * 1024);
     if (bytes.empty()) return checkResult();
 

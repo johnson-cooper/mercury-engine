@@ -121,7 +121,7 @@ void goldenTests(const fs::path& dir)
           (std::set<std::string>{"golden_bob", "golden_counter", "golden_gun", "golden_shot", "golden_zone"}));
 
     // Not byte for byte: baked light and bounds are floating point. The shape must match.
-    const std::string bytes = p2e::readFile(golden / "GAME8.PAK");
+    const std::string bytes = p2e::readFile(golden / "GAME9.PAK");
     const std::vector<std::uint8_t> pakBytes(bytes.begin(), bytes.end());
     const auto held = aligned(pakBytes), fresh = aligned(cooked.pak);
     P2ePak a{}, b{};

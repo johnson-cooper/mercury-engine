@@ -1,0 +1,8 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Other scene",
+  "space": "2d",
+  "fade": 0,
+  "entities": []
+}

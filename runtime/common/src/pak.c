@@ -612,7 +612,7 @@ static P2eResult check_data(P2eData *d, const uint8_t *blob, uint32_t bytes)
     end = d->strings + h->string_bytes;
     for (text = d->strings; text != end; ++text) {
         const char *nul = (const char *)memchr(text, 0, (size_t)(end - text));
-        if (!nul || nul - text > P2E_DATA_STRING) return P2E_ERR_FORMAT;
+        if (!nul || (size_t)(nul - text) > P2E_DATA_STRING) return P2E_ERR_FORMAT;
         while (text != nul)
             if (p2e_utf8_next(&text, nul) == P2E_UTF8_INVALID) return P2E_ERR_FORMAT;
     }

@@ -142,6 +142,8 @@ struct Editor {
     bool quit = false;
     std::function<void()> afterUnsaved; // waiting for Save / Discard / Cancel
     bool askRecover = false;
+    std::string gameDataEditError;
+    bool showGameData = false;
     bool askFeatures = false; // open the Project features window
 
     UiSettings ui;
@@ -216,5 +218,7 @@ void drawBudget(Editor& editor);
 void drawInspector(Editor& editor);
 // `optional` offers "None" for meshes too.
 bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value, bool optional = false);
+
+void gameDataWindow(Editor& editor);
 
 } // namespace p2e

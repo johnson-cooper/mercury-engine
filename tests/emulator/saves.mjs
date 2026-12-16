@@ -152,7 +152,7 @@ try {
   writeFileSync(scene, JSON.stringify(cave));
   cookGame();
   await run('latest', OK, 74);
-  const maximum = expectedSave(2, 512);
+  const maximum = expectedSave(2, 2048);
   writeFileSync(second, maximum);
   await run('maximum', OK, 74);
   writeFileSync(second, Buffer.concat([maximum, Buffer.of(1)]));

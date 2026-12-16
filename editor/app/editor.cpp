@@ -182,12 +182,15 @@ void menuBar(Editor& e)
     if (!ImGui::BeginMainMenuBar()) return;
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("Close project", nullptr, false, e.open)) {
-            e.doc.commit();
-            e.doc.autosave();
-            e.open = false;
+            e.guarded([&e] {
+                e.doc.autosave();
+                e.doc.gameData.discard();
+                e.open = false;
+            });
         }
         if (ImGui::MenuItem("Save", "Ctrl+S", false, e.open)) e.save();
         if (ImGui::MenuItem("Import asset...", nullptr, false, e.open)) showDialog(e, DialogKind::ImportAsset);
+        if (ImGui::MenuItem("Game data...", nullptr, false, e.open)) e.showGameData = true;
         if (ImGui::MenuItem("Project features...", nullptr, false, e.open)) e.askFeatures = true;
         ImGui::Separator();
         if (ImGui::MenuItem("Quit")) e.requestQuit();
@@ -797,7 +800,12 @@ void Editor::addEntity(NewEntity kind, Id parent)
 void Editor::save()
 {
     try {
+        const bool dataChanged = doc.gameData.dirty();
         doc.save();
+        if (dataChanged) {
+            preview.game() = {};
+            doc.bumpRevision();
+        }
         log("Saved.");
     } catch (const std::exception& error) {
         log(std::string("Save failed: ") + error.what());
@@ -1136,6 +1144,7 @@ void Editor::frame(float dt)
     else if (playing) setPlaying(false); // the game is stepped by the viewport
     followGame();
     if (ui.show[kBudget]) drawBudget(*this);
+    gameDataWindow(*this);
     popups(*this);
     // A panel closed with its own button is remembered.
     if (!std::equal(std::begin(shown), std::end(shown), ui.show)) saveUi();
