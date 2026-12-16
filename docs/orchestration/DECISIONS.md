@@ -192,3 +192,12 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - Not built: animation state machines (C scripts are the logic system) and bone LOD (posing is
   about 0.2 ms of a 1.46 ms character in PCSX2, R-061). Reasons are in C18.
 - Root motion is reported, not applied, so that the engine never moves a character through a wall.
+
+## D-025 M-040 accepted choices (2026-12-16)
+
+- Clip time is a whole number of 1/60000 s ticks. Without it the console and the desktop could
+  fire an event one step apart. It changes C15's stored time by less than a tick, and a speed
+  below about 0.0005 now holds the pose. Accepted.
+- The other choices the worker made where C18 was silent are accepted and written under C18 "As
+  built".
+- The gizmo defect the worker found is real editor work of its own (M-042), not part of M-040.

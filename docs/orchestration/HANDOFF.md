@@ -62,11 +62,12 @@ M-009 to M-014 batch.
 **M-038 is done** (R-062: mixer and voice priority, targeted emulator checks). It has not been
 heard: the user runs `samples/listening`.
 **M-041 is done** (R-063: loops, handles, music fades). It has not been heard either.
-**Running now:** M-040 (clip events, sockets, root motion; contract C18, PAK 11) in
-`mercury-anim-extras`, one Claude worker. On its report: review, merge, build, CTest, ASan,
-emulator checks (a format change: take the worker's full suite into account and repeat what the
-review calls for), record. Disk on `E:` is low (5.8 GB free on
-2026-12-16); each new worktree takes about 1 GB.
+**M-040 is done** (R-064: clip events, joint attachments, root motion, PAK 11, full suite 46
+steps).
+**Next:** M-042, the Scene view gizmo cannot be dragged (coordinator, `editor/viewport`). After
+it no task is planned: the roadmap's P2 notes materials and world streaming without a task, and
+P3 is vehicles and tracks, the racing slice, deathmatch and co-op, and impairment tests.
+Disk on `E:` had 19 GB free on 2026-12-16 after finished worktrees' build outputs were removed.
 
 **M-012 is done** (R-049).
 

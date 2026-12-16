@@ -684,3 +684,20 @@ Claude worker `ca57b08..c23c90f` from `5286a22`; coordinator review; merged `529
   70 s of editor Play under ASan; default ELF 2,232,548 to 2,262,060 bytes (stripped 598,256 to
   602,608); audio-off build links; spectrum of a desktop recording shows the parts in order.
 - **Not heard by anyone.** Not run: console, Linux, macOS.
+
+### R-064 M-040 events, attachments and root motion, 2026-12-16
+
+Claude worker `3f5ab23..14a6310` from `f7e9334`; coordinator review; merged `8dfcbe9`. The merged
+code is the code the worker tested (`git diff ff54845 8dfcbe9` differs only under `docs/`).
+
+- Here, on the merge: MSVC Release, no warnings outside `_deps`, CTest 33/33; ASan 30/30 (no
+  editor in that tree).
+- Private PCSX2, each exit 0 with no `warning:` or `error:` line: `anim` (new), `skinning`,
+  `features`, `gameplay`. Instance stopped.
+- Worker's full `suite.ps1`: all 46 steps passed. Its 47 logs were read here as UTF-16 and have no
+  `warning:`, `error:` or `FAIL` line. In `mercury-anim-extras`,
+  `runtime/ps2/build/suite-m040/logs`.
+- Worker's figures, emulator only: 36 events on the same steps as the host; root motion within
+  2.4e-7 m and attached matrices within 0.00011; 16 attached entities about 20 us each; default
+  ELF stripped 602,608 to 607,856 bytes (skinning off: 595,952 to 596,336).
+- Not run: console, Linux, macOS. The new Inspector controls were not clicked by a script.

@@ -859,3 +859,12 @@ movement stay in the pose.
 **Proof.** Host tests of each rule against values computed from the source glTF. PCSX2: events
 fire in the same steps as on the host, attached entities and root motion agree with the host within
 a stated tolerance, and the added cost is measured.
+
+As built (M-040): clip time is a whole number of 1/60000 s ticks, which changes C15: the console
+(whose floats round toward zero) and the desktop then reach a time in the same step. A time-0
+event is sent on the first step after a clip starts, and nothing is queued in a scene without
+scripts. A joint gives an attached entity rotation and position, not scale. Root motion needs
+exactly one root joint (the cook fails otherwise), is given in world space, and the call returns 0
+with a zero vector without the option. Entities below an attached one cannot have colliders
+either. More than 16 attached entities blocks the cook, as the other scene limits do. Editor still
+views put attached entities on the bind pose.

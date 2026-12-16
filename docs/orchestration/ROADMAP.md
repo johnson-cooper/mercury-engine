@@ -35,7 +35,7 @@ detail yet. Nothing is hardware-tested.
 | 1 Audit and baseline | A-01, A-02, M-001 | Done (R-001) |
 | 2 Hardware contract: budgets, instrumentation | 0.1.0, M-002, H-001 | Emulator-tested; console numbers blocked (B-001) |
 | 3 Architecture and feature profiles | M-004, M-005, M-007 | Profiles emulator-tested for the modules that exist; stable IDs planned |
-| 4 Graphics and animation | 0.1.0; skeletal animation, materials: no task | 2D, static 3D emulator-tested; animation planned |
+| 4 Graphics and animation | 0.1.0; materials: no task | 2D, 3D and skeletal animation emulator-tested; materials not started |
 | 5 World and asset pipeline | 0.1.0, M-007 | Scene-group streaming emulator-tested; world streaming: no task |
 | 6 Physics and collision | 0.1.0, M-010 | Basic collision host-tested; query API planned; rigid bodies: no task |
 | 7 Gameplay framework | 0.1.0, M-009, M-014 | Scripts, events, timers host and emulator-tested; actor, combat, quest, vehicle modules: no task |
@@ -79,7 +79,7 @@ working.
 |---|---|---|
 | P0 | Audits, baseline, instrumentation, diagnostics, fixtures, contracts, feature manifest | Done for M-001 to M-005; console measurements pending |
 | P1 | Input actions, stable entities, queries, UI, save schema, gameplay modules; transport, codec, server skeleton; early LAN | Done on desktop and PCSX2 (R-055). Open: console tests, PS2 networking in the runtime (M-013), prefabs beyond 0.1.0 |
-| P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | M-032 to M-039 and M-041 done; M-040 (animation extras) planned; materials and world streaming have no task yet |
+| P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | M-032 to M-041 done; materials and world streaming have no task yet |
 | P3 | Vehicles and tracks, racing slice; authoritative deathmatch and co-op; impairment tests | Planned |
 | P4 | Authoring tools, lobby and server export, streaming refinement, hardware matrix, network racing | Planned |
 | P5 | Remaining genre templates, split screen, advanced streaming, research | Planned |

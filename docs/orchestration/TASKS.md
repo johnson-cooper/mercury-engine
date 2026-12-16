@@ -371,12 +371,21 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   `samples/listening` (see HANDOFF).
 
 ### M-040 Animation events, sockets, root motion, states and bone LOD
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Contract C18, brief `tasks/M-040-brief.md`.
 - Depends on: M-037
 - Acceptance: what specification section 4 lists beyond clips and blending, or a recorded decision not
   to. Contract first.
+- Evidence: R-064. Merged `8dfcbe9`. States and bone LOD are not built, by D-024.
+
+### M-042 Scene view gizmo cannot be dragged
+- Status: in-progress
+- Priority: 2
+- Agent: Claude (coordinator; the editor is coordinator-owned).
+- Acceptance: dragging the move, rotate and scale gizmo in the Scene view changes the selected
+  entity and can be undone, shown by a scripted drag; clicking to select and camera control still
+  work. Found by M-040 (its report).
 
 ### M-039 Arena replication
 - Status: done

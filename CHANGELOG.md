@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Animation events, attachments and root motion on the **Skin** component. Name a time in a clip
+  and the entity's scripts get that event. Give a child entity an **Attach to joint** and it
+  follows the joint, up to 16 a scene. Turn on **Root motion** and scripts read the movement with
+  `p2e_skin_root_motion`. Clip time now advances in steps of 1/60000 s. The default PS2 ELF grows
+  by about 5.1 KB stripped.
 - Looping sounds: turn on **Loops** on a sound asset and scripts can start it (`p2e_loop_sound`,
   or `p2e_loop_sound_at` at a position), then change its volume, pan, position or pitch and stop
   it. Up to 8 a scene. The default PS2 ELF grows by about 4.3 KB stripped.
@@ -22,9 +27,9 @@
 - TrueType fonts: import a `.ttf` you trust and pick it on a Text component, with word
   wrapping and left, center or right alignment. Text is UTF-8, up to 127 bytes. The built-in
   bitmap font is unchanged. Adds about 3.5 KB of EE code.
-- Cooked PAK 10 stores content fingerprints, required-module bits, stable entity IDs, font
-  atlases and skins. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a
-  PAK 10 export. CLI export checks the supplied ELF before creating a folder or ISO.
+- Cooked PAK 11 stores content fingerprints, required-module bits, stable entity IDs, font
+  atlases, skins, clip events and attachments. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a
+  PAK 11 export. CLI export checks the supplied ELF before creating a folder or ISO.
 - Combat calls for scripts: entity health, damage and death events, and a hitscan that stops at
   walls. No weapons or enemies are built in.
 - Navigation for first-person scenes: turn on the scene's navigation grid and scripts can ask
