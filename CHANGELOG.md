@@ -8,6 +8,8 @@
 - Added optional host UDP, packet codec and bounded session-handshake components for
   multiplayer development. The standalone Ethernet probe passed in private PCSX2.
   Physical Ethernet validation is pending.
+- Saves use a new versioned layout. Saves written by 0.1.0 load and are upgraded at the next
+  save. A game built with 0.1.0 sees the new files as damaged and can overwrite them.
 
 - Project format 3: a project lists the engine features it uses (File > Project features); the
   cooker refuses content that needs one that is off. Older projects keep every feature and are

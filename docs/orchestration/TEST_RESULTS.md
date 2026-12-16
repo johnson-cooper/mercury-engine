@@ -392,3 +392,12 @@ need the MSVC `clang_rt.asan_dynamic-x86_64.dll` directory on `PATH`; without it
 `0xc0000135` before running. The only build warnings were MSVC's note that the sanitizer build
 had no debug information. Follow-up for M-012: the session idle timer is refreshed only by
 READY and ACK_ONLY, so gameplay traffic must refresh it.
+
+### R-044 M-011 save schema 2, 2026-12-15
+
+Merged as `8489c82` (candidate `c5d0d83`; Codex started it, a Claude worker finished it,
+the Claude coordinator reviewed it). MSVC Release editor build without warnings and CTest
+24/24. In the integration worktree's private PCSX2 instance: `saves.mjs` passed with the ROM
+card drivers and with `mmce`, and `recovery.mjs` passed (save, audio, retry, group, damaged
+data, partial module startup). Logs are in `build/m011-integration/`. Retail hardware and a
+full emulator suite were not run.

@@ -208,7 +208,7 @@ timer waits instead. `P2eGame` (64 variables) is the only state that outlives a 
 
 `p2e_save_service` carries out what scripts ask for. A platform implements `P2eStorage`:
 `read` (bytes, 0 for a missing file, or a negated `P2E_SAVE_*`) and `write` (create or
-replace). Names are like `slot0a.sav`, inside a directory the platform derives from the PAK
+replace). `read` must accept a 513-byte capacity. Names are like `slot0a.sav`, inside a directory the platform derives from the PAK
 header's `game_id`; `title` is for whatever the system browser shows. Layout, CRC, the two
 alternating files per slot and read-back verification are in `runtime/common/src/save.c`.
 Saves happen only on request and at most once a second.
@@ -423,7 +423,7 @@ ownership of existing scripts, triggers, saves and camera. The second actor obey
 collision and its own input. This keeps PAK 6 authoring and the default world arena intact
 while user-facing input configuration and 3D actor binding are developed separately.
 
-## Save schema 2 (C6, planned)
+## Save schema 2 (C6)
 
 Keep the three slot names, two copies per slot, game directory and stable scene identity.
 Read the 288-byte version-1 layout and map its scene identity, sequence and 64 variables
@@ -444,3 +444,13 @@ copies. A recognizable newer-version save must survive an attempted write from t
 runtime. Test legacy restore, mixed versions, wrap, readback failure, interruption and
 memory-card behavior. Save reads and writes remain bounded and run through the current
 platform service. Hardware evidence stays separate.
+
+Rules settled with the implementation (M-011):
+
+- `read` is called with a capacity of 513 bytes (`P2E_SAVE_READ_BYTES`).
+- Unknown record types are skipped by length and are not written back. A record that must
+  survive a re-save needs a new schema version.
+- If either copy holds a newer version, saving writes nothing and reports an I/O error.
+  Loading uses the other valid copy, or reports a damaged save.
+- If either copy cannot be read, saving writes nothing and returns that error.
+- A runtime from before schema 2 sees these files as damaged and can overwrite them.

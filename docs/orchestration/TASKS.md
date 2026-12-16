@@ -170,11 +170,12 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: report `a01d33f`, R-041.
 
 ### M-011 Save schema 2
-- Status: in-progress
+- Status: done
 - Priority: 3
-- Agent: isolated Codex worker. Brief: `tasks/M-011-brief.md`.
+- Agent: isolated Codex worker, finished by a Claude worker. Brief: `tasks/M-011-brief.md`.
 - Depends on: M-007
 - Acceptance: old saves load; fault injection tests; memory card cases pass in PCSX2.
+- Evidence: R-044. Merged as `8489c82`.
 
 ### M-024 Established game message codecs
 - Status: done
