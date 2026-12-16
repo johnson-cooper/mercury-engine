@@ -6,9 +6,11 @@
 // Spins and movers are stopped, so both sides show the same still scene.
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import zlib from 'node:zlib';
+import { EMU_DIR, RUN_FILE, readJson } from '../../tools/emulator/lib.mjs';
 import { capture, decodePng, emulatorArea } from './picture.mjs';
 import { stageRuntime } from './stage.mjs';
 
@@ -170,8 +172,36 @@ function difference(a, b) {
   return {mean: total / a.length, far: 100 * far / (a.length / 3)};
 }
 
+// The 2D menu emits draw telemetry and has no mesh render telemetry.
+async function captureMenu(directory, image) {
+  const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {encoding: 'utf8'});
+  assert.equal(JSON.parse(instance('status')).running, false, 'Stop the private instance first');
+  const log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
+  rmSync(log, {force: true});
+  instance('launch', '--elf', join(directory, 'game.elf'));
+  try {
+    const deadline = Date.now() + 30000;
+    while (Date.now() < deadline) {
+      await delay(250);
+      if (!existsSync(log)) continue;
+      const contents = readFileSync(log, 'utf8');
+      assert.doesNotMatch(contents, /P2E ERROR/);
+      const draw = [...contents.matchAll(/P2E draw frame=(\d+) scene=0 .*/g)].find(m => Number(m[1]) >= 120);
+      if (!draw) continue;
+      execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tests/emulator/capture.ps1',
+        '-ProcessId', String(readJson(RUN_FILE).pid), '-Out', image], {stdio: ['ignore', 2, 2]});
+      writeFileSync(join(directory, 'pcsx2.log'), contents);
+      return draw[0].trim();
+    }
+    throw new Error('No title draw line within 30 seconds');
+  } finally {
+    instance('stop');
+  }
+}
+
 mkdirSync('runtime/ps2/build', {recursive: true});
 const root = resolve(mkdtempSync('runtime/ps2/build/compare-'));
+console.log(root);
 let scene, menuElf;
 if (menu) {
   const project = join(root, 'menu'), stage = join(root, 'stage');
@@ -218,7 +248,7 @@ for (const [name, view] of Object.entries(menu ? {menu: {ink: true}} : views)) {
     if (!build) continue;
     copyFileSync(build, join(out, 'game.elf'));
     const png = join(out, label + '.png');
-    result[label + 'Log'] = (await capture(out, png)).render;
+    result[label + 'Log'] = menu ? await captureMenu(out, png) : (await capture(out, png)).render;
     const shot = decodePng(png);
     images.push(resample(shot, emulatorArea(shot)));
     result[label] = difference(images[0], images.at(-1));
@@ -255,7 +285,11 @@ for (const [name, view] of Object.entries(menu ? {menu: {ink: true}} : views)) {
 for (const r of results) {
   assert(r.vu.mean < 6 && r.vu.far < 5, `${r.name}: console differs from the preview`);
   if (r.vuVsEe) assert(r.vuVsEe.mean < 1 && r.vuVsEe.far < 0.5, `${r.name}: VU1 and EE pictures differ`);
+  // The small bitmap label has one-pixel strokes in the resampled image.
+  // Different sampling along those edges affects overlap more than for the
+  // larger cooked-font fixture. The menu also checks which row contains ink.
   for (const ink of [r.vuInk, r.eeInk])
-    if (ink) assert(ink.preview > (menu ? 45 : 1000) && ink.overlap > 0.7, `${r.name}: the letters differ from the preview`);
+    if (ink) assert(ink.preview > (menu ? 45 : 1000) && ink.overlap > (menu ? 0.55 : 0.7),
+      `${r.name}: the letters differ from the preview`);
 }
 console.log('PASS viewpoints match;', root);
