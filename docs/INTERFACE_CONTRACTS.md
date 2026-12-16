@@ -208,7 +208,7 @@ timer waits instead. `P2eGame` (64 variables) is the only state that outlives a 
 
 `p2e_save_service` carries out what scripts ask for. A platform implements `P2eStorage`:
 `read` (bytes, 0 for a missing file, or a negated `P2E_SAVE_*`) and `write` (create or
-replace). `read` must accept a 513-byte capacity. Names are like `slot0a.sav`, inside a directory the platform derives from the PAK
+replace). `read` must accept a 2049-byte capacity. Names are like `slot0a.sav`, inside a directory the platform derives from the PAK
 header's `game_id`; `title` is for whatever the system browser shows. Layout, CRC, the two
 alternating files per slot and read-back verification are in `runtime/common/src/save.c`.
 Saves happen only on request and at most once a second.
@@ -444,7 +444,7 @@ records with u16 type and u16 byte count. Require exactly one variable record (t
 with 64 little-endian i32 values). Reject inconsistent lengths, duplicate mandatory
 records and an unsupported version. Inventory and actor state have later contracts.
 
-Cap the whole save at 512 bytes and use caller reads large enough to detect a trailing
+Cap the whole save at 512 bytes (C13 raises this to 2048) and use caller reads large enough to detect a trailing
 byte. Compare sequence numbers modulo 2³², with deterministic treatment of identical
 copies. A recognizable newer-version save must survive an attempted write from this
 runtime. Test legacy restore, mixed versions, wrap, readback failure, interruption and
@@ -453,7 +453,7 @@ platform service. Hardware evidence stays separate.
 
 Rules settled with the implementation (M-011):
 
-- `read` is called with a capacity of 513 bytes (`P2E_SAVE_READ_BYTES`).
+- `read` is called with a capacity of 513 bytes (`P2E_SAVE_READ_BYTES`); 2049 since C13.
 - Unknown record types are skipped by length and are not written back. A record that must
   survive a re-save needs a new schema version.
 - If either copy holds a newer version, saving writes nothing and reports an I/O error.
@@ -547,7 +547,7 @@ First-person scenes only in this contract. 2D tilemap pathfinding is a later add
   speed, following the cell floor heights. Despawning the owner cancels its request.
 - Same results on desktop and PS2 for the same inputs: integer costs, fixed tie order.
 
-## Game data: items, quests, dialogue (C13, planned, M-035)
+## Game data: items, quests, dialogue (C13, implemented)
 
 **Source.** At most one `data/game.p2data` per project (JSON, stable key order, so it diffs).
 It holds items, quests and dialogues. Each has a stable nonzero u64 `id`, unique in the file and

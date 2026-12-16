@@ -63,7 +63,8 @@ arena shooter with two weapons and bots.
 detail and distance culling; first-person collision, doors and triggers.
 
 **Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables,
-save games, health, hit detection and first-person pathfinding. No memory is allocated at run time.
+save games, health, hit detection, first-person pathfinding, and dialogue, inventory and quests
+edited in the editor. No memory is allocated at run time.
 
 **Audio**: WAV to SPU2 ADPCM, sound effects and streamed music.
 
@@ -77,7 +78,7 @@ save games, health, hit detection and first-person pathfinding. No memory is all
 | ![Scripted game](website/img/lantern-play.png) Lantern Keeper, the scripted sample | ![Budget](website/img/budget.png) PS2 budget: main memory |
 | ![Light theme](website/img/light.png) Light theme | ![Extensions](website/img/extensions.png) Extensions |
 | ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | ![TrueType text](website/img/fonts.png) TrueType text with wrapping and alignment |
-| ![Arena shooter](website/img/arena.png) Foundry Circuit, the arena shooter sample | |
+| ![Arena shooter](website/img/arena.png) Foundry Circuit, the arena shooter sample | ![Game data](website/img/gamedata.png) Items, quests and dialogue |
 
 ## Install
 

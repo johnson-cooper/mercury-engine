@@ -226,13 +226,14 @@ contain only 64 bytes. One through 32 blocks cost one 8 KiB page.
 
 One persistent `P2eGame` holds the 64 variables, pending action, slot, status
 and cooldown. Per-scene script and animation storage comes from the existing
-512 KiB arena. The card driver reserves one aligned 576-byte transfer buffer (288 before
-save schema 2, M-011; the save fixture gained 736 bytes of EE text and 320 of BSS),
+512 KiB arena. The card driver reserves one aligned 2,112-byte transfer buffer (576 before the
+save cap rose to 2,048 bytes, M-035; 288 before save schema 2, M-011; the save fixture gained 736 bytes of EE text and 320 of BSS),
 one 64-byte directory record and one 964-byte browser header. The 648-byte
 crystal model is constant data. SDK RPC buffers and alignment are additional.
-Card files each fit in one 1 KiB cluster. For a new directory, the driver
-checks for at least six free clusters for the first save, both browser files
-and directory records. The root directory may need to grow as well.
+A save is at most 1,868 bytes, so it takes one or two 1 KiB clusters; the browser files take one
+each. For a new directory, the driver checks for at least six free clusters for the first save,
+both browser files and directory records. With exactly six and a save over 1 KiB, the write
+itself reports the card full. The root directory may need to grow as well.
 
 On 2026-12-14 in private PCSX2, the scripted Crystal Run 2 fixture reported
 a 10,422,980-byte EE image, 4,912-byte PAK and 256-byte arena use. The heap
