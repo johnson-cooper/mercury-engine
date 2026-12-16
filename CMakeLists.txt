@@ -127,7 +127,7 @@ set_tests_properties(core.text PROPERTIES TIMEOUT 30)
 
 add_executable(p2e_arena_tests tests/unit/arena/match.cpp samples/arena/scripts/arena.c)
 target_link_libraries(p2e_arena_tests PRIVATE p2e_cooker)
-add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/arena-host")
+add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/arena-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/arena/expected.txt")
 
 
 # The golden PAK played by the runtime alone: no cooker, no editor.

@@ -1,6 +1,6 @@
 // Run from the repository root with this worktree's private instance set up.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
@@ -26,9 +26,13 @@ writeFileSync(join(stage, 'ps2.yaml'), yaml
 copyFileSync('tests/emulator/arena.c', join(stage, 'ps2/ee/arena_test.c'));
 copyFileSync('tests/unit/arena/replay.h', join(stage, 'ps2/ee/replay.h'));
 const elf = join(stage, 'build/bin/game.elf');
-const build = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe']});
-writeFileSync(join(root, 'build.log'), build);
-assert.doesNotMatch(build, /\bwarning:/i);
+const build = spawnSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8'});
+const logFile = join(root, 'build.log');
+const output = (build.stdout ?? '') + (build.stderr ?? '');
+writeFileSync(logFile, output);
+if (build.error) throw build.error;
+assert.equal(build.status, 0, `PS2Build failed: ${logFile}`);
+assert.doesNotMatch(output, /\bwarning:/i);
 execFileSync(cook, ['cook', join(project, 'project.p2proj'), join(stage, 'build/bin/GAME.PAK')], {stdio: 'inherit'});
 const log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
 rmSync(log, {force: true});

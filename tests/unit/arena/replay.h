@@ -9,12 +9,15 @@
 #define ARENA_STEPS 4200u
 
 typedef struct ArenaReplay {
-    int around_cover, stress_frames, max_projectiles;
+    int around_cover, approached_cover, north_side_seen, stress_frames, max_projectiles;
+    uint32_t input_hash;
 } ArenaReplay;
 
 static inline float arena_axis(float delta, float scale)
 {
-    return fmaxf(-1.0f, fminf(1.0f, delta / scale));
+    const float clamped = fmaxf(-1.0f, fminf(1.0f, delta / scale));
+    const int axis = (int)(clamped * 127.0f + (clamped >= 0.0f ? 0.5f : -0.5f));
+    return (float)axis / 127.0f;
 }
 
 static inline uint32_t arena_bot(P2eWorld *w, uint32_t after)
@@ -63,6 +66,14 @@ static inline P2eInput arena_input(P2eWorld *w)
     return input;
 }
 
+static inline void arena_record(ArenaReplay *run, const P2eInput *input)
+{
+    /* Hash the digital buttons and the two quantized pad axes, step by step. */
+    run->input_hash = (run->input_hash ^ input->buttons) * 16777619u;
+    run->input_hash = (run->input_hash ^ (uint32_t)(int32_t)roundf(input->right_x * 127.0f)) * 16777619u;
+    run->input_hash = (run->input_hash ^ (uint32_t)(int32_t)roundf(input->right_y * 127.0f)) * 16777619u;
+}
+
 static inline void arena_watch(P2eWorld *w, ArenaReplay *run)
 {
     const uint32_t second = arena_bot(w, arena_bot(w, P2E_NONE));
@@ -74,11 +85,19 @@ static inline void arena_watch(P2eWorld *w, ArenaReplay *run)
     }
     if (active == 3 && p2e_var(w, 12)) ++run->stress_frames;
     if (p2e_var(w, 12) > run->max_projectiles) run->max_projectiles = p2e_var(w, 12);
-    if (p2e_enabled(w, second) && p2e_health(w, second) && p2e_path_status(w, second) == P2E_PATH_READY) {
+    if (!p2e_enabled(w, second) || !p2e_health(w, second)) {
+        run->north_side_seen = 0;
+        run->approached_cover = 0;
+    } else if (p2e_path_status(w, second) == P2E_PATH_READY) {
         const float *bot = p2e_position(w, second);
         const float *player = p2e_position(w, p2e_player(w));
-        if (bot[2] > 0.55f && player[2] > 0.55f && p2e_var(w, 11) == 0 && p2e_health(w, second) == 80)
-            run->around_cover = 1;
+        if (bot[2] < -0.55f) run->north_side_seen = 1;
+        if (run->north_side_seen && fabsf(bot[0]) > 2.75f && fabsf(bot[2]) < 0.5f) run->approached_cover = 1;
+        if (run->approached_cover && bot[2] > 0.55f && player[2] > 0.55f && !p2e_var(w, 11) && p2e_health(w, p2e_player(w))) {
+            const P2eQueryFilter filter = {P2E_QUERY_ALL, -1};
+            P2eQueryHit hit;
+            if (p2e_query_segment(w, bot, player, filter, &hit) == P2E_QUERY_MISS) run->around_cover = 1;
+        }
     }
 }
 
@@ -90,10 +109,10 @@ static inline int arena_pass(P2eWorld *w, const ArenaReplay *run)
 
 static inline void arena_report(P2eWorld *w, const ArenaReplay *run, char *out, size_t n)
 {
-    snprintf(out, n, "score=%d:%d:%d:%d winner=%d arc=%d pulse=%d deaths=%d respawns=%d around=%d dropped=%u",
+    snprintf(out, n, "score=%d:%d:%d:%d winner=%d arc=%d pulse=%d deaths=%d respawns=%d around=%d dropped=%u input=%08x",
         (int)p2e_var(w, 0), (int)p2e_var(w, 1), (int)p2e_var(w, 2), (int)p2e_var(w, 3), (int)p2e_var(w, 7),
         (int)p2e_var(w, 8), (int)p2e_var(w, 9), (int)p2e_var(w, 10), (int)p2e_var(w, 11),
-        run->around_cover, (unsigned)w->dropped_events);
+        run->around_cover, (unsigned)w->dropped_events, (unsigned)run->input_hash);
 }
 #endif
 
