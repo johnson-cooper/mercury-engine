@@ -75,7 +75,10 @@ Scene extractPrefab(const Scene& scene, Id root)
     out.name = top->name;
     for (const Id id : subtree(scene, root)) {
         Entity e = *scene.find(id);
-        if (id == root) e.parent = 0;
+        if (id == root) {
+            e.parent = 0;
+            e.joint.clear(); // placement, which each instance keeps for itself
+        }
         e.prefab.clear();
         e.prefabPart = false;
         out.entities.push_back(std::move(e));
@@ -106,6 +109,7 @@ int updateInstances(Scene& scene, const Scene& prefab, const std::string& path)
         Entity& top = fresh.front();
         top.name = before.name;
         top.parent = before.parent;
+        top.joint = before.joint;
         top.enabled = before.enabled;
         top.prefab = path;
         if (top.transform2d && before.transform2d) top.transform2d = before.transform2d;

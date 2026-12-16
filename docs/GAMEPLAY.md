@@ -388,6 +388,8 @@ until it is fixed.
 | Keyframe animations, keys | 128 and 2048 a scene | The cook fails |
 | Skin: joints, clips, sampled frames | 32, 16, 1200 (40 s at 30 a second) | The cook refuses the mesh |
 | Skinned entities, their vertices together | 16 and 12288 a scene | The cook fails |
+| Animation events | 8 a Skin component, names of 1 to 31 bytes | The cook fails |
+| Entities attached to joints | 16 a scene | The cook fails |
 | Save slots | 3 | Out-of-range requests do nothing |
 | Sound requests in a frame, effect voices | 8, 16 | By priority: see [Sound](#sound) |
 | Loops in a scene | 8 | A start returns 0 |
@@ -436,7 +438,74 @@ The project needs the **Skeletal animation** feature, which needs 3D.
 | `p2e_skin_set_speed(w, entity, 1.5f)` | 0 holds the pose |
 
 `p2e_skin_play` and `p2e_skin_set_speed` return 0, and change nothing, for an entity without a
-skin, a clip it does not have or a speed out of range. The animation's state is not saved.
+skin, a clip it does not have or a speed out of range. The animation's state is not saved. So that
+a console and the desktop agree, a clip's position moves in whole 1/60000ths of a second: at 60
+steps a second the speed is kept to a thousandth.
+
+### Animation events
+
+A Skin component lists up to 8 events: a clip, a time in it and a name. When the playing clip
+passes the time, the entity's own scripts get the event through `event`, in that step, with
+`e->name` the name's hash, `e->target` the entity and `e->value` 0.
+
+```c
+static void footsteps(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    /* self->ref: the sound chosen in the Script component */
+    if (e->name == p2e_hash("foot")) p2e_play_sound_at(w, self->ref, p2e_position(w, self->entity), 12.0f, 128);
+}
+
+P2E_REGISTER({.name = "footsteps", .event = footsteps});
+```
+
+- A looping clip sends each event once every time round. A time of 0 is sent when the clip starts.
+  A step that passes an event more than once (a very high speed) sends it once.
+- A clip being blended away from sends nothing. A held clip (speed 0), a finished one, a disabled
+  entity and the editor's stopped view send nothing either.
+- They wait in the same queue as other events. A full queue drops one and counts it in
+  `dropped_events`. A scene without any script queues none.
+
+### Holding things: joints
+
+A child of an entity with a Skin can be attached to one joint of its mesh: choose it under
+**Attach to joint** in the child's Inspector. The child then follows the joint through every clip
+and blend, in view or not, and its Transform3D is relative to the joint: a sword at position 0 sits
+in the hand. The joint's scale is not applied, so the child keeps its own size.
+
+- Stopped views in the editor show the bind pose, with attached entities on it. Press **Play** to
+  see them move.
+- An attached entity, or one below it, cannot have a collider, and it cannot be a player. Test hits
+  from a script instead, with the entity's position (`w->matrices[e].m[12..14]` is where it is
+  drawn).
+- The joint is found by name when the game is cooked. A name the mesh does not have, or has twice,
+  fails the cook, and so does a parent without a Skin. Choosing another parent clears the joint.
+- A scene has at most 16 attached entities. Each costs about as much as a character's palette does:
+  see [BENCHMARKS.md](BENCHMARKS.md#events-attached-entities-and-root-motion-pcsx2-testsemulatoranimmjs).
+
+### Root motion
+
+Many walk and attack clips move the character forward in the animation itself. With **Root motion**
+on in the Skin component, the root joint stays over the entity (its model X and Z stay at the
+clip's first frame) and the movement is handed to scripts instead:
+
+```c
+static void walk(P2eWorld *w, P2eScript *self, float dt)
+{
+    float moved[3];
+    float *position = p2e_position(w, self->entity);
+    (void)dt;
+    if (!p2e_skin_root_motion(w, self->entity, moved)) return;
+    position[0] += moved[0]; /* world space, this step only */
+    position[2] += moved[2];
+}
+```
+
+The engine moves nothing by itself, so a character never walks through a wall unless a script
+moves it there: check what is ahead (a ray, a navigation path) before applying it. The movement
+carries on round a loop and is weighted over a blend. Turning and vertical movement stay in the
+animation. It needs a skin with one root joint; the cook fails for one with several. The call
+returns 0 and writes zeroes without the option. An entity's `position` is relative to its parent,
+and the movement is in world space, so move an entity that has no parent.
 
 What the engine does with the file:
 
@@ -449,7 +518,7 @@ What the engine does with the file:
 
 Limits on the entity: no levels of detail (**Hide past** works), no baked light, and it adds
 nothing to static collision. Give it a box collider if things should bump into it. There are no
-animation events, state machines, root motion, attachment points or ragdolls.
+animation state machines, per-bone levels of detail or ragdolls: choose clips from a script.
 
 Vertices are skinned on the PS2's main processor, only for characters in view, every frame.
 Measured cost is in [BENCHMARKS.md](BENCHMARKS.md#skeletal-animation-pcsx2-testsemulatorskinningmjs):

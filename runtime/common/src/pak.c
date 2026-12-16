@@ -395,6 +395,19 @@ static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
         if (!skin || !mesh) continue;
         if (mesh->vertex_count != skin->vertex_count || (skins[i].clip && skins[i].clip >= skin->clip_count))
             return P2E_ERR_FORMAT;
+        {
+            const P2eSkinEvent *events = (const P2eSkinEvent *)p2e_section(s, P2E_SEC_SKIN_EVENT) + skins[i].first_event;
+            const P2eSkinClip *clips = (const P2eSkinClip *)((const uint8_t *)skin + skin->clip_offset);
+            const P2eSocket *sockets = (const P2eSocket *)p2e_section(s, P2E_SEC_SOCKET);
+            const P2eEntity *placed = (const P2eEntity *)p2e_section(s, P2E_SEC_ENTITY);
+            for (k = 0; k < skins[i].event_count; k++)
+                if (events[k].clip >= skin->clip_count ||
+                    events[k].time > (float)(clips[events[k].clip].frame_count - 1u) / P2E_SKIN_RATE + 0.0001f)
+                    return P2E_ERR_FORMAT;
+            for (k = 0; k < p2e_count(s, P2E_SEC_SOCKET); k++)
+                if ((uint32_t)placed[sockets[k].entity].parent == skins[i].entity && sockets[k].joint >= skin->joint_count)
+                    return P2E_ERR_FORMAT;
+        }
         vertices += skin->vertex_count;
         if (vertices > P2E_MAX_SKINNED_VERTICES) return P2E_ERR_LIMIT;
     }
@@ -410,7 +423,8 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t),
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
-        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid), sizeof(P2eSkinInstance)};
+        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid), sizeof(P2eSkinInstance),
+        sizeof(P2eSkinEvent), sizeof(P2eSocket)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -431,12 +445,13 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     if (n[P2E_SEC_CAMERA] || n[P2E_SEC_MESH] || n[P2E_SEC_ENVIRONMENT] || n[P2E_SEC_FPS_PLAYER] ||
         n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || n[P2E_SEC_NAV] || s->collision != P2E_NONE)
         required |= P2E_MODULE_3D;
-    if (n[P2E_SEC_SKIN]) required |= P2E_MODULE_3D | P2E_MODULE_SKINNING;
+    if (n[P2E_SEC_SKIN] || n[P2E_SEC_SKIN_EVENT] || n[P2E_SEC_SOCKET]) required |= P2E_MODULE_3D | P2E_MODULE_SKINNING;
     if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
         n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS ||
-        n[P2E_SEC_SKIN] > P2E_MAX_SKINNED)
+        n[P2E_SEC_SKIN] > P2E_MAX_SKINNED || n[P2E_SEC_SKIN_EVENT] > P2E_MAX_SKINNED * P2E_MAX_SKIN_EVENTS ||
+        n[P2E_SEC_SOCKET] > P2E_MAX_SOCKETS)
         return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
     if (n[P2E_SEC_ENTITY_ID] != entities || n[P2E_SEC_ENTITY_ORDER] != entities ||
@@ -627,13 +642,43 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const uint32_t which = kind == P2E_DRAW_SPRITE ? P2E_SEC_SPRITE : kind == P2E_DRAW_TILEMAP ? P2E_SEC_TILEMAP : P2E_SEC_TEXT;
         if (kind > P2E_DRAW_TEXT || P2E_DRAW_INDEX(item) >= n[which]) return P2E_ERR_FORMAT;
     }
-    for (i = 0; i < n[P2E_SEC_SKIN]; i++) {
-        const P2eSkinInstance *r = (const P2eSkinInstance *)at[P2E_SEC_SKIN] + i;
-        if (r->entity >= entities || !scene_asset(pak, s, r->skin, P2E_ASSET_SKIN) ||
-            r->flags > (P2E_SKIN_AUTOPLAY | P2E_SKIN_LOOP) || !in_range(r->speed, 0.0f, P2E_MAX_SKIN_SPEED))
-            return P2E_ERR_FORMAT;
-        for (k = 0; k < i; k++) /* one skin per entity */
-            if (((const P2eSkinInstance *)at[P2E_SEC_SKIN])[k].entity == r->entity) return P2E_ERR_FORMAT;
+    {
+        const P2eSkinInstance *skins = (const P2eSkinInstance *)at[P2E_SEC_SKIN];
+        const P2eSkinEvent *events = (const P2eSkinEvent *)at[P2E_SEC_SKIN_EVENT];
+        const P2eSocket *sockets = (const P2eSocket *)at[P2E_SEC_SOCKET];
+        const P2eEntity *placed = (const P2eEntity *)at[P2E_SEC_ENTITY];
+        uint32_t covered = 0;
+        for (i = 0; i < n[P2E_SEC_SKIN]; i++) {
+            const P2eSkinInstance *r = &skins[i];
+            if (r->entity >= entities || !scene_asset(pak, s, r->skin, P2E_ASSET_SKIN) ||
+                r->flags > (P2E_SKIN_AUTOPLAY | P2E_SKIN_LOOP | P2E_SKIN_ROOT_MOTION) ||
+                !in_range(r->speed, 0.0f, P2E_MAX_SKIN_SPEED))
+                return P2E_ERR_FORMAT;
+            for (k = 0; k < i; k++) /* one skin per entity */
+                if (skins[k].entity == r->entity) return P2E_ERR_FORMAT;
+            /* Its events follow the last instance's, sorted by clip and time. */
+            if (r->event_count > P2E_MAX_SKIN_EVENTS) return P2E_ERR_LIMIT;
+            if (r->first_event != covered || r->event_count > n[P2E_SEC_SKIN_EVENT] - covered) return P2E_ERR_FORMAT;
+            covered += r->event_count;
+            for (k = r->first_event; k < covered; k++) {
+                if (events[k].clip >= P2E_MAX_SKIN_CLIPS ||
+                    !in_range(events[k].time, 0.0f, (float)P2E_MAX_SKIN_FRAMES / P2E_SKIN_RATE))
+                    return P2E_ERR_FORMAT;
+                if (k > r->first_event && (events[k].clip < events[k - 1u].clip ||
+                                           (events[k].clip == events[k - 1u].clip && events[k].time < events[k - 1u].time)))
+                    return P2E_ERR_FORMAT;
+            }
+        }
+        if (covered != n[P2E_SEC_SKIN_EVENT]) return P2E_ERR_FORMAT;
+        for (i = 0; i < n[P2E_SEC_SOCKET]; i++) {
+            const uint32_t entity = sockets[i].entity;
+            if (entity >= entities || sockets[i].joint >= P2E_MAX_JOINTS || (i && entity <= sockets[i - 1u].entity) ||
+                placed[entity].parent < 0)
+                return P2E_ERR_FORMAT;
+            for (k = 0; k < n[P2E_SEC_SKIN]; k++)
+                if (skins[k].entity == (uint32_t)placed[entity].parent) break;
+            if (k == n[P2E_SEC_SKIN]) return P2E_ERR_FORMAT; /* the parent has no skin */
+        }
     }
 #if P2E_FEATURE_SKINNING
     if (n[P2E_SEC_SKIN]) {

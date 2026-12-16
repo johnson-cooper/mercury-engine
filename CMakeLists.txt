@@ -136,7 +136,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text skinning)
+    streaming golden replay roundtrip collision actors text skinning animation)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 
@@ -155,6 +155,11 @@ add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-ho
 # Host half of the PCSX2 skinning check (tests/emulator/skinning.mjs).
 add_executable(p2e_skin_dump tests/unit/skin_dump.c)
 target_link_libraries(p2e_skin_dump PRIVATE p2e_runtime)
+
+# Host half of the PCSX2 animation check (tests/emulator/anim.mjs): it runs the
+# same behaviours as the console.
+add_executable(p2e_anim_dump tests/unit/anim_dump.c tests/emulator/anim.c)
+target_link_libraries(p2e_anim_dump PRIVATE p2e_runtime)
 
 add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)
 target_link_libraries(p2e_headless_tests PRIVATE p2e_runtime)

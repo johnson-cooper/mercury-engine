@@ -347,6 +347,17 @@ int p2e_skin_finished(const P2eWorld *w, uint32_t entity);
 /* 1 is the authored rate, 0 holds the pose, at most 16. Returns 0 without a
  * skin or for a speed outside that range. */
 int p2e_skin_set_speed(P2eWorld *w, uint32_t entity, float speed);
+/* With the Skin component's Root motion option the character stays on its
+ * entity, and this is how far its root joint moved in the last step, horizontally
+ * in the model, turned and scaled into world space. It carries on round a loop
+ * and is weighted over a blend. Nothing is moved: a script adds it to the
+ * entity, or does not. Returns 0, writing zeroes, for an entity without a skin
+ * or without the option.
+ *
+ * Events authored on the Skin component need no call: the entity's scripts get
+ * them in `event`, `name` being p2e_hash of the event's name and `target` the
+ * entity, at the end of the step in which the playing clip passed their time. */
+int p2e_skin_root_motion(const P2eWorld *w, uint32_t entity, float out[3]);
 
 #ifdef __cplusplus
 }

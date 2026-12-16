@@ -162,3 +162,25 @@ this was measured on one.
   most 0.000001 m, and normals by 0.0000004. The console picture and the editor's Play view differ
   by 0.38 levels of 255 on average; the VU1 and EE-only paths draw it identically.
 - Skinning on VU0 or VU1 has not been tried. This CPU path is the reference for it.
+
+## Events, attached entities and root motion (PCSX2, `tests/emulator/anim.mjs`)
+
+2026-12-16, NTSC, retail memory, software GS, VU1 path, `-O2`. Six characters of 1,008 vertices
+and 32 joints play one looping clip. **Plain** has 16 cubes as ordinary children of them; **full**
+has 8 events and root motion on every character and the 16 cubes attached to their hands and
+heads, so every attached entity is posed and moved in every step. **Step**, **clips** (events and
+root motion) and **joints** (the 16 joint poses) are EE cycle averages over 300 steps at
+294.912 MHz; the other columns are the profiler's 60-frame window. Emulator figures, not a console's.
+
+| | Step, us | Clips, us | Joints, us | Work, us a frame | p99 | Late of 60 |
+|---|---:|---:|---:|---:|---:|---:|
+| Plain | 45 | 7 | 0 | 8,793 | 10,300 | 0 |
+| Full | 508 | 21 | 318 | 9,257 | 10,784 | 0 |
+
+- One attached entity costs about 20 us a step while its character's pose changes, or 2% of a
+  60 Hz frame for all 16. A joint pose walks the chain from the joint to the root; a held clip
+  (speed 0) is not posed again.
+- The rest of the difference, about 150 us, is the events reaching 6 scripts (240 in the 300
+  steps), root motion and placing the moved entities.
+- The console sent the same 36 events in the same steps as the host, with attached entities'
+  matrices within 0.00011 and root motion within 0.0000003 m of it.

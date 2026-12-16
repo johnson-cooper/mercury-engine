@@ -375,6 +375,30 @@ ELF 2,206,108, stripped 569,892, text 323,180, data 245,724, bss 10,774,116. Aga
 `audio` off row that is +896 bytes stripped and +808 of text with data and bss unchanged; the ELF
 file sizes come from build folders with different paths, which their debug data includes.
 
+## Animation events, sockets and root motion (M-040)
+
+No heap, and nothing unless the build has `skinning`.
+
+| What | Bytes | Where |
+|---|---:|---|
+| Skin state | 40 per skinned entity (was 32) | Scene's world arena |
+| Attached entity | 96 each, at most 16 | Scene's world arena |
+| Skin record | 28 per skinned entity (was 20), 12 per event, 8 per attached entity | PAK, scene data |
+| Scene header | 272 (was 256) | PAK, every scene |
+
+The default game ELF, built as for M-041 above on 2026-12-16 at M-040's base commit (`f7e9334`)
+and its tree:
+
+| Build | ELF file | stripped | text | data | bss |
+|---|---:|---:|---:|---:|---:|
+| Before | 2,264,284 | 602,608 | 332,820 | 268,636 | 10,792,484 |
+| After | 2,290,020 | 607,856 | 338,092 | 268,636 | 10,792,484 |
+| `skinning` off, before | 2,213,100 | 595,952 | 326,260 | 268,636 | 10,397,156 |
+| `skinning` off, after | 2,216,932 | 596,336 | 326,716 | 268,636 | 10,397,156 |
+
+With the feature off no skinning or socket symbol is linked and nothing is reserved; the 456 bytes
+of text are in the loader, which still checks the sizes and counts of the two new PAK sections.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

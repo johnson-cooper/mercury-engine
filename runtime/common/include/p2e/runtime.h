@@ -192,6 +192,7 @@ typedef struct P2eWorld {
     float view_size[2];    /* clip size for 2D drawing; the canvas unless an editor zooms out */
     float screen_origin[2]; /* where screen-space items start; 0 unless an editor moves them */
     const struct P2eView *view_override; /* draws through this view instead; editors only */
+    uint8_t bind_pose; /* editors only: attached entities sit on the bind pose, as it is drawn */
     uint32_t previous_buttons;
     P2ePlayerState player;
     uint32_t collected, collectibles;
@@ -249,6 +250,7 @@ typedef struct P2eWorld {
     /* Skeletal animation (p2e/skin.h); NULL in a scene without skins. */
     struct P2eSkinState *skins; /* per record of the skin section */
     uint8_t *skin_of;           /* per mesh instance: 1 + its skin record, or 0 */
+    struct P2eSocketState *sockets; /* per record of the socket section, or NULL */
 } P2eWorld;
 
 /* Canvas pixels, already clipped to 0..640 x 0..448. u0 > u1 mirrors. */

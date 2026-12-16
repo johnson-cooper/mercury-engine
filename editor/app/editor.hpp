@@ -89,6 +89,8 @@ struct Editor {
         std::filesystem::file_time_type written{};
         bool skinned = false;
         std::vector<std::string> clips;
+        std::vector<float> lengths;      // of each clip, seconds
+        std::vector<std::string> joints; // what a child entity can be attached to
         std::string problem;
     };
     std::map<Id, SkinInfo> skins;

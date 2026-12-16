@@ -5,6 +5,7 @@
 #include <optional>
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -23,6 +24,7 @@
 #include "palette.hpp"
 #include "p2e/query.h"
 #include "p2e/runtime.h"
+#include "p2e/skin.h"
 #include "p2e/text_token.h"
 #include "p2e/utf8.h"
 
@@ -1000,6 +1002,9 @@ struct Cooker {
         std::uint32_t entry = P2E_NONE;
         std::string problem;
         std::vector<std::string> clips;
+        std::vector<std::uint32_t> frames; // per clip
+        std::vector<std::string> joints;   // names, in the cooked order
+        std::size_t roots = 0;
     };
     std::map<Id, CookedSkin> skinOf;
 
@@ -1019,6 +1024,9 @@ struct Cooker {
         const SkinImport source = loadSkin(file, a->name);
         out.problem = source.problem;
         out.clips = source.clips;
+        out.frames = source.frames;
+        out.joints = source.jointNames;
+        out.roots = source.roots;
         if (!out.problem.empty()) return out;
         std::vector<std::string> ignored; // asset() has reported them
         std::vector<Vertex> order;
@@ -1029,6 +1037,40 @@ struct Cooker {
             return out;
         }
         out.entry = add(P2E_ASSET_SKIN, id, a->name + " (skin)", skinBlob(source, order));
+        return out;
+    }
+
+    // A Skin component's events as cooked: sorted by clip, then time, the time a
+    // whole number of the runtime's clip ticks. Empty for a mesh that cannot be
+    // animated, which is reported elsewhere.
+    static std::vector<P2eSkinEvent> skinEventsOf(const Skin& skin, const CookedSkin& cooked, const std::string& entity)
+    {
+        std::vector<P2eSkinEvent> out;
+        if (skin.events.size() > P2E_MAX_SKIN_EVENTS)
+            fail(entity + " has " + std::to_string(skin.events.size()) + " animation events; a Skin has at most " +
+                 std::to_string(P2E_MAX_SKIN_EVENTS) + ".");
+        if (!cooked.problem.empty()) return out;
+        for (const SkinEvent& event : skin.events) {
+            const std::string what = entity + ": the event " + event.name;
+            if (event.name.empty() || event.name.size() > 31 || event.name.find('\0') != std::string::npos)
+                fail(entity + ": an animation event needs a name of 1 to 31 bytes.");
+            auto at = cooked.clips.begin();
+            if (!event.clip.empty()) at = std::find(cooked.clips.begin(), cooked.clips.end(), event.clip);
+            if (at == cooked.clips.end())
+                fail(what + (event.clip.empty() ? " needs a clip, and the mesh has none." : " names no clip of the mesh: " + event.clip + "."));
+            const auto clip = static_cast<std::uint32_t>(at - cooked.clips.begin());
+            const float length = static_cast<float>(cooked.frames[clip] - 1) / P2E_SKIN_RATE;
+            if (!(event.time >= 0 && event.time <= length + 0.0001f)) {
+                char text[96];
+                std::snprintf(text, sizeof text, " is at %.3f s, outside the clip %.31s of %.3f s.", event.time, at->c_str(), length);
+                fail(what + text);
+            }
+            const auto ticks = std::lround(std::min(event.time, length) * static_cast<float>(P2E_SKIN_TICKS));
+            out.push_back({clip, static_cast<float>(ticks) / static_cast<float>(P2E_SKIN_TICKS), p2e_hash(event.name.c_str())});
+        }
+        std::stable_sort(out.begin(), out.end(), [](const P2eSkinEvent& a, const P2eSkinEvent& b) {
+            return a.clip != b.clip ? a.clip < b.clip : a.time < b.time;
+        });
         return out;
     }
 
@@ -1139,6 +1181,9 @@ struct Cooker {
         std::vector<P2eMeshInstance> meshes;
         std::vector<P2eLod> lods;
         std::vector<P2eSkinInstance> skins;
+        std::vector<P2eSkinEvent> skinEvents;
+        std::vector<P2eSocket> sockets;
+        std::vector<std::uint8_t> attached; // per entity: it or an ancestor follows a joint
         std::size_t skinnedVertices = 0;
         std::vector<std::uint8_t> travels; // per entity: may leave where it is cooked
         std::vector<P2eSprite> sprites;
@@ -1208,10 +1253,12 @@ struct Cooker {
             world.push_back(matrix);
 
             sources.push_back(e);
-            travels.push_back(e->mover || e->keyframes || e->script || e->player || e->fpsPlayer ||
+            attached.push_back(!e->joint.empty() || (out.parent >= 0 && attached[static_cast<std::size_t>(out.parent)]));
+            travels.push_back(attached.back() || e->mover || e->keyframes || e->script || e->player || e->fpsPlayer ||
                               (out.parent >= 0 && travels[static_cast<std::size_t>(out.parent)]));
             // A script can move a box collider; a mesh collider stays where it is cooked.
-            moves.push_back(e->mover || e->spin || e->keyframes || (e->script && e->collider && e->collider->box) ||
+            moves.push_back(attached.back() || e->mover || e->spin || e->keyframes ||
+                            (e->script && e->collider && e->collider->box) ||
                             (out.parent >= 0 && moves[out.parent]));
             if (!e->tag.empty()) tags.push_back({index, p2e_hash(e->tag.c_str())});
             if (const auto& v = e->keyframes) {
@@ -1487,6 +1534,9 @@ struct Cooker {
                         if (at != cooked.clips.end()) clip = static_cast<std::uint32_t>(at - cooked.clips.begin());
                         else if (cooked.problem.empty()) fail(what + "has no clip named " + k->clip + ".");
                     }
+                    const std::vector<P2eSkinEvent> events = skinEventsOf(*k, cooked, e.name);
+                    if (k->rootMotion && cooked.problem.empty() && cooked.roots > 1)
+                        fail(what + "has " + std::to_string(cooked.roots) + " root joints; root motion needs one.");
                     const std::size_t count = cooked.entry == P2E_NONE ? 0 : meshVertexCount(blobs[mesh]);
                     if (!cooked.problem.empty()) result.blockers.push_back(what + cooked.problem + ".");
                     else if (v->lods[0].mesh) result.blockers.push_back(e.name + ": a skinned mesh cannot have levels of detail.");
@@ -1501,7 +1551,11 @@ struct Cooker {
                         skinned = true;
                         skinnedVertices += count;
                         skins.push_back({index, cooked.entry, clip,
-                                         (k->autoplay ? P2E_SKIN_AUTOPLAY : 0u) | (k->loop ? P2E_SKIN_LOOP : 0u), k->speed});
+                                         (k->autoplay ? P2E_SKIN_AUTOPLAY : 0u) | (k->loop ? P2E_SKIN_LOOP : 0u) |
+                                             (k->rootMotion ? P2E_SKIN_ROOT_MOTION : 0u),
+                                         k->speed, static_cast<std::uint32_t>(skinEvents.size()),
+                                         static_cast<std::uint32_t>(events.size())});
+                        skinEvents.insert(skinEvents.end(), events.begin(), events.end());
                     }
                 }
                 out.flags = (v->lighting == Lighting::Lit ? P2E_MAT_LIT : 0u) | (v->blend == Blend::Cutout ? P2E_MAT_ALPHA_TEST : 0u) |
@@ -1534,6 +1588,29 @@ struct Cooker {
                     lods.push_back(lod);
                 }
                 meshes.push_back(out);
+            }
+            if (attached[i] && e.collider) fail(e.name + " is attached to a joint, or below one, and cannot collide.");
+            if (!e.joint.empty()) {
+                const Entity* parent = e.parent ? source.find(e.parent) : nullptr;
+                if (!parent || !parent->skin || !parent->mesh)
+                    fail(e.name + " is attached to the joint " + e.joint + ", but its parent has no Skin.");
+                require(kFeatureSkinning, e.name + " is attached to a joint");
+                const CookedSkin& cooked = skinAsset(parent->mesh->mesh);
+                // A parent whose skin was refused is already a blocker.
+                const auto at = static_cast<std::uint32_t>(entities[i].parent);
+                const bool posed = std::any_of(skins.begin(), skins.end(), [&](const P2eSkinInstance& s) { return s.entity == at; });
+                if (cooked.problem.empty()) {
+                    const auto named = std::count(cooked.joints.begin(), cooked.joints.end(), e.joint);
+                    const Asset* model = project.findAsset(parent->mesh->mesh);
+                    if (!named) fail(e.name + ": " + model->name + " has no joint named " + e.joint + ".");
+                    if (named > 1) fail(e.name + ": " + model->name + " has more than one joint named " + e.joint + ".");
+                    const auto joint = std::find(cooked.joints.begin(), cooked.joints.end(), e.joint) - cooked.joints.begin();
+                    if (posed && sockets.size() >= P2E_MAX_SOCKETS)
+                        result.blockers.push_back(e.name + ": a scene has at most " + std::to_string(P2E_MAX_SOCKETS) +
+                                                  " entities attached to joints.");
+                    else if (posed)
+                        sockets.push_back({index, static_cast<std::uint32_t>(joint)});
+                }
             }
             if (const auto& v = e.collider) {
                 if (flat2d(e)) fail(e.name + ": colliders are for 3D entities.");
@@ -1663,6 +1740,8 @@ struct Cooker {
         h.section[P2E_SEC_NAV].count = navigation.bytes.empty() ? 0u : 1u;
         h.section[P2E_SEC_NAV].offset = append(b, navigation.bytes.data(), navigation.bytes.size());
         section(P2E_SEC_SKIN, skins);
+        section(P2E_SEC_SKIN_EVENT, skinEvents);
+        section(P2E_SEC_SOCKET, sockets);
         put(b, 0, h);
         return b;
     }
