@@ -16,7 +16,7 @@ static const P2eUdpEndpoint host = {{127,0,0,1}, 7000};
 static const P2eUdpEndpoint player = {{127,0,0,1}, 7001};
 
 typedef struct Datagram {
-    uint8_t bytes[P2E_NET_HEADER_BYTES + 24];
+    uint8_t bytes[P2E_NET_HEADER_BYTES + 48]; /* INPUT is the largest */
     size_t length;
 } Datagram;
 
@@ -501,8 +501,292 @@ static void test_deadlines(void)
     }
 }
 
+/* --- Game messages over an established session ---------------------------- */
+
+static void establish(P2eNetClient *client, P2eNetServer *server)
+{
+    CHECK(p2e_net_server_init(server, 2, CONTENT, 60, 15));
+    CHECK(p2e_net_client_start(client, &host, NONCE, CONTENT, 0));
+    consume(client, 0, reply(server, 0, player, poll_client(client, 0)));
+    consume(client, 0, reply(server, 0, player, poll_client(client, 0)));
+    CHECK(client->phase == P2E_NET_ESTABLISHED && server->slots[0].established);
+}
+
+static const P2eNetInput held = {.newest_tick = 7, .count = 2,
+                                 .samples = {{0x4020, 32767, -32767, 0, 1}, {0x0080, 0, 0, 0, 0}}};
+static const P2eNetSnapshot world = {.scene_id = 9, .next_tick = 44,
+                                     .actors = {{11, -256, 512}, {12, 768, -1024}}};
+
+static Datagram send_input(P2eNetClient *client, uint64_t now)
+{
+    Link link = {.destination = host};
+    CHECK(p2e_net_client_send(client, now, &held, enqueue, &link) == P2E_NET_SENT);
+    return take(&link);
+}
+
+static Datagram send_snapshot(P2eNetServer *server, uint64_t now)
+{
+    Link link = {.destination = player};
+    CHECK(p2e_net_server_send(server, now, 0, &world, enqueue, &link) == P2E_NET_SENT);
+    return take(&link);
+}
+
+static void take_input(P2eNetServer *server, uint64_t now, Datagram d)
+{
+    Link link = {.destination = player};
+    P2eNetInput got = {0};
+    unsigned slot = 99;
+    CHECK(p2e_net_server_receive_input(server, now, 0, &player, d.bytes, d.length, enqueue, &link,
+                                       &slot, &got) == P2E_NET_DELIVERED);
+    CHECK(!link.calls && slot == 0 && got.newest_tick == held.newest_tick && got.count == held.count);
+    CHECK(!memcmp(got.samples, held.samples, sizeof got.samples));
+}
+
+static void drop_input(P2eNetServer *server, uint64_t now, P2eUdpEndpoint from, Datagram d)
+{
+    P2eNetServer before;
+    Link link = {.destination = from};
+    P2eNetInput got, original;
+    unsigned slot = 99;
+    memcpy(&before, server, sizeof before);
+    memset(&got, 0x5a, sizeof got);
+    memcpy(&original, &got, sizeof original);
+    CHECK(p2e_net_server_receive_input(server, now, 0, &from, d.bytes, d.length, enqueue, &link,
+                                       &slot, &got) == P2E_NET_IGNORED);
+    CHECK(!link.calls && slot == 99 && !memcmp(&original, &got, sizeof original));
+    CHECK(!memcmp(&before, server, sizeof before));
+}
+
+static void take_snapshot(P2eNetClient *client, uint64_t now, Datagram d)
+{
+    P2eNetSnapshot got = {0};
+    CHECK(p2e_net_client_receive_snapshot(client, now, &host, d.bytes, d.length, &got) == P2E_NET_DELIVERED);
+    CHECK(got.scene_id == world.scene_id && got.next_tick == world.next_tick);
+    CHECK(got.actors[1].entity_id == 12 && got.actors[1].y == -1024);
+}
+
+static void drop_snapshot(P2eNetClient *client, uint64_t now, P2eUdpEndpoint from, Datagram d)
+{
+    P2eNetClient before;
+    P2eNetSnapshot got, original;
+    memcpy(&before, client, sizeof before);
+    memset(&got, 0x5a, sizeof got);
+    memcpy(&original, &got, sizeof original);
+    CHECK(p2e_net_client_receive_snapshot(client, now, &from, d.bytes, d.length, &got) == P2E_NET_IGNORED);
+    CHECK(!memcmp(&original, &got, sizeof original) && !memcmp(&before, client, sizeof before));
+}
+
+static void test_game_receive_windows(void)
+{
+    static const struct {
+        uint32_t sequence, newest, history;
+        int delivered;
+    } cases[] = {
+        {0, 0, UINT32_C(2), 1},                         /* wrap, leaving UINT32_MAX unseen */
+        {UINT32_MAX, 0, UINT32_C(3), 1},                /* reordered across wrap */
+        {0u - 32u, 0, UINT32_C(0x80000003), 1},         /* oldest in the window */
+        {0u - 32u, 0, UINT32_C(0x80000003), 0},         /* duplicate at that boundary */
+        {0u - 33u, 0, UINT32_C(0x80000003), 0},         /* stale by one */
+        {UINT32_C(0x80000000), 0, UINT32_C(0x80000003), 0}, /* ambiguous */
+        {1, 1, UINT32_C(7), 1}                          /* rejection leaves next advance intact */
+    };
+    P2eNetClient client;
+    P2eNetServer server;
+    P2eNetPacket input, snapshot;
+    unsigned i;
+    establish(&client, &server);
+    input = decode(send_input(&client, 1));
+    snapshot = decode(send_snapshot(&server, 1));
+    /* Start both already-established windows just before rollover. The ACK
+     * head remains zero, the sequence of the corresponding handshake packet. */
+    client.received.newest = server.slots[0].received.newest = UINT32_MAX - 1u;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        uint64_t now = 2u + i;
+        input.sequence = snapshot.sequence = cases[i].sequence;
+        if (cases[i].delivered) {
+            take_input(&server, now, encode(input));
+            take_snapshot(&client, now, encode(snapshot));
+            CHECK(server.slots[0].last_ms == now && client.phase_ms == now);
+        } else {
+            drop_input(&server, now, player, encode(input));
+            drop_snapshot(&client, now, host, encode(snapshot));
+        }
+        CHECK(server.slots[0].received.newest == cases[i].newest &&
+              server.slots[0].received.history == cases[i].history);
+        CHECK(client.received.newest == cases[i].newest && client.received.history == cases[i].history);
+    }
+}
+
+static void test_game_input(void)
+{
+    P2eNetClient client;
+    P2eNetServer server;
+    P2eUdpEndpoint other = {{127,0,0,1}, 7002};
+    Link link = {.destination = host, .blocked = 1};
+    Datagram d, invalid;
+    P2eNetPacket p;
+
+    /* Nothing leaves before the session is established. */
+    CHECK(p2e_net_server_init(&server, 2, CONTENT, 60, 15));
+    CHECK(p2e_net_client_start(&client, &host, NONCE, CONTENT, 0));
+    CHECK(p2e_net_client_send(&client, 0, &held, enqueue, &link) == P2E_NET_IGNORED);
+    consume(&client, 0, reply(&server, 0, player, poll_client(&client, 0)));
+    CHECK(client.phase == P2E_NET_WAIT_ACK);
+    CHECK(p2e_net_client_send(&client, 0, &held, enqueue, &link) == P2E_NET_IGNORED);
+    CHECK(p2e_net_server_send(&server, 0, 0, &world, enqueue, &link) == P2E_NET_IGNORED);
+    CHECK(p2e_net_server_send(&server, 0, 1, &world, enqueue, &link) == P2E_NET_IGNORED);
+    CHECK(p2e_net_server_send(&server, 0, 2, &world, enqueue, &link) == P2E_NET_IGNORED);
+    CHECK(!link.calls);
+    /* INPUT for a slot that has not seen READY is not delivered. */
+    p = (P2eNetPacket){.kind = P2E_NET_INPUT, .session = client.session, .game = {.input = held}};
+    drop_input(&server, 0, player, encode(p));
+
+    establish(&client, &server);
+    /* A failed send keeps the sequence; the next one reuses it. */
+    CHECK(p2e_net_client_send(&client, 1, &held, enqueue, &link) == P2E_NET_SEND_FAILED);
+    CHECK(client.next_sequence == 1);
+    d = send_input(&client, 1);
+    p = decode(d);
+    CHECK(p.kind == P2E_NET_INPUT && p.session == client.session && p.sequence == 1);
+    CHECK(p.ack.valid && p.ack.newest == client.received.newest && client.next_sequence == 2);
+
+    /* The handshake-only entry point leaves game traffic alone. */
+    drop_server(&server, 2, player, d);
+    drop_input(&server, 2, other, d);
+    ++p.session;
+    drop_input(&server, 2, player, encode(p));
+    --p.session;
+    p.ack.newest = server.slots[0].next_sequence; /* never sent */
+    drop_input(&server, 2, player, encode(p));
+    drop_input(&server, 2, player, send_snapshot(&server, 2)); /* wrong direction */
+    invalid = d;
+    invalid.bytes[P2E_NET_HEADER_BYTES + 4] = 5; /* sample count */
+    drop_input(&server, 2, player, invalid);
+    take_input(&server, 10000, d);
+    drop_input(&server, 10001, player, d); /* duplicate */
+
+    /* INPUT refreshed the idle deadline, which was 0 + 15000. */
+    p2e_net_server_expire(&server, 10000 + P2E_NET_IDLE_MS - 1u);
+    CHECK(server.slots[0].established);
+    CHECK(p2e_net_server_send(&server, 10000 + P2E_NET_IDLE_MS, 0, &world, enqueue, &link) ==
+          P2E_NET_IGNORED);
+    d = send_input(&client, 3);
+    drop_input(&server, 10000 + P2E_NET_IDLE_MS, player, d);
+
+    /* An input the codec refuses costs no sequence number. */
+    {
+        P2eNetInput bad = held;
+        uint32_t next = client.next_sequence;
+        bad.count = 0;
+        link.blocked = 0;
+        link.calls = 0;
+        CHECK(p2e_net_client_send(&client, 4, &bad, enqueue, &link) == P2E_NET_SEND_FAILED);
+        CHECK(client.next_sequence == next && !link.calls);
+    }
+    CHECK(p2e_net_client_send(&client, P2E_NET_IDLE_MS, &held, enqueue, &link) == P2E_NET_IGNORED);
+    CHECK(client.phase == P2E_NET_EXPIRED && !link.calls);
+}
+
+static void test_game_snapshot(void)
+{
+    P2eNetClient client;
+    P2eNetServer server;
+    P2eUdpEndpoint other = {{127,0,0,1}, 7002};
+    Link link = {.destination = player, .blocked = 1};
+    Datagram d;
+    P2eNetPacket p;
+
+    /* A client still waiting for its acknowledgment takes no snapshot. */
+    CHECK(p2e_net_server_init(&server, 2, CONTENT, 60, 15));
+    CHECK(p2e_net_client_start(&client, &host, NONCE, CONTENT, 0));
+    consume(&client, 0, reply(&server, 0, player, poll_client(&client, 0)));
+    p = (P2eNetPacket){.kind = P2E_NET_SNAPSHOT, .session = client.session, .game = {.snapshot = world}};
+    drop_snapshot(&client, 0, host, encode(p));
+
+    establish(&client, &server);
+    CHECK(p2e_net_server_send(&server, 1, 0, &world, enqueue, &link) == P2E_NET_SEND_FAILED);
+    CHECK(server.slots[0].next_sequence == 1);
+    {
+        P2eNetSnapshot bad = world;
+        bad.scene_id = 0;
+        CHECK(p2e_net_server_send(&server, 1, 0, &bad, enqueue, &link) == P2E_NET_SEND_FAILED);
+        CHECK(server.slots[0].next_sequence == 1);
+    }
+    d = send_snapshot(&server, 1);
+    p = decode(d);
+    CHECK(p.kind == P2E_NET_SNAPSHOT && p.session == client.session && p.sequence == 1);
+    CHECK(p.ack.valid && p.ack.newest == server.slots[0].received.newest);
+
+    drop_client(&client, 2, host, d); /* handshake-only entry point */
+    drop_snapshot(&client, 2, other, d);
+    ++p.session;
+    drop_snapshot(&client, 2, host, encode(p));
+    --p.session;
+    p.ack.newest = client.next_sequence;
+    drop_snapshot(&client, 2, host, encode(p));
+    drop_snapshot(&client, 2, host, send_input(&client, 2)); /* wrong direction */
+    take_snapshot(&client, 14000, d);
+    drop_snapshot(&client, 14001, host, d); /* duplicate */
+
+    /* It refreshed the idle deadline. */
+    CHECK(p2e_net_client_poll(&client, 14000 + P2E_NET_IDLE_MS - 1u, enqueue, &link) == P2E_NET_IGNORED);
+    CHECK(client.phase == P2E_NET_ESTABLISHED);
+    d = send_snapshot(&server, 2);
+    drop_snapshot(&client, 14000 + P2E_NET_IDLE_MS, host, d);
+}
+
+/* The client applies the server's ACK-head rule: any sent sequence, however
+ * many there have been, and across the wrap of its counter. */
+static void test_client_receipts(void)
+{
+    P2eNetClient client;
+    P2eNetServer server;
+    P2eNetPacket p = {.kind = P2E_NET_ACK_ONLY, .ack = {.valid = 1}};
+    Link link = {.destination = host};
+    int i;
+    establish(&client, &server);
+    p.session = client.session;
+    for (i = 0; i < 20; ++i) send_input(&client, 1);
+    p.sequence = 1;
+    p.ack.newest = 21;
+    drop_client(&client, 2, host, encode(p));
+    p.ack.newest = 20;
+    consume(&client, 2, encode(p));
+
+    client.next_sequence = UINT32_MAX;
+    p.sequence = 2;
+    p.ack.newest = UINT32_MAX;
+    drop_client(&client, 3, host, encode(p));
+    CHECK(decode(send_input(&client, 3)).sequence == UINT32_MAX);
+    CHECK(client.sequence_wrapped && !client.next_sequence);
+    consume(&client, 4, encode(p));
+    CHECK(decode(send_input(&client, 4)).sequence == 0);
+    p.sequence = 3; /* delayed across the wrap */
+    consume(&client, 5, encode(p));
+    p.sequence = 4;
+    p.ack.newest = 0;
+    consume(&client, 6, encode(p));
+    p.sequence = 5;
+    p.ack.newest = 1;
+    drop_client(&client, 7, host, encode(p));
+    p.ack.newest = UINT32_C(0x80000000);
+    drop_client(&client, 8, host, encode(p));
+
+    /* READY retries count towards the wrap too. */
+    CHECK(p2e_net_client_start(&client, &host, NONCE, CONTENT, 0));
+    CHECK(p2e_net_server_init(&server, 1, CONTENT, 60, 15));
+    consume(&client, 0, reply(&server, 0, player, poll_client(&client, 0)));
+    client.next_sequence = UINT32_MAX;
+    CHECK(p2e_net_client_poll(&client, 0, enqueue, &link) == P2E_NET_SENT);
+    CHECK(client.sequence_wrapped && !client.next_sequence);
+}
+
 int main(void)
 {
+    test_game_receive_windows();
+    test_game_input();
+    test_game_snapshot();
+    test_client_receipts();
     test_loss();
     test_validation();
     test_reordered_receipts();

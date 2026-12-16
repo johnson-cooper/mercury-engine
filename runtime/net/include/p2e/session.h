@@ -1,4 +1,5 @@
-/* Mercury 1.0 handshake for controlled peers. No authentication or socket I/O. */
+/* Mercury 1.0 handshake and game message delivery for controlled peers. No
+ * authentication or socket I/O. */
 #ifndef P2E_SESSION_H
 #define P2E_SESSION_H
 
@@ -28,7 +29,8 @@ typedef enum P2eNetAction {
     P2E_NET_IGNORED, /* no send due, invalid arguments, or dropped input */
     P2E_NET_CONSUMED, /* accepted without reply */
     P2E_NET_SENT,
-    P2E_NET_SEND_FAILED
+    P2E_NET_SEND_FAILED,
+    P2E_NET_DELIVERED /* a game message was accepted and copied to the caller */
 } P2eNetAction;
 
 typedef enum P2eNetPhase {
@@ -47,6 +49,7 @@ typedef struct P2eNetClient {
     P2eUdpEndpoint peer;
     uint8_t player_slot, simulation_hz, snapshot_hz;
     uint8_t phase, reason, tries, hello_sent;
+    uint8_t sequence_wrapped; /* has sent UINT32_MAX at least once */
 } P2eNetClient;
 
 /* Begin a new attempt with a fresh nonzero nonce. Both initializers return
@@ -57,8 +60,22 @@ int p2e_net_client_start(P2eNetClient *client, const P2eUdpEndpoint *peer,
  * expiry. Emits at most one datagram per call. Inspect phase for timeout. */
 P2eNetAction p2e_net_client_poll(P2eNetClient *client, uint64_t now_ms,
                                  P2eNetSend send, void *context);
+/* Handshake traffic only: game messages are ignored and leave no trace. */
 P2eNetAction p2e_net_client_receive(P2eNetClient *client, uint64_t now_ms,
                                     const P2eUdpEndpoint *peer, const uint8_t *data, size_t length);
+/* The same, and also accepts SNAPSHOT from an established server: after the
+ * endpoint, session, phase, direction, ACK-head and receive-window checks it
+ * refreshes the idle deadline, fills *snapshot and returns P2E_NET_DELIVERED.
+ * *snapshot is written only then. The caller still judges its contents. */
+P2eNetAction p2e_net_client_receive_snapshot(P2eNetClient *client, uint64_t now_ms,
+                                             const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
+                                             P2eNetSnapshot *snapshot);
+/* Send one INPUT once established: fills session, sequence and ACK. The
+ * sequence advances only when the send is accepted. P2E_NET_IGNORED if the
+ * session is not established or has idled out, or an argument is missing;
+ * P2E_NET_SEND_FAILED also for input the codec refuses. */
+P2eNetAction p2e_net_client_send(P2eNetClient *client, uint64_t now_ms, const P2eNetInput *input,
+                                 P2eNetSend send, void *context);
 
 typedef struct P2eNetSlot {
     uint64_t nonce, last_ms;
@@ -85,6 +102,16 @@ void p2e_net_server_expire(P2eNetServer *server, uint64_t now_ms);
 P2eNetAction p2e_net_server_receive(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
                                     const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                     P2eNetSend send, void *context);
+/* The same, and also accepts INPUT from an established slot under the same
+ * checks: it refreshes the slot's idle deadline, sets *slot and *input and
+ * returns P2E_NET_DELIVERED. They are written only then. */
+P2eNetAction p2e_net_server_receive_input(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
+                                          const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
+                                          P2eNetSend send, void *context,
+                                          unsigned *slot, P2eNetInput *input);
+/* Send one SNAPSHOT to an established, live slot, as p2e_net_client_send. */
+P2eNetAction p2e_net_server_send(P2eNetServer *server, uint64_t now_ms, unsigned slot,
+                                 const P2eNetSnapshot *snapshot, P2eNetSend send, void *context);
 
 #ifdef __cplusplus
 }

@@ -1,0 +1,287 @@
+/* What the two netplay programs share: clock, socket pump helpers, simulated
+ * loss, loading and options. Host only; CMake builds it, PS2Build never does.
+ * Each program includes this once. */
+#ifndef P2E_NETPLAY_HOST_H
+#define P2E_NETPLAY_HOST_H
+
+#if !defined(_WIN32) && !defined(_POSIX_C_SOURCE)
+#define _POSIX_C_SOURCE 200809L
+#endif
+
+#include <errno.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <timeapi.h>
+#else
+#include <signal.h>
+#include <time.h>
+#endif
+
+#include "p2e/netgame.h"
+#include "p2e/session.h"
+
+#define NETPLAY_PORT 47800u
+#define NETPLAY_DRAIN 256u      /* datagrams handled per loop, at most */
+#define NETPLAY_CATCH_UP 5u     /* ticks run per loop, at most */
+#define NETPLAY_TICK_US (1000000u / P2E_NETGAME_SIMULATION_HZ)
+#define NETPLAY_EXIT_USAGE 2
+#define NETPLAY_EXIT_SCENE 3    /* the client does not follow a scene change */
+
+/* --- Time ------------------------------------------------------------------ */
+
+static uint64_t host_us(void)
+{
+#ifdef _WIN32
+    LARGE_INTEGER now, rate;
+    QueryPerformanceFrequency(&rate);
+    QueryPerformanceCounter(&now);
+    return (uint64_t)(now.QuadPart / rate.QuadPart) * 1000000u +
+           (uint64_t)(now.QuadPart % rate.QuadPart) * 1000000u / (uint64_t)rate.QuadPart;
+#else
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    return (uint64_t)now.tv_sec * 1000000u + (uint64_t)now.tv_nsec / 1000u;
+#endif
+}
+
+static void host_begin(void)
+{
+#ifdef _WIN32
+    timeBeginPeriod(1); /* or a 1 ms sleep lasts most of a tick */
+#else
+    signal(SIGPIPE, SIG_IGN); /* a reader of our output may leave first */
+#endif
+    setvbuf(stdout, NULL, _IONBF, 0);
+}
+
+static void host_sleep(void)
+{
+#ifdef _WIN32
+    Sleep(1);
+#else
+    struct timespec nap = {0, 1000000};
+    nanosleep(&nap, NULL);
+#endif
+}
+
+/* --- Sending, with simulated loss ------------------------------------------ */
+
+typedef struct Wire {
+    P2eUdpSocket socket;
+    uint64_t random;
+    uint32_t loss; /* percent */
+    uint32_t sent, lost, refused, received, bad;
+    uint64_t sent_bytes, received_bytes; /* UDP payload, lost ones included */
+} Wire;
+
+static uint32_t wire_random(Wire *wire)
+{
+    uint64_t x = wire->random;
+    x ^= x >> 12;
+    x ^= x << 25;
+    x ^= x >> 27;
+    wire->random = x;
+    return (uint32_t)((x * UINT64_C(2685821657736338717)) >> 32);
+}
+
+/* A P2eNetSend. A simulated loss looks like a successful send. */
+static int wire_send(void *context, const P2eUdpEndpoint *peer, const uint8_t *data, size_t length)
+{
+    Wire *wire = context;
+    if (wire->loss && wire_random(wire) % 100u < wire->loss) {
+        ++wire->lost;
+    } else if (p2e_udp_send(&wire->socket, peer, data, length) != P2E_UDP_OK) {
+        ++wire->refused;
+        return 0;
+    }
+    ++wire->sent;
+    wire->sent_bytes += length;
+    return 1;
+}
+
+/* 1: a datagram; 0: nothing now; -1: one was discarded or failed. */
+static int wire_receive(Wire *wire, P2eUdpEndpoint *peer, uint8_t *data, size_t *length)
+{
+    P2eUdpResult result = p2e_udp_receive(&wire->socket, peer, data, P2E_NET_MAX_BYTES, length);
+    if (result == P2E_UDP_WOULD_BLOCK) return 0;
+    if (result != P2E_UDP_OK) {
+        ++wire->bad; /* includes Windows reporting a peer that has gone */
+        return -1;
+    }
+    ++wire->received;
+    wire->received_bytes += *length;
+    return 1;
+}
+
+/* --- Loading --------------------------------------------------------------- */
+
+/* The whole PAK, allocated once at start and kept until exit. */
+static int host_pak(P2ePak *pak, const char *path)
+{
+    FILE *file = fopen(path, "rb");
+    uint8_t *bytes = NULL, *aligned;
+    long size = -1;
+    P2eResult result;
+    if (file && fseek(file, 0, SEEK_END) == 0) size = ftell(file);
+    if (size <= 0 || (unsigned long)size > P2E_MAX_FILE_BYTES || fseek(file, 0, SEEK_SET) != 0 ||
+        !(bytes = malloc((size_t)size + P2E_ALIGN))) {
+        fprintf(stderr, "error: cannot read %s\n", path);
+        if (file) fclose(file);
+        return 0;
+    }
+    aligned = bytes + (P2E_ALIGN - (uintptr_t)bytes % P2E_ALIGN) % P2E_ALIGN;
+    if (fread(aligned, 1, (size_t)size, file) != (size_t)size) {
+        fprintf(stderr, "error: cannot read %s\n", path);
+        fclose(file);
+        free(bytes);
+        return 0;
+    }
+    fclose(file);
+    result = p2e_pak_open(pak, aligned, (size_t)size);
+    if (result != P2E_OK) {
+        fprintf(stderr, "error: %s: %s\n", path, p2e_result_string(result));
+        free(bytes);
+        return 0;
+    }
+    return 1;
+}
+
+static void *host_arena(void)
+{
+    static uint8_t storage[P2E_ARENA_BYTES + P2E_ALIGN];
+    return storage + (P2E_ALIGN - (uintptr_t)storage % P2E_ALIGN) % P2E_ALIGN;
+}
+
+/* --- Options --------------------------------------------------------------- */
+
+typedef struct Options {
+    const char *pak, *port_file, *result, *script, *pattern;
+    P2eUdpEndpoint address;
+    uint64_t actors[P2E_NETGAME_ACTOR_IDS], seed;
+    uint32_t actor_count, ticks, loss, wait;
+} Options;
+
+static int parse_number(const char *text, int base, uint64_t most, uint64_t *value)
+{
+    char *end;
+    unsigned long long parsed;
+    if (!text || !*text || !strchr(base == 16 ? "0123456789abcdefABCDEF" : "0123456789", *text)) return 0;
+    errno = 0;
+    parsed = strtoull(text, &end, base);
+    if (end == text || *end || errno == ERANGE || parsed > most) return 0;
+    *value = parsed;
+    return 1;
+}
+
+static int parse_address(const char *text, P2eUdpEndpoint *address)
+{
+    uint8_t octets[4];
+    unsigned i;
+    for (i = 0; i < 4; ++i) {
+        unsigned value = 0;
+        if (*text < '0' || *text > '9') return 0;
+        do {
+            value = value * 10u + (unsigned)(*text++ - '0');
+            if (value > 255u) return 0;
+        } while (*text >= '0' && *text <= '9');
+        octets[i] = (uint8_t)value;
+        if (*text != (i == 3 ? '\0' : '.')) return 0;
+        ++text;
+    }
+    memcpy(address->address, octets, sizeof octets);
+    return 1;
+}
+
+/* `client` allows --script and --pattern, a server --wait. */
+static int parse_options(Options *o, int argc, char **argv, int client)
+{
+    int i;
+    memset(o, 0, sizeof *o);
+    parse_address("127.0.0.1", &o->address);
+    o->address.port = NETPLAY_PORT;
+    o->seed = 1;
+    o->wait = P2E_ACTOR_SLOTS;
+    o->pattern = "walk";
+    for (i = 1; i < argc; i += 2) {
+        const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
+        uint64_t number = 0;
+        if (!value) return 0;
+        if (!strcmp(name, "--pak")) o->pak = value;
+        else if (!strcmp(name, "--port-file")) o->port_file = value;
+        else if (!strcmp(name, "--result")) o->result = value;
+        else if (client && !strcmp(name, "--script")) o->script = value;
+        else if (client && !strcmp(name, "--pattern")) {
+            if (strcmp(value, "walk") && strcmp(value, "idle")) return 0;
+            o->pattern = value;
+        } else if (!strcmp(name, "--address")) {
+            if (!parse_address(value, &o->address)) return 0;
+        } else if (!strcmp(name, "--actor")) {
+            if (o->actor_count == P2E_NETGAME_ACTOR_IDS ||
+                !parse_number(value, 16, UINT64_MAX, &number) || !number) return 0;
+            o->actors[o->actor_count++] = number;
+        } else if (!strcmp(name, "--port")) {
+            if (!parse_number(value, 10, 65535, &number)) return 0;
+            o->address.port = (uint16_t)number;
+        } else if (!strcmp(name, "--loss")) {
+            if (!parse_number(value, 10, 100, &number)) return 0;
+            o->loss = (uint32_t)number;
+        } else if (!strcmp(name, "--seed")) {
+            if (!parse_number(value, 10, UINT64_MAX, &o->seed)) return 0;
+        } else if (!strcmp(name, "--ticks")) {
+            if (!parse_number(value, 10, UINT32_C(0x7fffffff), &number)) return 0;
+            o->ticks = (uint32_t)number;
+        } else if (!client && !strcmp(name, "--wait")) {
+            if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number)) return 0;
+            o->wait = (uint32_t)number;
+        } else return 0;
+    }
+    return o->pak && o->actor_count;
+}
+
+static void wire_seed(Wire *wire, const Options *o, uint64_t salt)
+{
+    wire->loss = o->loss;
+    wire->random = (o->seed ^ salt) * UINT64_C(0x9e3779b97f4a7c15);
+    if (!wire->random) wire->random = 1;
+}
+
+/* --- Output ---------------------------------------------------------------- */
+
+/* The lines both programs end with; the loopback test compares them. */
+static void write_state(FILE *out, uint32_t tick, const uint64_t *ids, int32_t position[P2E_ACTOR_SLOTS][2])
+{
+    unsigned i;
+    fprintf(out, "final tick %lu\n", (unsigned long)tick);
+    for (i = 0; i < P2E_ACTOR_SLOTS; ++i)
+        fprintf(out, "actor %u %08lx%08lx x %ld y %ld\n", i, (unsigned long)(ids[i] >> 32),
+                (unsigned long)(ids[i] & 0xffffffffu), (long)position[i][0], (long)position[i][1]);
+}
+
+/* Totals for the whole run; rates over play only, between the two marks. */
+static void write_wire(FILE *out, const Wire *wire, const Wire *from, const Wire *to, uint64_t us)
+{
+    double seconds = us ? (double)us / 1e6 : 1.0;
+    fprintf(out, "datagrams sent %lu lost %lu refused %lu received %lu bad %lu\n",
+            (unsigned long)wire->sent, (unsigned long)wire->lost, (unsigned long)wire->refused,
+            (unsigned long)wire->received, (unsigned long)wire->bad);
+    fprintf(out, "payload bytes/s out %.0f in %.0f over %.1f s\n",
+            (double)(to->sent_bytes - from->sent_bytes) / seconds,
+            (double)(to->received_bytes - from->received_bytes) / seconds, seconds);
+}
+
+static int close_output(FILE *out, const char *path)
+{
+    int write_failed = ferror(out);
+    if (fclose(out) == 0 && !write_failed) return 1;
+    fprintf(stderr, "error: cannot finish writing %s\n", path);
+    return 0;
+}
+
+#endif
