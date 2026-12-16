@@ -652,6 +652,85 @@ P2eQueryResult p2e_query_sphere(const P2eWorld *w, const float start[3], const f
     return query(w, start, displacement, -1.0f, radius, filter, hit);
 }
 
+/* --- Hitscan -------------------------------------------------------------- */
+
+/* A moving or trigger box against the shot so far, `target` being the entity
+ * shot if it is one. On a tie a target wins, then the lower entity. */
+static int shot_box(Cast *c, const float lo[3], const float hi[3], uint32_t entity, int alive, uint32_t *target)
+{
+    float n[3], t;
+    if (!valid_vector(lo) || !valid_vector(hi)) return 0;
+    t = ray_box(c->start, c->dir, c->best, lo, hi, 0.0f, 0, n);
+    if (t < 0.0f) return 1;
+    if (t == c->best && c->hit->type) {
+        if (*target != P2E_NONE ? !alive || entity >= *target : !alive && entity >= c->hit->index) return 1;
+    }
+    c->best = t;
+    c->hit->type = P2E_QUERY_BOX;
+    c->hit->index = entity;
+    memcpy(c->hit->normal, n, sizeof c->hit->normal);
+    *target = alive ? entity : P2E_NONE;
+    return 1;
+}
+
+P2eQueryResult p2e_hitscan(const P2eWorld *w, const float start[3], const float direction[3], float reach,
+                           uint32_t ignore, P2eShot *shot)
+{
+    const P2eCollider *colliders;
+    const P2eTrigger *triggers;
+    float dir[3], length, largest = 0.0f;
+    uint32_t i, target = P2E_NONE;
+    P2eQueryHit hit;
+    Grid g;
+    int k;
+    if (shot) {
+        memset(shot, 0, sizeof *shot);
+        shot->target = P2E_NONE;
+    }
+    if (!w || !w->scene || !shot || !valid_vector(start) || !valid_vector(direction) || !valid_scalar(reach) ||
+        (reach != 0.0f && reach < P2E_QUERY_MIN)) return P2E_QUERY_INVALID;
+    for (k = 0; k < 3; k++)
+        if (fabsf(direction[k]) > largest) largest = fabsf(direction[k]);
+    if (largest < P2E_QUERY_MIN) return P2E_QUERY_INVALID;
+    length = sqrtf(dot(direction, direction));
+    for (k = 0; k < 3; k++) dir[k] = direction[k] / length;
+    memset(&hit, 0, sizeof hit);
+    {
+        Cast c = {start, dir, reach, -1.0f, 0.0f, &hit, 0, 0, -1.0f, {0}, {0}};
+        colliders = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
+        triggers = (const P2eTrigger *)p2e_section(w->scene, P2E_SEC_TRIGGER);
+        /* Boxes first: what they hit shortens the walk through the grid. A box
+         * also beats a triangle at the same distance. */
+        for (i = 0; i < p2e_count(w->scene, P2E_SEC_COLLIDER); i++) {
+            const uint32_t entity = colliders[i].entity;
+            float lo[3], hi[3];
+            if (entity == ignore || !collider_box(w, &colliders[i], lo, hi) || !p2e_enabled(w, entity)) continue;
+            if (!shot_box(&c, lo, hi, entity, p2e_health(w, entity) != 0, &target)) return P2E_QUERY_INVALID;
+        }
+        for (i = 0; i < p2e_count(w->scene, P2E_SEC_TRIGGER); i++) {
+            const uint32_t entity = triggers[i].entity;
+            float lo[3], hi[3];
+            if (entity == ignore || !p2e_health(w, entity) || !w->visible[entity] || !p2e_enabled(w, entity)) continue;
+            for (k = 0; k < 3; k++) {
+                lo[k] = w->matrices[entity].m[12 + k] - triggers[i].half[k];
+                hi[k] = w->matrices[entity].m[12 + k] + triggers[i].half[k];
+            }
+            if (!shot_box(&c, lo, hi, entity, 1, &target)) return P2E_QUERY_INVALID;
+        }
+        if (open_grid(w, &g)) {
+            if (!valid_scalar(g.header->origin[0]) || !valid_scalar(g.header->origin[1])) return P2E_QUERY_INVALID;
+            walk_grid(&c, &g);
+            if (c.invalid) return P2E_QUERY_INVALID;
+        }
+        if (!hit.type) return P2E_QUERY_MISS;
+        if (reach > 0.0f) shot->fraction = c.best / reach;
+        for (k = 0; k < 3; k++) shot->point[k] = start[k] + dir[k] * c.best;
+    }
+    memcpy(shot->normal, hit.normal, sizeof shot->normal);
+    if (hit.type == P2E_QUERY_BOX) shot->target = target;
+    return P2E_QUERY_HIT;
+}
+
 float p2e_world_raycast(const P2eWorld *w, const float origin[3], const float direction[3], float reach, float normal[3])
 {
     const P2eQueryFilter all = {P2E_QUERY_ALL, -1.0f};

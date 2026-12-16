@@ -17,6 +17,7 @@ static const P2eEntity *authored(const P2eWorld *w) { return (const P2eEntity *)
 size_t p2e_gameplay_memory(const P2eSceneHeader *s)
 {
     return P2E_ROUND_UP(s->section[P2E_SEC_ENTITY].count) +
+           P2E_ROUND_UP(s->section[P2E_SEC_ENTITY].count * 2u * sizeof(uint16_t)) +
            P2E_ROUND_UP(s->section[P2E_SEC_SCRIPT].count * sizeof(P2eScript)) +
            P2E_ROUND_UP(s->section[P2E_SEC_ANIMATION].count * sizeof(P2eAnimationState));
 }
@@ -42,10 +43,13 @@ void p2e_gameplay_init(P2eWorld *w, uint8_t *at)
     uint32_t i;
     w->clips = at;
     at += P2E_ROUND_UP(entities);
+    w->health = (uint16_t *)at;
+    at += P2E_ROUND_UP(entities * 2u * sizeof(uint16_t));
     w->scripts = (P2eScript *)at;
     at += P2E_ROUND_UP(scripts * sizeof(P2eScript));
     w->animations = (P2eAnimationState *)at;
     memset(w->clips, 0, entities);
+    memset(w->health, 0, entities * 2u * sizeof(uint16_t));
     for (i = 0; i < scripts; i++) {
         P2eScript *script = &w->scripts[i];
         script->entity = records[i].entity;
@@ -151,6 +155,7 @@ void p2e_activate(P2eWorld *w, uint32_t entity)
         w->entities[i] = original[i];
         w->activated[i] = -1.0f;
         w->clips[i] &= P2E_SCRIPTED;
+        w->health[2u * i] = w->health[2u * i + 1u];
     }
     w->entities[entity].flags |= P2E_ENTITY_ENABLED;
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SCRIPT); i++)
@@ -188,6 +193,45 @@ void p2e_despawn(P2eWorld *w, uint32_t entity)
         s->flags = 0;
         if (b && b->destroy) b->destroy(w, s);
     }
+}
+
+/* --- Health --------------------------------------------------------------- */
+
+void p2e_set_health(P2eWorld *w, uint32_t entity, uint32_t max)
+{
+    if (entity >= p2e_entity_count(w)) return;
+    if (max > UINT16_MAX) max = UINT16_MAX;
+    w->health[2u * entity] = w->health[2u * entity + 1u] = (uint16_t)max;
+}
+
+uint32_t p2e_health(const P2eWorld *w, uint32_t entity)
+{
+    return entity < p2e_entity_count(w) ? w->health[2u * entity] : 0u;
+}
+
+uint32_t p2e_health_max(const P2eWorld *w, uint32_t entity)
+{
+    return entity < p2e_entity_count(w) ? w->health[2u * entity + 1u] : 0u;
+}
+
+void p2e_heal(P2eWorld *w, uint32_t entity, uint32_t amount)
+{
+    uint32_t now = p2e_health(w, entity), room;
+    if (!now) return;
+    room = p2e_health_max(w, entity) - now;
+    w->health[2u * entity] = (uint16_t)(now + (amount < room ? amount : room));
+}
+
+uint32_t p2e_damage(P2eWorld *w, uint32_t entity, uint32_t amount)
+{
+    const uint32_t now = p2e_health(w, entity);
+    uint32_t removed;
+    if (!now || !p2e_enabled(w, entity)) return now;
+    removed = amount < now ? amount : now;
+    w->health[2u * entity] = (uint16_t)(now - removed);
+    p2e_send(w, entity, P2E_EVENT_DAMAGED, (int32_t)removed);
+    if (removed == now) p2e_send(w, entity, P2E_EVENT_DIED, 0);
+    return now - removed;
 }
 
 /* --- Collision ------------------------------------------------------------ */

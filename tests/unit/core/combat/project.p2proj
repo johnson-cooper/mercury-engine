@@ -1,0 +1,10 @@
+{
+  "format": "p2proj",
+  "version": 3,
+  "name": "Combat Range",
+  "startupScene": "scenes/main.p2scene",
+  "id": "m032-combat-range",
+  "features": [
+    "3d"
+  ]
+}

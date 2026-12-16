@@ -10,6 +10,7 @@
 #ifndef P2E_GAME_H
 #define P2E_GAME_H
 
+#include "p2e/query.h"
 #include "p2e/runtime.h"
 
 #ifdef __cplusplus
@@ -99,6 +100,43 @@ uint32_t p2e_touching(const P2eWorld *w, uint32_t entity, uint32_t tag);
 uint32_t p2e_player(const P2eWorld *w); /* entity, or P2E_NONE */
 void p2e_hurt_player(P2eWorld *w);      /* sends it back to the start or checkpoint */
 void p2e_checkpoint(P2eWorld *w);       /* respawn here from now on, until the scene restarts */
+
+/* --- Combat ---------------------------------------------------------------- */
+/* An entity with a maximum health above 0 is a target; 0, the initial value,
+ * is not. Health is at most 65535. p2e_activate and p2e_spawn refill it, a
+ * scene change or restart clears it, and it is not saved. */
+#define P2E_EVENT_DAMAGED p2e_hash("p2e.damaged") /* value: the health removed */
+#define P2E_EVENT_DIED p2e_hash("p2e.died")       /* once, on reaching 0 */
+/* Sets the current and the maximum health. */
+void p2e_set_health(P2eWorld *w, uint32_t entity, uint32_t max);
+uint32_t p2e_health(const P2eWorld *w, uint32_t entity); /* 0: dead or not a target */
+uint32_t p2e_health_max(const P2eWorld *w, uint32_t entity);
+/* Adds up to the maximum. Does nothing to the dead. */
+void p2e_heal(P2eWorld *w, uint32_t entity, uint32_t amount);
+/* Subtracts, stopping at 0, sends the events to the entity and returns what is
+ * left. Does nothing to a disabled, dead or non-target entity. Nothing is
+ * despawned. The event queue is bounded: a script that must not miss a death
+ * also checks p2e_health. */
+uint32_t p2e_damage(P2eWorld *w, uint32_t entity, uint32_t amount);
+
+typedef struct P2eShot {
+    float fraction;            /* of the reach */
+    float point[3], normal[3]; /* a ray starting inside a box has a zero normal */
+    uint32_t target;           /* the living target hit, or P2E_NONE for geometry */
+} P2eShot;
+
+/* The nearest of the static triangles, the enabled moving boxes and the
+ * trigger boxes of living, enabled targets, skipping both boxes of `ignore`
+ * (P2E_NONE skips nothing). A moving box of a living target is that target. On
+ * an exact tie a target wins over geometry, then the lower entity index. Boxes
+ * are where the last transform update left them. Input limits are those of
+ * p2e_query_ray, and every pointer is required; `shot` is cleared unless the
+ * result is a hit. */
+P2eQueryResult p2e_hitscan(const P2eWorld *w, const float origin[3], const float direction[3], float reach,
+                           uint32_t ignore, P2eShot *shot);
+/* The first-person eye and unit look direction. Returns 0, writing nothing, in
+ * a scene without a first-person player. */
+int p2e_aim(const P2eWorld *w, float origin[3], float direction[3]);
 
 /* --- Events and timers ----------------------------------------------------- */
 void p2e_send(P2eWorld *w, uint32_t target, uint32_t name, int32_t value);

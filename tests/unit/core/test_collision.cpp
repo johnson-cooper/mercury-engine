@@ -1,11 +1,12 @@
-// Collision fixtures: rays, sphere push-out, slopes, corners and fast movement
-// through thin walls. NOTE marks intentional legacy behaviour.
+// Collision fixtures: rays, sphere push-out, slopes, corners, fast movement
+// through thin walls, and the combat calls built on the rays. NOTE marks intentional legacy behaviour.
 #include <array>
 #include <cstring>
 #include <memory>
 #include <string>
 
 #include "areas.hpp"
+#include "combat/scripts/combat.h"
 #include "harness.hpp"
 #include "mesh.hpp"
 #include "p2e/query.h"
@@ -732,6 +733,351 @@ void thinWalls(const fs::path& dir)
     CHECK(near(l.w.entities[1].position[0], 1040));
 }
 
+
+// --- Combat (C11): health, damage, hitscan and aim ------------------------------
+
+struct Heard {
+    uint32_t name, entity;
+    int32_t value;
+    bool operator==(const Heard& o) const { return name == o.name && entity == o.entity && value == o.value; }
+};
+std::vector<Heard> heard;
+uint32_t destroyed = 0;
+
+const P2eBehaviour logger[] = {{"log", nullptr, nullptr, nullptr,
+                                [](P2eWorld*, P2eScript* s, const P2eEvent* e) {
+                                    if (e->target == s->entity) heard.push_back({e->name, s->entity, e->value});
+                                },
+                                [](P2eWorld*, P2eScript*) { destroyed++; }}};
+
+// A level with targets. Entities are found by the order they were added in.
+struct Range : Level {
+    P2eGame game{};
+    using Level::Level;
+    int target(const char* name, V at, V half = {0.5f, 0.5f, 0.5f})
+    {
+        p2e::Entity& e = add(name, at, {1, 1, 1});
+        e.trigger = p2e::Trigger{};
+        e.trigger->kind = p2e::TriggerKind::Script;
+        e.trigger->halfSize = {half[0], half[1]};
+        e.trigger->halfDepth = half[2];
+        return static_cast<int>(scene.entities.size()) - 1;
+    }
+    int last() const { return static_cast<int>(scene.entities.size()) - 1; }
+    void start()
+    {
+        build();
+        // Exactly the bytes asked for, so that the sanitizer sees an overrun.
+        const size_t need = p2e_pak_world_memory(&pak);
+        arena.assign(need / 16, Block{});
+        CHECK(need % 16 == 0 && p2e_world_init(&w, &pak, pak.header->startup_scene, arena.data(), need) == P2E_OK);
+        p2e_world_bind(&w, logger, 1, &game);
+        step();
+        heard.clear();
+    }
+    void step(const P2eInput& input = {}) { p2e_world_update(&w, 1.0f / 60.0f, &input); }
+
+    P2eShot shot{};
+    P2eQueryResult scan(V from, V toward, float reach = 50, uint32_t ignore = P2E_NONE)
+    {
+        return p2e_hitscan(&w, from.data(), toward.data(), reach, ignore, &shot);
+    }
+};
+
+void health(const fs::path& dir)
+{
+    Range l(dir, "health");
+    l.floor();
+    l.player({0, 0, 8});
+    const int t = l.target("target", {0, 1, -5});
+    l.scene.entities.back().script = p2e::Script{"log"};
+    l.scene.entities.back().tag = "pool";
+    const uint64_t parent = l.scene.entities.back().id;
+    const int child = l.target("child", {0, 0, 0});
+    l.scene.entities.back().parent = parent;
+    const int off = l.target("off", {4, 1, -5});
+    l.scene.entities.back().enabled = false;
+    l.start();
+    P2eWorld* w = &l.w;
+    const auto T = static_cast<uint32_t>(t), C = static_cast<uint32_t>(child), O = static_cast<uint32_t>(off);
+    const uint32_t damaged = P2E_EVENT_DAMAGED, died = P2E_EVENT_DIED;
+
+    // Not a target until it has a maximum: nothing happens, nothing is sent.
+    CHECK(p2e_health(w, T) == 0 && p2e_health_max(w, T) == 0);
+    CHECK(p2e_damage(w, T, 10) == 0);
+    p2e_heal(w, T, 10);
+    CHECK(p2e_health(w, T) == 0 && w->event_count == 0);
+
+    p2e_set_health(w, T, 100);
+    CHECK(p2e_health(w, T) == 100 && p2e_health_max(w, T) == 100);
+    p2e_heal(w, T, 5);
+    CHECK(p2e_health(w, T) == 100);
+    CHECK(p2e_damage(w, T, 30) == 70);
+    l.step();
+    CHECK((heard == std::vector<Heard>{{damaged, T, 30}}));
+    p2e_heal(w, T, 10);
+    CHECK(p2e_health(w, T) == 80);
+    p2e_heal(w, T, UINT32_MAX);
+    CHECK(p2e_health(w, T) == 100);
+
+    // The value is what was really removed; death is told once, after it.
+    heard.clear();
+    CHECK(p2e_damage(w, T, 90) == 10);
+    CHECK(p2e_damage(w, T, UINT32_MAX) == 0);
+    CHECK(p2e_damage(w, T, 5) == 0);
+    p2e_heal(w, T, 50); // the dead stay dead
+    l.step();
+    CHECK((heard == std::vector<Heard>{{damaged, T, 90}, {damaged, T, 10}, {died, T, 0}}));
+    CHECK(p2e_health(w, T) == 0 && p2e_health_max(w, T) == 100 && p2e_enabled(w, T)); // nothing is despawned
+
+    // Setting health again brings it back. The limit is 65535; 0 ends it.
+    p2e_set_health(w, T, 70000);
+    CHECK(p2e_health(w, T) == 65535 && p2e_health_max(w, T) == 65535);
+    CHECK(p2e_damage(w, T, 65534) == 1);
+    p2e_set_health(w, T, 0);
+    CHECK(p2e_health_max(w, T) == 0 && p2e_damage(w, T, 1) == 0);
+
+    // Disabled entities take no damage, whether disabled themselves or above.
+    heard.clear();
+    l.step();
+    heard.clear();
+    p2e_set_health(w, O, 40);
+    CHECK(p2e_damage(w, O, 10) == 40 && p2e_health(w, O) == 40 && w->event_count == 0);
+    p2e_set_health(w, T, 100);
+    p2e_set_health(w, C, 25);
+    CHECK(p2e_damage(w, C, 5) == 20);
+    CHECK(p2e_damage(w, T, 60) == 40);
+    p2e_despawn(w, T);
+    CHECK(p2e_damage(w, T, 10) == 40 && p2e_damage(w, C, 10) == 20);
+
+    // Activating refills what it resets, children included; so does spawning.
+    p2e_activate(w, T);
+    CHECK(p2e_health(w, T) == 100 && p2e_health(w, C) == 25);
+    CHECK(p2e_damage(w, T, 1000) == 0);
+    p2e_despawn(w, T);
+    CHECK(p2e_health(w, T) == 0);
+    CHECK(p2e_spawn(w, p2e_hash("pool")) == T && p2e_health(w, T) == 100);
+    p2e_activate(w, O);
+    CHECK(p2e_health(w, O) == 40);
+
+    // Out-of-range entities.
+    for (const uint32_t bad : {p2e_entity_count(w), 0xFFFFu, P2E_NONE}) {
+        p2e_set_health(w, bad, 10);
+        p2e_heal(w, bad, 10);
+        CHECK(p2e_damage(w, bad, 10) == 0 && p2e_health(w, bad) == 0 && p2e_health_max(w, bad) == 0);
+    }
+
+    // A full queue drops events, counted, and never the damage itself.
+    l.step();
+    heard.clear();
+    const uint32_t dropped = w->dropped_events;
+    for (uint32_t i = 0; i + 1 < P2E_MAX_EVENTS; i++) p2e_send(w, T, p2e_hash("fill"), 0);
+    CHECK(p2e_damage(w, T, 500) == 0 && w->dropped_events == dropped + 1); // damaged fits, died does not
+    p2e_set_health(w, T, 9);
+    CHECK(p2e_damage(w, T, 9) == 0 && w->dropped_events == dropped + 3);
+    l.step();
+    CHECK(heard.size() == P2E_MAX_EVENTS && heard.back() == (Heard{damaged, T, 100}) && p2e_health(w, T) == 0);
+
+    // A scene loaded again, the same one included, starts with no health.
+    p2e_set_health(w, T, 50);
+    p2e_set_health(w, O, 50);
+    CHECK(p2e_world_init(w, &l.pak, w->scene_entry, l.arena.data(), l.arena.size() * sizeof(Block)) == P2E_OK);
+    for (uint32_t e = 0; e < p2e_entity_count(w); e++) CHECK(p2e_health(w, e) == 0 && p2e_health_max(w, e) == 0);
+}
+
+void hitscan(const fs::path& dir)
+{
+    Range l(dir, "hitscan");
+    l.floor();
+    l.player({0, 0, 8});
+    l.solid({0, 1, -10}, {24, 2, 0.2f}); // the back wall, near face z = -9.9
+    const int back = l.last();
+    const int near_ = l.target("near", {0, 1, -5});
+    const int pickup = l.target("pickup", {0, 1, -3}); // never given health
+    l.solid({3, 1, -3}, {1, 2, 0.2f});
+    const int hidden = l.target("hidden", {3, 1, -6});
+    const int boxed = [&] { // a moving box carrying a target, and a wider trigger behind it
+        l.box({6, 1, -5}, {1, 1, 1});
+        p2e::Entity& e = l.scene.entities.back();
+        e.trigger = p2e::Trigger{};
+        e.trigger->kind = p2e::TriggerKind::Script;
+        e.trigger->halfSize = {0.8f, 0.5f};
+        e.trigger->halfDepth = 0.25f;
+        return l.last();
+    }();
+    const int off = l.target("off", {-3, 1, -5});
+    l.scene.entities.back().enabled = false;
+    // Ties: every near face below is at exactly z = -4.
+    l.solid({-6, 1, -4.5f}, {1, 1, 1});
+    const int tie_static = l.target("tie static", {-6, 1, -4.5f});
+    l.box({-8, 1, -4.5f}, {1, 1, 1});
+    const int tie_box = l.target("tie box", {-8, 1, -4.5f});
+    l.box({-10, 1, -4.5f}, {1, 1, 1});
+    const int box_first = l.last();
+    const int trigger_second = l.target("trigger second", {-10, 1, -4.5f});
+    const int trigger_first = l.target("trigger first", {-12, 1, -4.5f});
+    l.box({-12, 1, -4.5f}, {1, 1, 1});
+    const int box_second = l.last();
+    l.start();
+    P2eWorld* w = &l.w;
+    const auto id = [](int e) { return static_cast<uint32_t>(e); };
+    for (const int e : {near_, hidden, off, tie_static, tie_box, box_first, trigger_second, trigger_first, box_second})
+        p2e_set_health(w, id(e), 100);
+    const V ahead{0, 0, -1};
+
+    // The trigger box of a living target, past one that is no target.
+    CHECK(p2e_health_max(w, id(pickup)) == 0);
+    CHECK(l.scan({0, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(near_));
+    CHECK(near(l.shot.fraction, 4.5f / 50) && near(l.shot.point, {0, 1, -4.5f}) && near(l.shot.normal, {0, 0, 1}, 0));
+    // Any length of direction is the same ray. The reach is inclusive.
+    CHECK(l.scan({0, 1, 0}, {0, 0, -900}, 4.5f) == P2E_QUERY_HIT && l.shot.fraction == 1 && l.shot.target == id(near_));
+    CHECK(l.scan({0, 1, 0}, ahead, 4.49f) == P2E_QUERY_MISS);
+    CHECK(l.shot.target == P2E_NONE && l.shot.fraction == 0 && near(l.shot.point, {0, 0, 0}, 0));
+    CHECK(l.scan({0, 5, 0}, {0, 1, 0}) == P2E_QUERY_MISS);
+    // Ignoring it, or it being dead, leaves the wall behind.
+    CHECK(l.scan({0, 1, 0}, ahead, 50, id(near_)) == P2E_QUERY_HIT && l.shot.target == P2E_NONE);
+    CHECK(near(l.shot.point, {0, 1, -9.9f}) && near(l.shot.normal, {0, 0, 1}));
+    CHECK(l.scan({0, 1, 0}, ahead, 50, id(back)) == P2E_QUERY_HIT && l.shot.target == id(near_));
+    CHECK(l.scan({0, 1, 0}, ahead, 50, 0xFFFF0000u) == P2E_QUERY_HIT && l.shot.target == id(near_));
+    p2e_damage(w, id(near_), 100);
+    CHECK(l.scan({0, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE && near(l.shot.point, {0, 1, -9.9f}));
+    p2e_set_health(w, id(near_), 100);
+
+    // A wall between shooter and target.
+    CHECK(l.scan({3, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE && near(l.shot.point, {3, 1, -2.9f}));
+    CHECK(l.scan({3, 1, -3.5f}, ahead) == P2E_QUERY_HIT && l.shot.target == id(hidden));
+
+    // A moving box is geometry, or the target that carries it.
+    CHECK(l.scan({6, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE && near(l.shot.point, {6, 1, -4.5f}));
+    p2e_set_health(w, id(boxed), 30);
+    CHECK(l.scan({6, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(boxed) && near(l.shot.point, {6, 1, -4.5f}));
+    // Beside the box only its trigger is there.
+    CHECK(l.scan({6.7f, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(boxed) && near(l.shot.point, {6.7f, 1, -4.75f}));
+    // `ignore` skips both of its boxes.
+    CHECK(l.scan({6, 1, 0}, ahead, 50, id(boxed)) == P2E_QUERY_HIT && l.shot.target == P2E_NONE &&
+          near(l.shot.point, {6, 1, -9.9f}));
+    // Dead, its box still blocks and its trigger does not.
+    p2e_damage(w, id(boxed), 30);
+    CHECK(l.scan({6, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE && near(l.shot.point, {6, 1, -4.5f}));
+    CHECK(l.scan({6.7f, 1, 0}, ahead) == P2E_QUERY_HIT && near(l.shot.point, {6.7f, 1, -9.9f}));
+
+    // Disabled targets are not there: authored so, or despawned in this step.
+    CHECK(l.scan({-3, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE);
+    p2e_despawn(w, id(near_));
+    CHECK(l.scan({0, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE);
+    l.step();
+    p2e_activate(w, id(near_)); // placed by the next transform update
+    CHECK(l.scan({0, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == P2E_NONE);
+    l.step();
+    CHECK(l.scan({0, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(near_));
+    // The same for a moving box, which is otherwise geometry.
+    p2e_despawn(w, id(boxed));
+    CHECK(l.scan({6, 1, 0}, ahead) == P2E_QUERY_HIT && near(l.shot.point, {6, 1, -9.9f}));
+
+    // Exact ties: a target over a triangle and over a box, then the lower entity,
+    // whichever of its two kinds of box it is.
+    CHECK(l.scan({-6, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(tie_static) && l.shot.fraction == 4.0f / 50);
+    CHECK(l.scan({-8, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(tie_box));
+    CHECK(l.scan({-10, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(box_first));
+    CHECK(l.scan({-12, 1, 0}, ahead) == P2E_QUERY_HIT && l.shot.target == id(trigger_first));
+    CHECK(l.scan({-10, 1, 0}, ahead, 50, id(box_first)) == P2E_QUERY_HIT && l.shot.target == id(trigger_second));
+    CHECK(l.scan({-12, 1, 0}, ahead, 50, id(trigger_first)) == P2E_QUERY_HIT && l.shot.target == id(box_second));
+
+    // A start inside a box, and no reach at all.
+    CHECK(l.scan({0, 1, -5}, ahead) == P2E_QUERY_HIT && l.shot.target == id(near_) && l.shot.fraction == 0 &&
+          near(l.shot.normal, {0, 0, 0}, 0) && near(l.shot.point, {0, 1, -5}, 0));
+    CHECK(l.scan({0, 1, -5}, ahead, 0) == P2E_QUERY_HIT && l.shot.fraction == 0);
+    CHECK(l.scan({0, 1, 0}, ahead, 0) == P2E_QUERY_MISS);
+
+    // Invalid input leaves a cleared shot.
+    const float nan = std::numeric_limits<float>::quiet_NaN(), inf = std::numeric_limits<float>::infinity();
+    const auto invalid = [&](V from, V toward, float reach) {
+        l.shot = {1, {1, 1, 1}, {1, 1, 1}, 1};
+        CHECK(l.scan(from, toward, reach) == P2E_QUERY_INVALID);
+        CHECK(l.shot.target == P2E_NONE && l.shot.fraction == 0 && near(l.shot.point, {0, 0, 0}, 0));
+    };
+    for (const float bad : {nan, inf, -inf, P2E_QUERY_MAX * 2}) {
+        invalid({bad, 1, 0}, ahead, 50);
+        invalid({0, 1, 0}, {0, bad, -1}, 50);
+        invalid({0, 1, 0}, ahead, bad);
+    }
+    invalid({0, 1, 0}, ahead, -1);
+    invalid({0, 1, 0}, ahead, P2E_QUERY_MIN / 2);
+    invalid({0, 1, 0}, {0, 0, 0}, 50);
+    invalid({0, 1, 0}, {P2E_QUERY_MIN / 2, 0, 0}, 50);
+    const float o[3] = {0, 1, 0}, d[3] = {0, 0, -1};
+    CHECK(p2e_hitscan(nullptr, o, d, 1, P2E_NONE, &l.shot) == P2E_QUERY_INVALID);
+    CHECK(p2e_hitscan(w, nullptr, d, 1, P2E_NONE, &l.shot) == P2E_QUERY_INVALID);
+    CHECK(p2e_hitscan(w, o, nullptr, 1, P2E_NONE, &l.shot) == P2E_QUERY_INVALID);
+    CHECK(p2e_hitscan(w, o, d, 1, P2E_NONE, nullptr) == P2E_QUERY_INVALID);
+}
+
+void aim(const fs::path& dir)
+{
+    float eye[3] = {7, 7, 7}, look[3] = {7, 7, 7};
+    {
+        Range l(dir, "no walker");
+        l.floor();
+        l.start();
+        CHECK(p2e_aim(&l.w, eye, look) == 0 && eye[0] == 7 && look[2] == 7);
+    }
+    Range l(dir, "aim");
+    l.floor();
+    l.player({1, 0, 2});
+    l.start();
+    CHECK(p2e_aim(&l.w, eye, look) == 1 && near(eye, {1, 1.5f, 2}) && near(look, {0, 0, -1}, 0));
+    CHECK(p2e_aim(&l.w, nullptr, look) == 0 && p2e_aim(&l.w, eye, nullptr) == 0);
+    for (int i = 0; i < 15; i++) l.step({0, 0, 0, 1, 0});  // right by 0.6 rad
+    for (int i = 0; i < 10; i++) l.step({0, 0, 0, 0, -1}); // up by 0.28 rad
+    CHECK(p2e_aim(&l.w, eye, look) == 1);
+    CHECK(near(look, {std::sin(0.6f) * std::cos(0.28f), std::sin(0.28f), -std::cos(0.6f) * std::cos(0.28f)}));
+    CHECK(near(look[0] * look[0] + look[1] * look[1] + look[2] * look[2], 1));
+    // It is where the camera looks: the eye's negated z column.
+    const float* m = l.w.matrices[l.walker].m;
+    CHECK(near(look, {-m[8], -m[9], -m[10]}));
+}
+
+// The scripted scene that tests/emulator/combat.mjs also plays on the PS2.
+void scriptedCombat()
+{
+    static const P2eBehaviour table[] = {COMBAT_BEHAVIOURS};
+    const fs::path folder = fs::path(P2E_FIXTURE_DIR) / ".." / "unit" / "core" / "combat";
+    const p2e::Project project = p2e::loadProject(folder / "project.p2proj");
+    const p2e::CookResult cooked = p2e::cook(project, p2e::loadScene(project));
+    CHECK(cooked.blockers.empty() && cooked.warnings.empty());
+    std::vector<Block> data = aligned(cooked.pak);
+    P2ePak pak{};
+    CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+
+    struct Result {
+        std::vector<Block> arena;
+        P2eWorld w{};
+        P2eGame game{};
+        char line[512];
+    } run[2];
+    const size_t need = p2e_pak_world_memory(&pak);
+    for (Result& r : run) {
+        r.arena.assign(need / sizeof(Block), Block{});
+        CHECK(p2e_world_init(&r.w, &pak, pak.header->startup_scene, r.arena.data(), need) == P2E_OK);
+        CHECK(p2e_world_bind(&r.w, table, 3, &r.game) == 0);
+        for (uint32_t step = 0; step < COMBAT_STEPS; step++) {
+            const P2eInput input = combat_input(step);
+            p2e_world_update(&r.w, 1.0f / 60.0f, &input);
+        }
+        combat_report(&r.w, r.line, sizeof r.line);
+        CHECK(r.w.dropped_events == 0);
+    }
+    std::string expected = p2e::readFile(folder / "expected.txt");
+    while (!expected.empty() && (expected.back() == '\n' || expected.back() == '\r')) expected.pop_back();
+    if (expected != run[0].line) std::printf("combat: %s\n", run[0].line);
+    CHECK(expected == run[0].line);
+    // The same inputs give the same world, bit for bit.
+    CHECK(!std::strcmp(run[0].line, run[1].line));
+    CHECK(!std::memcmp(run[0].arena.data(), run[1].arena.data(), need));
+    CHECK(!std::memcmp(&run[0].game, &run[1].game, sizeof(P2eGame)));
+    CHECK(!std::memcmp(&run[0].w.player, &run[1].w.player, sizeof(P2ePlayerState)));
+}
+
 } // namespace
 
 void collisionTests(const fs::path& dir)
@@ -749,4 +1095,8 @@ void collisionTests(const fs::path& dir)
     thinWalls(dir);
     support(dir);
     clearance(dir);
+    health(dir);
+    hitscan(dir);
+    aim(dir);
+    scriptedCombat();
 }
