@@ -381,3 +381,14 @@ this run. Python `struct` and `zlib` verified game ID `4a0b5177`, sequence 1, sc
 `cc0a9066b6021a5c`, variables 0 and 63 equal to 37 and -9, and CRC-32 `86ff1435`.
 SHA-256 is `4512fef20ea0c18e06b4497e76ab1fdcab5f87af5f18cf9edbc3fbbaff844dd3`.
 Transcript: `build/m011-integration/legacy-saves.log`. Retail hardware remains pending.
+
+### R-043 M-024 game message codecs, 2026-12-15
+
+Claude reviewed `ee2eea3`, written by Codex: exact lengths, signed fields, reserved bytes and
+the input mask, which equals the union of the twelve `P2E_PAD_*` bits. `session.c` accepts only
+HELLO, READY and ACK_ONLY, so the new kinds cannot change session state. A separate MSVC
+`-DP2E_ASAN=ON` build in `build/asan-m024/` passed `net` and `session` (2/2). The test programs
+need the MSVC `clang_rt.asan_dynamic-x86_64.dll` directory on `PATH`; without it they exit
+`0xc0000135` before running. The only build warnings were MSVC's note that the sanitizer build
+had no debug information. Follow-up for M-012: the session idle timer is refreshed only by
+READY and ACK_ONLY, so gameplay traffic must refresh it.

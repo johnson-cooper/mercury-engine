@@ -177,13 +177,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: old saves load; fault injection tests; memory card cases pass in PCSX2.
 
 ### M-024 Established game message codecs
-- Status: in-progress
+- Status: done
 - Priority: 2
-- Agent: Codex coordinator
+- Agent: Codex coordinator; reviewed by Claude
 - Depends on: M-006, M-020
 - Acceptance: bounded input and snapshot packet vectors, exact lengths, signed fields,
   reserved bytes, and legacy control vectors verified against the wire contract.
-- Candidate: `ee2eea3`; strict GCC codec and session checks passed. MSVC ASan pending.
+- Evidence: R-043. Integrated as `ee2eea3`.
 
 ### M-012 Headless server
 - Status: planned
