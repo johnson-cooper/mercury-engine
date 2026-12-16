@@ -1598,6 +1598,12 @@ struct Cooker {
         }
         h.music = asset(source.music, AssetType::Sound, source.name + " music", true);
         if (!meshes.empty() && cameras.empty()) result.warnings.push_back(source.name + ": no camera, so meshes will not be drawn.");
+        // The limit bounds memory, not time: skinning takes about 1 ms of EE
+        // time per 1,000 vertices in view (docs/BENCHMARKS.md, emulator).
+        constexpr std::size_t kSkinnedAdvice = P2E_MAX_SKINNED_VERTICES / 2;
+        if (skinnedVertices > kSkinnedAdvice)
+            result.warnings.push_back(source.name + ": " + std::to_string(skinnedVertices) + " skinned vertices; above " +
+                                      std::to_string(kSkinnedAdvice) + " the scene may not hold 60 Hz with all of them in view.");
 
         std::stable_sort(draw.begin(), draw.end(), [](const auto& a, const auto& b) { return a.first < b.first; });
         std::vector<std::uint32_t> items;

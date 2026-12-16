@@ -346,7 +346,8 @@ Vertices are skinned on the PS2's main processor, only for characters in view, e
 Measured cost is in [BENCHMARKS.md](BENCHMARKS.md#skeletal-animation-pcsx2-testsemulatorskinningmjs):
 about 1 to 1.25 ms for each 1000 vertices plus 0.2 ms for each character, in the emulator. A character
 of 1000 vertices or so is a sensible size; a scene at the 12288 vertex limit spends most of a
-60 Hz frame on skinning alone.
+60 Hz frame on skinning alone. The cook warns above 6144
+skinned vertices in a scene (about 6 ms in the emulator when they are all in view).
 
 ## Prefabs
 

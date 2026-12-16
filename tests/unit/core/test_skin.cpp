@@ -796,6 +796,12 @@ void skinningTests(const fs::path& dir)
 
         // 12 of these fit in 12,288 vertices; the thirteenth does not.
         blocked(sceneWith(hero, 13), "Hero12", "12288 vertices together", 12);
+        // Past half the limit the cooker says the frame rate is at risk.
+        for (const int heroes : {6, 7}) {
+            Opened crowd;
+            open(crowd, p2e::cook(project, sceneWith(hero, heroes)));
+            CHECK(crowd.ok && crowd.cooked.blockers.empty() && mentions(crowd.cooked.warnings, "", "60 Hz") == (heroes == 7));
+        }
 
         scene.entities[1].collider.emplace();
         Opened solid;
