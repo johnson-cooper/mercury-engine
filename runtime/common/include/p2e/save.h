@@ -3,7 +3,7 @@
  *
  * A slot is two files. Saving overwrites the older or damaged one with the next
  * sequence number, so a write cut short leaves the previous save intact.
- * Loading takes the valid file with the highest sequence. */
+ * Loading takes the newest valid file modulo 2^32, preferring A on ties. */
 #ifndef P2E_SAVE_H
 #define P2E_SAVE_H
 
@@ -15,7 +15,10 @@ extern "C" {
 
 #define P2E_SAVE_SLOTS 3u
 #define P2E_SAVE_MAGIC P2E_FOURCC('P', '2', 'S', 'V')
-#define P2E_SAVE_VERSION 1u
+#define P2E_SAVE_VERSION 1u /* legacy P2eSaveFile and its helpers */
+#define P2E_SAVE_SCHEMA_VERSION 2u /* written by p2e_save_slot */
+#define P2E_SAVE_MAX_BYTES 512
+#define P2E_SAVE_READ_BYTES (P2E_SAVE_MAX_BYTES + 1) /* detect trailing data */
 
 enum { P2E_REQUEST_NONE, P2E_REQUEST_SAVE, P2E_REQUEST_LOAD };
 
@@ -29,6 +32,7 @@ enum {
     P2E_SAVE_IO_ERROR
 };
 
+/* Version 1 only. Version 2 uses a byte stream, never a struct image. */
 typedef struct P2eSaveFile {
     uint32_t magic, version, game_id, sequence;
     uint64_t scene_id; /* asset_id of the scene to resume */
@@ -41,7 +45,8 @@ P2E_STATIC_ASSERT(save_file, sizeof(P2eSaveFile) == 32 + 4 * P2E_VARS);
  * directory, which the platform names from the PAK header's game_id. */
 typedef struct P2eStorage {
     void *ctx;
-    /* Bytes read (at most `capacity`), 0 if the file does not exist, or a negated P2E_SAVE_*. */
+    /* Read up to capacity (P2E_SAVE_READ_BYTES) or EOF. Return the byte count,
+     * 0 for a missing file, or a negated P2E_SAVE_* on error. */
     int (*read)(void *ctx, const char *name, void *data, int capacity);
     /* Creates or replaces the file. 0, or a negated P2E_SAVE_*. */
     int (*write)(void *ctx, const char *name, const void *data, int size);

@@ -7,6 +7,7 @@ import {copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, 
         rmSync, writeFileSync} from 'node:fs';
 import {basename, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {crc32} from 'node:zlib';
 import {EMU_DIR} from '../../tools/emulator/lib.mjs';
 import {setIni, superblock} from './card.mjs';
 import {stageRuntime} from './stage.mjs';
@@ -45,6 +46,31 @@ const dir = join(card, 'P2E-' + id);
 const first = join(dir, 'slot1a.sav'), second = join(dir, 'slot1b.sav');
 const blank = card + '.ps2';
 const OK = 1, EMPTY = 2, NO_DEVICE = 4, FULL = 5, IO_ERROR = 6;
+
+// Crystal Run 2's original slot1a, including its version-1 CRC, from the
+// pre-migration ROM-driver fixture. No dependency on a previous build.
+const legacy = Buffer.alloc(288);
+legacy.write('503253560100000077510b4a010000005c1a02b666900acc400000003514ff86', 'hex');
+legacy.writeInt32LE(37, 32);
+legacy.writeInt32LE(-9, 284);
+
+function expectedSave(sequence, size = 292) {
+  const bytes = Buffer.alloc(size);
+  legacy.copy(bytes, 0, 0, 24);
+  bytes.writeUInt32LE(2, 4);
+  bytes.writeUInt32LE(sequence, 12);
+  bytes.writeUInt32LE(size - 32, 24);
+  bytes.writeUInt16LE(1, 32);
+  bytes.writeUInt16LE(256, 34);
+  bytes.writeInt32LE(sequence * 37, 36);
+  bytes.writeInt32LE(sequence * -9, 288);
+  if (size > 292) {
+    bytes.writeUInt16LE(0xfffe, 292); // optional record fills the remaining space
+    bytes.writeUInt16LE(size - 296, 294);
+  }
+  bytes.writeUInt32LE(crc32(bytes), 28);
+  return bytes;
+}
 
 async function run(label, load, score, save, device = card) {
   let config = setIni(original, 'Folders', 'MemoryCards', 'memcards');
@@ -88,7 +114,7 @@ try {
   writeFileSync(join(card, '_pcsx2_superblock'), superblock());
   await run('fresh', EMPTY, 0, OK);
   const older = readFileSync(first);
-  assert.equal(older.length, 288);
+  assert.deepEqual(older, expectedSave(1));
   assert(!existsSync(second));
   const info = readFileSync(join(dir, 'icon.sys'));
   assert.equal(info.length, 964);
@@ -112,8 +138,13 @@ try {
   assert.deepEqual(readFileSync(join(dir, 'crystal.icn')), icon);
   assert.deepEqual(readFileSync(first), older);
   const newer = readFileSync(second);
-  assert.equal(newer.length, older.length);
+  assert.deepEqual(newer, expectedSave(2));
   console.log(basename(dir), readdirSync(dir).join(' '));
+  rmSync(second);
+  writeFileSync(first, legacy);
+  await run('migrate', OK, 37, OK);
+  assert.deepEqual(readFileSync(first), legacy);
+  assert.deepEqual(readFileSync(second), newer);
   // Re-cook with collection disabled so inspecting a save cannot repair it.
   const scene = join(project, 'scenes/cave.p2scene');
   const cave = JSON.parse(readFileSync(scene, 'utf8'));
@@ -121,9 +152,16 @@ try {
   writeFileSync(scene, JSON.stringify(cave));
   cookGame();
   await run('latest', OK, 74);
+  const maximum = expectedSave(2, 512);
+  writeFileSync(second, maximum);
+  await run('maximum', OK, 74);
+  writeFileSync(second, Buffer.concat([maximum, Buffer.of(1)]));
+  await run('trailing', OK, 37);
   newer[40] ^= 1;
   writeFileSync(second, newer);
   await run('fallback', OK, 37);
+  assert.deepEqual(readFileSync(first), legacy);
+  writeFileSync(first, older);
   copyFileSync('tests/emulator/saves/scenes/cave.p2scene', scene);
   cookGame();
   await run('absent', NO_DEVICE, 0, NO_DEVICE, null);

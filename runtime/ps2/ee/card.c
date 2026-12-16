@@ -16,7 +16,8 @@
 enum { PATH_BYTES = 64, RPC_ERROR = -1000 };
 static char directory[16];
 static const char *title;
-static unsigned char buffer[sizeof(P2eSaveFile)] ALIGNED(64);
+// Keep the last DMA cache line private even for the trailing-byte probe.
+static unsigned char buffer[(P2E_SAVE_READ_BYTES + 63) & ~63] ALIGNED(64);
 
 // A failed submission has no pending command and no MCMAN result.
 static int finish(int submitted)
@@ -66,7 +67,7 @@ static int open_file(const char *name, int flags)
 static int load_file(void *ctx, const char *name, void *data, int capacity)
 {
     (void)ctx;
-    if (capacity <= 0 || capacity > (int)sizeof buffer) return -P2E_SAVE_IO_ERROR;
+    if (capacity <= 0 || capacity > P2E_SAVE_READ_BYTES) return -P2E_SAVE_IO_ERROR;
     int error = probe(NULL);
     if (error) return error;
     int fd = open_file(name, FIO_O_RDONLY);
@@ -121,7 +122,7 @@ static int ensure_directory(int available)
 static int store_file(void *ctx, const char *name, const void *data, int size)
 {
     (void)ctx;
-    if (size <= 0 || size > (int)sizeof buffer) return -P2E_SAVE_IO_ERROR;
+    if (size <= 0 || size > P2E_SAVE_MAX_BYTES) return -P2E_SAVE_IO_ERROR;
     int available = 0;
     int error = probe(&available);
     if (!error) error = ensure_directory(available);
