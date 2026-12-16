@@ -16,6 +16,11 @@
 - Arena shooter template (`p2cook new <folder> <name> arena`): two weapons, three bots, pickups,
   respawn and score. New call `p2e_place_fps_player` for scripts. In desktop Play, F is R1 in
   first-person scenes, and a gamepad's shoulder buttons now work as L1 and R1.
+- Role-playing game template (`p2cook new <folder> <name> rpg`): The Quiet Bell, a village and a
+  dungeon with real-time or turn-based combat, chosen at New Game. New call `p2e_item_held`.
+- Two-player arena over a network, on desktop: `netplay_arena_server` and
+  `netplay_arena_desktop`. Scripts can mark a behaviour as a view and address the second
+  player. There is no PS2 client yet.
 - Items, quests and dialogue: edit them in **File > Game data**, show them with text tokens and
   drive them from scripts. They are saved with the game; the largest save grew from 296 to
   1,868 bytes. Adds about 5.7 KB of EE code.

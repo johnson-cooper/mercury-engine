@@ -14,6 +14,8 @@ real pad.** Emulator results are not hardware results.
 | First-person navigation and path following | Tested on desktop; a scripted enemy in PCSX2 matches the desktop |
 | Arena shooter sample | A full match from scripted input matches between desktop and PCSX2; not played by a person |
 | Dialogue, inventory, quests | Tested on desktop; a scripted quest with memory card save and load matches in PCSX2 |
+| Role-playing sample | Finished by replay under both combat rule sets, same lines on desktop and PCSX2; not played by a person |
+| Networked arena (desktop) | Server and two clients tested on one machine, with simulated loss; no second computer, no gamepad, no PS2 client |
 | Menus: d-pad focus and activation | Tested on desktop; driven by injected input in PCSX2 (R-053) |
 | TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
 | Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. Windowed desktop client checked by scripted input, not played by a person (R-054). No PS2 networking in the runtime. Retail Ethernet pending |

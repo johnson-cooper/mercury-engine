@@ -16,6 +16,7 @@
 | Navigation | `node tests/emulator/enemy.mjs <p2cook>` | A scripted enemy that patrols, chases and loses the player by injected input: same outcome as the host test, path search cost in PCSX2 cycles |
 | Arena match | `node tests/emulator/arena.mjs <p2cook>` | A full match against the bots from scripted pad input: same result line as the host test `core.arena`, frame cost and late frames in PCSX2 |
 | Dialogue and quests | `node tests/emulator/dialogue.mjs <p2cook>` | Talk, accept a quest, receive an item, finish, save to a card, restart and load by injected input: same result line as the host test |
+| Role-playing sample | `node tests/emulator/rpg.mjs <p2cook>` | The whole game under each set of combat rules, with a defeat and a memory card save and load: same two lines as the host test `core.rpg`. CTest `netarena` covers the networked arena on the host alone |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |
 | DMA fault injection | `node tests/emulator/dma_fault.mjs <p2cook>` | Fail a GIF flush before meshes and a VIF1 wait at the second segment boundary. The test drains real DMA first, then checks that the last sent buffer remains unchanged and no further submits occur. |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |

@@ -583,7 +583,7 @@ u64 id and u8 stage. An id the loaded game lacks is dropped. The cap on a whole 
 quests.
 
 **Script API** (`p2e/game.h`): item lookup, count, give (returns how many fitted), take (returns
-how many were removed), equip, equipped; quest stage get and set; start a dialogue for an entity,
+how many were removed), equip, equipped, the nth held item in `{n1}` order; quest stage get and set; start a dialogue for an entity,
 ask whether one is open, how many choices are available now, take an available choice, advance a
 node without choices, close it. Closing sends `p2e.dialogue_end` to the entity that started it.
 A call with an unknown name does nothing and says so in its result.
@@ -600,7 +600,7 @@ and choices, with the cooker's complaints shown beside the record, and undo like
 
 Same results on desktop and PS2 for the same inputs.
 
-## Arena replication (C14, planned, M-039)
+## Arena replication (C14, implemented)
 
 Two desktop clients play the arena against the dedicated server. The server alone simulates.
 No PAK or save change. The two-actor 2D game and its messages stay as they are. No PS2 client
@@ -620,7 +620,8 @@ simulated. View behaviours run in single player and on a client, after a snapsho
 read the world and change what is shown or heard: 2D entities, sounds and the camera. `p2e_view_slot`
 tells a view behaviour whose eyes it draws for. State a view needs (health, ammunition, weapon,
 scores, shot and hit counters) is in variables. The arena is split this way, and its
-single-player result line stays the same.
+single-player result line stays the same. A view picks the camera with `p2e_set_camera` and may
+change `p2e_scale`, which is not replicated, to hide its own player's body.
 
 **Server.** `netplay_arena_server` is the dedicated server built with the arena's script, host
 only. It runs the rules with up to two humans in slots 0 and 1; bots fill the other sides.
