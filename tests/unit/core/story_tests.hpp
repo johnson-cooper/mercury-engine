@@ -162,6 +162,115 @@ static void storySaveBounds(const p2e::Project& project, const p2e::Scene& scene
     CHECK(p2e_load_slot(&storage, &run.pak, 2, &restored, &entry) == P2E_SAVE_CORRUPT);
 }
 
+// The effects the fixture does not use, and a conversation without choices.
+static void storyEffects(const p2e::Project& project, const p2e::Scene& scene, const StoryJson& original)
+{
+    auto source = original;
+    const auto token = original["items"][1]["id"];
+    source["dialogues"][0]["nodes"] = StoryJson::array({
+        {{"speaker", ""}, {"text", "First"},
+         {"effects", {{{"kind", "take"}, {"target", token}, {"value", 5}},
+                      {{"kind", "add_var"}, {"target", 2}, {"value", INT32_MAX}}}},
+         {"next", 1}},
+        {{"speaker", ""}, {"text", "Second"},
+         {"effects", {{{"kind", "give"}, {"target", token}, {"value", 255}},
+                      {{"kind", "add_var"}, {"target", 3}, {"value", INT32_MIN}}}}},
+    });
+    auto run = Run(p2e::cook(project, scene, nullptr, {}, source.dump()));
+    run.start(0);
+    CHECK(p2e_world_bind(&run.world, dialogue_behaviours, dialogue_behaviour_count, &run.game) == 0);
+    const auto keeper = p2e_hash("keeper"), held = p2e_hash("token");
+    CHECK(!p2e_dialogue_close(&run.world) && !p2e_dialogue_advance(&run.world) && !p2e_dialogue_choose(&run.world, 0));
+    CHECK(!p2e_dialogue_start(&run.world, 0, p2e_hash("nobody")) && !p2e_dialogue_start(&run.world, P2E_NONE, keeper));
+    CHECK(p2e_item_give(&run.world, held, 3) == 3);
+    p2e_set_var(&run.world, 2, 10);
+    p2e_set_var(&run.world, 3, -10);
+    CHECK(p2e_dialogue_start(&run.world, 0, keeper) && !p2e_dialogue_start(&run.world, 0, keeper));
+    CHECK(p2e_item_count(&run.world, held) == 0 && p2e_var(&run.world, 2) == INT32_MAX);
+    CHECK(p2e_dialogue_advance(&run.world));
+    CHECK(p2e_item_count(&run.world, held) == 255 && p2e_var(&run.world, 3) == INT32_MIN);
+    CHECK(p2e_dialogue_advance(&run.world) && !p2e_dialogue_open(&run.world));
+    const P2eInput none{};
+    p2e_world_update(&run.world, 1.0f / 60.0f, &none);
+    CHECK(p2e_var(&run.world, 1) == 1); // the script counts p2e.dialogue_end
+}
+
+// Older saves, saves from before data changed, and damaged records.
+static void storySaveRecords(const p2e::Project& project, const p2e::Scene& scene, const StoryJson& original)
+{
+    Store store;
+    auto storage = store.storage();
+    auto run = Run(p2e::cook(project, scene));
+    run.start(0);
+    const auto lantern = p2e_hash("lantern"), quest = p2e_hash("find_road");
+    P2eGame loaded{};
+    std::uint32_t at = 0;
+    const auto full = [&] {
+        std::memset(loaded.inventory, 1, sizeof loaded.inventory);
+        std::memset(loaded.stages, 1, sizeof loaded.stages);
+        std::memset(loaded.equipped, 1, sizeof loaded.equipped);
+    };
+    const auto empty = [&] {
+        const P2eGame none{};
+        return !std::memcmp(loaded.inventory, none.inventory, sizeof none.inventory) &&
+               !std::memcmp(loaded.stages, none.stages, sizeof none.stages) &&
+               !std::memcmp(loaded.equipped, none.equipped, sizeof none.equipped);
+    };
+
+    // Schema 2 from before game data holds the variables only.
+    auto bare = run.pak;
+    bare.game_data = {};
+    run.world.pak = &bare;
+    run.game.var[4] = 44;
+    CHECK(p2e_save_slot(&storage, &run.world, 0) == P2E_SAVE_OK && store.files["slot0a.sav"].size() == 292);
+    run.world.pak = &run.pak;
+    full();
+    CHECK(p2e_load_slot(&storage, &run.pak, 0, &loaded, &at) == P2E_SAVE_OK && loaded.var[4] == 44 && empty());
+
+    P2eSaveFile legacy{};
+    legacy.magic = P2E_SAVE_MAGIC;
+    legacy.version = P2E_SAVE_VERSION;
+    legacy.game_id = run.pak.header->game_id;
+    legacy.sequence = 1;
+    legacy.var_count = P2E_VARS;
+    legacy.var[4] = 45;
+    legacy.checksum = p2e_save_checksum(&legacy);
+    auto& old = store.files["slot1a.sav"];
+    old.resize(sizeof legacy);
+    std::memcpy(old.data(), &legacy, sizeof legacy);
+    full();
+    CHECK(p2e_load_slot(&storage, &run.pak, 1, &loaded, &at) == P2E_SAVE_OK && loaded.var[4] == 45 && empty());
+
+    CHECK(p2e_item_give(&run.world, lantern, 2) == 2 && p2e_item_give(&run.world, p2e_hash("token"), 1) == 1);
+    CHECK(p2e_set_quest_stage(&run.world, quest, 2));
+    CHECK(p2e_save_slot(&storage, &run.world, 2) == P2E_SAVE_OK);
+    const auto saved = store.files["slot2a.sav"];
+
+    // A smaller maximum clamps the count; a removed stage drops the quest.
+    auto smaller = original;
+    smaller["items"][0]["max_count"] = 1;
+    smaller["quests"][0]["stages"] = {"Only one"};
+    smaller["dialogues"] = StoryJson::array();
+    auto changed = Run(p2e::cook(project, scene, nullptr, {}, smaller.dump()));
+    CHECK(p2e_load_slot(&storage, &changed.pak, 2, &loaded, &at) == P2E_SAVE_OK);
+    CHECK(loaded.inventory[0] == 1 && loaded.inventory[1] == 1 && loaded.stages[0] == 0);
+
+    // Header 32, variables 260, then items (4 + 2 * 10) and quests (4 + 9).
+    CHECK(saved.size() == 329);
+    const auto damaged = [&](std::size_t offset, std::uint8_t value) {
+        auto bytes = saved;
+        bytes[offset] = value;
+        seal(bytes);
+        store.files["slot2a.sav"] = bytes;
+        return p2e_load_slot(&storage, &run.pak, 2, &loaded, &at) == P2E_SAVE_CORRUPT;
+    };
+    CHECK(damaged(304, 0));                                 // item count zero
+    CHECK(damaged(305, 2));                                 // equipped flag
+    CHECK(damaged(306, saved[296]));                        // the same item twice
+    CHECK(damaged(328, 9));                                 // quest stage
+    CHECK(damaged(294, static_cast<std::uint8_t>(saved[294] - 1))); // record length
+}
+
 static void storyTests()
 {
     const fs::path fixture = fs::path(P2E_FIXTURE_DIR) / "dialogue";
@@ -232,4 +341,6 @@ static void storyTests()
     CHECK(p2e_load_slot(&storage, &removed.pak, 0, &removed.game, &at) == P2E_SAVE_OK);
     CHECK(!p2e_item_count(&removed.world, lantern) && p2e_quest_stage(&removed.world, quest) == P2E_NONE && removed.game.var[0] == 11);
     storySaveBounds(project, scene, source, store);
+    storyEffects(project, scene, source);
+    storySaveRecords(project, scene, source);
 }
