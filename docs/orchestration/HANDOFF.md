@@ -58,9 +58,10 @@ M-009 to M-014 batch.
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
 **M-034 is done** (R-058). **M-035 is done** (R-059: PAK 9, save cap 2048).
 **M-036 and M-039 are done** (R-060). No worker is running.
-**Next:** M-037 skeletal animation. Write its contract (C15) in INTERFACE_CONTRACTS first, then
-the brief, then one Claude worker (Codex weekly limit until 2026-12-22). M-038 (audio) follows;
-it needs a person to listen before it counts.
+**Running now:** M-037 (skeletal animation, contract C15) in `mercury-anim`, one Claude worker
+(Codex weekly limit until 2026-12-22). On its report: review, merge, build, CTest, the full
+emulator suite (PAK version and renderer change), record. M-038 (audio) follows; it needs a person
+to listen before it counts.
 
 **M-012 is done** (R-049).
 
