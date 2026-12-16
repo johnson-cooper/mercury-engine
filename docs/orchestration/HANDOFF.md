@@ -55,8 +55,7 @@ M-009 to M-014 batch.
 
 **Running now:** M-030 (command lead follows the round trip), a Codex worker.
 
-**Next:** M-029 (focus menus)
-needs its contract (C10) written first. M-026 (interactive desktop client) follows M-030.
+**Next:** start M-029 (focus menus, contract C10, brief written) when M-030 reports. M-026 (interactive desktop client) follows M-030.
 
 **M-012 is done** (R-049).
 

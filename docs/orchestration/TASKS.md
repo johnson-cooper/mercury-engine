@@ -308,7 +308,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Priority: 3
 - Agent: not assigned
 - Depends on: M-014
-- Acceptance: menus navigated by pad focus, same on desktop and PCSX2. Contract to be written.
+- Acceptance: menus navigated by pad focus, same on desktop and PCSX2. Contract C10, brief
+  `tasks/M-029-brief.md`. Starts when M-030 reports, so builds do not run side by side (B-002).
 
 ### H-001 Console run of the hardware package
 - Status: blocked

@@ -461,7 +461,7 @@ Rules settled with the implementation (M-011):
 - If either copy cannot be read, saving writes nothing and returns that error.
 - A runtime from before schema 2 sees these files as damaged and can overwrite them.
 
-## Fonts and text (C9, planned, M-014)
+## Fonts and text (C9, implemented)
 
 PAK and blob version become 7. Existing projects are re-cooked; saves are unaffected.
 
@@ -478,3 +478,22 @@ PAK and blob version become 7. Existing projects are re-cooked; saves are unaffe
   Text is UTF-8, `P2E_TEXT_CAPACITY` becomes 128 bytes including the NUL. With the flag clear
   the 16 by 4 bitmap font and its upper-casing behave as before.
 - Layout lives in shared runtime code, so desktop and PS2 agree. No kerning or shaping.
+
+## Menus (C10, planned, M-029)
+
+Menus stay ordinary scenes and scripts. No PAK change. The runtime only adds focus.
+
+- `uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])`, called once
+  per step by the menu's script. Items are the enabled entities with `tag`, the first
+  `P2E_MENU_ITEMS` (32) in entity order.
+- If the world's focus is not one of them, the top-most item takes it, then the left-most, then
+  the lowest index. A d-pad press moves to the nearest item in that direction by world position
+  (distance along the axis plus twice the distance across it, ties to the lower index). With
+  none that way it wraps to the farthest item on the opposite side. One move per step.
+- CROSS sends `P2E_EVENT_ACTIVATE` (`p2e_hash("p2e.activate")`) to the focused entity and
+  returns it; otherwise the call returns `P2E_NONE`. A press that moved focus this step does not
+  also activate.
+- A focused entity's text draws in `highlight` instead of its own colour. Nothing else changes
+  appearance. `p2e_focused(w)` returns the focus or `P2E_NONE`.
+- One focus per world. A scene change or restart clears it. It is not saved. Analog sticks and
+  key repeat are not part of this contract.
