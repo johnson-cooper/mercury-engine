@@ -1,0 +1,308 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Listening",
+  "clearColor": [
+    18,
+    24,
+    40,
+    255
+  ],
+  "music": "00000000000002b4",
+  "fade": 0,
+  "entities": [
+    {
+      "id": "0000000000000001",
+      "name": "listening-beep",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening-beep",
+          "sound": "00000000000002b1"
+        }
+      }
+    },
+    {
+      "id": "0000000000000002",
+      "name": "listening-alarm",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening-alarm",
+          "sound": "00000000000002b2"
+        }
+      }
+    },
+    {
+      "id": "0000000000000003",
+      "name": "listening-hum",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening-hum",
+          "sound": "00000000000002b3"
+        }
+      }
+    },
+    {
+      "id": "0000000000000004",
+      "name": "Timeline",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening"
+        }
+      }
+    },
+    {
+      "id": "0000000000000005",
+      "name": "Title",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            80
+          ]
+        },
+        "text": {
+          "text": "AUDIO LISTENING CHECK",
+          "size": 20
+        }
+      }
+    },
+    {
+      "id": "0000000000000006",
+      "name": "Note",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            360
+          ]
+        },
+        "text": {
+          "text": "See README.md beside project",
+          "size": 20
+        }
+      }
+    },
+    {
+      "id": "0000000000000010",
+      "name": "Part 1",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "1: beeps in the CENTRE",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p0"
+    },
+    {
+      "id": "0000000000000011",
+      "name": "Part 2",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "2: beeps on the LEFT only",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p1"
+    },
+    {
+      "id": "0000000000000012",
+      "name": "Part 3",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "3: beeps on the RIGHT only",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p2"
+    },
+    {
+      "id": "0000000000000013",
+      "name": "Part 4",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "4: QUIET beeps",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p3"
+    },
+    {
+      "id": "0000000000000014",
+      "name": "Part 5",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "5: beeps move LEFT to RIGHT",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p4"
+    },
+    {
+      "id": "0000000000000015",
+      "name": "Part 6",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "6: beeps fade to SILENCE",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p5"
+    },
+    {
+      "id": "0000000000000016",
+      "name": "Part 7",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "7: QUIET beeps, music as before",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p6"
+    },
+    {
+      "id": "0000000000000017",
+      "name": "Part 8",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "8: full beeps, FAINT music",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p7"
+    },
+    {
+      "id": "0000000000000018",
+      "name": "Part 9",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "9: tone dips, then returns",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p8"
+    },
+    {
+      "id": "0000000000000019",
+      "name": "Part 10",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "10: tone KEEPS playing",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p9"
+    },
+    {
+      "id": "000000000000001a",
+      "name": "Part 11",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "11: tone is CUT OFF",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p10"
+    }
+  ]
+}

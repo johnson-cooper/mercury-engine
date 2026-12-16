@@ -1,0 +1,7 @@
+{
+  "format": "p2proj",
+  "version": 3,
+  "name": "Audio Listening Check",
+  "startupScene": "scenes/main.p2scene",
+  "id": "mercury-audio-listening"
+}
