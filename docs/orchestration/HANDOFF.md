@@ -61,11 +61,10 @@ M-009 to M-014 batch.
 **M-037 is done** (R-061: skeletal animation, PAK 10, full emulator suite).
 **M-038 is done** (R-062: mixer and voice priority, targeted emulator checks). It has not been
 heard: the user runs `samples/listening`.
-**Running now:** M-041 (looping effects, handles, music fades; contract C17) in `mercury-loops`,
-one Claude worker. On its report: review, merge, build, CTest, ASan, targeted emulator checks
-(`mixer`, `streaming`, `features`, `walkthrough`, `gameplay`, `arena`, `rpg`), record. After it
-M-040 (animation extras). Disk on `E:` is low (about 7 GB free on
-2026-12-16).
+**M-041 is done** (R-063: loops, handles, music fades). It has not been heard either.
+**Next:** M-040 (animation events, sockets, root motion, states, bone LOD): write contract C18
+and the brief, then start one worker. Disk on `E:` is low (5.8 GB free on
+2026-12-16); each new worktree takes about 1 GB.
 
 **M-012 is done** (R-049).
 

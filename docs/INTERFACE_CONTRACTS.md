@@ -771,7 +771,7 @@ direction to the source, easing to the centre within one unit; 2D pan is the hor
 `P2eWorld.sound_steps`, and `P2eWorld.sounds` holds `P2eSoundRequest`, so script libraries are
 rebuilt.
 
-## Looping effects and music transitions (C17, planned, M-041)
+## Looping effects and music transitions (C17, implemented, M-041)
 
 Extends C16: the same shared mixer, no heap, part of `audio`. No PAK or save change.
 
@@ -816,3 +816,9 @@ one-shot effects, Doppler, reverb, loop points inside a sound.
 host's voice choices, with the volume and pitch registers read back matching and a loop still
 sounding after several of its lengths; the EE cost of the audio step is measured. A person must
 listen before the sound counts as verified.
+
+As built (M-041): a positional loop takes a new position but no level, and a plain loop the reverse.
+A range of 0 or less returns handle 0. In one step, queued one-shots take voices before waiting
+loops. Loops sound through a scene's fade out and stop at the switch. Music also fades in at
+start-up. Handles count in `P2eGame.loop_serial`, which is not saved: a handle kept in a saved
+variable could match a new loop in a later session.

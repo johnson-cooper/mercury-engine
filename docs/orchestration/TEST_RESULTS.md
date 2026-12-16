@@ -669,3 +669,18 @@ worker's tree; only records differed.
   (stripped +2,304); audio-off build links.
 - **Not heard by anyone.** The checks compare voice choices and registers, not output samples.
   Not run: console, Linux, macOS.
+
+### R-063 M-041 looping effects and music fades, 2026-12-16
+
+Claude worker `ca57b08..c23c90f` from `5286a22`; coordinator review; merged `529ff03`.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 32/32; ASan 29/29 (no editor in that tree).
+- Private PCSX2, each exit 0 with no `warning:` or `error:` line: `mixer` (125 voice, 60 volume
+  register, 18 envelope and pitch and 181 of 181 fade lines match the host; worst audio step
+  36 us, emulator figure), `streaming`, `features`, `walkthrough`, `gameplay`, `arena`, `rpg`.
+  The full `suite.ps1` was not run. Instance stopped.
+- The extended `samples/listening` project opened and ran in editor Play here.
+- Worker's runs, not repeated here: `combat`, `enemy`, `dialogue`; ASan with the editor, 32/32;
+  70 s of editor Play under ASan; default ELF 2,232,548 to 2,262,060 bytes (stripped 598,256 to
+  602,608); audio-off build links; spectrum of a desktop recording shows the parts in order.
+- **Not heard by anyone.** Not run: console, Linux, macOS.

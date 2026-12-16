@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Looping sounds: turn on **Loops** on a sound asset and scripts can start it (`p2e_loop_sound`,
+  or `p2e_loop_sound_at` at a position), then change its volume, pan, position or pitch and stop
+  it. Up to 8 a scene. The default PS2 ELF grows by about 4.3 KB stripped.
+- Music fades with the scene: where a scene has **Fade (s)** above 0, its music now fades in, and
+  fades out when the next scene has different music. Existing projects with a fade, including
+  those made from the gameplay and RPG templates, sound different here. Set the fade to 0 to
+  switch at once, which also removes the picture fade.
 - Sound mixing: scripts can set a sound's volume, pan and priority (`p2e_play_sound_ex`), play
   it at a world position (`p2e_play_sound_at`) and set the effects and music volumes. Desktop Play
   now picks voices the way the console does: 16 effects (was 8) and the music. Looping sounds are

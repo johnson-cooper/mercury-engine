@@ -425,9 +425,10 @@ Kept as recorded at the time; not read by the check.
 | T-013 | Codex worker | `ded38e9` | PS2 crash report, soak and recovery tests, benchmark gate, optional MMCE; `runtime/ps2/`, `tests/emulator/`, `tools/benchmarks/`, its docs | — | Faults reported on screen; resources steady over a long run; recovery cases pass | Done; reviewed, merged `179ae8e`, suite rerun by Claude |
 
 ### M-041 Looping effects, sound handles and music transitions
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Contract C17, brief `tasks/M-041-brief.md`.
 - Depends on: M-038
 - Acceptance: a script can loop, change and stop an effect, a moving source updates its level and
   pan, and scene music can fade into the next. Bounded voices and IOP cost, contract first.
+- Evidence: R-063. Merged `529ff03`. Built and checked on host and PCSX2; **not heard yet**.

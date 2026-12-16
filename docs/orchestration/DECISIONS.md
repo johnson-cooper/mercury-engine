@@ -174,3 +174,14 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   device to time a voice.
 - Consequence accepted: dropped steps under load make the mixer hold a voice as busy longer than
   the SPU2 plays it. It never cuts a sound early for that reason.
+
+## D-023 Loop and music fade behaviour (M-041, 2026-12-16)
+
+- Pitch control for loops is included though the task did not ask for it: engine sounds in the
+  racing slice need it, and it shares the command that levels use.
+- A music transition is a fade out and then in, tied to the scene's **Fade (s)**. Not chosen: a
+  crossfade (needs a second music voice and stream) or a separate music fade setting (a format
+  change for one value).
+- Consequence accepted: existing projects with a scene fade now fade their music as well.
+- Accepted from the worker: the handle counter is not saved. Saving it would change the save
+  format to guard against a script that keeps a handle in a saved variable.

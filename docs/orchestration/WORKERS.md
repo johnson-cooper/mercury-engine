@@ -4,8 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
-**Running now:** M-041, Claude Sonnet 5.5 (high), task `task_fbe0363cdc37`, dispatch
-`ctx_9e9015c00d8b`, branch `johnson-cooper/mercury-loops`.
+**Running now:** none.
 M-032 to M-039 are merged. M-035 was taken over from Codex dispatch
 `ctx_73184b12be28` (weekly limit) by Claude dispatch `ctx_7b3c0209e7f1`.
 
@@ -57,7 +56,7 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | `E:/orca/workspaces/ps2game-engine/mercury-arena-net` | `johnson-cooper/mercury-arena-net` | M-039 | Claude sonnet-5-5, task `task_d121c25cf4ae`, dispatch `ctx_73f9ed8000bd`; merged `93407e1` |
 | `E:/orca/workspaces/ps2game-engine/mercury-anim` | `johnson-cooper/mercury-anim` | M-037 | Claude sonnet-5-5, task `task_88c96bb6df57`, dispatch `ctx_e9ce67ed0ec8`; merged `be93868` |
 | `E:/orca/workspaces/ps2game-engine/mercury-audio` | `johnson-cooper/mercury-audio` | M-038 | Claude sonnet-5-5, task `task_27f0af91f6b3`, dispatch `ctx_02eab8040e36`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-loops` | `johnson-cooper/mercury-loops` | M-041 | Claude sonnet-5-5, task `task_fbe0363cdc37`, dispatch `ctx_9e9015c00d8b`; running |
+| `E:/orca/workspaces/ps2game-engine/mercury-loops` | `johnson-cooper/mercury-loops` | M-041 | Claude sonnet-5-5, task `task_fbe0363cdc37`, dispatch `ctx_9e9015c00d8b`; merged `529ff03` |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
