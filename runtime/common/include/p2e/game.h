@@ -58,9 +58,22 @@ typedef struct P2eBehaviour {
 #define P2E_EXPORT
 #endif
 
+/* A table written by position before a field was added leaves it zero, which is
+ * what it means, so GCC and Clang are told not to warn inside the table. */
+#if defined(__GNUC__) && !defined(__TINYC__)
+#define P2E_TABLE_BEGIN _Pragma("GCC diagnostic push") \
+    _Pragma("GCC diagnostic ignored \"-Wmissing-field-initializers\"")
+#define P2E_TABLE_END _Pragma("GCC diagnostic pop")
+#else
+#define P2E_TABLE_BEGIN
+#define P2E_TABLE_END
+#endif
+
 /* In exactly one script file, once: P2E_REGISTER({"door", door_start}, ...); */
 #define P2E_REGISTER(...)                                               \
+    P2E_TABLE_BEGIN                                                     \
     P2E_EXPORT const P2eBehaviour p2e_behaviours[] = {__VA_ARGS__};     \
+    P2E_TABLE_END                                                       \
     P2E_EXPORT const uint32_t p2e_behaviour_count = (uint32_t)(sizeof p2e_behaviours / sizeof p2e_behaviours[0])
 extern P2E_EXPORT const P2eBehaviour p2e_behaviours[];
 extern P2E_EXPORT const uint32_t p2e_behaviour_count;
