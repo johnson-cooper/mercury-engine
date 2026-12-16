@@ -53,7 +53,9 @@ const id = readFileSync(pak).readUInt32LE(24).toString(16).toUpperCase().padStar
 const elf = join(bin, id + '.elf');
 copyFileSync(join(bin, 'game.elf'), elf);
 
-const card = mkdtempSync(join(EMU_DIR, 'pcsx2/memcards', 'p2e-play-'));
+const cards = join(EMU_DIR, 'pcsx2/memcards');
+mkdirSync(cards, {recursive: true});
+const card = mkdtempSync(join(cards, 'p2e-play-'));
 let text = '';
 try {
   writeFileSync(join(card, '_pcsx2_superblock'), superblock());

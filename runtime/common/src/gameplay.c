@@ -273,13 +273,25 @@ static uint32_t menu_neighbor(const P2eWorld *w, const uint32_t *items, uint32_t
 
 uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
 {
+    const P2eTag *tags = (const P2eTag *)p2e_section(w->scene, P2E_SEC_TAG);
+    const uint32_t tag_count = p2e_count(w->scene, P2E_SEC_TAG);
+    const uint32_t entity_count = p2e_entity_count(w);
+    uint8_t tagged[(P2E_MAX_ENTITIES + 7u) / 8u] = {0};
     uint32_t items[P2E_MENU_ITEMS], count = 0;
-    uint32_t first = P2E_NONE, entity = P2E_NONE, next;
+    uint32_t first = P2E_NONE, i, entity, next;
     const uint32_t pressed = p2e_pressed(w);
     int focus_found = 0;
-    while (count < P2E_MENU_ITEMS && (entity = p2e_find(w, tag, entity)) != P2E_NONE) {
+
+    /* One pass over the tag table, even if most matches are disabled. The
+     * table can be unordered or contain more than one tag for an entity. */
+    for (i = 0; i < tag_count; ++i) {
+        if (tags[i].tag != tag) continue;
+        entity = tags[i].entity;
+        tagged[entity / 8u] |= (uint8_t)(1u << (entity % 8u));
+    }
+    for (entity = 0; entity < entity_count && count < P2E_MENU_ITEMS; ++entity) {
         const float *at, *top;
-        if (!p2e_enabled(w, entity)) continue;
+        if (!(tagged[entity / 8u] & (1u << (entity % 8u))) || !p2e_enabled(w, entity)) continue;
         items[count++] = entity;
         if (entity == w->menu_focus) focus_found = 1;
         at = w->matrices[entity].m + 12;
