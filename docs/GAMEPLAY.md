@@ -67,6 +67,60 @@ script without calling `destroy`.
 - **Scenes**: `p2e_load_scene` with a scene reference. A scene's **Fade** setting fades out and in.
 - **Presentation**: sounds, keyframe animations, sprite sheet clips.
 
+## Combat
+
+Health, damage and a hitscan ray are built in. Weapons, fire rates, ammunition and projectiles
+are scripts: ammunition is a game variable, and a pickup is a **Script only** trigger whose
+`contact` adds to it.
+
+```c
+#include "p2e/game.h"
+
+static void enemy_start(P2eWorld *w, P2eScript *self) { p2e_set_health(w, self->entity, 100); }
+
+static void enemy_event(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    if (e->name == P2E_EVENT_DIED) p2e_despawn(w, self->entity);
+}
+
+// On the player. Variable 0 is the ammunition.
+static void gun_update(P2eWorld *w, P2eScript *self, float dt)
+{
+    float eye[3], look[3];
+    P2eShot shot;
+    (void)dt;
+    if (!(p2e_pressed(w) & P2E_PAD_R1) || p2e_var(w, 0) <= 0 || !p2e_aim(w, eye, look)) return;
+    p2e_set_var(w, 0, p2e_var(w, 0) - 1);
+    if (p2e_hitscan(w, eye, look, 50.0f, self->entity, &shot) == P2E_QUERY_HIT && shot.target != P2E_NONE)
+        p2e_damage(w, shot.target, 40);
+}
+
+P2E_REGISTER({.name = "enemy", .start = enemy_start, .event = enemy_event}, {.name = "gun", .update = gun_update});
+```
+
+**Health.** An entity is a target once `p2e_set_health` gives it a maximum (up to 65535). Read it
+with `p2e_health` and `p2e_health_max`, restore it with `p2e_heal`, which does nothing to the dead.
+`p2e_damage` returns what is left and ignores disabled, dead and non-target entities. It sends
+`P2E_EVENT_DAMAGED` (value: the health removed) to the entity, then `P2E_EVENT_DIED` once. Nothing
+is removed for you. Events can be lost when the queue is full, so a script that must not miss a
+death also checks `p2e_health`. `p2e_activate` and `p2e_spawn` refill to the maximum; a scene
+change or restart clears health, and it is not saved.
+
+**What a shot can hit.** A target needs a box: a **Trigger** (Script only is the usual kind), or a
+box **Collider** on an entity with a script or mover, which also blocks the player. A mesh collider
+is level geometry, never a target. `p2e_hitscan` returns the nearest of the level's triangles,
+moving boxes and the triggers of living, enabled targets. A dead target's box collider still stops
+shots. Pass the shooter as `ignore`. `shot.target` is `P2E_NONE` for geometry. On an exact tie a
+target wins over geometry, then the lower entity number.
+
+`p2e_hitscan` uses the boxes where the last transform update left them: an entity moved or
+spawned in this step is hit at its new place from the next step. A despawned one is gone at once.
+`p2e_aim` gives the first-person eye and look direction, and returns 0 in other scenes.
+
+In PCSX2, in a level of 2,700 collision triangles with 32 targets, a shot from the middle took
+0.17 ms on average and one that crossed the whole level 0.27 ms; the worst was 0.42 ms. These are
+emulator figures without cache effects, not console ones.
+
 ## Menu focus
 
 Give menu items a common tag and call `p2e_menu_update(w, tag, highlight)`
