@@ -115,6 +115,8 @@ foreach(area document audio platformer firstperson gltf textures gameplay sample
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 
+set_tests_properties(core.text PROPERTIES TIMEOUT 30)
+
 # The golden PAK played by the runtime alone: no cooker, no editor.
 add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)
 target_link_libraries(p2e_headless_tests PRIVATE p2e_runtime)

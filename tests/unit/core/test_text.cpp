@@ -63,13 +63,16 @@ void identical(const P2eQuad& a, const P2eQuad& b)
 void utf8Cases()
 {
     for (const std::string bad : {"\xE0\x80\xAF", "\xF0\x80\x80\xAF", "\xED\xA0\x80",
-                                  "\xF0\x90\x80", "\xE2\x41\xAC", "\xF4\x90\x80\x80"}) {
+                                  "\xE2\x41\xAC", "\xF4\x90\x80\x80"}) {
         const char* cursor = bad.data();
         CHECK(p2e_utf8_next(&cursor, bad.data() + bad.size()) == P2E_UTF8_INVALID);
         CHECK(cursor == bad.data() + 1);
     }
     const std::string valid = "\xF0\x90\x80\x80";
     const char* cursor = valid.data();
+    CHECK(p2e_utf8_next(&cursor, valid.data() + valid.size() - 1) == P2E_UTF8_INVALID);
+    CHECK(cursor == valid.data() + 1);
+    cursor = valid.data();
     CHECK(p2e_utf8_next(&cursor, valid.data() + valid.size()) == 0x10000u);
     CHECK(cursor == valid.data() + valid.size());
 }
@@ -126,26 +129,38 @@ void sceneGroups(const p2e::Project& project, const p2e::Scene& first)
         text->texture = bf;
     }, true);
     reject([&](auto* bytes, auto* entries) {
-        reinterpret_cast<P2eFontHeader*>(bytes + entries[af].offset)->atlas = ba;
+        // The glyph records fit the target atlas. Only group ownership is wrong.
+        std::memcpy(bytes + entries[af].offset, bytes + entries[bf].offset, entries[bf].size);
+        entries[af].size = entries[bf].size;
     }, false);
-    const auto* const atlas = static_cast<const std::uint8_t*>(p2e_pak_blob(&pak, ba));
-    // A complete, valid atlas fits in the first PAK's resident alignment padding.
-    std::uint32_t residentTail = 0;
-    for (std::uint32_t i = 0; i < pak.header->asset_count; ++i)
-        if (pak.entries[i].offset < pak.header->resident_size)
-            residentTail = std::max(residentTail, pak.entries[i].offset + pak.entries[i].size);
-    residentTail = (residentTail + 15u) & ~15u;
-    CHECK(residentTail + pak.entries[ba].size <= pak.header->resident_size);
-    if (residentTail + pak.entries[ba].size <= pak.header->resident_size) {
-        reject([&](auto* bytes, auto* entries) {
-            std::memcpy(bytes + residentTail, atlas, entries[ba].size);
-            entries[aa].offset = residentTail;
-            entries[aa].size = entries[ba].size;
-            // Use the compatible second glyph table so only the placement is wrong.
-            std::memcpy(bytes + entries[af].offset, bytes + entries[bf].offset, entries[bf].size);
-            entries[af].size = entries[bf].size;
-            reinterpret_cast<P2eFontHeader*>(bytes + entries[af].offset)->atlas = aa;
-        }, false);
+    {
+        // Move a valid indexed atlas into extra resident space without changing
+        // the grouping or the glyph rectangles of its referencing font.
+        const auto resident = pak.header->resident_size;
+        const auto added = (pak.entries[ba].size + P2E_STREAM_ALIGN - 1u) & ~(P2E_STREAM_ALIGN - 1u);
+        auto altered = cooked.pak;
+        altered.insert(altered.begin() + resident, added, 0);
+        auto copy = aligned(altered);
+        auto* bytes = reinterpret_cast<std::uint8_t*>(copy.data());
+        auto* header = reinterpret_cast<P2ePakHeader*>(bytes);
+        auto* entries = reinterpret_cast<P2ePakEntry*>(bytes + header->entry_offset);
+        header->resident_size += added;
+        header->total_size += added;
+        for (std::uint32_t n = 0; n < header->asset_count; ++n) {
+            if (entries[n].type == P2E_ASSET_SCENE)
+                reinterpret_cast<P2eSceneHeader*>(bytes + entries[n].offset)->group_offset += added;
+            if (entries[n].offset >= resident) entries[n].offset += added;
+        }
+        std::memcpy(bytes + resident, bytes + entries[ba].offset, entries[ba].size);
+        entries[aa].offset = resident;
+        entries[aa].size = entries[ba].size;
+        std::memcpy(bytes + entries[af].offset, bytes + entries[bf].offset, entries[bf].size);
+        entries[af].size = entries[bf].size;
+        reinterpret_cast<P2eFontHeader*>(bytes + entries[af].offset)->atlas = aa;
+        P2ePak bad{};
+        CHECK(p2e_pak_open(&bad, bytes, altered.size()) == P2E_ERR_FORMAT);
+        CHECK(p2e_pak_open(&bad, bytes, header->resident_size) == P2E_OK);
+        CHECK(p2e_pak_load_group(&bad, a, bytes + scene->group_offset + added) == P2E_ERR_FORMAT);
     }
     {
         auto copy = aligned(cooked.pak);
@@ -203,7 +218,7 @@ void damagedFonts(const fs::path& path, const auto& error)
     tryFont([&](auto& bytes) { storeBe(bytes, hmtx + 12, 4, 4); }, "TrueType hmtx");
     tryFont([&](auto& bytes) {
         const auto metrics = be(original, offset("hhea") + 34, 2);
-        for (std::uint32_t n = 0; n < metrics; ++n) storeBe(bytes, offset("hmtx") + n * 4, 2, 65535);
+        for (std::uint32_t n = 0; n < metrics; ++n) storeBe(bytes, offset("hmtx") + n * 4, 2, 32767);
     }, "glyph metrics");
     p2e::writeFileAtomic(path, original);
 }
@@ -375,6 +390,15 @@ void textTests(const fs::path& dir)
             CHECK(list.quads[0].y0 == 50 + w.offset_y);
             CHECK(list.quads[1].y0 == 82 + i.offset_y);
         }
+        std::strcpy(changed->text, "Wi\nW");
+        changed->wrap_width = 0;
+        changed->alignment = 2;
+        CHECK(p2e_pak_open(&narrow, copy.data(), cooked.pak.size()) == P2E_OK);
+        const auto anchored = drawText(narrow);
+        CHECK(anchored.hasBounds && anchored.bounds[0] < 0 && anchored.bounds[3] > 32);
+        CHECK(anchored.quads.size() == 3);
+        if (anchored.quads.size() == 3)
+            CHECK(anchored.quads[0].x0 == 100 - w.advance - i.advance + w.offset_x);
     }
     const auto reject = [&](std::size_t offset, const auto& replacement, bool grouped) {
         auto copy = aligned(cooked.pak);
@@ -463,9 +487,13 @@ void textTests(const fs::path& dir)
     const auto error = [&](const char* message) {
         try {
             p2e::cook(project, scene);
+            std::printf("Expected cooker error containing %s\n", message);
             CHECK(false);
         } catch (const std::runtime_error& ex) {
-            CHECK(std::string(ex.what()).find(message) != std::string::npos);
+            if (std::string(ex.what()).find(message) == std::string::npos) {
+                std::printf("Expected %s, got %s\n", message, ex.what());
+                CHECK(false);
+            }
         }
     };
     fuzz(cooked.pak, 128);
@@ -479,6 +507,7 @@ void textTests(const fs::path& dir)
     authored.alignment = 0;
     authored.text = std::string("W\0i", 3);
     error("embedded NUL");
+    authored.text = "W";
     authored.font = fontId + 1;
     error("Missing font");
     authored.font = fontId;
