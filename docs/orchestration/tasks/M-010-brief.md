@@ -1,5 +1,19 @@
 # M-010 collision queries and FPS movement regressions
 
+## Takeover by a Claude worker (D-018, 2026-12-15)
+
+The Codex worker stopped at its usage limit during the review follow-up below. Continue in this
+worktree; do not restart or discard anything.
+
+- Read `M-010-progress.md` (last section), then `git diff 41eaf71 HEAD`.
+- `f372d23` finished the query-side findings. `5580e72` is a WIP commit of its uncommitted
+  `fps.c` edit for the capped fall and unchecked step. It was never built or tested: review
+  it as untrusted before keeping it.
+- Review report and probe: `../mercury-collision-review/docs/orchestration/tasks/M-023-progress.md`
+  and `../mercury-collision-review/build/m023/probe.c` (read only).
+- Keep the same file ownership. Do not edit the shared records; a `check.mjs` complaint about
+  them is expected on this branch.
+
 Dispatch from the verified PAK 6 integration SHA after M-007 is accepted. Read the specs,
 AGENTS.md, C4 in docs/INTERFACE_CONTRACTS.md, B-003 and the current query and FPS tests.
 

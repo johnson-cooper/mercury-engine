@@ -49,11 +49,22 @@ what is uncommitted, how to check it. It ends as your report.
 changes unless the user asks. Commit work in progress as `WIP <ID>: ...` on its task branch,
 never on the integration branch.
 
-**Agent assignments** (user decision, 2026-12-15): Codex owns orchestration, architecture,
-implementation, optimization, testing and integration. Use isolated Codex workers for clear
-implementation scopes and a separate Codex context for independent review. Launch Claude only
-with explicit user authorization. If a worker fails, preserve its worktree and check liveness and
-committed progress before assigning recovery to Codex. This overrides earlier provider assignments.
+**Agent assignments** (user decision D-018, 2026-12-15; overrides earlier provider assignments).
+These are operational settings, not changes to the specification.
+
+| Situation | Coordinator | Implementation, debugging, tests, review |
+|---|---|---|
+| Both providers available | Claude: architecture, decomposition, hard problems, integration, QA | Codex workers preferred |
+| Codex exhausted | Claude | Claude workers; move unfinished Codex tasks to them |
+| Claude exhausted | Codex, from the current records | Codex workers |
+
+- Do not keep launching workers on an exhausted provider. If availability cannot be determined,
+  record that in `BLOCKERS.md` and use the provider confirmed to work.
+- Never suspend development only because one provider is unavailable.
+- Before replacing a worker: stop its dispatch so it cannot resume beside the replacement, keep
+  its worktree and branch, and commit its uncommitted files as `WIP <ID>: ...`.
+- Before Claude runs out, leave `HANDOFF.md` complete enough for Codex to take over.
+- Use separate contexts for implementation and independent review.
 
 ## Non-negotiable
 
@@ -72,7 +83,7 @@ committed progress before assigning recovery to Codex. This overrides earlier pr
 ## Working method
 
 - Work from the base commit named in your task. Stay inside your file ownership.
-- Shared contracts change only through the integration authority (the Codex coordinator). Propose changes
+- Shared contracts change only through the integration authority (the active coordinator). Propose changes
   by message; do not redesign them.
 - Build and test before reporting. Commit logically related changes. Report commit hash,
   exact commands and actual results.

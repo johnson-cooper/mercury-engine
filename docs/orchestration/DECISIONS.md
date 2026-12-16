@@ -120,6 +120,16 @@ decision by adding a new entry that names the old one.
   Replies match the established endpoint and sent sequence before changing receive state.
 - Gameplay payloads, public service authentication and Internet deployment are later work.
 
+## D-018 Claude primary, Codex preferred worker, mutual fallback (user, 2026-12-15)
+
+- Supersedes D-012. Claude coordinates, decides architecture, integrates and does quality
+  assurance. Codex implements, debugs, tests, optimizes and reviews when it has usage.
+- When Codex is exhausted, unfinished Codex tasks move to Claude workers in the same worktrees.
+  When Claude is exhausted, Codex takes over coordination from these records. When both return,
+  the first arrangement is restored. The table is in `AGENTS.md`.
+- Trade-off: reassigning a task part way costs the new worker a re-read of the brief and diff.
+  It avoids waiting on a reset time that has already moved once (M-009).
+
 ## Not yet decided
 
 C3 (simulation boundary), C5 (input actions), C6 (save schema);
