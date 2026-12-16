@@ -342,9 +342,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: data-driven with stable IDs, bounded, saved and restored, edited in the editor. Contract first.
 
 ### M-036 RPG vertical slice
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-036-brief.md`.
 - Depends on: M-032, M-033, M-035
 - Acceptance: town and dungeon with dialogue, a quest, equipment, loot, combat and save/load, played on the
   PS2 build.

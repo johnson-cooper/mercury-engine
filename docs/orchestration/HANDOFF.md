@@ -57,7 +57,7 @@ M-009 to M-014 batch.
 
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
 **M-034 is done** (R-058). **M-035 is done** (R-059: PAK 9, save cap 2048).
-**Next:** M-036 (RPG slice), brief `tasks/M-036-brief.md`, Claude worker (Codex weekly limit
+**Running now:** M-036 (RPG slice), Claude worker in `mercury-rpg` (Codex weekly limit
 until 2026-12-22). M-039 (arena
 replication) is also unblocked; it needs a contract for 3D actors and server-side scripts first.
 
