@@ -66,8 +66,45 @@ script without calling `destroy`.
   hierarchy's **Make a pool of 8** creates them.
 - **Events and timers**: `p2e_send`, `p2e_timer`, `p2e_cancel_timer`.
 - **Scenes**: `p2e_load_scene` with a scene reference. A scene's **Fade** setting fades out and in.
-- **Presentation**: sounds, keyframe animations, sprite sheet clips,
+- **Presentation**: [sounds](#sound), keyframe animations, sprite sheet clips,
   [skeletal animation](#skeletal-animation).
+
+## Sound
+
+One voice plays the scene's music and 16 play effects. The same code chooses the voices in desktop
+Play and on the PS2.
+
+```c
+p2e_play_sound(w, self->ref);                         /* volume 1, centred, priority 128 */
+p2e_play_sound_ex(w, self->ref, 0.5f, -1.0f, 200);    /* half volume, hard left, important */
+
+float at[3];
+p2e_world_position(w, self->entity, at);
+p2e_play_sound_at(w, self->ref, at, 12.0f, 128);      /* heard within 12 units */
+
+p2e_set_effects_volume(w, 0.8f);                      /* both 0 to 1 */
+p2e_set_music_volume(w, 0.3f);
+```
+
+| What | Rule |
+|---|---|
+| Volume, pan, priority | 0 to 1, -1 (left) to 1 (right), 0 to 255 (higher matters more). Out of range is clamped. A volume, pan, position or range that is not a number drops the request |
+| Pan | The far side fades: at -0.5 the left is full and the right half |
+| Looping sounds | Music is not an effect: a request for a looping or streamed sound does nothing |
+| Requests in a frame | 8. When full, one of higher priority replaces the latest queued one of the lowest; any other is dropped |
+| Voices | A free one, the one started longest ago first. With none free, the one of lowest priority, the oldest among equals; if its priority is higher than the new sound's, the new sound is dropped |
+| When a voice is free | After the sample's length in game steps, so a choice never depends on the sound hardware |
+| Volumes | Kept across scene changes and applied to what is already playing. Not saved: a script that offers a setting keeps it in a variable and sets it again |
+
+**Positions.** In a scene seen through a camera, the listener is that camera: the volume falls in
+a straight line to nothing at the range, and the pan follows the camera's right axis (the side
+part of the direction to the source). Within one unit the pan eases to the centre. In a scene
+without a camera, positions are canvas pixels (give z as 0) and the listener is the centre of the
+screen: the pan is hard left or right from 320 pixels to the side. At the range and beyond
+nothing is played. Volume and pan are fixed when the sound starts and do not follow the source.
+
+There are no looping effects, handles to stop a sound, music crossfades or reverb. To hear the
+rules, play the [listening check](../samples/listening/README.md).
 
 ## Combat
 
@@ -282,6 +319,7 @@ until it is fixed.
 | Skin: joints, clips, sampled frames | 32, 16, 1200 (40 s at 30 a second) | The cook refuses the mesh |
 | Skinned entities, their vertices together | 16 and 12288 a scene | The cook fails |
 | Save slots | 3 | Out-of-range requests do nothing |
+| Sound requests in a frame, effect voices | 8, 16 | By priority: see [Sound](#sound) |
 | Entities holding a path | 8 | `P2E_PATH_FULL` |
 | Turns in a path, open search entries | 64 and 4096 | The path status says which |
 

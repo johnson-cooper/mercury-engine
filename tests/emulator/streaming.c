@@ -2,7 +2,7 @@
 // next_scene, as a goal trigger would, through GNU ld --wrap. It plays effects
 // and requests saves while the music streams. The loading, textures and audio
 // are the game's own. streaming.mjs lists what each step must cause.
-#include "p2e/runtime.h"
+#include "p2e/game.h"
 #include "p2e/save.h"
 #include <stdio.h>
 
@@ -57,8 +57,7 @@ void __wrap_p2e_world_update(P2eWorld *w, float dt, const P2eInput *pad)
     if (step == STEPS || w->next_scene != P2E_NONE) return;
     if (effect == P2E_NONE) effect = effect_of(w->pak);
     ++updates;
-    if (effect != P2E_NONE && updates % 20 == 0 && w->sound_count < P2E_MAX_SOUND_EVENTS)
-        w->sounds[w->sound_count++] = effect;
+    if (effect != P2E_NONE && updates % 20 == 0) p2e_play_sound(w, effect);
     if (updates == script[step].save_at && w->game) w->game->request = P2E_REQUEST_SAVE;
     if (updates < script[step].updates) return;
     updates = 0;
