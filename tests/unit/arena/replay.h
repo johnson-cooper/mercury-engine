@@ -98,7 +98,7 @@ static inline void arena_watch(P2eWorld *w, ArenaReplay *run)
                 const float dx = player[0] - bot[0], dz = player[2] - bot[2];
                 const P2eQueryFilter filter = {P2E_QUERY_ALL, -1};
                 P2eQueryHit hit;
-                if (dx*dx + dz*dz < 25.0f && p2e_query_segment(w, bot, player, filter, &hit) == P2E_QUERY_MISS)
+                if (dx*dx + dz*dz < 36.0f && p2e_query_segment(w, bot, player, filter, &hit) == P2E_QUERY_MISS)
                     run->around_cover = 1;
             }
         }
@@ -121,4 +121,3 @@ static inline void arena_report(P2eWorld *w, const ArenaReplay *run, char *out, 
         run->around_cover, (unsigned)w->dropped_events, (unsigned)run->input_hash);
 }
 #endif
-

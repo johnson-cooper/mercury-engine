@@ -118,7 +118,7 @@ struct Arena {
             box("Deck step", {4.85f + i * 0.5f, height * 0.5f, 3}, {0.5f, height, 2.1f}, panel, ice);
         }
 
-        const Vec3 starts[] = {{0, 1.5f, 3}, {0, 1.5f, -5}, {-7, 1.5f, -4}};
+        const Vec3 starts[] = {{0, 1.5f, 3}, {1.5f, 1.5f, -3.5f}, {-7, 1.5f, 4}};
         const Color colors[] = {{255, 137, 102, 255}, {155, 165, 255, 255}, {255, 222, 120, 255}};
         for (int i = 0; i < 3; i++) {
             Entity& bot = box("Drone " + std::to_string(i + 1), starts[i], {0.85f, 0.95f, 0.85f}, drone, colors[i], false);
