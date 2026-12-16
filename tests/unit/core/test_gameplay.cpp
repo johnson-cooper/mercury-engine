@@ -93,6 +93,206 @@ struct Run {
     void send(const char* name) { p2e_send(&world, P2E_NONE, p2e_hash(name), 0); }
 };
 
+using SaveBytes = std::vector<std::uint8_t>;
+
+// Recompute CRC after directed mutations so each test reaches the parser.
+static void seal(SaveBytes& bytes)
+{
+    std::fill_n(bytes.begin() + 28, 4, std::uint8_t{0});
+    std::uint32_t crc = 0xffffffffu;
+    for (auto b : bytes) {
+        crc ^= b;
+        for (int i = 0; i < 8; ++i) crc = (crc & 1 ? 0xedb88320u : 0u) ^ (crc >> 1);
+    }
+    for (unsigned i = 0; i < 4; ++i) bytes[28 + i] = static_cast<std::uint8_t>(~crc >> (8 * i));
+}
+
+static void saveSchema()
+{
+    // Same IDs, values and v1 CRC as the pre-migration Crystal Run 2 card.
+    P2ePakHeader header{};
+    header.game_id = 0x4a0b5177;
+    header.asset_count = 2;
+    P2ePakEntry entries[2]{};
+    entries[0].type = entries[1].type = P2E_ASSET_SCENE;
+    entries[1].asset_id = 0xcc0a9066b6021a5cULL;
+    P2ePak pak{};
+    pak.header = &header;
+    pak.entries = entries;
+    P2eGame game{};
+    P2eWorld world{};
+    world.pak = &pak;
+    world.scene_entry = 1;
+    world.game = &game;
+    Store store;
+    auto storage = store.storage();
+    auto& a = store.files["slot1a.sav"];
+    std::uint32_t at = P2E_NONE;
+    const auto load = [&] { return p2e_load_slot(&storage, &pak, 1, &game, &at); };
+    const auto save = [&] { return p2e_save_slot(&storage, &world, 1); };
+
+    P2eSaveFile file{};
+    file.magic = P2E_SAVE_MAGIC;
+    file.version = P2E_SAVE_VERSION;
+    file.game_id = header.game_id;
+    file.sequence = 1;
+    file.scene_id = entries[1].asset_id;
+    file.var_count = 64;
+    file.var[0] = 37;
+    file.var[63] = -9;
+    file.checksum = 0x86ff1435;
+    CHECK(sizeof file == 288 && p2e_save_checksum(&file) == file.checksum);
+    CHECK(p2e_save_valid(&file, sizeof file, header.game_id));
+    CHECK(!p2e_save_valid(&file, sizeof file, header.game_id + 1));
+    CHECK(!p2e_save_valid(&file, sizeof file - 1, header.game_id));
+    a.resize(sizeof file);
+    std::memcpy(a.data(), &file, sizeof file);
+    const auto legacy = a;
+    CHECK(load() == P2E_SAVE_OK && at == 1 && !std::memcmp(game.var, file.var, sizeof file.var));
+    game.var[0] = INT32_MIN;
+    game.var[63] = INT32_MAX;
+    store.keep = 144;
+    CHECK(save() == P2E_SAVE_IO_ERROR && a == legacy);
+    auto& b = store.files["slot1b.sav"];
+    CHECK(b.size() == 144);
+    store.keep = -1;
+    CHECK(save() == P2E_SAVE_OK && a == legacy && b.size() == 292);
+    CHECK(b[4] == 2 && b[12] == 2 && b[24] == 4 && b[25] == 1 && b[32] == 1 && b[34] == 0 && b[35] == 1);
+    CHECK(b[28] == 0x3a && b[29] == 0x4d && b[30] == 0xa3 && b[31] == 0x7f); // independent zlib CRC
+    const auto current = b;
+    game = {};
+    CHECK(load() == P2E_SAVE_OK && at == 1 && game.var[0] == INT32_MIN && game.var[63] == INT32_MAX);
+    entries[1].type = P2E_ASSET_MESH;
+    CHECK(load() == P2E_SAVE_OK && at == 0 && game.var[0] == INT32_MIN);
+    entries[1].type = P2E_ASSET_SCENE;
+
+    // Newer v1 beats older v2. Incrementing UINT32_MAX wraps to zero.
+    std::fill_n(a.begin() + 12, 4, std::uint8_t{255});
+    seal(a);
+    std::fill_n(b.begin() + 12, 4, std::uint8_t{254});
+    seal(b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+    game.var[0] = 99;
+    CHECK(save() == P2E_SAVE_OK && a[4] == 1 && b[4] == 2);
+    CHECK(std::all_of(b.begin() + 12, b.begin() + 16, [](auto v) { return v == 0; }));
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 99);
+    std::swap(a, b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 99);
+    CHECK(save() == P2E_SAVE_OK && b[12] == 1);
+    a = legacy;
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37); // equal sequence prefers A
+    CHECK(save() == P2E_SAVE_OK && a == legacy && b[12] == 2);
+    // Exactly half the range apart, neither is newer: A again.
+    b = current;
+    std::fill_n(b.begin() + 12, 4, std::uint8_t{0});
+    b[12] = 1;
+    b[15] = 0x80; // A holds sequence 1
+    seal(b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+
+    // An unknown record is stepped over wherever it is.
+    b = current;
+    b.insert(b.begin() + 32, {9, 0, 2, 0, 0xaa, 0xbb});
+    b[24] = static_cast<std::uint8_t>(b.size() - 32);
+    seal(b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN && game.var[63] == INT32_MAX);
+
+    // One well-formed extension up to the cap. Appending one byte must be observable.
+    b = current;
+    b.insert(b.end(), {7, 0, 216, 0});
+    b.resize(512);
+    b[24] = 224; // payload = 0x01e0
+    seal(b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN);
+    b.push_back(0);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+    b[4] = 3; // recognizable even if larger than this reader or with a different CRC
+    const auto future = b;
+    const int writes = store.writes;
+    CHECK(save() == P2E_SAVE_IO_ERROR && store.writes == writes && b == future && a == legacy);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+    a = future;
+    b.clear();
+    CHECK(save() == P2E_SAVE_IO_ERROR && store.writes == writes && a == future);
+
+    const auto rejected = [&] {
+        at = 42;
+        game.var[0] = 123;
+        const auto before = game;
+        CHECK(load() == P2E_SAVE_CORRUPT && at == 42 && !std::memcmp(&game, &before, sizeof game));
+    };
+    rejected();
+    a = current;
+    a[4] = 3;
+    seal(a);
+    rejected();
+    a = legacy;
+    a[24] = 63;
+    seal(a);
+    rejected();
+    a = legacy;
+    a.push_back(0);
+    seal(a);
+    rejected();
+    for (std::size_t n = 1; n < current.size(); ++n) {
+        a.assign(current.begin(), current.begin() + n);
+        rejected();
+    }
+    for (std::size_t i = 0; i < current.size(); ++i) {
+        a = current;
+        a[i] ^= 1;
+        rejected();
+    }
+    for (int offset : {0, 8, 24, 27, 32, 34, 35}) {
+        a = current;
+        a[offset] ^= 1; // magic, game, payload, missing variables or wrong record length
+        seal(a);
+        rejected();
+    }
+    for (const SaveBytes& tail : {SaveBytes{1, 0, 0, 0}, SaveBytes{2}, SaveBytes{2, 0, 255, 255}}) {
+        a = current;
+        a.insert(a.end(), tail.begin(), tail.end());
+        a[24] = static_cast<std::uint8_t>(a.size() - 32);
+        seal(a);
+        rejected();
+    }
+
+    // A read failure is not permission to overwrite a possibly newer copy.
+    a = legacy;
+    b = current;
+    storage.read = [](void* ctx, const char* name, void* data, int capacity) {
+        if (name[5] == 'b') return -P2E_SAVE_IO_ERROR;
+        return static_cast<Store*>(ctx)->storage().read(ctx, name, data, capacity);
+    };
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+    CHECK(save() == P2E_SAVE_IO_ERROR && store.writes == writes && a == legacy && b == current);
+    storage = store.storage();
+    storage.write = [](void*, const char*, const void*, int size) { return size - 1; };
+    CHECK(save() == P2E_SAVE_IO_ERROR && a == legacy && b == current);
+    storage = store.storage();
+    storage.write = [](void* ctx, const char* name, const void* data, int size) {
+        auto* s = static_cast<Store*>(ctx);
+        s->storage().write(ctx, name, data, size);
+        s->files[name].push_back(0);
+        return 0;
+    };
+    CHECK(save() == P2E_SAVE_IO_ERROR && b == current);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN);
+    // A successful readback of the wrong (but valid, equally long) file must fail.
+    storage.write = [](void* ctx, const char* name, const void*, int) {
+        auto& files = static_cast<Store*>(ctx)->files;
+        files[name] = files.at("slot1b.sav");
+        return 0;
+    };
+    CHECK(save() == P2E_SAVE_IO_ERROR && a == current && b == current);
+    storage = store.storage();
+    storage.write = [](void* ctx, const char*, const void*, int) {
+        static_cast<Store*>(ctx)->readError = P2E_SAVE_NO_DEVICE;
+        return 0;
+    };
+    CHECK(save() == P2E_SAVE_NO_DEVICE && b == current);
+}
+
 static void run(const fs::path& dir)
 {
     p2e::Project project = p2e::createProject(dir, "A project with a name longer than the title field");
@@ -228,12 +428,7 @@ static void run(const fs::path& dir)
     store.files["slot2a.sav"] = {1, 2, 3};
     CHECK(p2e_load_slot(&storage, &r.pak, 2, &loaded, &at) == P2E_SAVE_CORRUPT);
     CHECK(p2e_save_slot(&storage, &r.world, 3) == P2E_SAVE_IO_ERROR);
-    {
-        P2eSaveFile file;
-        std::memcpy(&file, store.files["slot0b.sav"].data(), sizeof file);
-        CHECK(p2e_save_valid(&file, sizeof file, r.pak.header->game_id));
-        CHECK(!p2e_save_valid(&file, sizeof file, r.pak.header->game_id + 1)); // another game's
-    }
+    saveSchema();
 
     // Through scripts: change scene with a fade, save there, load back into it.
     r.start(r.pak.header->startup_scene);

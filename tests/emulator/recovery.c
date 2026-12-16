@@ -6,6 +6,7 @@
 #include <kernel.h>
 #include <loadfile.h>
 #include <stdio.h>
+#include <string.h>
 #include "p2audio_irx.h"
 
 extern int fault_reads;
@@ -34,9 +35,10 @@ int __wrap_SifExecModuleBuffer(void *data, u32 size, u32 n, const char *args, in
 int __wrap_mcWrite(int fd, const void *data, int size)
 {
     static unsigned writes;
-    // Actually leave half a file on the card. mcSync reports the short write.
-    if (mode == 'S' && size == sizeof(P2eSaveFile) && ++writes == 2) {
-        size /= 2;
+    // Leave the same 144-byte prefix checked by recovery.mjs across schemas.
+    // Browser files also use mcWrite, so count only save envelopes.
+    if (mode == 'S' && size > 144 && !memcmp(data, "P2SV", 4) && ++writes == 2) {
+        size = 144;
         printf("P2E injected short write bytes=%d\n", size);
     }
     return __real_mcWrite(fd, data, size);
