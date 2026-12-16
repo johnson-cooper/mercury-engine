@@ -1,0 +1,7 @@
+{
+  "format": "p2proj",
+  "version": 3,
+  "name": "Mixer Check",
+  "startupScene": "scenes/main.p2scene",
+  "id": "c16-mixer-check"
+}
