@@ -1,7 +1,7 @@
 # Handoff
 
 How to continue Mercury Engine with no other knowledge. Rules: [`AGENTS.md`](../../AGENTS.md)
-("Persistent orchestration memory"). Last written 2026-12-15.
+("Persistent orchestration memory"). Last written 2026-12-16.
 
 ## 1. Get there
 
@@ -57,9 +57,10 @@ M-009 to M-014 batch.
 
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
 **M-034 is done** (R-058). **M-035 is done** (R-059: PAK 9, save cap 2048).
-**Running now:** M-036 (RPG slice) in `mercury-rpg` and M-039 (arena replication, contract
-C14) in `mercury-arena-net`, both Claude workers (Codex weekly limit until 2026-12-22). On each report: review, merge, build, run
-the checks for what changed, record them.
+**M-036 and M-039 are done** (R-060). No worker is running.
+**Next:** M-037 skeletal animation. Write its contract (C15) in INTERFACE_CONTRACTS first, then
+the brief, then one Claude worker (Codex weekly limit until 2026-12-22). M-038 (audio) follows;
+it needs a person to listen before it counts.
 
 **M-012 is done** (R-049).
 

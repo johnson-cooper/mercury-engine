@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `c282349`
+As of 2026-12-16. Synced with code at: `6e28270`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-036 RPG vertical slice. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-037 skeletal animation. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-036, M-039 (Claude) |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -42,6 +42,8 @@ As of 2026-12-16. Synced with code at: `c282349`
 | M-033 | Navigation grid, path search, scripted enemy (PAK 8) | R-057 |
 | M-034 | Arena shooter template: two weapons, three bots, score | R-058 |
 | M-035 | Items, quests and dialogue, edited in the editor and saved (PAK 9) | R-059 |
+| M-036 | Role-playing sample with real-time and turn-based combat | R-060 |
+| M-039 | Two-player arena over the network, desktop clients | R-060 |
 | M-032 | Combat core: health, damage, hitscan | R-056 |
 
 ## Since the last release, in short

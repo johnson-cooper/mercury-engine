@@ -602,3 +602,28 @@ coordinator review; merged `ca9b766`.
 - Looked at the worker's editor screenshots.
 - Worker's own runs, not repeated: MSVC ASan 26/26, `inspect_pak9.py`.
 - Not run: console, typing into the data window's fields, Linux, macOS.
+
+### R-060 M-039 arena replication and M-036 RPG slice, 2026-12-16
+
+Claude workers: M-039 `cff65e9..b39eb4a`, M-036 `d26e921..8e29f74`; coordinator review; merged
+`93407e1` and `4bc0c98`, warning fix `6e28270`.
+
+- Here, on the combined merge: MSVC Release 0 warnings, CTest 31/31 (new `netarena`, `core.rpg`),
+  rerun after `6e28270`.
+- M-039 broke the `dialogue` and `enemy` checks: the new `view` field drew
+  `-Wmissing-field-initializers` on behaviour tables written by position, as 0.1.0 scripts may be.
+  `6e28270` silences that warning inside `P2E_REGISTER` only; both fixtures are unchanged.
+- PCSX2, targeted: `walkthrough`, `gameplay`, `arena` and `rpg` passed on `4bc0c98`;
+  `dialogue`, `enemy` and `combat` passed on `6e28270` (the fix changes no code generation).
+  Arena: the same result line, 615 presents, 0 late, work 1.49 ms average, 3.60 ms worst. RPG:
+  both rule sets give the host's two lines with a memory card save and load; 6,890 frames, 0 late,
+  work 0.68 ms average, 2.64 ms worst; the two card writes stall 0.36 s average, 0.55 s worst.
+  Emulator figures, not hardware.
+- A first background run of these checks reached its 40-minute limit having run none of them (no
+  logs, no processes); the cause is not known. They were then run in the foreground.
+- Looked at the workers' two-client arena screenshot, RPG console and editor screenshots.
+- Workers' own runs, not repeated: MSVC ASan 27/27 on each branch; the impaired loopback match
+  (`netarena` also runs it in CTest); a windowed two-client match over loopback UDP.
+- Not run: full suite (last pass R-059; no format or loader change), ASan on the combined tree,
+  a person playing either game, a second computer, a gamepad with the arena clients, console,
+  Linux, macOS.

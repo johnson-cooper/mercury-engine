@@ -342,12 +342,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: data-driven with stable IDs, bounded, saved and restored, edited in the editor. Contract first.
 
 ### M-036 RPG vertical slice
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-036-brief.md`.
 - Depends on: M-032, M-033, M-035
 - Acceptance: town and dungeon with dialogue, a quest, equipment, loot, combat and save/load, played on the
   PS2 build.
+- Evidence: R-060. Merged `4bc0c98`. Played by injected input in PCSX2, not by a person.
 
 ### M-037 Skeletal animation, CPU reference
 - Status: planned
@@ -366,11 +367,12 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   before it counts as working.
 
 ### M-039 Arena replication
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker. Contract C14, brief `tasks/M-039-brief.md`.
 - Depends on: M-030, M-034
 - Acceptance: two clients play the arena against the dedicated server with server-side hits.
+- Evidence: R-060. Merged `93407e1`, fix `6e28270`. Desktop clients on one machine only.
 
 ### M-029 UI: focus-navigated menus
 - Status: done
