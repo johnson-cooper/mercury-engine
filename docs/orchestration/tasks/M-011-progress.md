@@ -105,7 +105,7 @@ try {
 $ee = "$env:LOCALAPPDATA\ps2build\toolchain\ee\bin\mips64r5900el-ps2-elf"
 & "$ee-size.exe" "build/ps2-$tag/bin/game.elf"
 & "$ee-nm.exe" -S "build/ps2-$tag/bin/game.elf" | Select-String ' buffer$'
-Get-Content "build/ps2-$tag/common/src/save.su"
+Get-Content "build/ps2-$tag/obj/game/common/src/save.su"
 ```
 
 Recovery fixture link (`recovery.mjs` does this itself when an instance is set up):
