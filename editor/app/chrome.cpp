@@ -165,7 +165,7 @@ void statusBar(Editor& e)
                 const BudgetReport& r = *e.budget;
                 over = !r.fits();
                 std::snprintf(budget, sizeof budget, "%sGS textures %zu / %u KiB   SPU2 %zu / %u KiB   PAK %zu KiB",
-                              over ? "OVER BUDGET   " : "", (r.textureBytes + r.clutBytes + 1023) / 1024,
+                              over ? "OVER BUDGET   " : "", (r.textureBytes + r.clutBytes + r.sectorTextureBytes + 1023) / 1024,
                               static_cast<unsigned>(P2E_GS_TEXTURE_BYTES / 1024), (r.soundBytes + 1023) / 1024,
                               static_cast<unsigned>(P2E_SPU_SAMPLE_BYTES / 1024), (r.pakBytes + 1023) / 1024);
             }

@@ -427,9 +427,10 @@ bool entityComponents(Editor& e, Entity& entity)
         Sector& s = *entity.sector;
         changed |= ImGui::DragFloat3("Half size (m)", s.half.data(), 0.1f, 0.01f, P2E_MAX_SECTOR_EXTENT, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         changed |= ImGui::DragFloat("Unload margin (m)", &s.margin, 0.1f, 0.0f, P2E_MAX_SECTOR_EXTENT, "%.2f", ImGuiSliderFlags_AlwaysClamp);
-        ImGui::TextDisabled("This entity and everything below it. Meshes and textures only\n"
-                            "it uses are in memory while the camera is in the box, and until\n"
-                            "it leaves the box grown by the margin.");
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("This entity and everything below it. Meshes and textures only it uses are in "
+                           "memory while the camera is in the box, and until it leaves the box grown by the margin.");
+        ImGui::PopStyleColor();
     }
     if (component(e, "PointLight", entity.light)) {
         PointLight& l = *entity.light;
