@@ -179,6 +179,8 @@ typedef struct P2eWorld {
     float fade;            /* 0 clear .. 1 black */
     uint32_t pending_scene; /* becomes next_scene when the fade-out ends */
     uint32_t menu_focus;    /* entity, or P2E_NONE */
+    struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
+    uint32_t nav_expanded; /* node expansions of the last step */
     uint8_t menu_highlight[4];
 
     /* Cached so that only what moved is recomputed, and culling stays cheap.

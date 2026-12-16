@@ -138,6 +138,47 @@ P2eQueryResult p2e_hitscan(const P2eWorld *w, const float origin[3], const float
  * a scene without a first-person player. */
 int p2e_aim(const P2eWorld *w, float origin[3], float direction[3]);
 
+/* --- Navigation ------------------------------------------------------------ */
+/* In first-person scenes with the navigation setting. A path belongs to an
+ * entity, one each. At most P2E_NAV_REQUESTS entities hold one at a time: a
+ * path stays until p2e_path_cancel, or until its entity is despawned or
+ * disabled. Queued requests are searched in the order they were made, one at a
+ * time, with at most P2E_NAV_EXPANSIONS node expansions in each step. */
+#define P2E_NAV_REQUESTS 8u
+#define P2E_NAV_EXPANSIONS 128u
+#define P2E_NAV_OPEN 2048u      /* entries in the open list */
+#define P2E_NAV_WAYPOINTS 64u   /* turns of one path, its end included */
+
+typedef enum P2ePathStatus {
+    P2E_PATH_IDLE,         /* the entity has no request */
+    P2E_PATH_PENDING,      /* queued or being searched */
+    P2E_PATH_READY,
+    P2E_PATH_NONE,         /* an end is not near walkable floor, or nothing joins them */
+    P2E_PATH_OPEN_LIMIT,   /* the search filled the open list */
+    P2E_PATH_LENGTH_LIMIT, /* the way has more than P2E_NAV_WAYPOINTS turns */
+    /* Only p2e_path_request returns these; nothing changes. */
+    P2E_PATH_BUSY,         /* the entity's earlier request is still pending */
+    P2E_PATH_FULL,         /* P2E_NAV_REQUESTS other entities hold a path */
+    P2E_PATH_UNAVAILABLE   /* no grid, a disabled or unknown entity, or a bad point */
+} P2ePathStatus;
+
+/* Asks for a way from `from` to `to` for `owner`: P2E_PATH_PENDING if it is
+ * accepted. Heights are ignored: the grid has one floor at each place. The
+ * entity's earlier path can still be followed until this search ends. */
+P2ePathStatus p2e_path_request(P2eWorld *w, uint32_t owner, const float from[3], const float to[3]);
+P2ePathStatus p2e_path_status(const P2eWorld *w, uint32_t owner);
+/* The waypoints of the last path found, 0 if there is none. A waypoint is a
+ * point on the floor where the way turns; the last one is its end. */
+uint32_t p2e_path_count(const P2eWorld *w, uint32_t owner);
+int p2e_path_waypoint(const P2eWorld *w, uint32_t owner, uint32_t index, float out[3]);
+void p2e_path_cancel(P2eWorld *w, uint32_t owner);
+/* One step of `owner` along its path at `speed` units per second, keeping its
+ * height above the floor of the cell it is in. The entity must have no parent.
+ * Returns 1 once it is at the end of the path, 0 on the way or without one.
+ * Nothing else stops it: the grid keeps a path clear of static geometry to
+ * about half a cell, not of moving boxes or other entities. */
+int p2e_path_follow(P2eWorld *w, uint32_t owner, float speed, float dt);
+
 /* --- Events and timers ----------------------------------------------------- */
 void p2e_send(P2eWorld *w, uint32_t target, uint32_t name, int32_t value);
 /* Sends `name` to `entity` after `seconds`, then every `seconds` if `repeat`.

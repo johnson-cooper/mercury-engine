@@ -1,4 +1,4 @@
-/* Cooked data format, version 6. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 8. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -15,7 +15,7 @@
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
-#define P2E_FORMAT_VERSION 7u
+#define P2E_FORMAT_VERSION 8u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -59,6 +59,9 @@
 #define P2E_MAX_ANIMATIONS 128u /* keyframe animations per scene */
 #define P2E_MAX_KEYS 2048u      /* keyframes per scene */
 #define P2E_TITLE_CAPACITY 32u  /* including the terminating NUL */
+/* Surfaces whose normal has at least this y are walkable: the first-person
+ * movement and the navigation grid share the limit (about 53 degrees). */
+#define P2E_GROUND_NORMAL 0.6f
 
 /* FNV-1a. Behaviour, tag and event names travel as this hash. */
 static inline uint32_t p2e_hash(const char *name)
@@ -212,6 +215,7 @@ enum {
     P2E_SEC_CLUSTER, /* P2eCluster: runs of the mesh section that lie near each other */
     P2E_SEC_ENTITY_ID,    /* uint64_t per dense entity, unique and nonzero within the scene */
     P2E_SEC_ENTITY_ORDER, /* uint16_t dense indices in strictly increasing ID order */
+    P2E_SEC_NAV,          /* at most one P2eNavGrid, its cells behind it; first-person scenes only */
     P2E_SEC_COUNT
 };
 
@@ -423,6 +427,23 @@ typedef struct P2eKey {
     float scale[3];
 } P2eKey;
 
+/* The navigation grid of a first-person scene. `width` x `height` cells of
+ * `cell_size`, row major with rows along +z, the lowest corner at world x/z
+ * `origin`. The header is followed by int16_t[width*height], the floor height
+ * of each cell in centimetres or P2E_NAV_BLOCKED, then uint8_t[width*height],
+ * bit d set if a walker can go straight to the neighbour P2E_NAV_STEP[d]. */
+#define P2E_NAV_MAX_SIDE 128u
+#define P2E_NAV_MIN_CELL 0.5f
+#define P2E_NAV_MAX_CELL 4.0f
+#define P2E_NAV_BLOCKED (-32768)
+/* {dx, dz} of the eight neighbour bits, straight ones even. */
+#define P2E_NAV_STEP {{1, 0}, {1, 1}, {0, 1}, {-1, 1}, {-1, 0}, {-1, -1}, {0, -1}, {1, -1}}
+
+typedef struct P2eNavGrid {
+    float origin[2], cell_size;
+    uint16_t width, height;
+} P2eNavGrid;
+
 #define P2E_MAX_GLYPHS 512u
 #define P2E_MAX_ATLAS_SIDE 256u
 #define P2E_TEXT_FONT 2u
@@ -471,12 +492,13 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 240);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 248);
 P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
 P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
-P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 224);
-P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 232);
-P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 236);
+P2E_STATIC_ASSERT(nav_grid, sizeof(P2eNavGrid) == 16 && P2E_SEC_NAV == 23);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 232);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 240);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 244);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);

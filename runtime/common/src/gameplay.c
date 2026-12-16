@@ -14,12 +14,75 @@ static const P2eScriptInstance *instances(const P2eWorld *w)
 
 static const P2eEntity *authored(const P2eWorld *w) { return (const P2eEntity *)p2e_section(w->scene, P2E_SEC_ENTITY); }
 
+/* One entity's request and the last path found for it. */
+typedef struct NavSlot {
+    uint32_t owner; /* P2E_NONE: free */
+    uint32_t order; /* place in the queue */
+    uint32_t status;
+    float from[3], to[3]; /* of the pending request */
+    float end[2];         /* x/z of the path's last waypoint */
+    float lift;           /* the owner's height above the floor, once followed */
+    uint8_t cursor, count, lifted;
+    uint16_t cell[P2E_NAV_WAYPOINTS];
+} NavSlot;
+
+struct P2eNav {
+    const P2eNavGrid *grid;
+    const int16_t *floor; /* per cell, centimetres, or P2E_NAV_BLOCKED */
+    const uint8_t *links; /* per cell, P2E_NAV_STEP bits */
+    uint32_t *cost;       /* per cell, of the search under way */
+    uint8_t *state;       /* per cell: NAV_SEEN, NAV_CLOSED, direction from the parent */
+    uint64_t *open;       /* binary heap: estimate, then heuristic, then cell */
+    uint32_t open_count, next_order;
+    uint32_t searching; /* slot, or P2E_NONE */
+    uint32_t start, goal;
+    NavSlot slot[P2E_NAV_REQUESTS];
+};
+
+static const P2eNavGrid *nav_grid(const P2eSceneHeader *s)
+{
+    return p2e_count(s, P2E_SEC_NAV) ? (const P2eNavGrid *)p2e_section(s, P2E_SEC_NAV) : NULL;
+}
+
+static size_t nav_memory(const P2eSceneHeader *s)
+{
+    const P2eNavGrid *g = nav_grid(s);
+    size_t cells;
+    if (!g) return 0;
+    cells = (size_t)g->width * g->height;
+    return P2E_ROUND_UP(sizeof(struct P2eNav)) + P2E_ROUND_UP(cells * sizeof(uint32_t)) + P2E_ROUND_UP(cells) +
+           P2E_ROUND_UP(P2E_NAV_OPEN * sizeof(uint64_t));
+}
+
+static void nav_init(P2eWorld *w, uint8_t *at)
+{
+    const P2eNavGrid *g = nav_grid(w->scene);
+    struct P2eNav *nav;
+    size_t cells;
+    uint32_t i;
+    if (!g) return;
+    cells = (size_t)g->width * g->height;
+    nav = w->nav = (struct P2eNav *)at;
+    at += P2E_ROUND_UP(sizeof *nav);
+    memset(nav, 0, sizeof *nav);
+    nav->grid = g;
+    nav->floor = (const int16_t *)(g + 1);
+    nav->links = (const uint8_t *)(nav->floor + cells);
+    nav->cost = (uint32_t *)at;
+    at += P2E_ROUND_UP(cells * sizeof(uint32_t));
+    nav->state = at;
+    at += P2E_ROUND_UP(cells);
+    nav->open = (uint64_t *)at;
+    nav->searching = P2E_NONE;
+    for (i = 0; i < P2E_NAV_REQUESTS; i++) nav->slot[i].owner = P2E_NONE;
+}
+
 size_t p2e_gameplay_memory(const P2eSceneHeader *s)
 {
     return P2E_ROUND_UP(s->section[P2E_SEC_ENTITY].count) +
            P2E_ROUND_UP(s->section[P2E_SEC_ENTITY].count * 2u * sizeof(uint16_t)) +
            P2E_ROUND_UP(s->section[P2E_SEC_SCRIPT].count * sizeof(P2eScript)) +
-           P2E_ROUND_UP(s->section[P2E_SEC_ANIMATION].count * sizeof(P2eAnimationState));
+           P2E_ROUND_UP(s->section[P2E_SEC_ANIMATION].count * sizeof(P2eAnimationState)) + nav_memory(s);
 }
 
 static void reset_script(P2eScript *s)
@@ -48,6 +111,8 @@ void p2e_gameplay_init(P2eWorld *w, uint8_t *at)
     w->scripts = (P2eScript *)at;
     at += P2E_ROUND_UP(scripts * sizeof(P2eScript));
     w->animations = (P2eAnimationState *)at;
+    at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_ANIMATION) * sizeof(P2eAnimationState));
+    nav_init(w, at);
     memset(w->clips, 0, entities);
     memset(w->health, 0, entities * 2u * sizeof(uint16_t));
     for (i = 0; i < scripts; i++) {
@@ -136,6 +201,20 @@ uint32_t p2e_find(const P2eWorld *w, uint32_t tag, uint32_t after)
     return best;
 }
 
+static void nav_free(struct P2eNav *nav, uint32_t slot)
+{
+    nav->slot[slot].owner = P2E_NONE;
+    if (nav->searching == slot) nav->searching = P2E_NONE;
+}
+
+static void cancel_paths(P2eWorld *w, uint32_t root)
+{
+    uint32_t i;
+    if (!w->nav) return;
+    for (i = 0; i < P2E_NAV_REQUESTS; i++)
+        if (w->nav->slot[i].owner != P2E_NONE && in_subtree(w, w->nav->slot[i].owner, root)) nav_free(w->nav, i);
+}
+
 static void cancel_timers(P2eWorld *w, uint32_t root)
 {
     uint32_t i;
@@ -150,6 +229,7 @@ void p2e_activate(P2eWorld *w, uint32_t entity)
     uint32_t i;
     if (entity >= p2e_entity_count(w)) return;
     cancel_timers(w, entity);
+    cancel_paths(w, entity);
     for (i = entity; i < p2e_entity_count(w); i++) { /* children follow their parents */
         if (!in_subtree(w, i, entity)) continue;
         w->entities[i] = original[i];
@@ -186,6 +266,7 @@ void p2e_despawn(P2eWorld *w, uint32_t entity)
     if (entity >= p2e_entity_count(w) || !(w->entities[entity].flags & P2E_ENTITY_ENABLED)) return;
     w->entities[entity].flags &= ~P2E_ENTITY_ENABLED; /* first, so destroy cannot recurse */
     cancel_timers(w, entity);
+    cancel_paths(w, entity);
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SCRIPT); i++) {
         P2eScript *s = &w->scripts[i];
         const P2eBehaviour *b = behaviour_of(w, s);
@@ -432,6 +513,304 @@ void p2e_cancel_timer(P2eWorld *w, uint32_t entity, uint32_t name)
 {
     P2eTimer *t = timer_of(w, entity, name);
     if (name && t) t->name = 0;
+}
+
+/* --- Navigation ----------------------------------------------------------- */
+
+enum { NAV_SEEN = 0x40, NAV_CLOSED = 0x80, NAV_FROM = 7, NAV_STRAIGHT = 10, NAV_DIAGONAL = 14 };
+
+static const int nav_step[8][2] = P2E_NAV_STEP;
+
+/* Cell (x, z) if it is in the grid and walkable, else P2E_NONE. */
+static uint32_t nav_open_cell(const struct P2eNav *nav, int x, int z)
+{
+    uint32_t cell;
+    if (x < 0 || z < 0 || x >= nav->grid->width || z >= nav->grid->height) return P2E_NONE;
+    cell = (uint32_t)z * nav->grid->width + (uint32_t)x;
+    return nav->floor[cell] == P2E_NAV_BLOCKED ? P2E_NONE : cell;
+}
+
+/* The walkable cell the point is in, P2E_NONE if it is in none. With `near`,
+ * a point in a blocked cell takes the closest walkable one beside it. */
+static uint32_t nav_cell_at(const struct P2eNav *nav, const float point[3], int near)
+{
+    const P2eNavGrid *g = nav->grid;
+    const float u = (point[0] - g->origin[0]) / g->cell_size, v = (point[2] - g->origin[1]) / g->cell_size;
+    uint32_t cell, best = P2E_NONE;
+    float closest = 0.0f;
+    int x, z, dx, dz;
+    if (!(u >= -1.0f && v >= -1.0f && u < (float)g->width + 1.0f && v < (float)g->height + 1.0f)) return P2E_NONE;
+    x = (int)(u + 1.0f) - 1; /* floor, for u from -1 up */
+    z = (int)(v + 1.0f) - 1;
+    cell = nav_open_cell(nav, x, z);
+    if (cell != P2E_NONE) return cell;
+    for (dz = -1; near && dz <= 1; dz++) {
+        for (dx = -1; dx <= 1; dx++) {
+            const float a = u - ((float)(x + dx) + 0.5f), b = v - ((float)(z + dz) + 0.5f);
+            const float far = a * a + b * b;
+            cell = nav_open_cell(nav, x + dx, z + dz);
+            if (cell == P2E_NONE || (best != P2E_NONE && far >= closest)) continue;
+            best = cell;
+            closest = far;
+        }
+    }
+    return best;
+}
+
+static uint32_t nav_estimate(const struct P2eNav *nav, uint32_t cell)
+{
+    const int w = nav->grid->width;
+    int dx = (int)cell % w - (int)nav->goal % w, dz = (int)cell / w - (int)nav->goal / w;
+    if (dx < 0) dx = -dx;
+    if (dz < 0) dz = -dz;
+    return (uint32_t)(dx > dz ? dx * NAV_STRAIGHT + dz * (NAV_DIAGONAL - NAV_STRAIGHT)
+                              : dz * NAV_STRAIGHT + dx * (NAV_DIAGONAL - NAV_STRAIGHT));
+}
+
+static int nav_push(struct P2eNav *nav, uint32_t cell, uint32_t cost)
+{
+    const uint32_t h = nav_estimate(nav, cell);
+    const uint64_t key = (uint64_t)(cost + h) << 32 | (uint64_t)h << 16 | cell;
+    uint32_t at = nav->open_count;
+    if (at >= P2E_NAV_OPEN) return 0;
+    nav->open_count++;
+    while (at && nav->open[(at - 1u) / 2u] > key) {
+        nav->open[at] = nav->open[(at - 1u) / 2u];
+        at = (at - 1u) / 2u;
+    }
+    nav->open[at] = key;
+    return 1;
+}
+
+static uint32_t nav_pop(struct P2eNav *nav)
+{
+    const uint32_t cell = (uint32_t)(nav->open[0] & 0xFFFFu);
+    const uint64_t last = nav->open[--nav->open_count];
+    uint32_t at = 0, child;
+    while ((child = 2u * at + 1u) < nav->open_count) {
+        if (child + 1u < nav->open_count && nav->open[child + 1u] < nav->open[child]) child++;
+        if (nav->open[child] >= last) break;
+        nav->open[at] = nav->open[child];
+        at = child;
+    }
+    if (nav->open_count) nav->open[at] = last;
+    return cell;
+}
+
+static void nav_finish(struct P2eNav *nav, uint32_t status)
+{
+    NavSlot *s = &nav->slot[nav->searching];
+    s->status = status;
+    if (status != P2E_PATH_READY) s->count = 0;
+    s->cursor = 0;
+    nav->searching = P2E_NONE;
+}
+
+/* Walks the parents back from the goal, keeping the cells where the way turns. */
+static void nav_trace(struct P2eNav *nav)
+{
+    NavSlot *s = &nav->slot[nav->searching];
+    const int width = nav->grid->width;
+    uint16_t turns[P2E_NAV_WAYPOINTS];
+    uint32_t cell = nav->goal, count = 0, i;
+    int heading = -1;
+    while (count == 0 || cell != nav->start) {
+        const int from = nav->state[cell] & NAV_FROM;
+        if (cell == nav->start) { /* start and goal are one cell */
+            turns[count++] = (uint16_t)cell;
+            break;
+        }
+        if (from != heading) {
+            if (count == P2E_NAV_WAYPOINTS) {
+                nav_finish(nav, P2E_PATH_LENGTH_LIMIT);
+                return;
+            }
+            turns[count++] = (uint16_t)cell;
+            heading = from;
+        }
+        cell = (uint32_t)((int)cell - nav_step[from][1] * width - nav_step[from][0]);
+    }
+    for (i = 0; i < count; i++) s->cell[i] = turns[count - 1u - i];
+    s->count = (uint8_t)count;
+    s->end[0] = nav->grid->origin[0] + ((float)((int)nav->goal % width) + 0.5f) * nav->grid->cell_size;
+    s->end[1] = nav->grid->origin[1] + ((float)((int)nav->goal / width) + 0.5f) * nav->grid->cell_size;
+    if (nav_cell_at(nav, s->to, 0) == nav->goal) {
+        s->end[0] = s->to[0];
+        s->end[1] = s->to[2];
+    }
+    nav_finish(nav, P2E_PATH_READY);
+}
+
+/* One search, P2E_NAV_EXPANSIONS nodes of it, in each step. */
+void p2e_nav_update(P2eWorld *w)
+{
+    struct P2eNav *nav = w->nav;
+    uint32_t i, expanded = 0;
+    w->nav_expanded = 0;
+    if (!nav) return;
+    for (i = 0; i < P2E_NAV_REQUESTS; i++)
+        if (nav->slot[i].owner != P2E_NONE && !p2e_enabled(w, nav->slot[i].owner)) nav_free(nav, i);
+    if (nav->searching == P2E_NONE) {
+        for (i = 0; i < P2E_NAV_REQUESTS; i++) {
+            const NavSlot *s = &nav->slot[i];
+            if (s->owner != P2E_NONE && s->status == P2E_PATH_PENDING &&
+                (nav->searching == P2E_NONE || (int32_t)(s->order - nav->slot[nav->searching].order) < 0))
+                nav->searching = i;
+        }
+        if (nav->searching == P2E_NONE) return;
+        nav->start = nav_cell_at(nav, nav->slot[nav->searching].from, 1);
+        nav->goal = nav_cell_at(nav, nav->slot[nav->searching].to, 1);
+        if (nav->start == P2E_NONE || nav->goal == P2E_NONE) {
+            nav_finish(nav, P2E_PATH_NONE);
+            return;
+        }
+        memset(nav->state, 0, (size_t)nav->grid->width * nav->grid->height);
+        nav->open_count = 0;
+        nav->cost[nav->start] = 0;
+        nav->state[nav->start] = NAV_SEEN;
+        nav_push(nav, nav->start, 0);
+    }
+    while (expanded < P2E_NAV_EXPANSIONS) {
+        uint32_t cell;
+        int d;
+        if (!nav->open_count) {
+            nav_finish(nav, P2E_PATH_NONE);
+            break;
+        }
+        cell = nav_pop(nav);
+        expanded++;
+        if (nav->state[cell] & NAV_CLOSED) continue; /* an entry a cheaper one replaced */
+        nav->state[cell] |= NAV_CLOSED;
+        if (cell == nav->goal) {
+            nav_trace(nav);
+            break;
+        }
+        for (d = 0; d < 8; d++) {
+            uint32_t next, cost;
+            if (!(nav->links[cell] & (1u << d))) continue;
+            next = (uint32_t)((int)cell + nav_step[d][1] * (int)nav->grid->width + nav_step[d][0]);
+            cost = nav->cost[cell] + (d & 1 ? NAV_DIAGONAL : NAV_STRAIGHT);
+            if ((nav->state[next] & NAV_CLOSED) || ((nav->state[next] & NAV_SEEN) && cost >= nav->cost[next])) continue;
+            nav->cost[next] = cost;
+            nav->state[next] = (uint8_t)(NAV_SEEN | d);
+            if (!nav_push(nav, next, cost)) {
+                nav_finish(nav, P2E_PATH_OPEN_LIMIT);
+                w->nav_expanded = expanded;
+                return;
+            }
+        }
+    }
+    w->nav_expanded = expanded;
+}
+
+static NavSlot *nav_slot_of(const P2eWorld *w, uint32_t owner)
+{
+    uint32_t i;
+    if (!w->nav || owner == P2E_NONE) return NULL;
+    for (i = 0; i < P2E_NAV_REQUESTS; i++)
+        if (w->nav->slot[i].owner == owner) return &w->nav->slot[i];
+    return NULL;
+}
+
+static int nav_point(const float *p)
+{
+    int k;
+    for (k = 0; p && k < 3; k++) {
+        uint32_t bits;
+        memcpy(&bits, &p[k], sizeof bits);
+        if ((bits & 0x7F800000u) == 0x7F800000u || fabsf(p[k]) > P2E_QUERY_MAX) return 0;
+    }
+    return p != NULL;
+}
+
+P2ePathStatus p2e_path_request(P2eWorld *w, uint32_t owner, const float from[3], const float to[3])
+{
+    NavSlot *s;
+    uint32_t i;
+    if (!w->nav || !p2e_enabled(w, owner) || !nav_point(from) || !nav_point(to)) return P2E_PATH_UNAVAILABLE;
+    s = nav_slot_of(w, owner);
+    if (s && s->status == P2E_PATH_PENDING) return P2E_PATH_BUSY;
+    for (i = 0; !s && i < P2E_NAV_REQUESTS; i++) {
+        if (w->nav->slot[i].owner != P2E_NONE) continue;
+        s = &w->nav->slot[i];
+        memset(s, 0, sizeof *s);
+        s->owner = owner;
+    }
+    if (!s) return P2E_PATH_FULL;
+    s->status = P2E_PATH_PENDING;
+    s->order = w->nav->next_order++;
+    memcpy(s->from, from, sizeof s->from);
+    memcpy(s->to, to, sizeof s->to);
+    return P2E_PATH_PENDING;
+}
+
+P2ePathStatus p2e_path_status(const P2eWorld *w, uint32_t owner)
+{
+    const NavSlot *s = nav_slot_of(w, owner);
+    return s ? (P2ePathStatus)s->status : P2E_PATH_IDLE;
+}
+
+uint32_t p2e_path_count(const P2eWorld *w, uint32_t owner)
+{
+    const NavSlot *s = nav_slot_of(w, owner);
+    return s ? s->count : 0u;
+}
+
+int p2e_path_waypoint(const P2eWorld *w, uint32_t owner, uint32_t index, float out[3])
+{
+    const NavSlot *s = nav_slot_of(w, owner);
+    const struct P2eNav *nav = w->nav;
+    uint32_t cell;
+    if (!s || index >= s->count || !out) return 0;
+    cell = s->cell[index];
+    out[0] = s->end[0];
+    out[2] = s->end[1];
+    if (index + 1u < s->count) {
+        out[0] = nav->grid->origin[0] + ((float)(cell % nav->grid->width) + 0.5f) * nav->grid->cell_size;
+        out[2] = nav->grid->origin[1] + ((float)(cell / nav->grid->width) + 0.5f) * nav->grid->cell_size;
+    }
+    out[1] = (float)nav->floor[cell] * 0.01f;
+    return 1;
+}
+
+void p2e_path_cancel(P2eWorld *w, uint32_t owner)
+{
+    const NavSlot *s = nav_slot_of(w, owner);
+    if (s) nav_free(w->nav, (uint32_t)(s - w->nav->slot));
+}
+
+int p2e_path_follow(P2eWorld *w, uint32_t owner, float speed, float dt)
+{
+    NavSlot *s = nav_slot_of(w, owner);
+    float *position, travel = speed * dt, at[3];
+    uint32_t cell;
+    if (!s || !s->count || !p2e_enabled(w, owner) || w->entities[owner].parent >= 0) return 0;
+    position = w->entities[owner].position;
+    if (!s->lifted) {
+        cell = nav_cell_at(w->nav, position, 1);
+        s->lift = cell == P2E_NONE ? 0.0f : position[1] - (float)w->nav->floor[cell] * 0.01f;
+        s->lifted = 1;
+    }
+    while (s->cursor < s->count && travel >= 0.0f) {
+        float dx, dz, length;
+        p2e_path_waypoint(w, owner, s->cursor, at);
+        dx = at[0] - position[0];
+        dz = at[2] - position[2];
+        length = sqrtf(dx * dx + dz * dz);
+        if (length <= travel) {
+            position[0] = at[0];
+            position[2] = at[2];
+            travel -= length;
+            s->cursor++;
+            continue;
+        }
+        position[0] += dx / length * travel;
+        position[2] += dz / length * travel;
+        break;
+    }
+    cell = nav_cell_at(w->nav, position, 0);
+    if (cell != P2E_NONE) position[1] = (float)w->nav->floor[cell] * 0.01f + s->lift;
+    return s->cursor >= s->count;
 }
 
 /* --- Presentation --------------------------------------------------------- */

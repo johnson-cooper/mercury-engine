@@ -19,6 +19,7 @@
 #include "audio.hpp"
 #include "mesh.hpp"
 #include "palette.hpp"
+#include "p2e/query.h"
 #include "p2e/runtime.h"
 #include "p2e/text_token.h"
 #include "p2e/utf8.h"
@@ -478,6 +479,203 @@ Bytes tilemapBlob(const Tilemap& map, const std::string& name)
 }
 
 // Collects the assets and scenes reachable from the start scene into one PAK.
+// The navigation grid (contract C12). It asks the runtime's own queries about
+// the cooked static collision, so it and the movement code agree about what is
+// solid: the two body spheres of fps.c, the step height and the slope limit.
+class NavProbe {
+public:
+    NavProbe(const Bytes& collision, const P2eFpsPlayer& player) : body(player), data((collision.size() + 15) / 16)
+    {
+        std::memcpy(data.data(), collision.data(), collision.size());
+        entry.size = static_cast<std::uint32_t>(collision.size());
+        pak.data = reinterpret_cast<const std::uint8_t*>(data.data());
+        pak.size = collision.size();
+        pak.entries = &entry;
+        world.pak = &pak;
+        world.scene = &scene; // collision is entry 0, and there are no moving boxes
+    }
+    NavProbe(const NavProbe&) = delete;
+
+    // The highest walkable surface under (x, top, z), no more than `reach` below.
+    bool floor(float x, float top, float z, float reach, float& y, float& up) const
+    {
+        const float origin[3] = {x, top, z}, down[3] = {0, -1, 0};
+        P2eQueryHit hit;
+        if (p2e_query_ray(&world, origin, down, reach, {P2E_QUERY_STATIC, P2E_GROUND_NORMAL}, &hit) != P2E_QUERY_HIT) return false;
+        y = top - reach * hit.fraction;
+        up = hit.normal[1];
+        return true;
+    }
+
+    // Can the walker go straight from a to b? `height` is the floor at a, and
+    // on success the floor it arrives on at b.
+    bool walk(float ax, float az, float bx, float bz, float& height) const
+    {
+        constexpr float kSpacing = 0.125f, kMargin = 0.002f;
+        const float steepest = std::sqrt(1 - P2E_GROUND_NORMAL * P2E_GROUND_NORMAL) / P2E_GROUND_NORMAL;
+        const float dx = bx - ax, dz = bz - az, length = std::sqrt(dx * dx + dz * dz);
+        const int samples = std::max(1, static_cast<int>(std::ceil(length / kSpacing)));
+        // A sample may rise or fall by a step, or by what the steepest slope does.
+        const float window = std::max(body.step_height, length / samples * steepest) + kMargin;
+        float h = height, px = ax, pz = az;
+        for (int i = 1; i <= samples; i++) {
+            const float x = ax + dx * i / samples, z = az + dz * i / samples;
+            float next, up;
+            if (!floor(x, h + window, z, 2 * window, next, up)) return false;
+            // More than a step is only ground on a slope.
+            if (up > 0.999f && std::fabs(next - h) > body.step_height + kMargin) return false;
+            if (!clear(px, pz, x, z, std::max(h, next))) return false;
+            h = next;
+            px = x;
+            pz = z;
+        }
+        height = h;
+        return true;
+    }
+
+private:
+    // The body moving from a to b with its feet at `feet`, and standing at b.
+    bool clear(float ax, float az, float bx, float bz, float feet) const
+    {
+        constexpr float kSkin = 0.001f;
+        const float radius = body.radius;
+        // Obstacles below the step height are stepped over. A walkable slope
+        // reaches radius * (1/normal - 1) into the lower sphere: allow that too.
+        const float lift = std::max(body.step_height, radius * (1 / P2E_GROUND_NORMAL - 1) + kSkin);
+        const float low = lift + radius, high = body.height - radius;
+        const float thin = std::max(radius - kSkin, P2E_QUERY_MIN);
+        for (int sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
+            const float y = feet + (sphere ? high : low);
+            const float from[3] = {ax, y, az}, to[3] = {bx, y, bz}, move[3] = {bx - ax, 0, bz - az}, still[3] = {0, 0, 0};
+            P2eQueryHit hit;
+            if (p2e_query_sphere(&world, from, move, thin, P2E_QUERY_STATIC, &hit) != P2E_QUERY_MISS) return false;
+            if (p2e_query_sphere(&world, to, still, thin, P2E_QUERY_STATIC, &hit) != P2E_QUERY_MISS) return false;
+        }
+        return true;
+    }
+
+    struct alignas(16) Block { unsigned char bytes[16]; };
+    P2eFpsPlayer body;
+    std::vector<Block> data;
+    P2ePakEntry entry{};
+    P2ePak pak{};
+    P2eSceneHeader scene{};
+    P2eWorld world{};
+};
+
+struct NavGrid {
+    Bytes bytes;        // P2eNavGrid and its cells; empty if none could be made
+    std::string problem; // why not
+    std::size_t stacked = 0; // edges that led to another floor over or under a cell
+};
+
+// Floods out from the player start. `feet` is where the player stands there.
+NavGrid navGrid(const Bytes& collision, const P2eFpsPlayer& player, const float feet[3])
+{
+    NavGrid out;
+    P2eCollisionHeader level;
+    std::memcpy(&level, collision.data(), sizeof level);
+    const auto* corners = reinterpret_cast<const float*>(collision.data() + level.triangle_offset);
+    float lo[2] = {feet[0], feet[2]}, hi[2] = {feet[0], feet[2]};
+    for (std::size_t i = 0; i < std::size_t(level.triangle_count) * 3; i++) {
+        for (int k = 0; k < 2; k++) {
+            lo[k] = std::min(lo[k], corners[i * 3 + 2 * k]);
+            hi[k] = std::max(hi[k], corners[i * 3 + 2 * k]);
+        }
+    }
+    P2eNavGrid grid{};
+    int width = 0, depth = 0;
+    for (float cell = P2E_NAV_MIN_CELL; cell <= P2E_NAV_MAX_CELL; cell *= 2) {
+        for (int k = 0; k < 2; k++) grid.origin[k] = std::floor(lo[k] / cell) * cell;
+        grid.cell_size = cell;
+        width = std::max(1, static_cast<int>(std::ceil((hi[0] - grid.origin[0]) / cell)));
+        depth = std::max(1, static_cast<int>(std::ceil((hi[1] - grid.origin[1]) / cell)));
+        if (width <= int(P2E_NAV_MAX_SIDE) && depth <= int(P2E_NAV_MAX_SIDE)) break;
+    }
+    if (width > int(P2E_NAV_MAX_SIDE) || depth > int(P2E_NAV_MAX_SIDE)) {
+        out.problem = "the level is too large for the navigation grid (at most " +
+                      std::to_string(int(P2E_NAV_MAX_SIDE * P2E_NAV_MAX_CELL)) + " units across)";
+        return out;
+    }
+    grid.width = static_cast<std::uint16_t>(width);
+    grid.height = static_cast<std::uint16_t>(depth);
+
+    const NavProbe probe(collision, player);
+    float start, up;
+    if (!probe.floor(feet[0], feet[1] + player.step_height + 0.002f, feet[2], 100, start, up)) {
+        out.problem = "the player does not start above a walkable floor";
+        return out;
+    }
+    const std::size_t cells = std::size_t(width) * depth;
+    std::vector<float> floors(cells);
+    std::vector<std::uint8_t> reached(cells, 0), done(cells, 0), links(cells, 0);
+    std::vector<std::uint32_t> queue;
+    const auto centre = [&](int x, int z, float& cx, float& cz) {
+        cx = grid.origin[0] + (static_cast<float>(x) + 0.5f) * grid.cell_size;
+        cz = grid.origin[1] + (static_cast<float>(z) + 0.5f) * grid.cell_size;
+    };
+    // Seed with the cells around the start that it can walk to.
+    const int sx = static_cast<int>(std::floor((feet[0] - grid.origin[0]) / grid.cell_size));
+    const int sz = static_cast<int>(std::floor((feet[2] - grid.origin[1]) / grid.cell_size));
+    for (int z = std::max(0, sz - 1); z <= std::min(depth - 1, sz + 1); z++) {
+        for (int x = std::max(0, sx - 1); x <= std::min(width - 1, sx + 1); x++) {
+            float cx, cz, h = start;
+            centre(x, z, cx, cz);
+            if (!probe.walk(feet[0], feet[2], cx, cz, h)) continue;
+            const std::size_t at = std::size_t(z) * width + x;
+            floors[at] = h;
+            reached[at] = 1;
+            queue.push_back(static_cast<std::uint32_t>(at));
+        }
+    }
+    if (queue.empty()) {
+        out.problem = "the player starts where the navigation grid has no room for it";
+        return out;
+    }
+    static const int step[8][2] = P2E_NAV_STEP;
+    for (std::size_t next = 0; next < queue.size(); next++) {
+        const std::uint32_t at = queue[next];
+        const int x = static_cast<int>(at) % width, z = static_cast<int>(at) / width;
+        float ax, az;
+        centre(x, z, ax, az);
+        done[at] = 1;
+        for (int d = 0; d < 8; d++) {
+            const int nx = x + step[d][0], nz = z + step[d][1];
+            if (nx < 0 || nz < 0 || nx >= width || nz >= depth) continue;
+            const std::size_t to = std::size_t(nz) * width + nx;
+            if (done[to]) continue; // tried from that side
+            float bx, bz, h = floors[at];
+            centre(nx, nz, bx, bz);
+            if (!probe.walk(ax, az, bx, bz, h)) continue;
+            if (!reached[to]) {
+                floors[to] = h;
+                reached[to] = 1;
+                queue.push_back(static_cast<std::uint32_t>(to));
+            } else if (std::fabs(floors[to] - h) > player.step_height + 0.01f) {
+                out.stacked++;
+                continue;
+            }
+            links[at] |= static_cast<std::uint8_t>(1u << d);
+            links[to] |= static_cast<std::uint8_t>(1u << ((d + 4) % 8));
+        }
+    }
+    std::vector<std::int16_t> heights(cells, P2E_NAV_BLOCKED);
+    for (std::size_t i = 0; i < cells; i++) {
+        if (!reached[i]) continue;
+        const float cm = std::round(floors[i] * 100);
+        if (!(cm > -32767 && cm < 32767)) {
+            out.problem = "navigation floors must be within 327 units of height zero";
+            return out;
+        }
+        heights[i] = static_cast<std::int16_t>(cm);
+    }
+    out.bytes.resize(sizeof grid + cells * 3);
+    put(out.bytes, 0, grid);
+    std::memcpy(out.bytes.data() + sizeof grid, heights.data(), cells * 2);
+    std::memcpy(out.bytes.data() + sizeof grid + cells * 2, links.data(), cells);
+    return out;
+}
+
 struct Cooker {
     static bool flat2d(const Entity& e) { return e.is2D(); }
     const Project& project;
@@ -1048,6 +1246,23 @@ struct Cooker {
         std::vector<P2eEnvironment> environments;
         if (!meshes.empty()) environments.push_back(environment);
 
+        NavGrid navigation;
+        if (source.navigation) {
+            require(kFeature3D, source.name + " has navigation");
+            const std::string what = source.name + ": navigation: ";
+            if (walkers.empty()) navigation.problem = "it needs a first-person player";
+            else if (h.collision == P2E_NONE) navigation.problem = "the scene has no static collision to walk on";
+            else {
+                const P2eFpsPlayer& player = walkers.front();
+                const float* at = world[player.entity].m + 12;
+                const float feet[3] = {at[0], at[1] - player.eye_height, at[2]};
+                navigation = navGrid(blobs[h.collision], player, feet);
+            }
+            if (!navigation.problem.empty()) result.blockers.push_back(what + navigation.problem + ".");
+            if (navigation.stacked)
+                result.warnings.push_back(what + "stacked floors are not supported; only the floor reached first has paths.");
+        }
+
         // The level edges are those of its tilemaps: they bound the camera and the player.
         bool bounded = false;
         for (const auto& m : maps) {
@@ -1099,6 +1314,8 @@ struct Cooker {
         order.reserve(indexOf.size());
         for (const auto& entry : indexOf) order.push_back(static_cast<std::uint16_t>(entry.second));
         section(P2E_SEC_ENTITY_ORDER, order);
+        h.section[P2E_SEC_NAV].count = navigation.bytes.empty() ? 0u : 1u;
+        h.section[P2E_SEC_NAV].offset = append(b, navigation.bytes.data(), navigation.bytes.size());
         put(b, 0, h);
         return b;
     }

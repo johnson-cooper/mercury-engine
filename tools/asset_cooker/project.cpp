@@ -450,6 +450,7 @@ std::string sceneToJson(const Scene& scene)
     json j = {{"format", "p2scene"}, {"version", kVersion}, {"name", scene.name}, {"clearColor", scene.clearColor}};
     if (scene.music) j["music"] = idToString(scene.music);
     if (scene.fade > 0) j["fade"] = scene.fade;
+    if (scene.navigation) j["navigation"] = true;
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
     if (three || !isDefault(scene.environment)) {
         const Environment& v = scene.environment;
@@ -503,6 +504,7 @@ Scene sceneFromJson(const std::string& text)
         scene.clearColor = j.value("clearColor", scene.clearColor);
         scene.music = readId(j, "music", 0);
         scene.fade = j.value("fade", scene.fade);
+        scene.navigation = j.value("navigation", scene.navigation);
         if (j.contains("environment")) {
             const json& v = j.at("environment");
             Environment& x = scene.environment;

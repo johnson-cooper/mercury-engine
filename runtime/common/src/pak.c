@@ -1,5 +1,6 @@
 #include <string.h>
 #include "internal.h"
+#include "p2e/query.h"
 #include "p2e/utf8.h"
 
 const char *p2e_result_string(P2eResult r)
@@ -277,6 +278,40 @@ static P2eResult check_font(const P2ePak *pak, const P2ePakEntry *entry, const u
     return replacement ? P2E_OK : P2E_ERR_FORMAT;
 }
 
+/* The grid at `offset` in a scene blob, its header already known to fit. */
+static P2eResult check_nav(const uint8_t *blob, uint32_t size, uint32_t offset)
+{
+    static const int step[8][2] = P2E_NAV_STEP;
+    const P2eNavGrid *g = (const P2eNavGrid *)(blob + offset);
+    const int16_t *heights;
+    const uint8_t *masks;
+    uint32_t cells, i;
+    int d;
+    if (!g->width || !g->height || g->width > P2E_NAV_MAX_SIDE || g->height > P2E_NAV_MAX_SIDE) return P2E_ERR_LIMIT;
+    if (!in_range(g->cell_size, P2E_NAV_MIN_CELL, P2E_NAV_MAX_CELL) ||
+        !in_range(g->origin[0], -P2E_QUERY_MAX, P2E_QUERY_MAX) || !in_range(g->origin[1], -P2E_QUERY_MAX, P2E_QUERY_MAX))
+        return P2E_ERR_FORMAT;
+    cells = (uint32_t)g->width * g->height;
+    if (!fits(offset + (uint32_t)sizeof *g, cells, 3u, size)) return P2E_ERR_FORMAT;
+    heights = (const int16_t *)(g + 1);
+    masks = (const uint8_t *)(heights + cells);
+    for (i = 0; i < cells; i++) {
+        const int x = (int)(i % g->width), z = (int)(i / g->width);
+        if (heights[i] == P2E_NAV_BLOCKED) {
+            if (masks[i]) return P2E_ERR_FORMAT;
+            continue;
+        }
+        for (d = 0; d < 8; d++) {
+            const int nx = x + step[d][0], nz = z + step[d][1];
+            if (!(masks[i] & (1u << d))) continue;
+            if (nx < 0 || nz < 0 || nx >= g->width || nz >= g->height ||
+                heights[(uint32_t)nz * g->width + (uint32_t)nx] == P2E_NAV_BLOCKED)
+                return P2E_ERR_FORMAT;
+        }
+    }
+    return P2E_OK;
+}
+
 static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t size)
 {
     static const uint32_t stride[P2E_SEC_COUNT] = {
@@ -285,7 +320,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t),
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
-        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t)};
+        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -304,7 +339,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         n[P2E_SEC_TEXT] || n[P2E_SEC_DRAW] || s->camera_follow >= 0)
         required |= P2E_MODULE_2D;
     if (n[P2E_SEC_CAMERA] || n[P2E_SEC_MESH] || n[P2E_SEC_ENVIRONMENT] || n[P2E_SEC_FPS_PLAYER] ||
-        n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || s->collision != P2E_NONE)
+        n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || n[P2E_SEC_NAV] || s->collision != P2E_NONE)
         required |= P2E_MODULE_3D;
     if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
@@ -499,6 +534,10 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const uint32_t kind = P2E_DRAW_KIND(item);
         const uint32_t which = kind == P2E_DRAW_SPRITE ? P2E_SEC_SPRITE : kind == P2E_DRAW_TILEMAP ? P2E_SEC_TILEMAP : P2E_SEC_TEXT;
         if (kind > P2E_DRAW_TEXT || P2E_DRAW_INDEX(item) >= n[which]) return P2E_ERR_FORMAT;
+    }
+    if (n[P2E_SEC_NAV]) {
+        if (n[P2E_SEC_NAV] != 1u || n[P2E_SEC_FPS_PLAYER] != 1u) return P2E_ERR_FORMAT;
+        return check_nav(blob, size, s->section[P2E_SEC_NAV].offset);
     }
     return P2E_OK;
 }

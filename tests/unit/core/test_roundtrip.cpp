@@ -102,12 +102,13 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
 
 void compare(const p2e::Scene& was, const p2e::Scene& now)
 {
-    const auto& [environment, name, clearColor, music, entities, fade] = was;
+    const auto& [environment, name, clearColor, music, entities, fade, navigation] = was;
     CHECK(environment == now.environment);
     CHECK(name == now.name);
     CHECK(clearColor == now.clearColor);
     CHECK(music == now.music);
     CHECK(fade == now.fade);
+    CHECK(navigation == now.navigation);
     CHECK(entities.size() == now.entities.size());
     for (std::size_t i = 0; i < entities.size() && i < now.entities.size(); i++) compare(entities[i], now.entities[i]);
 }
@@ -121,6 +122,7 @@ p2e::Scene full()
     s.clearColor = {1, 2, 3, 4};
     s.music = 0x1000;
     s.fade = 0.75f;
+    s.navigation = true;
     s.environment = {{10, 11, 12, 13}, {0.5f, 0.25f, -1}, {20, 21, 22, 23}, {30, 31, 32, 33}, 2.5f, 80};
 
     p2e::Entity a; // 3D

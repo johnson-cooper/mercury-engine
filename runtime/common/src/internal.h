@@ -35,6 +35,7 @@ void p2e_animate(P2eWorld *w, float dt);
 void p2e_scripts_start(P2eWorld *w);
 void p2e_scripts_contact(P2eWorld *w, uint32_t entity, int inside);
 void p2e_scripts_update(P2eWorld *w, float dt); /* timers, update, events */
+void p2e_nav_update(P2eWorld *w);               /* a bounded part of one path search */
 
 /* 2D player (player2d.c). */
 void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s, float dt, const P2eInput *input, uint32_t pressed);
