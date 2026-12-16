@@ -13,11 +13,11 @@ namespace {
 std::vector<std::string> lines;
 void keep(const char* line) { lines.emplace_back(line); }
 
-p2e::Wave tone(std::uint32_t steps)
+p2e::Wave tone(std::uint32_t rate, std::uint32_t steps)
 {
     p2e::Wave wave;
-    wave.rate = MIX_RATE;
-    wave.samples.resize(static_cast<std::size_t>(steps) * (MIX_RATE / 60));
+    wave.rate = rate;
+    wave.samples.resize(static_cast<std::size_t>(steps) * (rate / 60));
     for (std::size_t i = 0; i < wave.samples.size(); i++)
         wave.samples[i] = static_cast<std::int16_t>(i % 40 < 20 ? 3000 : -3000);
     return wave;
@@ -37,11 +37,12 @@ struct Mixing {
         const fs::path root = dir / "mixer";
         fs::copy(fs::path(P2E_FIXTURE_DIR) / "mixer" / "project", root, fs::copy_options::recursive);
         fs::create_directories(root / "assets");
-        const struct { const char* name; const char* id; std::uint32_t steps; } sounds[] = {
-            {"short.wav", "00000000000001a1", MIX_SHORT}, {"mid.wav", "00000000000001a2", MIX_MID},
-            {"long.wav", "00000000000001a3", MIX_LONG}, {"music.wav", "00000000000001a4", 60}};
+        // The music is long enough to be streamed, so its volume is checked on that path.
+        const struct { const char* name; const char* id; std::uint32_t rate, steps; } sounds[] = {
+            {"short.wav", "00000000000001a1", MIX_RATE, MIX_SHORT}, {"mid.wav", "00000000000001a2", MIX_RATE, MIX_MID},
+            {"long.wav", "00000000000001a3", MIX_RATE, MIX_LONG}, {"music.wav", "00000000000001a4", 48000, 720}};
         for (const auto& s : sounds) {
-            p2e::writeFileAtomic(root / "assets" / s.name, p2e::writeWav(tone(s.steps)));
+            p2e::writeFileAtomic(root / "assets" / s.name, p2e::writeWav(tone(s.rate, s.steps)));
             p2e::writeFileAtomic(root / "assets" / (std::string(s.name) + ".meta"), std::string("{\"id\": \"") + s.id + "\"}\n");
         }
         p2e::Project project = p2e::loadProject(root / "project.p2proj");
@@ -52,6 +53,7 @@ struct Mixing {
         if (p2e_pak_open(&pak, data.data(), cooked.pak.size()) != P2E_OK) return false;
         arena.assign(p2e_pak_world_memory(&pak) / 16 + 1, Block{});
         ids = mix_ids(&pak);
+        CHECK(cooked.streamedBytes > P2E_STREAM_SOUND_BYTES);
         p2e_mixer_init(&mixer);
         return start(pak.header->startup_scene);
     }

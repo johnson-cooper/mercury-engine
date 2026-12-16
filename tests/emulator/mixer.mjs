@@ -26,9 +26,11 @@ const fixture = 'tests/fixtures/mixer';
 const project = join(root, 'project');
 cpSync(join(fixture, 'project'), project, {recursive: true});
 mkdirSync(join(project, 'assets'), {recursive: true});
-// As core.audio builds them: 16,800 Hz, one step is 280 samples.
-[['short', '1a1', 12], ['mid', '1a2', 120], ['long', '1a3', 900], ['music', '1a4', 60]].forEach(([name, id, steps]) => {
-  writeFileSync(join(project, 'assets', name + '.wav'), wav(16800, steps / 60, 40));
+// As core.audio builds them: at 16,800 Hz a step is 280 samples. The music is
+// long enough to be streamed by the IOP.
+[['short', '1a1', 16800, 12], ['mid', '1a2', 16800, 120], ['long', '1a3', 16800, 900], ['music', '1a4', 48000, 720]]
+  .forEach(([name, id, rate, steps]) => {
+  writeFileSync(join(project, 'assets', name + '.wav'), wav(rate, steps / 60, 40));
   writeFileSync(join(project, 'assets', name + '.wav.meta'), JSON.stringify({id: id.padStart(16, '0')}));
 });
 
@@ -64,6 +66,7 @@ try {
   writeFileSync(join(root, 'run.log'), text);
 }
 assert.doesNotMatch(text, /P2E (ERROR|CRASH|WARNING|scripts unresolved)/);
+assert.match(text, /P2E audio frame=\d+ scene=\d+ starts=1 /, 'The music should have streamed, and only once');
 assert.match(text, /P2E mix done/, 'The sequence did not finish');
 const printed = [...text.matchAll(/P2E mix: (.+?)\r?$/gm)].map(match => match[1]);
 writeFileSync(join(root, 'mix.txt'), printed.join('\n') + '\n');
