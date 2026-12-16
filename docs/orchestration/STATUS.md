@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `6e28270`
+As of 2026-12-16. Synced with code at: `74d7aa1`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-037 skeletal animation. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-037 merged, full emulator suite running. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-037 (Claude) |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

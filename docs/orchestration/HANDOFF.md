@@ -57,11 +57,12 @@ M-009 to M-014 batch.
 
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
 **M-034 is done** (R-058). **M-035 is done** (R-059: PAK 9, save cap 2048).
-**M-036 and M-039 are done** (R-060). No worker is running.
-**Running now:** M-037 (skeletal animation, contract C15) in `mercury-anim`, one Claude worker
-(Codex weekly limit until 2026-12-22). On its report: review, merge, build, CTest, the full
-emulator suite (PAK version and renderer change), record. M-038 (audio) follows; it needs a person
-to listen before it counts.
+**M-036 and M-039 are done** (R-060).
+**M-037** (skeletal animation, PAK 10) is reviewed and merged, with a cooker warning in `74d7aa1`;
+MSVC, CTest 32/32 and ASan 29/29 passed. No worker is running.
+**Next:** the full emulator suite, output `runtime/ps2/build/suite-m037` (log
+`build/tmp/suite-m037.log`); then record R-061, README, website and CHANGELOG, and close M-037.
+M-038 (audio) follows; contract first, and it needs a person to listen before it counts.
 
 **M-012 is done** (R-049).
 
