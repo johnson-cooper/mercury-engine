@@ -652,3 +652,20 @@ test fix `0088eb6`.
   source mesh.
 - Not run: console, Linux, macOS, a character made in a modelling tool, adding the Skin component
   by double-clicking an asset, a person watching the animation move.
+
+### R-062 M-038 audio mixing and voice priority, 2026-12-16
+
+Claude worker `68adb55..cc48699` from `d158d9e`; coordinator review; merged. The merged code is the
+worker's tree; only records differed.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 32/32; ASan 29/29 (no editor in that tree).
+- Private PCSX2, each exit 0 with no `warning:` or `error:` line: `mixer` (new; 71 voice lines and
+  20 SPU2 volume register lines match the host; worst audio step 24 us, emulator figure),
+  `streaming`, `features`, `walkthrough`, `gameplay`, `arena`, `rpg`. The full `suite.ps1` was not
+  run. Instance stopped.
+- The `samples/listening` project opened and ran in editor Play here; the screenshot shows part 1.
+- Worker's runs, not repeated here: `dialogue`, `enemy`, `combat`, `disc`, `mmce`, `recovery`,
+  `soak`; ASan editor on the listening project; default ELF 2,201,864 to 2,233,184 bytes
+  (stripped +2,304); audio-off build links.
+- **Not heard by anyone.** The checks compare voice choices and registers, not output samples.
+  Not run: console, Linux, macOS.

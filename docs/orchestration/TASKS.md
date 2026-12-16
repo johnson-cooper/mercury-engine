@@ -361,12 +361,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   a character from a modelling tool.
 
 ### M-038 Audio mixing and voice priority
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker (Codex weekly limit). Contract C16, brief `tasks/M-038-brief.md`.
 - Depends on: 0.1.0
 - Acceptance: volume, pan and priority with voice stealing within SPU2 limits. Someone has to listen to it
   before it counts as working.
+- Evidence: R-062. Merged. Built and checked on host and PCSX2; **not heard yet**: a person runs
+  `samples/listening` (see HANDOFF).
 
 ### M-040 Animation events, sockets, root motion, states and bone LOD
 - Status: planned

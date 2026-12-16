@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Sound mixing: scripts can set a sound's volume, pan and priority (`p2e_play_sound_ex`), play
+  it at a world position (`p2e_play_sound_at`) and set the effects and music volumes. Desktop Play
+  now picks voices the way the console does: 16 effects (was 8) and the music. Looping sounds are
+  not effects and are ignored. Rebuild script libraries. Fixes desktop Play reading streamed music
+  from the wrong place in the file. The default PS2 ELF grows by about 2.3 KB stripped.
 - Skeletal animation: a skinned glTF mesh gets a **Skin** component, scripts play and blend its
   clips (`p2e_skin_play`), and the PS2 skins it on the CPU. Turn on the `skinning` feature; it
   reserves 386 KiB on the console. Up to 32 joints, two weights a vertex, 16 characters and

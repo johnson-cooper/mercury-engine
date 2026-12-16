@@ -193,8 +193,10 @@ The **GS** tab of the PS2 Budget window lists every texture and can apply the lo
 - Scene music: select nothing, then set **Music** in the Inspector. A looping track too large
   for sound memory is streamed from the game's device.
 - Effects: the sound fields on **Player** and **Trigger**, or `p2e_play_sound` from a script.
-- 16 effects can play at once; a new one replaces the oldest. There is no volume or pan
-  control, so set levels in the files themselves.
+- 16 effects can play at once. With all busy, a new one takes the voice of the lowest priority,
+  the oldest among equals, or is dropped if they all matter more. Scripts can set volume, pan,
+  priority, a world position and the effects and music volumes: see
+  [Sound](GAMEPLAY.md#sound).
 
 ## Gameplay logic
 

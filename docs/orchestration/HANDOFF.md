@@ -59,10 +59,11 @@ M-009 to M-014 batch.
 **M-034 is done** (R-058). **M-035 is done** (R-059: PAK 9, save cap 2048).
 **M-036 and M-039 are done** (R-060).
 **M-037 is done** (R-061: skeletal animation, PAK 10, full emulator suite).
-**Running now:** M-038 (audio mixing, contract C16) in `mercury-audio`, one Claude worker. On its
-report: review, merge, build, CTest, targeted emulator checks (audio, `streaming`, `features`,
-`walkthrough`, `gameplay`, `arena`, `rpg`), record. It stays short of "heard" until a person has
-listened. Disk on `E:` is low (under 9 GB free on 2026-12-16).
+**M-038 is done** (R-062: mixer and voice priority, targeted emulator checks). It has not been
+heard: the user runs `samples/listening`.
+**Next:** M-041 (looping effects, handles, music transitions): write contract C17 and the brief,
+then start one worker. After it M-040 (animation extras). Disk on `E:` is low (about 7 GB free on
+2026-12-16).
 
 **M-012 is done** (R-049).
 
@@ -83,8 +84,8 @@ JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.
 - Workers in new worktrees must avoid PCSX2 MCP unless the local proxy is verified (B-004).
   Work through the private instance scripts. Check liveness before reassigning a failing worker.
 - Serialize resource-heavy builds. Ubuntu WSL passed a focused build and test (R-020).
-- Provider choice follows the table in `AGENTS.md` (D-018). Codex reported it resets at
-  2026-12-16T01:44Z; this is a report, not a promise. Try one Codex worker after that, not several.
+- Provider choice follows the table in `AGENTS.md` (D-018). Codex hit its weekly limit (B-006):
+  start none before 2026-12-22T00:38Z, then try one.
 - Use default configured models for unassigned work. For a user-requested same-model retry,
   retain the last admitted model and effort from `orchestration worker-show`.
 
@@ -124,6 +125,7 @@ All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
   `P2EDIAG`.
 - Disk space or page file on `C:` (B-002).
 - Authorization to push: nothing since release 0.1.0 is on GitHub.
+- Listen to `samples/listening` in desktop Play and PCSX2 and report what differed from its README.
 - Also welcome: play in PCSX2 with a pad and sound, and try the macOS and Linux downloads.
 
 ## Never without the user

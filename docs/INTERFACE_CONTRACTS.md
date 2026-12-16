@@ -44,7 +44,8 @@ The platform owns the loop. After every `p2e_world_init` it calls
 1. Poll input.
 2. `p2e_world_update` at a fixed 1/60 s step, at most 4 catch-up steps (excess time is
    dropped), each followed by `p2e_save_service`.
-3. Start the sounds in `world->sounds[0..sound_count)`, then set `sound_count` to 0.
+3. Pass the world to `p2e_mixer_update` (C16) and apply what it returns; it takes the queued
+   sounds, counted steps and volume changes.
 4. If `world->next_scene != P2E_NONE`, load that entry with `p2e_world_init` (it may equal
    the current one: a restart). Do this after step 3, which holds the exit's own sound.
 5. Clear to `scene->clear_color`, call `p2e_world_draw`, present.
@@ -716,7 +717,7 @@ axis, or shear, is refused. A skin is cooked only where an entity has a Skin com
 entities' clips do not advance, and a blend is at most 10 s. The cooker warns above 6,144 skinned
 vertices in a scene.
 
-## Audio mixing and voice priority (C16, planned, M-038)
+## Audio mixing and voice priority (C16, implemented, M-038)
 
 Which voice plays what, and how loud, is decided by shared code in `runtime/common` (no heap), so
 desktop Play and the PS2 agree. No PAK or save change. Part of the `audio` feature.
@@ -763,3 +764,9 @@ reverb and other effects, sources that move, more buses.
 gives the host's voice choices, and the SPU2 volume registers read back match the host's levels;
 the EE cost of the audio step is measured. That it sounds right needs a person; until someone has
 listened, the record says it has not been heard.
+
+As built (M-038): `p2e/mixer.h` is the shared allocator. 3D pan is the camera-right part of the
+direction to the source, easing to the centre within one unit; 2D pan is the horizontal offset over
+320 pixels. A source at exactly the range is silent. Fixed steps are counted in
+`P2eWorld.sound_steps`, and `P2eWorld.sounds` holds `P2eSoundRequest`, so script libraries are
+rebuilt.

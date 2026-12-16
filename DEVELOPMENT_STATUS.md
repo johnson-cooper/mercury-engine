@@ -9,7 +9,7 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 10 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins) | Passed desktop integration and the combined private PCSX2 suite (R-061) |
+| Shared runtime, cooked format 10 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins) | Passed desktop integration and the combined private PCSX2 suite (R-061); the mixer change passed seven targeted checks (R-062), not the whole suite |
 | Skeletal animation (CPU skinning) | Tested on desktop; in PCSX2 the skinned positions match the host and the picture matches the editor. Cost measured in the emulator only; no artist-made character tried |
 | Health, damage and hitscan calls | Tested on desktop; scripted case in PCSX2 matches the desktop |
 | First-person navigation and path following | Tested on desktop; a scripted enemy in PCSX2 matches the desktop |
@@ -36,7 +36,7 @@ real pad.** Emulator results are not hardware results.
 | PS2 3D renderer (VU1: transform, light, fog, cull, clip; EE reference) | Tested in PCSX2: 13 3D viewpoints match the desktop preview, VU1 and EE pictures identical |
 | PS2 2D renderer, scene changes | Tested in PCSX2 |
 | Benchmark suite (11 scenes) | PAK 6 integration passed the committed PCSX2 benchmark gate with no regressions or late frames (R-035) |
-| PS2 audio | Sounds verified in SPU2 memory (before format 3; not rechecked); never heard |
+| PS2 audio | Sounds verified in SPU2 memory (before format 3; not rechecked). Mixer voice choices and SPU2 volume registers match the host in PCSX2 (R-062). Never heard |
 | PS2 pad | Connects in PCSX2; gameplay driven by injected input, not by a controller |
 | PS2 USB, memory card and disc boot, memory tracking, hardware package | Tested in PCSX2 |
 | PS2 MMCE boot | Module stack tested in PCSX2; no MMCE file access has run anywhere |

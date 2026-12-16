@@ -7,7 +7,8 @@ SPU2 backend behind `runtime/ps2/ee/audio.h`. Tested under PCSX2 only;
 
 | Part | Role |
 |---|---|
-| `ee/audio.c` | Loads the IOP modules, uploads samples once, tracks music, assigns voices |
+| `ee/audio.c` | Loads the IOP modules, uploads samples once, tracks music, sends what the mixer decided |
+| `runtime/common/src/mixer.c` | Request queue, voice allocation and levels, shared with desktop Play ([contract C16](INTERFACE_CONTRACTS.md)) |
 | `iop/audio.c` (`p2audio.irx`) | SIF RPC server: copies ADPCM to SPU2 memory, sets voices, keys them |
 | `iop/audio_rpc.h` | RPC protocol shared by both processors |
 | PS2SDK `libsd.irx` | SPU2 driver |
@@ -22,14 +23,17 @@ changes IOP RAM only). `rom0:LIBSD` is not used. A PAK without sounds loads noth
 - **Upload:** every sound is copied at start-up to SPU2 memory from `0x10000`, on 64-byte
   boundaries, in 16 KiB blocking RPCs. The budget is checked at compile time.
 - **Voices** (core 1, 17 of 24): voice 0 is music, voices 1 to 16 are effects.
-- **Stealing:** effects take voices in round-robin order, so a new sound replaces the effect
-  that started longest ago. Music is never stolen.
+- **Allocation:** an effect takes the least recently started free voice. With none free it takes
+  the lowest priority one, the oldest among equals, unless that one outranks it. Music is never
+  taken.
 - **Music:** restarts only when `scene->music` names a different entry. `P2E_NONE` keys it off.
   Looping comes from the ADPCM block flags.
 - **Per frame:** one non-blocking RPC, only when something changed. If the previous one has
   not completed, commands are kept and sent on a later frame. No allocation.
-- **Levels:** fixed. Music voice `0x1800`, effect voices `0x2800`, master `0x3fff`, full
-  envelope. No reverb. The cooked format has no volume or pan.
+- **Levels:** each voice has a left and right volume: the request's volume and pan times the
+  effects or music bus, scaled from `0x2800` (effects) or `0x1800` (music). Master `0x3fff`, full
+  envelope, no reverb. The cooked format has no volume or pan. The calls are in
+  [GAMEPLAY.md](GAMEPLAY.md#sound).
 
 Failures at start-up (module load, RPC bind, upload) are returned from `audio_init` and are
 fatal, with a message on screen.
@@ -46,10 +50,16 @@ fatal, with a message on screen.
 - Music kept playing across the change from level 1 to level 2.
 - 30 effects in quick succession wrapped over the 16 effect voices and left music alone.
 
+## Verified under PCSX2 (2026-12-16, mixer check, R-062)
+
+- A scripted sequence gave the same voice choices on the console as on the host, and the volume
+  registers read back from the SPU2 matched. This compares decisions and registers, not sound.
+
 ## Not verified
 
 - Anything on a real console, including module loading through the retail ROM.
-- Audible output: nothing was listened to or recorded.
+- Audible output: nobody has listened. [`samples/listening`](../samples/listening/README.md) says
+  what a person should hear.
 - Launch from a loader that leaves another `libsd` resident on the IOP. The game resets the IOP
   for `mass:` and `mc:` boots, but not for `host:` or unknown devices, where loading `libsd.irx`
   could then fail.

@@ -165,3 +165,12 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   is the reference it will be compared with).
 - Also accepted from the worker: module bit 6, baked light refused on skinned instances, a cull
   distance allowed.
+
+## D-022 Mixer choices C16 left open (M-038, 2026-12-16)
+
+- Accepted from the worker: 3D pan is the camera-right part of the direction to the source, easing
+  to the centre within one unit; 2D pan is the horizontal offset over 320 pixels; a source at
+  exactly the range is silent; steps are counted in the world, so no platform reads its audio
+  device to time a voice.
+- Consequence accepted: dropped steps under load make the mixer hold a voice as busy longer than
+  the SPU2 plays it. It never cuts a sound early for that reason.

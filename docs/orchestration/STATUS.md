@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `0088eb6`
+As of 2026-12-16. Synced with code at: `8799a0b`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-038 audio mixing. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-041 looping effects next. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-038 (Claude) |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -44,7 +44,8 @@ As of 2026-12-16. Synced with code at: `0088eb6`
 | M-035 | Items, quests and dialogue, edited in the editor and saved (PAK 9) | R-059 |
 | M-036 | Role-playing sample with real-time and turn-based combat | R-060 |
 | M-039 | Two-player arena over the network, desktop clients | R-060 |
-| M-032 | Combat core: health, damage, hitscan | R-056 |
+| M-037 | Skeletal animation, CPU skinning (PAK 10) | R-061 |
+| M-038 | Audio mixing and voice priority, not yet heard | R-062 |
 
 ## Since the last release, in short
 

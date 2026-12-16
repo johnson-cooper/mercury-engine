@@ -71,7 +71,8 @@ distance culling; first-person collision, doors and triggers.
 save games, health, hit detection, first-person pathfinding, and dialogue, inventory and quests
 edited in the editor. No memory is allocated at run time.
 
-**Audio**: WAV to SPU2 ADPCM, sound effects and streamed music.
+**Audio**: WAV to SPU2 ADPCM, streamed music and sound effects with volume, pan, priority and world
+position.
 
 **Ship it**: a game folder for USB, memory card or MMCE, or a bootable ISO image.
 
