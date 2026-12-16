@@ -351,9 +351,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-060. Merged `4bc0c98`. Played by injected input in PCSX2, not by a person.
 
 ### M-037 Skeletal animation, CPU reference
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Claude worker (Codex weekly limit). Contract C15, brief `tasks/M-037-brief.md`.
 - Depends on: M-007
 - Acceptance: skinned glTF import, bounded bones and influences, clips and blending, desktop and PCSX2
   pictures agree, cost measured before any VU work. Contract first.
@@ -365,6 +365,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: 0.1.0
 - Acceptance: volume, pan and priority with voice stealing within SPU2 limits. Someone has to listen to it
   before it counts as working.
+
+### M-040 Animation events, sockets, root motion, states and bone LOD
+- Status: planned
+- Priority: 4
+- Agent: not assigned
+- Depends on: M-037
+- Acceptance: what specification section 4 lists beyond clips and blending, or a recorded decision not
+  to. Contract first.
 
 ### M-039 Arena replication
 - Status: done

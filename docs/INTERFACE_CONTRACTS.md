@@ -645,3 +645,66 @@ hash. Input, timing lead, sessions, repeat and neutral rules are those of the tw
 
 **Client.** The desktop client draws the arena with the editor's renderer, from a keyboard or
 pad, and has the scripted-input mode of the 2D client.
+
+## Skeletal animation, CPU reference (C15, planned, M-037)
+
+The EE skins on the CPU into ordinary vertex streams, which the existing VU1 path draws. No VU
+skinning yet: this is the reference it will be compared with. Animation events, state machines,
+root motion, attachment sockets and bone LOD are not part of this contract.
+
+**Source.** A glTF or GLB mesh with one skin. Its animations that move those joints are its
+clips, named as in the file (at most 31 bytes, unique). As glTF says, the skinned node's own
+transform is ignored and vertices are in bind space. A file without a skin imports as before.
+
+**Profile limits**, each a cooker blocker that names the asset or entity:
+
+| Limit | Value |
+|---|---|
+| Joints per skin | 32 |
+| Influences per vertex | 2; the two largest of the source are kept and renormalized, and a drop above 0.05 is a warning |
+| Clips per skin | 16 |
+| Sampled frames per skin, all clips | 1,200 |
+| Skinned instances per scene | 16 |
+| Skinned vertices per scene, all instances | 12,288 |
+
+Animated scale, levels of detail on a skinned instance and morph targets are refused. A skinned
+instance adds nothing to static collision.
+
+**Cooked.** PAK and blob version 10. A new asset type `P2E_ASSET_SKIN` = 9: joints with parents
+before children and their inverse bind matrices; per vertex two joint indices and two weights as
+u8 summing to 255, in the order of the mesh's vertex stream; per clip a name hash, a frame count
+and, sampled at 30 Hz, each joint's rotation (4 x i16) and translation (3 x float); one bounding
+sphere over every sampled frame of every clip and the bind pose, with a margin for blends. A new
+scene section `P2E_SEC_SKIN` = 24: entity, skin entry, first clip, flags (autoplay, loop), speed.
+The loader checks every count, index, weight sum, parent order, offset and size.
+
+**State.** Per instance, in the world arena: clip and time, the clip being blended from and its
+time, blend time left and length, speed and flags. It advances by the fixed step, so the same
+inputs give the same state. It is not saved. Nothing is allocated at run time.
+
+**Pose.** Between two sampled frames: translation linear, rotation by normalized linear
+interpolation on the shorter arc. A blend does the same between the two clips' poses. A looping
+clip wraps; another holds its last frame and reports finished.
+
+**Skinning** is shared code in `runtime/common`, so desktop and console compute the same thing. It
+runs when an instance is drawn, only for instances that pass the view test against the skin's
+sphere. Normals are transformed by the same blended matrices and come out unit length.
+`P2eMeshDraw` gains optional position and normal streams that replace the asset's, and their
+bounds. A backend must not write a buffer that a DMA chain or VU1 may still be reading, and must
+not use a list prebuilt from the asset's own streams for a skinned draw.
+
+**Script API** (`p2e/game.h`): play a clip by `p2e_hash(name)` with a blend time and loop flag;
+the current clip; whether a non-looping clip has finished; set the speed. A call for an entity
+without a skin or with an unknown clip does nothing and says so in its result.
+
+**Feature.** `skinning` (needs `3d`), module bit and `P2E_FEATURE_SKINNING` as the feature
+manifest describes. Without it the console build links no skinning code and reserves nothing.
+
+**Editor.** An entity whose mesh has a skin gets a Skin component: first clip, autoplay, loop and
+speed, with undo. Play animates it; the scene view shows the bind pose. Scene and project format
+changes follow "Project files and migration".
+
+**Proof.** Host: poses and skinned vertices agree with a reference the test computes from the
+source glTF. PCSX2: the console's skinned positions agree with the host's within a stated
+tolerance (the FPU is not IEEE), its picture agrees with the editor's, and skinning cost is
+measured at about 1,000, 4,000 and 12,288 vertices with 32 joints, blending, with the frame cost.
