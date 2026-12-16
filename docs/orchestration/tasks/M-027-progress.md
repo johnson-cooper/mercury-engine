@@ -93,5 +93,146 @@ allowing 0.1 mm for fixture arithmetic.
   v2026.11.11 linked `build/m027/ps2/build/bin/game.elf` without warnings.
   EE size 305,780 text, 268,316 data, 10,394,660 BSS bytes. SHA-256
   `DB5E3A088E9C2E09F492C50C43925A7E603F3268FEA5435CCB1DD2F554402C96`.
+- A separate GCC differential run compared 160,000 deterministic casts on the Relay Station PAK, including stationary and vertical movement. Baseline and candidate matched on results, normals, fractions and public counters. The driver is under build/m027/differential.c.
 - Coordinator walkthrough and acceptance pending. Console validation
   remains pending. No emulator was started or contacted.
+
+### Reproducing the host comparison
+
+From the repository root, build p2cook, then create the host PAK.
+
+```powershell
+New-Item -ItemType Directory -Force build/m027 | Out-Null
+build/Release/p2cook.exe new build/m027/demo "Relay Station" firstperson
+build/Release/p2cook.exe cook build/m027/demo/project.p2proj build/m027/demo/GAME.PAK
+```
+
+Save the following C driver as `build/m027/main.c`. It calls the same
+waypoint and pad driver as the PS2 walkthrough.
+
+```c
+#include <stdio.h>
+#include <time.h>
+#include "p2e/runtime.h"
+extern unsigned long long counts[13], elapsed[3];
+void __wrap_p2e_world_update(P2eWorld *, float, const P2eInput *);
+void __real_p2e_world_update(P2eWorld *w, float dt, const P2eInput *input)
+{
+    p2e_world_update(w, dt, input);
+}
+static unsigned char data[2 * 1024 * 1024] __attribute__((aligned(16)));
+static unsigned char arena[16 * 1024 * 1024] __attribute__((aligned(16)));
+int main(void)
+{
+    P2ePak pak;
+    P2eWorld w;
+    const P2eInput input = {0};
+    FILE *f = fopen("build/m027/demo/GAME.PAK", "rb");
+    if (!f) return 1;
+    size_t n = fread(data, 1, sizeof data, f);
+    fclose(f);
+    if (p2e_pak_open(&pak, data, n) != P2E_OK ||
+        p2e_world_init(&w, &pak, pak.header->startup_scene, arena, sizeof arena) != P2E_OK)
+        return 2;
+    for (unsigned i = 0; i < 5400 && w.next_scene == P2E_NONE; i++)
+        __wrap_p2e_world_update(&w, 1.0f / 60.0f, &input);
+    for (unsigned i = 0; i < 13; i++) printf("%llu%c", counts[i], i == 12 ? '\n' : ' ');
+    for (unsigned i = 0; i < 3; i++) printf("%.6f%c", (double)elapsed[i] / 1e9, i == 2 ? '\n' : ' ');
+    return w.next_scene == P2E_NONE || w.collected != 3;
+}
+
+```
+
+Save the source instrumentation as `build/m027/instrument.py`.
+
+```python
+from pathlib import Path
+import sys
+out = Path('build/m027')
+src = Path(sys.argv[1]).read_text()
+src = src.replace('#define PITCH_LIMIT', '''
+#include <time.h>
+extern unsigned long long triangle_tests;
+static unsigned long long now(void)
+{
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return (unsigned long long)t.tv_sec * 1000000000ull + t.tv_nsec;
+}
+/* attempts; sweeps/rays/clearance; cells and candidates by query type. */
+unsigned long long counts[13], elapsed[3];
+static P2eQueryResult counted_sphere(const P2eWorld *w, const float *start, const float *delta,
+                                     float radius, unsigned mask, P2eQueryHit *hit, int clearance)
+{
+    const unsigned long long previous = triangle_tests, start_time = now();
+    const P2eQueryResult result = p2e_query_sphere(w, start, delta, radius, mask, hit);
+    elapsed[clearance ? 2 : 0] += now() - start_time;
+    counts[clearance ? 3 : 1]++;
+    counts[clearance ? 12 : 10] += triangle_tests - previous;
+    if (result != P2E_QUERY_INVALID) {
+        counts[clearance ? 8 : 4] += hit->cells;
+        counts[clearance ? 9 : 5] += hit->candidates;
+    }
+    return result;
+}
+static P2eQueryResult counted_ray(const P2eWorld *w, const float *start, const float *dir,
+                                   float reach, P2eQueryFilter filter, P2eQueryHit *hit)
+{
+    const unsigned long long previous = triangle_tests, start_time = now();
+    const P2eQueryResult result = p2e_query_ray(w, start, dir, reach, filter, hit);
+    elapsed[1] += now() - start_time;
+    counts[2]++;
+    counts[11] += triangle_tests - previous;
+    if (result != P2E_QUERY_INVALID) {
+        counts[6] += hit->cells;
+        counts[7] += hit->candidates;
+    }
+    return result;
+}
+
+#define PITCH_LIMIT''')
+src = src.replace('p2e_query_sphere(w, center, delta, radius, P2E_QUERY_ALL, &hit)',
+                  'counted_sphere(w, center, delta, radius, P2E_QUERY_ALL, &hit, radius != p->radius)')
+src = src.replace('p2e_query_ray(w, origin, down, reach, walkable, &hit)',
+                  'counted_ray(w, origin, down, reach, walkable, &hit)')
+src = src.replace('        slide(w, p, delta);', '        counts[0]++;\n        slide(w, p, delta);')
+
+src = src.replace('p2e_query_sphere(w, center, delta, p->radius, P2E_QUERY_ALL, &hit)',
+                  'counted_sphere(w, center, delta, p->radius, P2E_QUERY_ALL, &hit, 0)')
+(out / 'fps.c').write_text(src)
+
+```
+
+Generate disposable sources and compile them with the host GCC. The
+`fed192d` triangle counter covers sweeps only because that version handles
+rays separately.
+
+```powershell
+foreach ($tag in 'fed','base','after') {
+    $rev = @{fed='fed192d'; base='609de8e'; after='4b180d8'}[$tag]
+    git show "${rev}:runtime/common/src/fps.c" |
+        Set-Content -Encoding ascii "build/m027/$tag-fps.c"
+    git show "${rev}:runtime/common/src/collision.c" |
+        Set-Content -Encoding ascii "build/m027/$tag-collision.c"
+    python build/m027/instrument.py "build/m027/$tag-fps.c"
+    $collision = Get-Content -Raw "build/m027/$tag-collision.c"
+    $function = if ($tag -eq 'fed') {'sweep_triangle'} else {'cast_triangle'}
+    $collision.Replace("static void $function(",
+        "unsigned long long triangle_tests;`nstatic void $function(").
+        Replace('const float r = c->radius;', "const float r = c->radius;`n    triangle_tests++;") |
+        Set-Content -Encoding ascii "build/m027/$tag-counted.c"
+    $runtime = (Get-ChildItem runtime/common/src/*.c |
+        Where-Object {$_.BaseName -notin @('collision','fps')}).FullName
+    gcc -O2 -std=gnu99 -Iruntime/common/include -Iruntime/common/src build/m027/main.c `
+        tests/emulator/walkthrough.c build/m027/fps.c "build/m027/$tag-counted.c" `
+        $runtime runtime/scripts/default.c -lm -o "build/m027/$tag.exe"
+    if ($LASTEXITCODE) { throw "host compile failed for $tag" }
+    & "./build/m027/$tag.exe"
+}
+```
+
+The output after the walkthrough is attempts, query calls (movement, ground,
+clearance), cell and candidate totals (interleaved by category), and the three
+triangle-test totals. The last line reports seconds in each category. The 25
+timing rounds invoked the three resulting executables in rotating order and
+took medians of both the individual categories and the per-run sum.
