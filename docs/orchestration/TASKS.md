@@ -186,9 +186,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-043. Integrated as `ee2eea3`.
 
 ### M-012 Headless server
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: not assigned
+- Agent: isolated Claude worker (Codex at its limit). Brief: `tasks/M-012-brief.md`.
 - Depends on: M-006, M-009, M-018, M-020, M-024
 - Acceptance: a dedicated server and two desktop client processes play on one machine over UDP
   with simulated loss and finish in agreement. Full criteria: `tasks/M-012-brief.md`.
