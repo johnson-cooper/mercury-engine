@@ -432,3 +432,10 @@ Walkthrough medians over the 27 windows of R-040 (frames 120-1680), PCSX2 only:
 The merged column also includes M-009 and M-011. The update cost is tracked as M-027. The
 first run of the scene checks used a faulty local script (wrong mode argument) and proved
 nothing; they were rerun. The full emulator suite and any console were not run.
+
+### R-047 M-009 actor fixture follow-up, 2026-12-15
+
+`71c2001` extends `test_actors.cpp`. The reviewer's harness now catches all 23 one-line
+mutations (7 before) and 4 added ones; no engine source changed. On the merged tree
+`core.actors`, `collision`, `replay`, `platformer` and `firstperson` passed (5/5).
+

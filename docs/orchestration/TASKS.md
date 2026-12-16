@@ -149,7 +149,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-008
 - Acceptance: review exact actor candidate for C3/C5 correctness, lifecycle, legacy
   parity and bounded storage. Report reproducible findings and actual checks.
-- Evidence: R-045 and [the review](tasks/M-025-progress.md).
+- Evidence: R-045, R-047 and [the review](tasks/M-025-progress.md).
 
 ### M-010 Query API
 - Status: done

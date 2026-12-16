@@ -38,6 +38,8 @@ typedef struct P2eActorSet {
  * Use one set per world and do not interleave with p2e_world_update.
  * Both actors must be enabled roots. The second ID names a distinct 2D leaf
  * in this scene, bare or with a world sprite, without gameplay components.
+ * A static collider cannot be detected here, because the cooker bakes it into
+ * the level's triangles; the 2D controller does not collide with those.
  * A failed bind leaves both arguments unchanged. */
 P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *world, uint64_t second_id);
 
