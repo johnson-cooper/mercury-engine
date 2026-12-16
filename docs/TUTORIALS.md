@@ -4,6 +4,7 @@ Start with [GETTING_STARTED.md](GETTING_STARTED.md). Each tutorial here is indep
 
 - [A 2D platformer](#a-2d-platformer)
 - [A top-down RPG](#a-top-down-rpg)
+- [Starting from the RPG template](#starting-from-the-rpg-template)
 - [A 3D scene](#a-3d-scene)
 - [Models from Blender](#models-from-blender)
 - [PS2-friendly textures](#ps2-friendly-textures)
@@ -79,9 +80,36 @@ static void hush(P2eWorld *w, P2eScript *self, const P2eEvent *e)
 P2E_REGISTER({.name = "talk", .contact = talk, .event = hush});
 ```
 
-Keep quest progress in the 64 variables (`p2e_set_var`): they survive scene changes and are
-saved. There is no inventory or dialogue system built in; both are a few variables and text
-entities.
+Keep your own progress in the 64 variables (`p2e_set_var`): they survive scene changes and are
+saved. Items, quests and dialogue are written as game data; see [Talking and quests](#talking-and-quests).
+
+## Starting from the RPG template
+
+*The Quiet Bell* is a small finished role-playing game: a title screen, a village, a dungeon and
+an ending, with two people to talk to, a quest, equipment, chests, a save, and combat that the
+player picks at New Game (real time or turns). Choose **Role-playing game (sample)** in the New
+Project dialog, or:
+
+```text
+p2cook new <folder> <name> rpg
+```
+
+Press Play. CROSS talks, opens and strikes, TRIANGLE opens the bag (where Save Game is) and
+CIRCLE goes back. On the keyboard those are Space, V and X, and arrows or WASD move.
+
+Where to change things:
+
+| To change | Edit |
+|---|---|
+| Item names, the quest and its journal lines, what people say | **File > Game data...** (`data/game.p2data`) |
+| Weapon, armor and tonic numbers | `kGear` in `scripts/rpg.c`; an item not listed there does nothing |
+| Foe health, attack, defence and speed | `kFoes` in `scripts/rpg.c` |
+| Maps, people, chests, doors and menus | the scenes in `scenes/` |
+| Art and sound | replace the files in `assets/` |
+
+Keep the meaning of the numbered variables listed at the top of the script, or old saves will
+read wrongly. Opened chests and defeated foes are one bit each in a variable, so give each new
+one its own number. The bag lists the first eight items held.
 
 ## A 3D scene
 
