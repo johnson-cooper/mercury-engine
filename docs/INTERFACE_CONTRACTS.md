@@ -523,7 +523,7 @@ Script-level combat for both slices. No PAK change. Desktop and PS2 share the co
 - Ammunition and pickups need no engine state: game variables and `P2E_TRIGGER_SCRIPT`
   triggers. Weapons, fire rates and projectiles belong to scripts (M-034).
 
-## Navigation (C12, planned, M-033)
+## Navigation (C12, implemented)
 
 First-person scenes only in this contract. 2D tilemap pathfinding is a later addition.
 

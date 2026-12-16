@@ -60,7 +60,7 @@ font or your own TrueType fonts, with wrapping and alignment.
 detail and distance culling; first-person collision, doors and triggers.
 
 **Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables,
-save games, health and hit detection. No memory is allocated at run time.
+save games, health, hit detection and first-person pathfinding. No memory is allocated at run time.
 
 **Audio**: WAV to SPU2 ADPCM, sound effects and streamed music.
 
