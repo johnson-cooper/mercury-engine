@@ -159,3 +159,69 @@ and the new API rejects the extreme-scale cases. Legacy tie normals are
 +Y again, while the new API selects -X. Zero-step moving-box support works.
 The capped fall and unchecked step still reproduce. Next fix those in fps.c
 and run the four host regressions. No other files pending.
+
+## Takeover by the Claude worker (D-018)
+
+Model claude-sonnet-5-5, effort high. Built and tested the untested WIP `5580e72` first.
+The four focused tests and the M-023 probe passed, so the capped-fall margin is kept.
+Its step rejection (revert the whole substep and stop) was wrong in ways the fixtures did
+not cover. New `clearance` fixtures in test_collision.cpp failed 7 checks against it:
+a walker froze under an exactly fitting ceiling, under a door lowered onto its head and
+against turned walls, could not slide along a low step, and hung after falling onto one.
+
+The fix in fps.c:
+
+- The upward clearance sweep uses radius minus 1 mm, so touching walls and exact fits pass.
+  The loader requires radius >= 0.05.
+- A refused step undoes the substep, then retries it with x only and then z only.
+- If standing still would also be refused (door, lift, rising floor), the walker is already
+  squeezed: it rises as far as it can, never ending more than 1 mm below where the substep
+  began, and can walk out.
+
+A later `lifted` fixture (floor raised under the walker) failed against my first version of
+the fix, which detected squeezing only from a push on the head.
+
+## Disposition of the seven M-023 findings
+
+| # | Disposition | Regression (test_collision.cpp) |
+|---|---|---|
+| 1 | Fixed in `f372d23`: face time from a local difference, entry axis kept at zero | `queryBoundaries`, `support` translated walls |
+| 2 | Fixed: probe lifted by a few ULPs, boundary entry has a face normal, correction checked against the body | `queryBoundaries`, `support`, `clearance` |
+| 3 | Fixed in `f372d23`: signed edge tests for face containment | `queryBoundaries` large triangle |
+| 4 | Fixed in `f372d23`: finite interval clipped without the legacy `1e-8` shortcut | `queryBoundaries` endpoint and shallow cases |
+| 5 | Fixed in `f372d23`: side from the signed distance, `P2E_QUERY_MIN` | `queryBoundaries` |
+| 6 | Fixed in `f372d23`: `P2E_QUERY_MAX` envelope returns INVALID, zero-area triangles ignored (query.h) | `queryBoundaries` |
+| 7 | Fixed in `f372d23`: legacy reduction order restored, new tie rule kept | `tieNormals` |
+
+The low-ceiling step (preexisting) is fixed and covered by `support` and `clearance`.
+
+## Verification of this tree
+
+MSVC 19.44.35228.0 x64 Release, same configure step as above.
+
+```powershell
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release --output-on-failure
+```
+
+All 21 tests passed in 85.56 s, including collision (B-003 walls and ramps, corners, 2D
+thin tiles), firstperson, replay and platformer. No expectation in them changed.
+Identical collision runs took 9.7 to 29.7 s on this shared machine, so host times are not
+a performance measure. Ray visit counts are unchanged: 21 x 21 cells 441 -> 61 and
+candidates 2048 -> 304, 128 x 128 cells 16384 -> 382 and candidates 67156 -> 1624.
+The M-023 probe (command above), strict C99 (`gcc -std=c99 -pedantic -Wall -Wextra -Werror`
+on collision.c and fps.c) and `git diff --check bdd764e` passed. Largest host stack frames:
+608 (`cast`), 368 (`p2e_fps_update`).
+
+### Limits
+
+- A tick runs at most 35 substep attempts, each up to six sweeps, a ground ray and two
+  clearance sweeps, plus at most three standing probes. EE cost is unmeasured.
+- Sliding along a refused step is per world axis, so a step face turned off the axes
+  stops a walker or slows it more than a wall would.
+- A squeezed walker has its feet below the floor and, while squeezed, can walk into a
+  low step it would otherwise be refused.
+- A walker or visited geometry beyond `P2E_QUERY_MAX` (131072) no longer moves correctly:
+  the queries fail closed.
+- No PS2Build, emulator or hardware run. The coordinator owns those. No uncommitted changes
+  once this report is committed.
