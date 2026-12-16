@@ -12,11 +12,12 @@ Reviewer: Claude (`claude-sonnet-5-5`, effort high). Date: 2026-12-15.
 
 ## Disposition
 
-**Accept for integration. No blocking runtime defect found.** Follow up on findings 1 and 2.
+**Accept for integration. No blocking runtime defect found.** Finding 1 is closed by the
+follow-up fixtures below. Finding 2 is still open. Finding 6 came out of the follow-up.
 
 ## Findings
 
-**1. Medium, test coverage: the fixture passes with real behaviour removed.**
+**1. Closed. Medium, test coverage: at `33856d9` the fixture passes with real behaviour removed.**
 `test_actors.cpp` was rebuilt against 23 one-line mutations of `world.c`. The unmodified
 control passed. 7 mutants failed it and 16 passed it:
 
@@ -53,6 +54,15 @@ the guard, not a contract breach.
 with no command, then held CROSS gives a new press both times. This follows the contract
 ("a missing command is neutral"). A network layer that loses packets will see repeated
 jumps, uses and saves unless it decides how to fill gaps before calling the step.
+
+**6. Low: a second entity with a static box collider binds.** A canvas-plane bare root with
+`collider.box` and nothing that moves it is accepted. The cooker bakes such a collider into the
+static triangles (`cook.cpp`, "moving colliders are boxes"), so `P2E_SEC_COLLIDER` has no record
+for the runtime to reject. Binding it moves the entity and leaves the baked box where it was
+authored. The 2D controller does not query 3D collision, so movement is unaffected, and it needs
+a project with the 3D feature on. `actors.h` promises an entity "without gameplay components";
+either narrow that wording to moving colliders or reject it when authoring. The fixture does not
+assert this case either way.
 
 ## Checked, no defect
 
@@ -102,10 +112,11 @@ traces cover those.
 
 ## Reproduction
 
-Scripts are in ignored `build/m025/` of this worktree (`run.py`, `probe.cpp`, `parity.cpp`,
+Scripts for the first review are in ignored `build/m025/` of this worktree (`run.py`, `probe.cpp`, `parity.cpp`,
 `main_actors.cpp`, and `base/` holding `git show 257ff02:runtime/common/...`). They compile
-the runtime with MSVC `/O2 /MD` from `vcvars64.bat`, link
-`../mercury-actors/build/Release/p2e_cooker.lib` (the cooker is unchanged by M-009) and take
+the runtime with MSVC `/O2 /MD` from `vcvars64.bat`, link a `p2e_cooker.lib` (the cooker is
+unchanged by M-009; the first review used the one in `../mercury-actors/build/Release`, `run.py`
+now uses `build/host/Release`) and take
 JSON headers from `../ps2game-engine/build/_deps/json-src/include`.
 
 ```powershell
@@ -116,6 +127,41 @@ python -I build/m025/run.py parity    # base against candidate
 
 All three ran to completion; the probe, the control and both parity builds reported
 `all checks passed`. `vcvars64.bat` prints a harmless `vswhere.exe` not-found message.
+
+## Follow-up: fixtures for finding 1 (task_1a9c554f7af4)
+
+Changed `tests/unit/core/test_actors.cpp` only. No engine source changed.
+
+- `eligibility`: one scene with an entity per rule, each an accepted entity plus the one thing
+  the rule refuses, with three accepted controls (bare 2D, world sprite, bare 3D on the plane).
+- `absent`: a scene without scripts, so nothing else recomputes matrices. Despawned secondary,
+  despawned primary (moving secondary and its matrix, rebind rejected) and bind with a scene
+  switch pending.
+- `lateBind`: 60 legacy updates before the first bind, with nothing held and with SQUARE held.
+- `commands`: each of the four axes rejected at -1.1, 1.1 and NaN, and accepted at -1 and 1.
+
+The collider rule needs a crafted PAK. Only moving colliders reach the runtime, and whatever
+moves one (mover, spin, keyframes, script, moving parent) is refused by another rule. The
+fixture cooks a collider on a spinning carrier, retargets that record to a bare entity and
+reopens the PAK with `p2e_pak_open`, which accepts it. So the runtime rule is tested, but no
+cooker output can reach it on its own.
+
+```powershell
+& $cm --build build/host --config Release --parallel 1 --target p2e_tests
+build/host/Release/p2e_tests.exe actors
+python -I build/m025/run.py mutants
+```
+
+`$cm` is `C:\Program Files\CMake\bin\cmake.exe`; `build/host` was configured with
+`-DP2E_BUILD_EDITOR=OFF` and the three `FETCHCONTENT_SOURCE_DIR_*` paths under
+`../ps2game-engine/build/_deps`. MSVC Release: the build had no warnings and the actors area
+reported `all checks passed` (set 168, command 28, world 1256, arena 3696 bytes). Only the
+actors area was run; no other area, CTest, ASan or PS2Build.
+
+**Mutants: 23 of 23 now caught, none survive.** The unmodified control passes. Each eligibility
+mutant fails only its own rule's entity (the rotation mutant fails the pitch and yaw entities).
+Four extra mutants outside the original 23, removing the camera, mesh, depth and depth-scale
+rules, are also caught.
 
 `node tools/orchestration/check.mjs` reports OUT OF SYNC at the candidate: WORKERS.md does not
 list the `mercury-actors`, `mercury-actors-review` or `mercury-save-v2` worktrees, and the
