@@ -523,6 +523,11 @@ void match(const Data& data)
         const std::uint32_t own = p2e_actor_entity(&w, static_cast<std::uint32_t>(slot));
         CHECK(w.view_slot == slot);
         CHECK(w.view_camera == own || w.view_camera == tagged(w, "arena-spectator"));
+        // Its own body is not drawn around its camera; the other's is.
+        const std::uint32_t first = tagged(w, "arena-body");
+        const std::uint32_t second = p2e_find(&w, p2e_hash("arena-body"), first);
+        CHECK(w.entities[slot ? second : first].scale[0] == 0.0f);
+        CHECK(w.entities[slot ? first : second].scale[0] > 0.0f);
     }
 
     std::printf("snapshots: %llu sent, %.0f bytes on average, %zu at most; %lu entities at most, %lu omitted\n",

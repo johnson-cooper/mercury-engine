@@ -174,6 +174,7 @@ static int in_subtree(const P2eWorld *w, uint32_t entity, uint32_t root)
 }
 
 float *p2e_position(P2eWorld *w, uint32_t entity) { return entity < p2e_entity_count(w) ? w->entities[entity].position : NULL; }
+float *p2e_scale(P2eWorld *w, uint32_t entity) { return entity < p2e_entity_count(w) ? w->entities[entity].scale : NULL; }
 
 void p2e_world_position(const P2eWorld *w, uint32_t entity, float out[3])
 {

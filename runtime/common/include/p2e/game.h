@@ -106,6 +106,8 @@ uint32_t p2e_entity_count(const P2eWorld *w);
 /* Local position (x,y,z); 2D entities use canvas pixels, +y down. NULL if out of range. */
 float *p2e_position(P2eWorld *w, uint32_t entity);
 void p2e_world_position(const P2eWorld *w, uint32_t entity, float out[3]); /* as of the last transform update */
+/* Local scale (x,y,z), which children inherit. NULL if out of range. */
+float *p2e_scale(P2eWorld *w, uint32_t entity);
 void p2e_rotate(P2eWorld *w, uint32_t entity, int axis, float radians);
 int p2e_enabled(const P2eWorld *w, uint32_t entity);
 int p2e_has_tag(const P2eWorld *w, uint32_t entity, uint32_t tag);

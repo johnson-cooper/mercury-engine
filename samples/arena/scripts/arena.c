@@ -407,6 +407,18 @@ static void view_start(P2eWorld *w, P2eScript *self)
     for (i = 0; i < 4; i++) (void)newly(w, field[i], &self->state.i[i]);
 }
 
+/* A person's own body would be drawn around their camera: this view shrinks it
+ * to nothing. Scale is not replicated, so the other client still draws it. */
+static void hide_own_body(P2eWorld *w)
+{
+    const uint32_t tag = p2e_hash("arena-body");
+    uint32_t body = p2e_find(w, tag, P2E_NONE);
+    int k;
+    if (my_side(w) && body != P2E_NONE) body = p2e_find(w, tag, body);
+    if (body != P2E_NONE)
+        for (k = 0; k < 3; k++) p2e_scale(w, body)[k] = 0.0f;
+}
+
 /* A HUD entity that shows for a few steps. */
 static void flash(P2eWorld *w, const char *tag, int32_t *left)
 {
@@ -422,6 +434,7 @@ static void view_step(P2eWorld *w, P2eScript *self, float dt)
     const int weapon = p2e_var(w, human_var[side][WEAPON]);
     const int drone_won = winner > (two ? HUMANS : 1);
     (void)dt;
+    if (two) hide_own_body(w);
     if (newly(w, ARC_SHOTS, &s[SEEN_ARC])) {
         p2e_play_sound(w, self->ref);
         s[FIRING] = 4;
