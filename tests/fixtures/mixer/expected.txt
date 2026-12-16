@@ -100,3 +100,310 @@ registers 720 4=0000/0000 5=0000/0000 6=0000/0000 7=0000/0000
 registers 720 8=0000/0000 9=0000/0000 10=0000/0000 11=0000/0000
 registers 720 12=0000/0000 13=0000/0000 14=0000/0000 15=0000/0000
 registers 720 16=0000/0000
+update started=00000 levels=1fffe
+voice 1 long priority=100 left=0500 right=0500
+voice 2 long priority=200 left=1400 right=0000
+voice 3 long priority=220 left=1301 right=2600
+voice 4 long priority=100 left=1900 right=1900
+voice 5 long priority=100 left=1e00 right=1e00
+voice 6 long priority=100 left=2300 right=2300
+voice 7 long priority=100 left=1e00 right=1e00
+voice 8 mid priority=128 left=2800 right=2800
+voice 9 long priority=100 left=2800 right=2800
+voice 10 long priority=220 left=1400 right=0800
+voice 11 long priority=100 left=0f00 right=0f00
+voice 12 long priority=100 left=1400 right=1400
+voice 13 long priority=100 left=2300 right=2300
+voice 14 long priority=100 left=0a00 right=0a00
+voice 15 long priority=100 left=2800 right=2800
+voice 16 long priority=220 left=0800 right=1400
+update started=07a96 levels=07a96
+voice 1 hum priority=70 left=2300 right=2300 loop pitch=059a
+voice 2 short priority=128 left=2800 right=2800
+voice 4 hum priority=30 left=0f00 right=0f00 loop pitch=059a
+voice 7 hum priority=200 left=0000 right=1400 loop pitch=059a
+voice 9 hum priority=100 left=0800 right=1400 loop pitch=059a
+voice 11 hum priority=50 left=1900 right=1900 loop pitch=059a
+voice 12 hum priority=40 left=1400 right=1400 loop pitch=059a
+voice 13 hum priority=100 left=2800 right=0000 loop pitch=059a
+voice 14 hum priority=60 left=1e00 right=1e00 loop pitch=059a
+update started=00000 levels=02200 stopped=00000 pitch=00080
+voice 7 hum priority=200 left=0000 right=1400 loop pitch=0867
+voice 9 hum priority=100 left=1400 right=0800 loop pitch=059a
+voice 13 hum priority=100 left=0a00 right=0a00 loop pitch=059a
+registers 1530 0=1800/1800 1=2300/2300 2=2800/2800 3=1301/2600
+registers 1530 4=0f00/0f00 5=1e00/1e00 6=2300/2300 7=0000/1400
+registers 1530 8=2800/2800 9=1400/0800 10=1400/0800 11=1900/1900
+registers 1530 12=1400/1400 13=0a00/0a00 14=1e00/1e00 15=2800/2800
+registers 1530 16=0800/1400
+sounding 1530 07a92
+pitches 1530 1=059a 4=059a 7=0867 9=059a 11=059a 12=059a
+pitches 1530 13=059a 14=059a
+update started=1856c levels=1856c
+voice 2 mid priority=90 left=2800 right=2800
+voice 3 mid priority=90 left=2300 right=2300
+voice 5 mid priority=90 left=0500 right=0500
+voice 6 mid priority=90 left=0a00 right=0a00
+voice 8 mid priority=90 left=1400 right=1400
+voice 10 mid priority=90 left=1e00 right=1e00
+voice 15 mid priority=90 left=0f00 right=0f00
+voice 16 mid priority=90 left=1900 right=1900
+update started=0d872 levels=0d872
+voice 1 mid priority=90 left=1900 right=1900
+voice 4 mid priority=90 left=0500 right=0500
+voice 5 mid priority=90 left=1e00 right=1e00
+voice 6 mid priority=90 left=2300 right=2300
+voice 11 mid priority=90 left=0f00 right=0f00
+voice 12 mid priority=90 left=0a00 right=0a00
+voice 14 mid priority=90 left=1400 right=1400
+voice 15 mid priority=90 left=2800 right=2800
+registers 1640 0=1800/1800 1=1900/1900 2=2800/2800 3=2300/2300
+registers 1640 4=0500/0500 5=1e00/1e00 6=2300/2300 7=0000/1400
+registers 1640 8=1400/1400 9=1400/0800 10=1e00/1e00 11=0f00/0f00
+registers 1640 12=0a00/0a00 13=0a00/0a00 14=1400/1400 15=2800/2800
+registers 1640 16=1900/1900
+sounding 1640 1fffe
+pitches 1640 1=059a 2=059a 3=059a 4=059a 5=059a 6=059a
+pitches 1640 7=0867 8=059a 9=059a 10=059a 11=059a 12=059a
+pitches 1640 13=059a 14=059a 15=059a 16=059a
+update started=1050c levels=1050c
+voice 2 hum priority=30 left=0f00 right=0f00 loop pitch=059a
+voice 3 hum priority=40 left=1400 right=1400 loop pitch=059a
+voice 8 hum priority=70 left=2300 right=2300 loop pitch=059a
+voice 10 hum priority=50 left=1900 right=1900 loop pitch=059a
+voice 16 hum priority=60 left=1e00 right=1e00 loop pitch=059a
+registers 1800 0=1800/1800 1=1900/1900 2=0f00/0f00 3=1400/1400
+registers 1800 4=0500/0500 5=1e00/1e00 6=2300/2300 7=0000/1400
+registers 1800 8=2300/2300 9=1400/0800 10=1900/1900 11=0f00/0f00
+registers 1800 12=0a00/0a00 13=0a00/0a00 14=1400/1400 15=2800/2800
+registers 1800 16=1e00/1e00
+sounding 1800 1278c
+pitches 1800 2=059a 3=059a 7=0867 8=059a 9=059a 10=059a
+pitches 1800 13=059a 16=059a
+update started=00000 levels=00000 stopped=00008 pitch=02080
+voice 7 hum priority=200 left=0000 right=1400 loop pitch=0b34
+voice 13 hum priority=100 left=0a00 right=0a00 loop pitch=02cd
+update started=00010 levels=00010
+voice 4 hum priority=120 left=1e00 right=1e00 loop pitch=059a
+registers 1900 0=1800/1800 1=1900/1900 2=0f00/0f00 3=1400/1400
+registers 1900 4=1e00/1e00 5=1e00/1e00 6=2300/2300 7=0000/1400
+registers 1900 8=2300/2300 9=1400/0800 10=1900/1900 11=0f00/0f00
+registers 1900 12=0a00/0a00 13=0a00/0a00 14=1400/1400 15=2800/2800
+registers 1900 16=1e00/1e00
+sounding 1900 12794
+pitches 1900 2=059a 4=059a 7=0b34 8=059a 9=059a 10=059a
+pitches 1900 13=02cd 16=059a
+update started=00000 levels=00000 stopped=10704 pitch=00000
+update started=00000 levels=00000 stopped=02090 pitch=00000
+registers 2020 0=1800/1800 1=1900/1900 2=0f00/0f00 3=1400/1400
+registers 2020 4=1e00/1e00 5=1e00/1e00 6=2300/2300 7=0000/1400
+registers 2020 8=2300/2300 9=1400/0800 10=1900/1900 11=0f00/0f00
+registers 2020 12=0a00/0a00 13=0a00/0a00 14=1400/1400 15=2800/2800
+registers 2020 16=1e00/1e00
+sounding 2020 00000
+update started=00080 levels=00080
+voice 7 hum priority=100 left=2800 right=2800 loop pitch=059a
+update started=00000 levels=00000 stopped=00080 pitch=00000
+fade 0
+fade 137
+fade 273
+fade 410
+fade 546
+fade 683
+fade 819
+fade 956
+fade 1092
+fade 1229
+fade 1365
+update started=02000 levels=02000
+voice 13 hum priority=100 left=2800 right=2800 loop pitch=059a
+fade 1502
+fade 1638
+fade 1775
+fade 1911
+fade 2048
+fade 2185
+fade 2321
+fade 2458
+fade 2594
+fade 2731
+fade 2867
+fade 3004
+fade 3140
+fade 3277
+fade 3413
+fade 3550
+fade 3686
+fade 3823
+fade 3959
+fade 4096
+registers 2160 0=1800/1800 1=1900/1900 2=0f00/0f00 3=1400/1400
+registers 2160 4=1e00/1e00 5=1e00/1e00 6=2300/2300 7=2800/2800
+registers 2160 8=2300/2300 9=1400/0800 10=1900/1900 11=0f00/0f00
+registers 2160 12=0a00/0a00 13=2800/2800 14=1400/1400 15=2800/2800
+registers 2160 16=1e00/1e00
+sounding 2160 02000
+pitches 2160 13=059a
+fade 3959
+fade 3823
+fade 3686
+fade 3550
+fade 3413
+fade 3277
+fade 3140
+fade 3004
+fade 2867
+fade 2731
+fade 2594
+fade 2458
+fade 2321
+fade 2185
+fade 2048
+fade 1911
+fade 1775
+fade 1638
+fade 1502
+fade 1365
+fade 1229
+fade 1092
+fade 956
+fade 819
+fade 683
+fade 546
+fade 410
+fade 273
+fade 137
+fade 0
+update started=00000 levels=00000 stopped=02000 pitch=00000
+fade 34
+fade 68
+fade 102
+fade 137
+fade 171
+fade 205
+fade 239
+fade 273
+fade 307
+fade 341
+fade 375
+fade 410
+fade 444
+fade 478
+fade 512
+fade 546
+fade 580
+fade 614
+fade 649
+fade 683
+fade 717
+fade 751
+fade 785
+fade 819
+fade 853
+fade 887
+fade 922
+fade 956
+fade 990
+fade 1024
+fade 1058
+fade 1092
+fade 1126
+fade 1161
+fade 1195
+fade 1229
+fade 1263
+fade 1297
+fade 1331
+fade 1365
+fade 1399
+fade 1434
+fade 1468
+fade 1502
+fade 1536
+fade 1570
+fade 1604
+fade 1638
+fade 1673
+fade 1707
+fade 1741
+fade 1775
+fade 1809
+fade 1843
+fade 1877
+fade 1911
+fade 1946
+fade 1980
+fade 2014
+fade 2048
+fade 2082
+fade 2116
+fade 2150
+fade 2185
+fade 2219
+fade 2253
+fade 2287
+fade 2321
+fade 2355
+fade 2389
+fade 2423
+fade 2458
+fade 2492
+fade 2526
+fade 2560
+fade 2594
+fade 2628
+fade 2662
+fade 2697
+fade 2731
+fade 2765
+fade 2799
+fade 2833
+fade 2867
+fade 2901
+fade 2935
+fade 2970
+fade 3004
+fade 3038
+fade 3072
+fade 3106
+fade 3140
+fade 3174
+fade 3209
+fade 3243
+fade 3277
+fade 3311
+fade 3345
+fade 3379
+fade 3413
+fade 3447
+fade 3482
+fade 3516
+fade 3550
+fade 3584
+fade 3618
+fade 3652
+fade 3686
+fade 3721
+fade 3755
+fade 3789
+fade 3823
+fade 3857
+fade 3891
+fade 3925
+fade 3959
+fade 3994
+fade 4028
+fade 4062
+fade 4096
+registers 2420 0=1800/1800 1=1900/1900 2=0f00/0f00 3=1400/1400
+registers 2420 4=1e00/1e00 5=1e00/1e00 6=2300/2300 7=2800/2800
+registers 2420 8=2300/2300 9=1400/0800 10=1900/1900 11=0f00/0f00
+registers 2420 12=0a00/0a00 13=2800/2800 14=1400/1400 15=2800/2800
+registers 2420 16=1e00/1e00
+sounding 2420 00000
+registers 2660 0=1800/1800 1=1900/1900 2=0f00/0f00 3=1400/1400
+registers 2660 4=1e00/1e00 5=1e00/1e00 6=2300/2300 7=2800/2800
+registers 2660 8=2300/2300 9=1400/0800 10=1900/1900 11=0f00/0f00
+registers 2660 12=0a00/0a00 13=2800/2800 14=1400/1400 15=2800/2800
+registers 2660 16=1e00/1e00
+sounding 2660 00000

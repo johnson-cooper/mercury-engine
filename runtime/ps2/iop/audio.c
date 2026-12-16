@@ -48,6 +48,9 @@ static void play(const Playback *batch)
         sceSdSetAddr(v | SD_VADDR_SSA, batch->voice[i].address);
         sceSdSetParam(v | SD_VPARAM_PITCH, batch->voice[i].pitch);
     }
+    for (unsigned i = 0; i <= EFFECT_VOICES; ++i)
+        if (batch->set_pitch & ~batch->key_on & (1u << i))
+            sceSdSetParam(SD_VOICE(CORE, i) | SD_VPARAM_PITCH, batch->voice[i].pitch);
     if (batch->key_on) sceSdSetSwitch(CORE | SD_SWITCH_KON, batch->key_on);
 }
 
@@ -67,6 +70,8 @@ static void *dispatch(int command, void *data, int size)
             unsigned v = SD_VOICE(CORE, i);
             reply.status.volume[i].left = sceSdGetParam(v | SD_VPARAM_VOLL);
             reply.status.volume[i].right = sceSdGetParam(v | SD_VPARAM_VOLR);
+            reply.status.pitch[i] = sceSdGetParam(v | SD_VPARAM_PITCH);
+            reply.status.envelope[i] = sceSdGetParam(v | SD_VPARAM_ENVX);
         }
 #if P2E_FEATURE_MUSIC_STREAM
     } else if (command == AUDIO_STREAM && size == sizeof(StreamRequest)) {

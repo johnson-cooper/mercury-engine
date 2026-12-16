@@ -226,6 +226,7 @@ struct Asset {
     std::string name;
     std::filesystem::path path; // relative to the project root; empty for built-ins
     TextureFormat format = TextureFormat::Rgba32; // textures only, kept in the .meta sidecar
+    bool loops = false; // sounds only: the Loops setting, kept in the .meta sidecar
 };
 
 // Targets the budget tools compare a project against. The memory sizes are real
@@ -299,6 +300,8 @@ struct Project {
     Id importAsset(const std::filesystem::path& source);
     // Changes how an imported texture is cooked. Throws for built-ins and other types.
     void setTextureFormat(Id id, TextureFormat format);
+    // Whether an imported sound repeats when a script loops it. Throws likewise.
+    void setSoundLoops(Id id, bool loops);
     // Scene paths relative to the root, with forward slashes, sorted.
     std::vector<std::string> sceneFiles() const;
 };

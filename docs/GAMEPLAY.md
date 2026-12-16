@@ -84,15 +84,18 @@ p2e_play_sound_at(w, self->ref, at, 12.0f, 128);      /* heard within 12 units *
 
 p2e_set_effects_volume(w, 0.8f);                      /* both 0 to 1 */
 p2e_set_music_volume(w, 0.3f);
+
+uint32_t wind = p2e_loop_sound(w, self->ref, 0.4f, 0.0f, 50);    /* repeats until stopped */
+uint32_t hum = p2e_loop_sound_at(w, self->ref, at, 12.0f, 150);  /* follows a position */
 ```
 
 | What | Rule |
 |---|---|
 | Volume, pan, priority | 0 to 1, -1 (left) to 1 (right), 0 to 255 (higher matters more). Out of range is clamped. A volume, pan, position or range that is not a number drops the request |
 | Pan | The far side fades: at -0.5 the left is full and the right half |
-| Looping sounds | Music is not an effect: a request for a looping or streamed sound does nothing |
+| Looping sounds | A one-shot request for music or for a sound with **Loops** on does nothing: see [Loops](#loops) |
 | Requests in a frame | 8. When full, one of higher priority replaces the latest queued one of the lowest; any other is dropped |
-| Voices | A free one, the one started longest ago first. With none free, the one of lowest priority, the oldest among equals; if its priority is higher than the new sound's, the new sound is dropped |
+| Voices | A free one, the one started longest ago first. With none free, the one of lowest priority, the oldest among equals; if its priority is higher than the new sound's, the new sound is dropped. A loop's voice can be taken in the same way |
 | When a voice is free | After the sample's length in game steps, so a choice never depends on the sound hardware |
 | Volumes | Kept across scene changes and applied to what is already playing. Not saved: a script that offers a setting keeps it in a variable and sets it again |
 
@@ -101,10 +104,77 @@ a straight line to nothing at the range, and the pan follows the camera's right 
 part of the direction to the source). Within one unit the pan eases to the centre. In a scene
 without a camera, positions are canvas pixels (give z as 0) and the listener is the centre of the
 screen: the pan is hard left or right from 320 pixels to the side. At the range and beyond
-nothing is played. Volume and pan are fixed when the sound starts and do not follow the source.
+nothing is played. A one-shot's volume and pan are fixed when it starts and do not follow the
+source; a loop's do.
 
-There are no looping effects, handles to stop a sound, music crossfades or reverb. To hear the
-rules, play the [listening check](../samples/listening/README.md).
+### Loops
+
+An engine, a waterfall or an alarm that lasts as long as something does. Select the sound in the
+Assets panel and tick **Loops** in the Inspector, then start it from a script. A loop is kept in
+sound memory and may be at most 256 KiB cooked (about 40 s of mono at 11 kHz, 20 s at 22 kHz).
+For a repeat without a click, make the WAV's length a multiple of 28 samples and have its end run
+into its start; see [ASSET_PIPELINE.md](ASSET_PIPELINE.md#sounds).
+
+```c
+/* A machine that hums where it stands, higher when it works hard. */
+static void machine_start(P2eWorld *w, P2eScript *self)
+{
+    float at[3];
+    p2e_world_position(w, self->entity, at);
+    self->state.i[0] = (int32_t)p2e_loop_sound_at(w, self->ref, at, 12.0f, 150);
+}
+
+static void machine_update(P2eWorld *w, P2eScript *self, float dt)
+{
+    const uint32_t hum = (uint32_t)self->state.i[0];
+    float at[3];
+    (void)dt;
+    p2e_world_position(w, self->entity, at);
+    p2e_loop_set_position(w, hum, at);
+    p2e_loop_set_pitch(w, hum, 1.0f + 0.5f * self->param[0]);
+}
+
+static void machine_destroy(P2eWorld *w, P2eScript *self)
+{
+    p2e_loop_stop(w, (uint32_t)self->state.i[0]);
+}
+```
+
+| Call | Effect |
+|---|---|
+| `p2e_loop_sound(w, sound, volume, pan, priority)` | Starts a loop. Returns its handle, or 0 |
+| `p2e_loop_sound_at(w, sound, position, range, priority)` | Starts a positional loop. Returns its handle, or 0 |
+| `p2e_loop_set_level(w, loop, volume, pan)` | A loop that is not positional |
+| `p2e_loop_set_position(w, loop, position)` | A positional loop |
+| `p2e_loop_set_pitch(w, loop, pitch)` | 0.5 to 2 times the sound's rate |
+| `p2e_loop_stop(w, loop)` | Stops it and frees its voice |
+
+- **At most 8 loops** a scene. Another start returns 0, as does a sound without **Loops**, a value
+  that is not a number, or a range of 0 or less.
+- **A handle** that is 0, stopped or from an earlier scene does nothing, so a script need not check
+  one. Handles are not saved or replicated: do not keep one in a variable that a save holds; start
+  the loop again after a load.
+- **Despawning the entity does not stop its loop.** Stop it in `destroy`, as above.
+- **Voices.** A loop takes one of the 16 effect voices: a free one, or one of strictly lower
+  priority, so loops of equal priority do not take turns. Without one it keeps its handle and
+  starts from the beginning when a voice comes free; waiting loops are served by priority, then
+  age. A one-shot takes a loop's voice by the same rule as any other voice.
+- **Positions.** A positional loop's volume and pan follow its position and the listener in every
+  frame. Beyond its range it is silent but keeps its voice.
+- **Effects volume** applies to loops.
+- **Scene changes,** restarts included, stop every loop. Start it again in the new scene. During a
+  scene's fade out the loops still sound.
+
+### Music between scenes
+
+Music belongs to the scene. When a script or trigger loads a scene with **different** music, the
+old music fades out over the old scene's **Fade (s)**, with the picture, and the new music fades in
+over the new scene's. The first scene's music fades in the same way. A Fade of 0 switches at once,
+and two scenes with the same music play straight through. The fade multiplies the music volume. It
+is not a crossfade: one tune ends before the next starts.
+
+There are no crossfades, script-chosen music within a scene, handles for one-shot effects or
+reverb. To hear the rules, play the [listening check](../samples/listening/README.md).
 
 ## Combat
 
@@ -320,6 +390,7 @@ until it is fixed.
 | Skinned entities, their vertices together | 16 and 12288 a scene | The cook fails |
 | Save slots | 3 | Out-of-range requests do nothing |
 | Sound requests in a frame, effect voices | 8, 16 | By priority: see [Sound](#sound) |
+| Loops in a scene | 8 | A start returns 0 |
 | Entities holding a path | 8 | `P2E_PATH_FULL` |
 | Turns in a path, open search entries | 64 and 4096 | The path status says which |
 

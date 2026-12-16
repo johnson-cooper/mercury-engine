@@ -197,6 +197,11 @@ The **GS** tab of the PS2 Budget window lists every texture and can apply the lo
   the oldest among equals, or is dropped if they all matter more. Scripts can set volume, pan,
   priority, a world position and the effects and music volumes: see
   [Sound](GAMEPLAY.md#sound).
+- Loops: for an engine, wind or an alarm, select the sound in the Assets panel, tick **Loops** in
+  the Inspector and start it with `p2e_loop_sound` or `p2e_loop_sound_at`. The handle it returns
+  changes its volume, position and pitch, and stops it: see [Loops](GAMEPLAY.md#loops).
+- Between scenes with different music, the old tune fades out and the new one in over each scene's
+  **Fade (s)**.
 
 ## Gameplay logic
 

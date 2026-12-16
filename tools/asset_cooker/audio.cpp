@@ -85,7 +85,7 @@ std::string writeWav(const Wave& wave)
     return out;
 }
 
-std::vector<std::uint8_t> encodeAdpcm(const std::vector<std::int16_t>& samples, bool loop)
+std::vector<std::uint8_t> encodeAdpcm(const std::vector<std::int16_t>& samples, bool loop, bool freshStart)
 {
     const std::size_t blocks = (samples.size() + 27) / 28;
     std::vector<std::uint8_t> out(blocks * 16, 0);
@@ -97,7 +97,8 @@ std::vector<std::uint8_t> encodeAdpcm(const std::vector<std::int16_t>& samples, 
         std::uint8_t bytes[14] = {}, header = 0;
         int next1 = 0, next2 = 0;
         // Try every filter and shift, decoding as the SPU will.
-        for (int filter = 0; filter < 5; filter++) {
+        const int filters = freshStart && n == 0 ? 1 : 5;
+        for (int filter = 0; filter < filters; filter++) {
             for (int shift = 0; shift <= 12; shift++) {
                 std::uint8_t trial[14] = {};
                 int s1 = h1, s2 = h2;

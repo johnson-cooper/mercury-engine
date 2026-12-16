@@ -34,7 +34,7 @@ typedef struct {
 typedef struct {
     unsigned key_on, key_off;
     unsigned set_volume; // applied before key_on, without restarting a voice
-    unsigned reserved;
+    unsigned set_pitch;  // voice[].pitch alone, without restarting a voice
     Sample voice[1 + EFFECT_VOICES];
     Volume volume[1 + EFFECT_VOICES];
     unsigned short padding[2];
@@ -42,7 +42,7 @@ typedef struct {
 
 typedef struct {
     unsigned offset, size, pitch; // size 0 stops; the data is a whole loop
-    unsigned reserved;
+    unsigned volume;              // voice 0's registers: left, and right in the high half
     char path[STREAM_PATH];
 } StreamRequest;
 
@@ -52,12 +52,14 @@ typedef struct {
 
 // Counters since boot. `played` counts bytes the voice has finished, `loops`
 // the loop ends among them, `underruns` halves it had to replace with silence.
-// `volume` is every voice's volume registers, read back from the SPU2.
+// `volume`, `pitch` and `envelope` are every voice's volume, pitch and envelope
+// registers, read back from the SPU2. An envelope above 0 is a voice sounding.
 typedef struct {
     unsigned iop_free, starts, played, loops;
     unsigned underruns, read_errors, opens, closes;
     Volume volume[1 + EFFECT_VOICES];
-    unsigned short padding[6];
+    unsigned short pitch[1 + EFFECT_VOICES], envelope[1 + EFFECT_VOICES];
+    unsigned short padding[4];
 } AudioStatus;
 
 #endif

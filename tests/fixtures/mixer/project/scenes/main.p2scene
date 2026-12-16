@@ -15,6 +15,18 @@
     {"id": "0000000000000003", "name": "Long", "components": {
       "transform2d": {"position": [0, 16]},
       "trigger": {"kind": "collect", "halfSize": [1, 1], "sound": "00000000000001a3"}}},
+    {"id": "0000000000000005", "name": "Hum", "components": {
+      "transform2d": {"position": [0, 24]},
+      "trigger": {"kind": "collect", "halfSize": [1, 1], "sound": "00000000000001a5"}}},
+    {"id": "0000000000000006", "name": "To B", "components": {
+      "transform2d": {"position": [0, 32]},
+      "trigger": {"kind": "goal", "halfSize": [1, 1], "scene": "scenes/b.p2scene"}}},
+    {"id": "0000000000000007", "name": "To C", "components": {
+      "transform2d": {"position": [0, 40]},
+      "trigger": {"kind": "goal", "halfSize": [1, 1], "scene": "scenes/c.p2scene"}}},
+    {"id": "0000000000000008", "name": "To D", "components": {
+      "transform2d": {"position": [0, 48]},
+      "trigger": {"kind": "goal", "halfSize": [1, 1], "scene": "scenes/d.p2scene"}}},
     {"id": "0000000000000004", "name": "Eye", "enabled": false, "tag": "eye", "components": {
       "transform3d": {"position": [0, 0, 0]},
       "camera": {"fovY": 60, "near": 0.1, "far": 100}}}

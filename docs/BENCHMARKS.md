@@ -122,17 +122,20 @@ no stream underruns. PCSX2 does not reproduce a real stick's or card's seek and 
 
 ## Audio mixing (PCSX2, `tests/emulator/mixer.mjs`)
 
-2026-12-16, NTSC, retail memory, about 730 frames of the check's sequence with streamed music.
-EE cycles at 294.912 MHz and EE timer microseconds. **Emulator figures**: PCSX2 does not model
-the EE's caches or the SIF faithfully, and none of this was measured on a console.
+2026-12-16, NTSC, retail memory, 2,669 mixer updates of the check's sequence: one-shots, up to 8
+loops with pitch and position changes, music fades and streamed music. EE cycles at 294.912 MHz
+and EE timer microseconds. **Emulator figures**: PCSX2 does not model the EE's caches or the SIF
+faithfully, and none of this was measured on a console.
 
 | Cost | Average | Worst |
 |---|---:|---:|
-| Mixer update with nothing to do | 104 cycles (all updates) | |
-| Mixer update that starts voices or changes volumes (11 of them) | 2,144 cycles | 5,357 cycles (18 us) |
-| The whole audio step of a frame: mixing, levels, the call to the IOP | 2 us | 24 us |
+| Mixer update, all of them | 953 cycles (3 us) | 8,011 cycles (27 us) |
+| Mixer update that starts voices or changes volumes (199 of them) | 1,016 cycles | |
+| The whole audio step of a frame: mixing, levels, the call to the IOP | 6 us | 36 us |
 
-The audio step excludes the check's own printing. A 60 Hz frame is 16,683 us.
+The audio step excludes the check's own printing. A 60 Hz frame is 16,683 us. The M-038 sequence
+had no loops (about 730 frames: 104 cycles average, audio step 2 us average and 24 us worst), so
+the two are not a before and after.
 
 ## Skeletal animation (PCSX2, `tests/emulator/skinning.mjs`)
 

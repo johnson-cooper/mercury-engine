@@ -720,6 +720,7 @@ void Project::scanAssets()
                 const std::string format = sidecar.value("format", std::string());
                 for (int i = 0; i < 4; i++)
                     if (format == kTextureFormats[i]) assets.back().format = static_cast<TextureFormat>(i);
+                assets.back().loops = assets.back().type == AssetType::Sound && sidecar.value("loops", false);
             }
         } catch (const std::exception&) {
             // A broken sidecar leaves the asset unlisted; references then report it missing.
@@ -737,6 +738,22 @@ void Project::setTextureFormat(Id id, TextureFormat format)
         sidecar["format"] = kTextureFormats[static_cast<int>(format)];
         writeFileAtomic(meta, sidecar.dump(2) + "\n");
         a.format = format;
+        return;
+    }
+    fail("No such asset.");
+}
+
+void Project::setSoundLoops(Id id, bool loops)
+{
+    for (auto& a : assets) {
+        if (a.id != id) continue;
+        if (a.type != AssetType::Sound || a.path.empty()) fail(a.name + " is not an imported sound.");
+        const fs::path meta = (root / a.path).string() + ".meta";
+        json sidecar = json::parse(readFile(meta));
+        if (loops) sidecar["loops"] = true;
+        else sidecar.erase("loops"); // off is the default: the file reads as before
+        writeFileAtomic(meta, sidecar.dump(2) + "\n");
+        a.loops = loops;
         return;
     }
     fail("No such asset.");

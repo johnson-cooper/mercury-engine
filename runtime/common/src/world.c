@@ -384,6 +384,7 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
     if (w->next_scene != P2E_NONE) return; /* waiting for the platform to switch */
     if (w->pending_scene != P2E_NONE) { /* fading out: gameplay is frozen */
         w->fade = p2e_clamp(w->fade + dt / w->scene->fade_seconds, 0.0f, 1.0f);
+        ++w->switch_steps;
         if (w->fade >= 1.0f) w->next_scene = w->pending_scene;
         w->previous_buttons = input->buttons;
         return;

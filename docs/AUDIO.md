@@ -8,8 +8,8 @@ SPU2 backend behind `runtime/ps2/ee/audio.h`. Tested under PCSX2 only;
 | Part | Role |
 |---|---|
 | `ee/audio.c` | Loads the IOP modules, uploads samples once, tracks music, sends what the mixer decided |
-| `runtime/common/src/mixer.c` | Request queue, voice allocation and levels, shared with desktop Play ([contract C16](INTERFACE_CONTRACTS.md)) |
-| `iop/audio.c` (`p2audio.irx`) | SIF RPC server: copies ADPCM to SPU2 memory, sets voices, keys them |
+| `runtime/common/src/mixer.c` | Request queue, voice allocation, levels, loops and music fades, shared with desktop Play ([contracts C16 and C17](INTERFACE_CONTRACTS.md)) |
+| `iop/audio.c` (`p2audio.irx`) | SIF RPC server: copies ADPCM to SPU2 memory, sets voices and their pitch, keys them |
 | `iop/audio_rpc.h` | RPC protocol shared by both processors |
 | PS2SDK `libsd.irx` | SPU2 driver |
 
@@ -26,14 +26,22 @@ changes IOP RAM only). `rom0:LIBSD` is not used. A PAK without sounds loads noth
 - **Allocation:** an effect takes the least recently started free voice. With none free it takes
   the lowest priority one, the oldest among equals, unless that one outranks it. Music is never
   taken.
+- **Loops:** at most 8 a world, on the same 16 voices. A loop takes a free voice or one of strictly
+  lower priority, and waits for one otherwise. A positional loop's levels are worked out again
+  each frame. A scene change keys every loop off. The repeat comes from the ADPCM block flags.
+- **Pitch:** a loop's rate, 0.5 to 2 times, goes to the voice's pitch register, at key-on and
+  whenever it changes.
 - **Music:** restarts only when `scene->music` names a different entry. `P2E_NONE` keys it off.
   Looping comes from the ADPCM block flags.
+- **Music fades:** out over the old scene's Fade when the next scene has different music, in over
+  the new scene's, counted in fixed steps and applied to voice 0's volume registers. Streamed
+  music gets its volume before key-on.
 - **Per frame:** one non-blocking RPC, only when something changed. If the previous one has
   not completed, commands are kept and sent on a later frame. No allocation.
 - **Levels:** each voice has a left and right volume: the request's volume and pan times the
-  effects or music bus, scaled from `0x2800` (effects) or `0x1800` (music). Master `0x3fff`, full
-  envelope, no reverb. The cooked format has no volume or pan. The calls are in
-  [GAMEPLAY.md](GAMEPLAY.md#sound).
+  effects or music bus (and, for music, the fade), scaled from `0x2800` (effects) or `0x1800`
+  (music). Master `0x3fff`, full envelope, no reverb. The cooked format has no volume or pan. The
+  calls are in [GAMEPLAY.md](GAMEPLAY.md#sound).
 
 Failures at start-up (module load, RPC bind, upload) are returned from `audio_init` and are
 fatal, with a message on screen.
@@ -54,6 +62,8 @@ fatal, with a message on screen.
 
 - A scripted sequence gave the same voice choices on the console as on the host, and the volume
   registers read back from the SPU2 matched. This compares decisions and registers, not sound.
+- With loops and music fades (M-041): voice choices, volume and pitch registers, envelopes and
+  faded music levels matched the host's. A loop was still sounding after several of its lengths.
 
 ## Not verified
 

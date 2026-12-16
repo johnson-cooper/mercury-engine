@@ -8,7 +8,7 @@
 | PNG, BMP, TGA, JPEG | PSMCT32, PSMT8 or PSMT4 (see below), power of two 8..512 (box resize, with a warning), GS alpha |
 | OBJ (`v`, `vt`, `vn`, `f`) | Non-indexed triangle list: position, UV and normal float4 streams. Materials ignored |
 | glTF 2.0 and GLB | Every triangle primitive merged, node transforms applied; vertex colours and base-colour factor become RGBA8; one base-colour texture extracted as `<name>_color`; external buffers copied with the model |
-| WAV (PCM 8/16, mono or stereo, 4000..48000 Hz) | Mono SPU2 ADPCM; a looping copy for scene music |
+| WAV (PCM 8/16, mono or stereo, 4000..48000 Hz) | Mono SPU2 ADPCM; a looping copy for scene music and for sounds with **Loops** on |
 | Scene | Entities ordered parents first, per-component sections, 2D items in one list sorted by layer |
 | Tilemap component | Cells and per-tile collision flags |
 | Mesh batches | Triangles sorted along a Morton curve so each VU1 batch is compact, with one bounding sphere per batch |
@@ -32,6 +32,21 @@ A texture takes whole 8 KiB GS pages, so indexing saves memory only when it need
 a 256x256 image goes from 256 KiB to 64 (T8) or 32 (T4). Built-in textures stay 32-bit.
 
 The cooker follows level-exit triggers and packs every scene they lead to.
+
+## Sounds
+
+A sound has one import setting, **Loops**, a checkbox in the Inspector for the sound selected in
+the Assets panel (`"loops": true` in its `.meta`; absent means off). Scripts play such a sound with
+[`p2e_loop_sound`](GAMEPLAY.md#loops); a Player or Trigger sound field given one draws a warning,
+because it will not play.
+
+- A loop stays in SPU2 memory and counts against its 1.5 MiB. It may be at most 256 KiB of ADPCM
+  (about 40 s at 11 kHz, 20 s at 22 kHz); a larger one fails the cook and names the sound.
+- Scene music ignores the setting. A sound used both as music and as a loop is packed once.
+- ADPCM comes in blocks of 28 samples, and a shorter last block is filled with silence. For a
+  repeat without a gap, make the length a multiple of 28 samples and let the end run into the
+  start. The cooker encodes the first block of a **Loops** sound so that it decodes the same on
+  every repeat.
 
 ## Levels of detail
 
@@ -74,4 +89,4 @@ p2cook budget <project.p2proj> [scene]      exit code 1 if something cannot fit
 
 16-bit textures, swizzling, mipmaps, atlases, vertex quantisation,
 skins and animation, automatic LOD generation, content hashing and incremental cooking on disk,
-duplicate detection, thumbnails, import settings other than the texture format.
+duplicate detection, thumbnails, import settings other than the texture format and **Loops**.

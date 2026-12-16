@@ -302,6 +302,24 @@ void p2e_play_sound_ex(P2eWorld *w, uint32_t sound_entry, float volume, float pa
 void p2e_play_sound_at(P2eWorld *w, uint32_t sound_entry, const float position[3], float range, int priority);
 /* 0 to 1, full until set. Kept across scene changes, and applies to sounds
  * already playing. Not saved. */
+/* A sound asset with its Loops setting on plays as a loop: it repeats until it
+ * is stopped, it loses its voice or the scene is left. A scene has at most
+ * P2E_MAX_LOOPS (8). Volume, pan and priority are as above. Returns a handle,
+ * or 0: the entry is not a resident looping sound, every loop is in use, or a
+ * value is not a number (for a position, a range of 0 or less too).
+ *
+ * A loop takes a free voice or one of strictly lower priority. Without one it
+ * keeps its handle and starts from the beginning when it gets one. */
+uint32_t p2e_loop_sound(P2eWorld *w, uint32_t sound_entry, float volume, float pan, int priority);
+/* At a position, heard from the listener of p2e_play_sound_at and following
+ * both in every frame. Beyond `range` it is silent and keeps its voice. */
+uint32_t p2e_loop_sound_at(P2eWorld *w, uint32_t sound_entry, const float position[3], float range, int priority);
+/* A handle that is 0, stopped or from an earlier scene does nothing, and so
+ * does a value that is not a number. Handles are not saved or replicated. */
+void p2e_loop_set_level(P2eWorld *w, uint32_t loop, float volume, float pan); /* not for a positional loop */
+void p2e_loop_set_position(P2eWorld *w, uint32_t loop, const float position[3]); /* a positional loop only */
+void p2e_loop_set_pitch(P2eWorld *w, uint32_t loop, float pitch); /* 0.5 to 2 times the sound's rate */
+void p2e_loop_stop(P2eWorld *w, uint32_t loop);
 void p2e_set_effects_volume(P2eWorld *w, float volume);
 void p2e_set_music_volume(P2eWorld *w, float volume);
 

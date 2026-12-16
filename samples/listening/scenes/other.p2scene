@@ -1,0 +1,98 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Other tune",
+  "clearColor": [
+    40,
+    24,
+    18,
+    255
+  ],
+  "music": "00000000000002b6",
+  "fade": 1.5,
+  "entities": [
+    {
+      "id": "0000000000000001",
+      "name": "listening-home",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening-home",
+          "scene": "scenes/main.p2scene"
+        }
+      }
+    },
+    {
+      "id": "0000000000000004",
+      "name": "Timeline",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening"
+        }
+      }
+    },
+    {
+      "id": "0000000000000005",
+      "name": "Title",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            80
+          ]
+        },
+        "text": {
+          "text": "AUDIO LISTENING CHECK",
+          "size": 20
+        }
+      }
+    },
+    {
+      "id": "000000000000001e",
+      "name": "Part 15",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "15: music FADES to a new tune",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p14"
+    },
+    {
+      "id": "000000000000001f",
+      "name": "Part 16",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "16: and FADES back",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p15"
+    }
+  ]
+}
