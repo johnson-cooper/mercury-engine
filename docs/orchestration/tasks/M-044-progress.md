@@ -19,12 +19,18 @@
   loader checks and fuzzing, policy, unloaded behaviour, platform calls, save. CTest 35/35
   (MSVC Release).
 
+- PS2 runtime: `ee/sectors.c` (reader thread, slots, telemetry), loader, renderer GS slots.
+- `tests/emulator/sectors.mjs` passes and is in `suite.ps1`; `features.mjs` covers `sectors`
+  off (passes). Diagnostic build links.
+- ASan Debug CTest 35/35. Docs updated.
+
 ## Next
-- PS2 runtime: loader thread, slots, GS regions, telemetry.
-- PCSX2 check in `tests/emulator/suite.ps1`, ASan, docs, full suite.
+- Full `tests/emulator/suite.ps1`, output in `runtime/ps2/build/suite-m044/`, then the report.
 
 ## Uncommitted
 Nothing after each commit of this file.
 
 ## How to check
-`cmake --build build --config Release`, `ctest --test-dir build -C Release`.
+`cmake --build build --config Release`, `ctest --test-dir build -C Release`,
+`node tests/emulator/sectors.mjs build/Release/p2cook.exe build/editor/Release/mercury-engine.exe`.
+ASan: the MSVC `bin/Hostx64/x64` folder must be on `PATH`, or the test programs hang at start.
