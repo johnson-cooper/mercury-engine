@@ -1,5 +1,5 @@
 // p2cook: command-line front end for the cooker.
-//   p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|benchmark]
+//   p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|rpg|benchmark]
 //   p2cook cook <project.p2proj> <out/GAME.PAK> [scene]
 //   p2cook budget <project.p2proj> [scene]     exit 1 if something cannot fit
 //   p2cook ps2yaml <project.p2proj> <staged.yaml> <out/ps2.yaml>   the build file of an export
@@ -76,7 +76,8 @@ int main(int argc, char** argv)
             else if (!std::strcmp(argv[4], "gameplay")) p2e::createGameplayProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "benchmark")) p2e::createBenchmarkProject(argv[2], argv[3]);
             else if (!std::strcmp(argv[4], "arena")) p2e::createArenaProject(argv[2], argv[3]);
-            else throw std::runtime_error("Unknown template. Available: platformer, firstperson, gameplay, arena, benchmark");
+            else if (!std::strcmp(argv[4], "rpg")) p2e::createRpgProject(argv[2], argv[3]);
+            else throw std::runtime_error("Unknown template. Available: platformer, firstperson, gameplay, arena, rpg, benchmark");
             return 0;
         }
         if ((argc == 4 || argc == 5) && !std::strcmp(argv[1], "cook")) {
@@ -109,7 +110,7 @@ int main(int argc, char** argv)
             exportGame(argv[2], argv[3], argv[5]);
             return 0;
         }
-        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|benchmark]\n"
+        std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|rpg|benchmark]\n"
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
                              "       p2cook budget <project.p2proj> [scene]\n"
                              "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n"

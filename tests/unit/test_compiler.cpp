@@ -193,6 +193,7 @@ static void all()
     } else {
         scripts(m, source, dir, "gameplay", "lantern.c");
         scripts(m, source, dir, "arena", "arena.c");
+        scripts(m, source, dir, "rpg", "rpg.c");
         extensions(m, source, dir);
     }
     fs::remove_all(dir);

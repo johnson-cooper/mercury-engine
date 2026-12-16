@@ -68,6 +68,17 @@ file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/arena_script.h
   CONTENT "static const unsigned char kArenaScript[] = {@arena_bytes@};\n" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${arena_script})
 
+# The rpg template's script and game data, embedded the same way.
+function(p2e_embed source header symbol)
+  file(READ ${source} hex HEX)
+  string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," bytes "${hex}")
+  file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/${header}
+    CONTENT "static const unsigned char ${symbol}[] = {@bytes@};\n" @ONLY)
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${source})
+endfunction()
+p2e_embed(${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/scripts/rpg.c rpg_script.h kRpgScript)
+p2e_embed(${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/data/game.p2data rpg_data.h kRpgData)
+
 add_library(p2e_cooker STATIC
   tools/asset_cooker/arena.cpp
   tools/asset_cooker/audio.cpp
@@ -84,6 +95,7 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/platformer.cpp
   tools/asset_cooker/prefab.cpp
   tools/asset_cooker/project.cpp
+  tools/asset_cooker/rpg.cpp
   tools/asset_cooker/staging.cpp
   tools/asset_cooker/stb_impl.cpp)
 target_include_directories(p2e_cooker PUBLIC tools/asset_cooker)
@@ -129,6 +141,10 @@ add_executable(p2e_arena_tests tests/unit/arena/match.cpp samples/arena/scripts/
 target_link_libraries(p2e_arena_tests PRIVATE p2e_cooker)
 add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/arena-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/arena/expected.txt")
 
+
+add_executable(p2e_rpg_tests tests/unit/rpg/play.cpp samples/rpg/scripts/rpg.c)
+target_link_libraries(p2e_rpg_tests PRIVATE p2e_cooker)
+add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/rpg/expected.txt")
 
 # The golden PAK played by the runtime alone: no cooker, no editor.
 add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)
@@ -214,7 +230,7 @@ endforeach()
 
 # Windows programs take file names and arguments as UTF-8, whatever the system's code page.
 if(WIN32)
-  foreach(program p2cook p2e_tests p2e_headless_tests p2e_net_tests p2e_session_tests
+  foreach(program p2cook p2e_tests p2e_rpg_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop p2e_netgame_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)

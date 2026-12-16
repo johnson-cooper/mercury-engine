@@ -1045,6 +1045,25 @@ int p2e_equipped(const P2eWorld *w, uint32_t slot, uint32_t *name)
     return 1;
 }
 
+/* The index-th held item in authored order, or P2E_NONE. */
+static uint32_t held_item(const P2eWorld *w, uint32_t index)
+{
+    const P2eData *d = &w->pak->game_data;
+    uint32_t i;
+    if (!d->header || !w->game) return P2E_NONE;
+    for (i = 0; i < d->header->items; ++i)
+        if (w->game->inventory[i] && index-- == 0) return i;
+    return P2E_NONE;
+}
+
+int p2e_item_held(const P2eWorld *w, uint32_t index, uint32_t *name)
+{
+    const uint32_t i = held_item(w, index);
+    if (i == P2E_NONE || !name) return 0;
+    *name = w->pak->game_data.items[i].key.hash;
+    return 1;
+}
+
 static uint32_t quest_lookup(const P2eWorld *w, uint32_t name)
 {
     const P2eData *d = &w->pak->game_data;
@@ -1213,12 +1232,10 @@ const char *p2e_data_token_string(const P2eWorld *w, char kind, char key, unsign
         }
         break;
     case 'n':
-        for (i = 0; i < d->header->items; ++i) {
-            unsigned held = w->game->inventory[i];
-            if (held && index-- == 0) {
-                *count = held;
-                return d->strings + d->items[i].title;
-            }
+        i = held_item(w, index);
+        if (i != P2E_NONE) {
+            *count = w->game->inventory[i];
+            return d->strings + d->items[i].title;
         }
         break;
     }
