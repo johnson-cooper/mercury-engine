@@ -1,4 +1,4 @@
-#include "p2e/netgame.h"
+#include "netgame_internal.h"
 #include "p2e/save.h"
 
 #include <math.h>
@@ -65,12 +65,9 @@ P2eResult p2e_netgame_server_init(P2eNetGameServer *server, const P2eNetGameConf
     return server->status;
 }
 
-void p2e_netgame_server_slot(P2eNetGameServer *server, unsigned slot, uint32_t session)
+void p2e_netgame_slot_session(P2eNetGameSlot *s, uint32_t session)
 {
-    P2eNetGameSlot *s;
     P2eNetInputSample neutral = {0};
-    if (!server || slot >= P2E_ACTOR_SLOTS) return;
-    s = &server->slots[slot];
     if (s->session == session) return;
     s->session = session;
     s->last = neutral;
@@ -79,16 +76,17 @@ void p2e_netgame_server_slot(P2eNetGameServer *server, unsigned slot, uint32_t s
     s->started = 0;
 }
 
-void p2e_netgame_server_input(P2eNetGameServer *server, unsigned slot, const P2eNetInput *input)
+void p2e_netgame_server_slot(P2eNetGameServer *server, unsigned slot, uint32_t session)
 {
-    P2eNetGameSlot *s;
+    if (server && slot < P2E_ACTOR_SLOTS) p2e_netgame_slot_session(&server->slots[slot], session);
+}
+
+void p2e_netgame_slot_input(P2eNetGameSlot *s, uint32_t next_tick, const P2eNetInput *input)
+{
     unsigned i;
-    if (!server || !input || slot >= P2E_ACTOR_SLOTS || !input->count ||
-        input->count > P2E_NET_INPUT_HISTORY) return;
-    s = &server->slots[slot];
-    if (!s->session) return;
+    if (!s->session || !input->count || input->count > P2E_NET_INPUT_HISTORY) return;
     for (i = 0; i < input->count; ++i) {
-        uint32_t tick = input->newest_tick - i, ahead = tick - server->tick;
+        uint32_t tick = input->newest_tick - i, ahead = tick - next_tick;
         uint32_t index = tick % P2E_NETGAME_WINDOW, bit = UINT32_C(1) << index;
         if (ahead >= HALF) ++s->count.old;
         else if (ahead >= P2E_NETGAME_WINDOW) ++s->count.early;
@@ -99,6 +97,12 @@ void p2e_netgame_server_input(P2eNetGameServer *server, unsigned slot, const P2e
             ++s->count.accepted;
         }
     }
+}
+
+void p2e_netgame_server_input(P2eNetGameServer *server, unsigned slot, const P2eNetInput *input)
+{
+    if (server && input && slot < P2E_ACTOR_SLOTS)
+        p2e_netgame_slot_input(&server->slots[slot], server->tick, input);
 }
 
 /* The codec keeps axes within +-32767; clamp what did not come through it. */
@@ -117,43 +121,47 @@ static P2eResult change_scene(P2eNetGameServer *server)
     return result;
 }
 
+void p2e_netgame_slot_command(P2eNetGameSlot *s, uint32_t tick, P2eInput *input)
+{
+    const P2eNetInputSample neutral = {0};
+    const uint32_t index = tick % P2E_NETGAME_WINDOW, bit = UINT32_C(1) << index;
+    if (s->queued & bit) {
+        s->last = s->queue[index];
+        s->queued &= ~bit;
+        s->missing = 0;
+        s->started = 1;
+        ++s->count.applied;
+    } else if (s->missing < P2E_NETGAME_REPEAT_TICKS) {
+        ++s->missing;
+        if (s->started) ++s->count.repeated;
+    } else {
+        s->last = neutral;
+        if (s->started) ++s->count.neutral;
+    }
+    input->buttons = s->last.buttons;
+    input->left_x = axis(s->last.left_x);
+    input->left_y = axis(s->last.left_y);
+    input->right_x = axis(s->last.right_x);
+    input->right_y = axis(s->last.right_y);
+}
+
 P2eResult p2e_netgame_server_step(P2eNetGameServer *server)
 {
     P2eActorCommand commands[P2E_ACTOR_SLOTS];
-    P2eNetInputSample neutral = {0};
-    uint32_t count = 0, index, bit;
+    uint32_t count = 0;
     unsigned i;
     if (!server) return P2E_ERR_FORMAT;
     /* A caller may have asked for a scene between steps. */
     if (server->status == P2E_OK) server->status = change_scene(server);
     if (server->status != P2E_OK) return server->status;
-    index = server->tick % P2E_NETGAME_WINDOW;
-    bit = UINT32_C(1) << index;
     for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
         P2eNetGameSlot *s = &server->slots[i];
         P2eActorCommand *command;
         if (!s->session) continue; /* no command: neutral */
-        if (s->queued & bit) {
-            s->last = s->queue[index];
-            s->queued &= ~bit;
-            s->missing = 0;
-            s->started = 1;
-            ++s->count.applied;
-        } else if (s->missing < P2E_NETGAME_REPEAT_TICKS) {
-            ++s->missing;
-            if (s->started) ++s->count.repeated;
-        } else {
-            s->last = neutral;
-            if (s->started) ++s->count.neutral;
-        }
         command = &commands[count++];
         command->tick = server->actors.tick;
         command->slot = i;
-        command->input.buttons = s->last.buttons;
-        command->input.left_x = axis(s->last.left_x);
-        command->input.left_y = axis(s->last.left_y);
-        command->input.right_x = axis(s->last.right_x);
-        command->input.right_y = axis(s->last.right_y);
+        p2e_netgame_slot_command(s, server->tick, &command->input);
     }
     server->status = p2e_actors_step(&server->actors, &server->world, commands, count);
     if (server->status != P2E_OK) return server->status;
@@ -290,18 +298,33 @@ static void sample_rtt(P2eNetGameClient *client, const P2eNetWindow *ack)
     }
 }
 
-int p2e_netgame_client_snapshot_acked(P2eNetGameClient *client, const P2eNetSnapshot *snapshot,
-                                     const P2eNetWindow *ack)
+int p2e_netgame_client_newer(P2eNetGameClient *client, uint32_t next_tick)
 {
-    unsigned i;
-    if (!client || !snapshot || client->status != P2E_NETGAME_RUNNING) return 0;
     if (client->have_snapshot) {
-        uint32_t newer = snapshot->next_tick - client->next_tick;
+        const uint32_t newer = next_tick - client->next_tick;
         if (!newer || newer >= HALF) {
             ++client->stale;
             return 0;
         }
     }
+    return 1;
+}
+
+void p2e_netgame_client_advance(P2eNetGameClient *client, uint32_t next_tick, const P2eNetWindow *ack)
+{
+    sample_rtt(client, ack);
+    follow(client, next_tick);
+    client->next_tick = next_tick;
+    client->have_snapshot = 1;
+    ++client->accepted;
+}
+
+int p2e_netgame_client_snapshot_acked(P2eNetGameClient *client, const P2eNetSnapshot *snapshot,
+                                     const P2eNetWindow *ack)
+{
+    unsigned i;
+    if (!client || !snapshot || client->status != P2E_NETGAME_RUNNING) return 0;
+    if (!p2e_netgame_client_newer(client, snapshot->next_tick)) return 0;
     if (snapshot->scene_id != client->scene_id) {
         if (known_transition(client, snapshot)) client->status = P2E_NETGAME_SCENE_CHANGED;
         else ++client->mismatched;
@@ -317,11 +340,7 @@ int p2e_netgame_client_snapshot_acked(P2eNetGameClient *client, const P2eNetSnap
         client->position[i][0] = snapshot->actors[i].x;
         client->position[i][1] = snapshot->actors[i].y;
     }
-    sample_rtt(client, ack);
-    follow(client, snapshot->next_tick);
-    client->next_tick = snapshot->next_tick;
-    client->have_snapshot = 1;
-    ++client->accepted;
+    p2e_netgame_client_advance(client, snapshot->next_tick, ack);
     return 1;
 }
 

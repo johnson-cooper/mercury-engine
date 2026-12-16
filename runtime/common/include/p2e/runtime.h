@@ -142,6 +142,13 @@ typedef struct P2eAnimationState {
     uint32_t playing;
 } P2eAnimationState;
 
+/* Which behaviours a world runs (p2e/game.h): both in single player, the rules
+ * on a server, the views on a client. */
+#define P2E_SCRIPTS_ALL 0u
+#define P2E_SCRIPTS_RULES 1u
+#define P2E_SCRIPTS_VIEW 2u
+
+struct P2eActorSet;
 struct P2eView;
 struct P2eBehaviour;
 struct P2eScript;
@@ -186,6 +193,10 @@ typedef struct P2eWorld {
     float fade;            /* 0 clear .. 1 black */
     uint32_t pending_scene; /* becomes next_scene when the fade-out ends */
     uint32_t menu_focus;    /* entity, or P2E_NONE */
+    struct P2eActorSet *actors; /* the bound actor set, or NULL; see p2e/actors.h */
+    uint32_t view_camera;   /* entity a script chose to look through, or P2E_NONE */
+    uint8_t script_roles;   /* P2E_SCRIPTS_* */
+    uint8_t view_slot;      /* whose eyes the views draw for */
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
     uint32_t nav_expanded; /* node expansions of the last step */
     uint32_t nav_open_limit; /* P2E_NAV_OPEN; a test may lower it */
@@ -248,6 +259,12 @@ size_t p2e_pak_world_memory(const P2ePak *pak);
 P2eResult p2e_world_init(P2eWorld *world, const P2ePak *pak, uint32_t scene_entry, void *arena, size_t arena_size);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
+/* For a client that is given the state instead of simulating it. After writing
+ * entities, bring the matrices and visibility up to date. */
+void p2e_world_transforms(P2eWorld *world);
+/* One 1/60 s tick of a client's presentation: the view behaviours only run if
+ * script_roles is P2E_SCRIPTS_VIEW. Nothing else moves. */
+void p2e_view_update(P2eWorld *world, float dt);
 /* Meshes through the first visible camera (opaque first, then blended ones back
  * to front), then 2D items back to front. Returns the number of meshes skipped
  * because their bounds are outside the view. */

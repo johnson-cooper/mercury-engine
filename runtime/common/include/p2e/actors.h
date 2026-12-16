@@ -1,4 +1,5 @@
-/* Optional fixed-step boundary for the authored 2D player and one other body. */
+/* Optional fixed-step boundary for the authored player (2D or first person) and
+ * one other body. */
 #ifndef P2E_ACTORS_H
 #define P2E_ACTORS_H
 
@@ -22,10 +23,12 @@ typedef struct P2eActorSlot {
     uint32_t pressed;  /* new presses on the last accepted step */
 } P2eActorSlot;
 
-/* Caller-owned. Treat fields as read-only after binding. Slot 0 uses
- * world->player for compatibility with scripts and the camera. Slot 1 has
- * its own state, collides with level tiles and respawns at its own start.
- * It does not issue sounds, fire triggers or drive player sprite animation. */
+/* Caller-owned; it must outlive the world's use of it. Treat fields as
+ * read-only after binding. Slot 0 uses world->player for compatibility with
+ * scripts and the camera. Slot 1 has its own state, collides with the level
+ * and, if it falls out, respawns at its own start. It does not issue sounds,
+ * fire triggers or drive player sprite animation. The two bodies pass through
+ * each other. */
 typedef struct P2eActorSet {
     const P2eWorld *world;
     uint64_t scene_id;

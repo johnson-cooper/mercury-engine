@@ -501,22 +501,28 @@ static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView
     return p.culled;
 }
 
+/* The camera's view, or 0 if it cannot be looked through now. */
+static int camera_view(const P2eWorld *w, const P2eCamera *c, P2eView *view)
+{
+    if (!w->visible[c->entity] || !p2e_mat4_inverse_affine(&view->view, &w->matrices[c->entity])) return 0;
+    view->fov_y = c->fov_y;
+    view->near_z = c->near_z;
+    view->far_z = c->far_z;
+    view->environment = p2e_scene_environment(w->scene);
+    return 1;
+}
+
 static uint32_t draw_meshes(const P2eWorld *w, const P2eRenderer *r)
 {
     const P2eSceneHeader *s = w->scene;
     const P2eCamera *cameras = (const P2eCamera *)p2e_section(s, P2E_SEC_CAMERA);
+    P2eView view;
     uint32_t i;
     if (w->view_override) return draw_view(w, r, w->view_override);
-    for (i = 0; i < p2e_count(s, P2E_SEC_CAMERA); i++) {
-        const P2eCamera *c = &cameras[i];
-        P2eView view;
-        if (!w->visible[c->entity] || !p2e_mat4_inverse_affine(&view.view, &w->matrices[c->entity])) continue;
-        view.fov_y = c->fov_y;
-        view.near_z = c->near_z;
-        view.far_z = c->far_z;
-        view.environment = p2e_scene_environment(s);
-        return draw_view(w, r, &view);
-    }
+    for (i = 0; i < p2e_count(s, P2E_SEC_CAMERA); i++) /* the one a script chose */
+        if (cameras[i].entity == w->view_camera && camera_view(w, &cameras[i], &view)) return draw_view(w, r, &view);
+    for (i = 0; i < p2e_count(s, P2E_SEC_CAMERA); i++)
+        if (camera_view(w, &cameras[i], &view)) return draw_view(w, r, &view);
     return 0;
 }
 
