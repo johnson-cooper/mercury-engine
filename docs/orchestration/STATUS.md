@@ -7,8 +7,8 @@ As of 2026-12-16. Synced with code at: `755e996`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | P2: M-035 dialogue, inventory and quests. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-035 (Codex) |
+| Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
+| Workers running | M-035 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

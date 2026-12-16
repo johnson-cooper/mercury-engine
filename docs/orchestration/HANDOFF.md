@@ -57,7 +57,8 @@ M-009 to M-014 batch.
 
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
 **M-034 is done** (R-058). **Running now:** M-035 (dialogue, inventory, quests, contract C13,
-PAK 9), Codex worker in `mercury-story`. After its merge run the full suite. M-039 (arena
+PAK 9), Claude worker in `mercury-story` (took over from Codex, weekly limit until
+2026-12-22). After its merge run the full suite. M-039 (arena
 replication) is also unblocked; it needs a contract for 3D actors and server-side scripts first.
 
 **M-012 is done** (R-049).

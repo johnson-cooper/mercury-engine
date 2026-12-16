@@ -335,7 +335,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-035 Dialogue, inventory and quest state
 - Status: in-progress
 - Priority: 3
-- Agent: isolated Codex worker. Contract C13, brief `tasks/M-035-brief.md`.
+- Agent: Codex worker until its weekly limit, then a Claude worker. Contract C13, brief
+  `tasks/M-035-brief.md`.
 - Depends on: M-029
 - Acceptance: data-driven with stable IDs, bounded, saved and restored, edited in the editor. Contract first.
 
