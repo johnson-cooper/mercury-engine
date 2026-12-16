@@ -53,7 +53,8 @@
   offers to install PS2Build if it is missing.
 
 **2D**: tilemaps with solid, one-way and hazard tiles; sprite sheets; platformer and top-down
-players; moving platforms; collectibles, hazards, exits, switches; HUD text.
+players; moving platforms; collectibles, hazards, exits, switches; HUD text in the built-in
+font or your own TrueType fonts, with wrapping and alignment.
 
 **3D**: OBJ and glTF/GLB models; a VU1 renderer with lighting and fog; baked light; levels of
 detail and distance culling; first-person collision, doors and triggers.
@@ -72,7 +73,7 @@ and save games. No memory is allocated at run time.
 | ![3D editing](website/img/dungeon.png) 3D editing with gizmos and collision volumes | ![First person Play](website/img/dungeon-play.png) Play: the first-person sample |
 | ![Scripted game](website/img/lantern-play.png) Lantern Keeper, the scripted sample | ![Budget](website/img/budget.png) PS2 budget: main memory |
 | ![Light theme](website/img/light.png) Light theme | ![Extensions](website/img/extensions.png) Extensions |
-| ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | |
+| ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | ![TrueType text](website/img/fonts.png) TrueType text with wrapping and alignment |
 
 ## Install
 
@@ -216,7 +217,7 @@ mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
 ```
 
-For `p2cook export`, use PS2Build to build a PAK 6 runtime with the project's
+For `p2cook export`, use PS2Build to build a PAK 7 runtime with the project's
 features and scripts linked in. Keep the ELF's section
 table and `.p2e_pak` compatibility section. CLI export checks the PAK version and
 required content modules before writing a folder or ISO. You can recook existing

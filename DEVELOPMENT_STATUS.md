@@ -9,8 +9,9 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 6 (feature requirements, stable entity IDs, content fingerprint) | Passed desktop integration and the combined private PCSX2 suite (R-026, R-033) |
-| Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Standalone PS2 Ethernet probe passed in private PCSX2. Retail Ethernet pending |
+| Shared runtime, cooked format 7 (feature requirements, stable entity IDs, content fingerprint, font atlases) | Passed desktop integration and the combined private PCSX2 suite (R-051) |
+| TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
+| Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049). Standalone PS2 Ethernet probe passed in private PCSX2. No client and no PS2 networking in the runtime. Retail Ethernet pending |
 | PS2 scene loading, per-scene textures, streamed music | Tested in PCSX2 (`host:`, USB, memory card) |
 | PS2 mesh submission (prebuilt VIF1 lists) and LODs | Tested in PCSX2; VU1 time not measurable |
 | Native C scripts, events, timers, pools, keyframes, fades | Tested on desktop; the sample is played on the PS2 build in PCSX2 |
@@ -24,7 +25,7 @@ real pad.** Emulator results are not hardware results.
 | Editor (inspectors, scripts in Play, Build and Run, PS2 Budget window) | Tested on desktop by screenshots and scripted drags, Windows only |
 | Live telemetry from Build and Run into the editor | Tested in PCSX2 |
 | `P2EPERF.TXT` report on SELECT+START | Tested in PCSX2 (`host:`) by injected input |
-| PS2 3D renderer (VU1: transform, light, fog, cull, clip; EE reference) | Tested in PCSX2: 13 viewpoints match the desktop preview, VU1 and EE pictures identical |
+| PS2 3D renderer (VU1: transform, light, fog, cull, clip; EE reference) | Tested in PCSX2: 13 3D viewpoints match the desktop preview, VU1 and EE pictures identical |
 | PS2 2D renderer, scene changes | Tested in PCSX2 |
 | Benchmark suite (11 scenes) | PAK 6 integration passed the committed PCSX2 benchmark gate with no regressions or late frames (R-035) |
 | PS2 audio | Sounds verified in SPU2 memory (before format 3; not rechecked); never heard |

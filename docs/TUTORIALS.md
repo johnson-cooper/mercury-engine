@@ -183,7 +183,8 @@ P2E_REGISTER({.name = "menu", .update = menu});
 ```
 
 Attach it to the `>` marker beside the first item. The built-in font has upper-case letters,
-digits and punctuation; a line holds 31 characters.
+digits and punctuation; a line holds 31 characters. For longer or wrapped text, pick an
+imported TrueType font ([Text and fonts](GETTING_STARTED.md#text-and-fonts)).
 
 ## Saving memory
 

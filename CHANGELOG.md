@@ -2,16 +2,22 @@
 
 ## Unreleased
 
-- Cooked PAK 6 stores content fingerprints, required-module bits and stable entity IDs.
-  Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 6
+- TrueType fonts: import a `.ttf` you trust and pick it on a Text component, with word
+  wrapping and left, center or right alignment. Text is UTF-8, up to 127 bytes. The built-in
+  bitmap font is unchanged. Adds about 3.5 KB of EE code.
+- Cooked PAK 7 stores content fingerprints, required-module bits, stable entity IDs and font
+  atlases. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 7
   export. CLI export checks the supplied ELF before creating a folder or ISO.
+- Fixed: a damaged PAK with an empty entry could pass a streamed scene load and crash the game.
 - Added optional host UDP, packet codec and bounded session-handshake components for
   multiplayer development. The standalone Ethernet probe passed in private PCSX2.
   Physical Ethernet validation is pending.
 - Fixed: first-person walkers no longer sink at the foot of a steep slope, pass through thin
   walls or step up into low ceilings. New collision queries: rays, segments and swept spheres.
   The controller costs more: the sample walkthrough's update rose from 173 to 252 us in PCSX2.
-- Added a fixed-step call that drives two 2D characters with separate inputs.
+- Added a fixed-step call that drives two 2D characters with separate inputs, and a headless
+  two-player server built on it for multiplayer development. There is no player client yet;
+  it has been tested over loopback on one computer only.
 - Saves use a new versioned layout. Saves written by 0.1.0 load and are upgraded at the next
   save. A game built with 0.1.0 sees the new files as damaged and can overwrite them.
 
