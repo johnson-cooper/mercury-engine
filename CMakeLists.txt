@@ -202,7 +202,7 @@ endforeach()
 # Windows programs take file names and arguments as UTF-8, whatever the system's code page.
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_headless_tests p2e_net_tests p2e_session_tests
-      netplay_server netplay_client p2e_netgame_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
+      netplay_server netplay_client netplay_desktop p2e_netgame_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
     endif()

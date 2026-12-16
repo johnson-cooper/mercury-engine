@@ -51,7 +51,7 @@ static uint64_t host_us(void)
 #endif
 }
 
-static void host_begin(void)
+static inline void host_begin(void)
 {
 #ifdef _WIN32
     timeBeginPeriod(1); /* or a 1 ms sleep lasts most of a tick */
@@ -61,7 +61,7 @@ static void host_begin(void)
     setvbuf(stdout, NULL, _IONBF, 0);
 }
 
-static void host_sleep(void)
+static inline void host_sleep(void)
 {
 #ifdef _WIN32
     Sleep(1);
@@ -94,7 +94,7 @@ static uint32_t wire_random(Wire *wire)
 /* A P2eNetSend. A simulated loss looks like a successful send. */
 static int wire_send(void *context, const P2eUdpEndpoint *peer, const uint8_t *data, size_t length)
 {
-    Wire *wire = context;
+    Wire *wire = (Wire *)context;
     if (wire->loss && wire_random(wire) % 100u < wire->loss) {
         ++wire->lost;
     } else if (p2e_udp_send(&wire->socket, peer, data, length) != P2E_UDP_OK) {
@@ -131,7 +131,7 @@ static int host_pak(P2ePak *pak, const char *path)
     P2eResult result;
     if (file && fseek(file, 0, SEEK_END) == 0) size = ftell(file);
     if (size <= 0 || (unsigned long)size > P2E_MAX_FILE_BYTES || fseek(file, 0, SEEK_SET) != 0 ||
-        !(bytes = malloc((size_t)size + P2E_ALIGN))) {
+        !(bytes = (uint8_t *)malloc((size_t)size + P2E_ALIGN))) {
         fprintf(stderr, "error: cannot read %s\n", path);
         if (file) fclose(file);
         return 0;
@@ -166,6 +166,8 @@ typedef struct Options {
     P2eUdpEndpoint address;
     uint64_t actors[P2E_NETGAME_ACTOR_IDS], seed;
     uint32_t actor_count, ticks, loss, wait;
+    uint32_t frames, pad; /* desktop only: pad is a one-based enumeration index */
+    const char *screenshot;
 } Options;
 
 static int parse_number(const char *text, int base, uint64_t most, uint64_t *value)
@@ -199,8 +201,11 @@ static int parse_address(const char *text, P2eUdpEndpoint *address)
     return 1;
 }
 
-/* `client` allows --script and --pattern, a server --wait. */
-static int parse_options(Options *o, int argc, char **argv, int client)
+typedef enum NetplayProgram {
+    NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP
+} NetplayProgram;
+
+static int parse_options(Options *o, int argc, char **argv, NetplayProgram program)
 {
     int i;
     memset(o, 0, sizeof *o);
@@ -208,7 +213,7 @@ static int parse_options(Options *o, int argc, char **argv, int client)
     o->address.port = NETPLAY_PORT;
     o->seed = 1;
     o->wait = P2E_ACTOR_SLOTS;
-    o->pattern = "walk";
+    o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     for (i = 1; i < argc; i += 2) {
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         uint64_t number = 0;
@@ -216,8 +221,8 @@ static int parse_options(Options *o, int argc, char **argv, int client)
         if (!strcmp(name, "--pak")) o->pak = value;
         else if (!strcmp(name, "--port-file")) o->port_file = value;
         else if (!strcmp(name, "--result")) o->result = value;
-        else if (client && !strcmp(name, "--script")) o->script = value;
-        else if (client && !strcmp(name, "--pattern")) {
+        else if (program != NETPLAY_SERVER && !strcmp(name, "--script")) o->script = value;
+        else if (program != NETPLAY_SERVER && !strcmp(name, "--pattern")) {
             if (strcmp(value, "walk") && strcmp(value, "idle")) return 0;
             o->pattern = value;
         } else if (!strcmp(name, "--address")) {
@@ -237,11 +242,20 @@ static int parse_options(Options *o, int argc, char **argv, int client)
         } else if (!strcmp(name, "--ticks")) {
             if (!parse_number(value, 10, UINT32_C(0x7fffffff), &number)) return 0;
             o->ticks = (uint32_t)number;
-        } else if (!client && !strcmp(name, "--wait")) {
+        } else if (program == NETPLAY_DESKTOP && !strcmp(name, "--frames")) {
+            if (!parse_number(value, 10, UINT32_MAX, &number) || !number) return 0;
+            o->frames = (uint32_t)number;
+        } else if (program == NETPLAY_DESKTOP && !strcmp(name, "--pad")) {
+            if (!parse_number(value, 10, INT32_MAX, &number) || !number) return 0;
+            o->pad = (uint32_t)number;
+        } else if (program == NETPLAY_DESKTOP && !strcmp(name, "--screenshot")) {
+            o->screenshot = value;
+        } else if (program == NETPLAY_SERVER && !strcmp(name, "--wait")) {
             if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number)) return 0;
             o->wait = (uint32_t)number;
         } else return 0;
     }
+    if (program == NETPLAY_DESKTOP && o->pad && (o->script || o->pattern)) return 0;
     return o->pak && o->actor_count;
 }
 
@@ -265,7 +279,7 @@ static void write_state(FILE *out, uint32_t tick, const uint64_t *ids, int32_t p
 }
 
 /* Totals for the whole run; rates over play only, between the two marks. */
-static void write_wire(FILE *out, const Wire *wire, const Wire *from, const Wire *to, uint64_t us)
+static inline void write_wire(FILE *out, const Wire *wire, const Wire *from, const Wire *to, uint64_t us)
 {
     double seconds = us ? (double)us / 1e6 : 1.0;
     fprintf(out, "datagrams sent %lu lost %lu refused %lu received %lu bad %lu\n",

@@ -1,0 +1,15 @@
+# M-026 worker progress
+
+Started on `341663d` with a clean tree. The startup orchestration check
+found the coordinator's WORKERS record missing this worker branch and
+worktree.
+
+Implemented the SDL/OpenGL client, shared its script and snapshot handling
+with the existing headless client, and added a loopback demo and capture
+check. The runtime and editor renderer are reused directly. Release and
+capture evidence goes under `build/m026`. The Linux sanitizer command and
+log are under `build/m026-asan`.
+
+WSL Debug under ASan and UBSan passed net, session, UDP, netgame and the
+existing headless UDP loopback test (5/5). Next, finish the MSVC Release
+build and CTest and verify the two window captures.

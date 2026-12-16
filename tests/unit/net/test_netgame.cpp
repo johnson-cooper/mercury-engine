@@ -36,6 +36,8 @@ std::vector<std::uint8_t> cookTwoActors()
         second.id = kSecond[level];
         second.transform2d = p2e::Transform2D{{160, 337}};
         second.sprite = player->sprite;
+        second.sprite->color = {64, 255, 128, 255};
+        second.animation = player->animation;
         scene.entities.push_back(second);
         p2e::saveScene(project, scene, paths[level]);
     }
