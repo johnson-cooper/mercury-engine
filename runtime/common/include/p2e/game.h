@@ -196,6 +196,32 @@ void p2e_cancel_timer(P2eWorld *w, uint32_t entity, uint32_t name);
 /* --- Game state, saves, scenes --------------------------------------------- */
 int32_t p2e_var(const P2eWorld *w, uint32_t index);
 void p2e_set_var(P2eWorld *w, uint32_t index, int32_t value);
+
+/* Game data names are p2e_hash(name). Lookup returns P2E_NONE if missing.
+ * Equip replaces the current item in its authored slot. Taking the final
+ * copy clears that slot. p2e_equipped returns the equipped item's name hash
+ * and reports success through its return value. */
+uint32_t p2e_item_lookup(const P2eWorld *w, uint32_t name);
+uint32_t p2e_item_count(const P2eWorld *w, uint32_t name);
+uint32_t p2e_item_give(P2eWorld *w, uint32_t name, uint32_t count);
+uint32_t p2e_item_take(P2eWorld *w, uint32_t name, uint32_t count);
+int p2e_equip(P2eWorld *w, uint32_t name);
+int p2e_equipped(const P2eWorld *w, uint32_t slot, uint32_t *name);
+/* Returns P2E_NONE for an unknown quest, otherwise 0, an authored stage,
+ * or 255 (done). Set returns zero for an unknown quest or invalid stage. */
+uint32_t p2e_quest_stage(const P2eWorld *w, uint32_t name);
+int p2e_set_quest_stage(P2eWorld *w, uint32_t name, uint32_t stage);
+
+/* A conversation starts at node zero. Starting while another conversation
+ * is open fails. Available choice indices are zero-based and reevaluated
+ * at each call. Scripts can show and focus the matching Text entities. */
+#define P2E_EVENT_DIALOGUE_END p2e_hash("p2e.dialogue_end")
+int p2e_dialogue_start(P2eWorld *w, uint32_t entity, uint32_t name);
+int p2e_dialogue_open(const P2eWorld *w);
+uint32_t p2e_dialogue_choices(const P2eWorld *w);
+int p2e_dialogue_choose(P2eWorld *w, uint32_t choice);
+int p2e_dialogue_advance(P2eWorld *w);
+int p2e_dialogue_close(P2eWorld *w);
 /* Asks the platform to save or load a slot after this step; see p2e/save.h.
  * The result arrives as an event to every script, `value` being a P2E_SAVE_*:
  * after a save, P2E_EVENT_SAVED; after a load that failed, P2E_EVENT_NOT_LOADED

@@ -11,6 +11,34 @@ namespace p2e {
 
 enum class NewEntity { Empty, Cube, Sprite, Camera, Tilemap, Player, Collectible, Hazard, Goal, Text };
 
+class GameDataDocument {
+public:
+    void open(const std::filesystem::path& root);
+    void save();
+    void discard();
+    void replace(const std::string& path, const std::string& json);
+    void append(const std::string& path, const std::string& json);
+    void remove(const std::string& path, std::size_t index);
+    void move(const std::string& path, std::size_t from, std::size_t to);
+    void undo();
+    void redo();
+
+    bool canUndo() const { return !undo_.empty(); }
+    bool canRedo() const { return !redo_.empty(); }
+    bool dirty() const { return source_ != saved_; }
+    const std::string& source() const { return source_; }
+    const std::string& diagnostic() const { return diagnostic_; }
+    std::uint64_t revision() const { return revision_; }
+
+private:
+    void change(std::string source);
+    void validate();
+    std::filesystem::path file_;
+    std::string source_, saved_, diagnostic_;
+    std::vector<std::string> undo_, redo_;
+    std::uint64_t revision_ = 0;
+};
+
 class Document {
 public:
     void open(const std::filesystem::path& projectFile); // loads the startup scene
@@ -20,6 +48,7 @@ public:
     void save();
 
     Project project;
+    GameDataDocument gameData;
     Scene scene;
     std::string notice; // what opening the project changed, if anything
     std::string scenePath; // of `scene`, relative to the project root
@@ -31,7 +60,8 @@ public:
     void redo();
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
-    bool dirty() const { return touched_ || committed_ != saved_; }
+    bool sceneDirty() const { return touched_ || committed_ != saved_; }
+    bool dirty() const { return sceneDirty() || gameData.dirty(); }
     std::uint64_t revision() const { return revision_; }
     void bumpRevision() { ++revision_; }
 

@@ -1,0 +1,7 @@
+{
+  "format": "p2proj",
+  "version": 3,
+  "name": "Lantern Dialogue",
+  "startupScene": "scenes/main.p2scene",
+  "id": "c13-lantern-dialogue"
+}

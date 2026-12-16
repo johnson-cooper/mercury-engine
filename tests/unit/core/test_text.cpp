@@ -23,7 +23,7 @@ constexpr uint8_t highlight[4] = {17, 63, 123, 210};
 
 const P2eText* sceneText(const P2ePak& pak, std::uint32_t entry);
 
-DrawList drawText(const P2ePak& pak, bool focus = false)
+DrawList drawText(const P2ePak& pak, bool focus = false, bool story = false)
 {
     const auto scene = pak.header->startup_scene;
     std::vector<Block> arena(p2e_world_memory(&pak, scene) / sizeof(Block) + 1);
@@ -37,6 +37,11 @@ DrawList drawText(const P2ePak& pak, bool focus = false)
     world.collected = 2;
     world.collectibles = 3;
     game.var[1] = -42;
+    if (story) {
+        CHECK(p2e_item_give(&world, p2e_hash("light"), 2) == 2);
+        CHECK(p2e_set_quest_stage(&world, p2e_hash("road"), 1));
+        CHECK(p2e_dialogue_start(&world, 0, p2e_hash("talk")));
+    }
     if (focus) {
         CHECK(p2e_menu_update(&world, p2e_hash("item"), highlight) == P2E_NONE);
         CHECK(p2e_focused(&world) == sceneText(pak, scene)->entity);
@@ -622,6 +627,33 @@ void textTests(const fs::path& dir)
     error("missing glyph U+10FFFF");
     authored.text.assign(P2E_TEXT_CAPACITY, 'i');
     error("exceeds 127 UTF-8 bytes");
+
+    {
+        const std::string source = R"({
+            "items":[{"id":1,"name":"light","title":"\u00c9toile","description":"","max_count":2,"slot":"none"}],
+            "quests":[{"id":2,"name":"road","title":"Road","stages":["Follow it"]}],
+            "dialogues":[{"id":3,"name":"talk","nodes":[{"speaker":"Guide","text":"Long line for wrap",
+              "choices":[{"text":"Secrets","conditions":[{"kind":"var_equal","target":0,"value":1}]},{"text":"Go"}]}]}]
+        })";
+        authored.alignment = 0;
+        authored.wrapWidth = 80;
+        authored.size = 16;
+        const auto render = [&](const char* text) {
+            authored.text = text;
+            const auto cooked = p2e::cook(project, scene, nullptr, {}, source);
+            const auto data = aligned(cooked.pak);
+            P2ePak pak{};
+            CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+            return drawText(pak, false, true);
+        };
+        const auto tokens = render("{ds} {dt} {d1}{d2}{d3}{d4} {j1}{j2}{j3}{j4} {n1}{n2}{n3}{n4}{n5}{n6}{n7}{n8}");
+        const auto literal = render("Guide Long line for wrap Go Follow it \xc3\x89toile 2{j4}{d4}{n8}");
+        CHECK(tokens.hasBounds && literal.hasBounds && tokens.bounds[3] > authored.size);
+        CHECK(tokens.quads.size() == literal.quads.size());
+        for (std::size_t q = 0; q < std::min(tokens.quads.size(), literal.quads.size()); ++q)
+            identical(tokens.quads[q], literal.quads[q]);
+        for (unsigned side = 0; side < 4; ++side) CHECK(tokens.bounds[side] == literal.bounds[side]);
+    }
 
     // Everything in these ranges is drawn by this pinned Roboto. Together the
     // distinct glyphs exceed one atlas when rasterized at 32 pixels per line.

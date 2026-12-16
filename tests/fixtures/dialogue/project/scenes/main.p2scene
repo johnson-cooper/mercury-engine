@@ -1,0 +1,134 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Lantern Dialogue",
+  "space": "2d",
+  "clearColor": [
+    18,
+    27,
+    45,
+    255
+  ],
+  "fade": 0,
+  "entities": [
+    {
+      "id": "000000000000000a",
+      "name": "Keeper",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            24
+          ]
+        },
+        "text": {
+          "text": "{ds}",
+          "size": 16
+        },
+        "script": {
+          "behaviour": "keeper",
+          "scene": "scenes/after.p2scene"
+        }
+      }
+    },
+    {
+      "id": "000000000000000b",
+      "name": "Line",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            56
+          ]
+        },
+        "text": {
+          "text": "{dt}",
+          "size": 16
+        }
+      }
+    },
+    {
+      "id": "000000000000000c",
+      "name": "First choice",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            100
+          ]
+        },
+        "text": {
+          "text": "{d1}",
+          "size": 16
+        }
+      },
+      "tag": "choice"
+    },
+    {
+      "id": "000000000000000d",
+      "name": "Second choice",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            130
+          ]
+        },
+        "text": {
+          "text": "{d2}",
+          "size": 16
+        }
+      },
+      "tag": "choice"
+    },
+    {
+      "id": "000000000000000e",
+      "name": "Journal",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            175
+          ]
+        },
+        "text": {
+          "text": "{j1}",
+          "size": 16
+        }
+      }
+    },
+    {
+      "id": "000000000000000f",
+      "name": "Inventory",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            215
+          ]
+        },
+        "text": {
+          "text": "{n1}",
+          "size": 16
+        }
+      }
+    },
+    {
+      "id": "0000000000000010",
+      "name": "Controls",
+      "components": {
+        "transform2d": {
+          "position": [
+            32,
+            260
+          ]
+        },
+        "text": {
+          "text": "SQUARE: TALK   CROSS: SELECT",
+          "size": 16
+        }
+      }
+    }
+  ]
+}
+

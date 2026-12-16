@@ -13,6 +13,7 @@
 #include <stdexcept>
 #include <string_view>
 
+#include <nlohmann/json.hpp>
 #include <stb_image.h>
 #include <stb_truetype.h>
 
@@ -678,10 +679,234 @@ NavGrid navGrid(const Bytes& collision, const P2eFpsPlayer& player, const float 
     return out;
 }
 
+using DataJson = nlohmann::ordered_json;
+
+struct GameDataSource {
+    P2eDataHeader header{};
+    std::vector<P2eDataItem> items;
+    std::vector<P2eDataQuest> quests;
+    std::vector<P2eDataDialogue> dialogues;
+    std::vector<P2eDataNode> nodes;
+    std::string strings;
+    std::set<std::uint32_t> glyphs;
+
+    static const DataJson& list(const DataJson& value, std::size_t min, std::size_t max)
+    {
+        if (!value.is_array()) fail("Expected an array.");
+        if (value.size() < min || value.size() > max)
+            fail("Expected " + std::to_string(min) + ".." + std::to_string(max) + " records.");
+        return value;
+    }
+
+    static std::int32_t integer(const DataJson& value, std::int32_t min, std::int32_t max)
+    {
+        if (value.is_number_unsigned()) {
+            const auto n = value.get<std::uint64_t>();
+            if (n <= static_cast<std::uint64_t>(max) && (min <= 0 || n >= static_cast<std::uint64_t>(min)))
+                return static_cast<std::int32_t>(n);
+        } else if (value.is_number_integer()) {
+            const auto n = value.get<std::int64_t>();
+            if (n >= min && n <= max) return static_cast<std::int32_t>(n);
+        }
+        fail("Expected an integer in " + std::to_string(min) + ".." + std::to_string(max) + ".");
+    }
+
+    static Id identifier(const DataJson& value)
+    {
+        if (value.is_string()) return idFromString(value.get<std::string>());
+        if (value.is_number_unsigned()) return value.get<Id>();
+        fail("Expected an unsigned ID or a 16-digit hexadecimal string.");
+    }
+
+    std::uint16_t string(const DataJson& value)
+    {
+        const auto& text = value.get_ref<const std::string&>();
+        if (text.size() > P2E_DATA_STRING) fail("A string exceeds 127 UTF-8 bytes.");
+        if (text.find('\0') != std::string::npos) fail("A string contains an embedded NUL.");
+        const char* p = text.data();
+        const char* end = p + text.size();
+        while (p != end) {
+            const auto code = p2e_utf8_next(&p, end);
+            if (code == P2E_UTF8_INVALID) fail("Invalid UTF-8.");
+            if (code != '\n') glyphs.insert(code);
+        }
+        if (strings.size() + text.size() + 1 > P2E_DATA_STRINGS) fail("Game strings exceed 32 KiB.");
+        const auto offset = static_cast<std::uint16_t>(strings.size());
+        strings += text;
+        strings.push_back('\0');
+        return offset;
+    }
+
+    template <class Function>
+    static void records(const DataJson& parent, const char* field, std::size_t min, std::size_t max,
+                        Function function)
+    {
+        const auto it = parent.find(field);
+        try {
+            if (!parent.is_object()) fail("Expected an object.");
+            if (it == parent.end() && min == 0) return;
+            list(parent.at(field), min, max);
+        } catch (const std::exception& e) {
+            fail(std::string(field) + ": " + e.what());
+        }
+        for (std::size_t i = 0; i < it->size(); ++i) {
+            try {
+                function((*it)[i], i);
+            } catch (const std::exception& e) {
+                fail(std::string(field) + "[" + std::to_string(i) + "]: " + e.what());
+            }
+        }
+    }
+
+    static P2eDataKey key(const DataJson& value, std::set<Id>& ids, std::set<std::uint32_t>& names)
+    {
+        const auto id = identifier(value.at("id"));
+        if (!id || !ids.insert(id).second) fail("Zero or duplicate ID.");
+        const auto& name = value.at("name").get_ref<const std::string&>();
+        const auto letter = [](char c) { return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '_'; };
+        if (name.empty() || name.size() > 31 || !letter(name.front()) ||
+            !std::all_of(name.begin(), name.end(), [&](char c) { return letter(c) || (c >= '0' && c <= '9'); }))
+            fail("Name must be an identifier of 1..31 bytes.");
+        const auto hash = p2e_hash(name.c_str());
+        if (!names.insert(hash).second) fail("Duplicate name or name hash for " + name + ".");
+        return {id, hash, {}};
+    }
+
+    template<class T>
+    static std::uint16_t target(const std::vector<T>& table, const DataJson& value)
+    {
+        const Id id = identifier(value);
+        const auto found = std::find_if(table.begin(), table.end(), [=](const T& record) { return record.key.id == id; });
+        if (found == table.end()) fail("Missing target " + idToString(id) + ".");
+        return static_cast<std::uint16_t>(found - table.begin());
+    }
+
+    std::uint8_t operations(const DataJson& parent, const char* field, P2eDataOperation* output, bool condition)
+    {
+        static constexpr const char* conditions[] = {"item_at_least", "stage_equal", "stage_at_least",
+                                                      "var_equal", "var_at_least"};
+        static constexpr const char* effects[] = {"give", "take", "set_stage", "set_var", "add_var"};
+        const auto* kinds = condition ? conditions : effects;
+        std::uint8_t count = 0;
+        records(parent, field, 0, P2E_DATA_OPERATIONS, [&](const DataJson& value, std::size_t i) {
+            auto& op = output[i];
+            const auto kind = value.at("kind").get<std::string>();
+            for (unsigned j = 0; j < 5; ++j)
+                if (kind == kinds[j]) op.kind = static_cast<std::uint8_t>(j + 1);
+            if (!op.kind) fail("Unknown operation " + kind + ".");
+            const auto& ref = value.at("target");
+            const auto& amount = value.at("value");
+            if (op.kind <= (condition ? int(P2E_ITEM_AT_LEAST) : int(P2E_TAKE_ITEM))) {
+                op.target = target(items, ref);
+                op.value = integer(amount, 1, 255);
+            } else if (op.kind <= P2E_SET_STAGE) {
+                op.target = target(quests, ref);
+                op.value = integer(amount, 0, 255);
+                if (op.value != 255 && op.value > quests[op.target].stages) fail("Missing quest stage.");
+            } else {
+                op.target = static_cast<std::uint16_t>(integer(ref, 0, P2E_VARS - 1));
+                op.value = integer(amount, INT32_MIN, INT32_MAX);
+            }
+            ++count;
+        });
+        return count;
+    }
+
+    static std::uint16_t next(const DataJson& record, std::size_t nodes)
+    {
+        const auto value = record.find("next");
+        if (value == record.end() || value->is_null()) return P2E_DATA_END;
+        return static_cast<std::uint16_t>(integer(*value, 0, static_cast<std::int32_t>(nodes - 1)));
+    }
+
+    explicit GameDataSource(std::string_view source)
+    {
+        if (source.empty()) return;
+        try {
+            const DataJson root = DataJson::parse(source);
+            std::set<Id> ids;
+            std::set<std::uint32_t> names;
+            records(root, "items", 0, P2E_DATA_ITEMS, [&](const DataJson& value, std::size_t) {
+                P2eDataItem item{};
+                item.key = key(value, ids, names);
+                item.title = string(value.at("title"));
+                item.description = string(value.at("description"));
+                item.maximum = static_cast<std::uint8_t>(integer(value.at("max_count"), 1, 255));
+                const auto slot = value.at("slot").get<std::string>();
+                if (slot == "weapon") item.slot = P2E_SLOT_WEAPON;
+                else if (slot == "armor") item.slot = P2E_SLOT_ARMOR;
+                else if (slot == "accessory") item.slot = P2E_SLOT_ACCESSORY;
+                else if (slot != "none") fail("Unknown equipment slot " + slot + ".");
+                items.push_back(item);
+            });
+            names.clear();
+            records(root, "quests", 0, P2E_DATA_QUESTS, [&](const DataJson& value, std::size_t) {
+                P2eDataQuest quest{};
+                quest.key = key(value, ids, names);
+                quest.title = string(value.at("title"));
+                records(value, "stages", 1, P2E_DATA_STAGES, [&](const DataJson& journal, std::size_t i) {
+                    quest.journal[i] = string(journal);
+                    ++quest.stages;
+                });
+                quests.push_back(quest);
+            });
+            names.clear();
+            records(root, "dialogues", 0, P2E_DATA_DIALOGUES, [&](const DataJson& value, std::size_t) {
+                P2eDataDialogue dialogue{};
+                dialogue.key = key(value, ids, names);
+                dialogue.first_node = static_cast<std::uint16_t>(nodes.size());
+                const std::size_t total = value.at("nodes").size();
+                records(value, "nodes", 1, P2E_DATA_LOCAL_NODES, [&](const DataJson& entry, std::size_t) {
+                    if (nodes.size() == P2E_DATA_NODES) fail("More than 512 nodes in the project.");
+                    P2eDataNode node{};
+                    node.speaker = string(entry.at("speaker"));
+                    node.text = string(entry.at("text"));
+                    node.next = next(entry, total);
+                    node.effect_count = operations(entry, "effects", node.effects, false);
+                    records(entry, "choices", 0, P2E_DATA_CHOICES, [&](const DataJson& option, std::size_t i) {
+                        auto& choice = node.choices[i];
+                        choice.text = string(option.at("text"));
+                        choice.next = next(option, total);
+                        choice.condition_count = operations(option, "conditions", choice.conditions, true);
+                        choice.effect_count = operations(option, "effects", choice.effects, false);
+                        ++node.choice_count;
+                    });
+                    nodes.push_back(node);
+                    ++dialogue.nodes;
+                });
+                dialogues.push_back(dialogue);
+            });
+        } catch (const std::exception& e) {
+            fail(std::string("data/game.p2data: ") + e.what());
+        }
+        header = {P2E_DATA_MAGIC, static_cast<std::uint16_t>(items.size()),
+                  static_cast<std::uint16_t>(quests.size()), static_cast<std::uint16_t>(dialogues.size()),
+                  static_cast<std::uint16_t>(nodes.size()), static_cast<std::uint16_t>(strings.size()), 0};
+    }
+
+    Bytes blob() const
+    {
+        Bytes result;
+        const auto copy = [&](const void* data, std::size_t size) {
+            if (!size) return;
+            const auto* start = static_cast<const std::uint8_t*>(data);
+            result.insert(result.end(), start, start + size);
+        };
+        copy(&header, sizeof header);
+        copy(items.data(), items.size() * sizeof(P2eDataItem));
+        copy(quests.data(), quests.size() * sizeof(P2eDataQuest));
+        copy(dialogues.data(), dialogues.size() * sizeof(P2eDataDialogue));
+        copy(nodes.data(), nodes.size() * sizeof(P2eDataNode));
+        copy(strings.data(), strings.size());
+        return result;
+    }
+};
+
 struct Cooker {
     static bool flat2d(const Entity& e) { return e.is2D(); }
     const Project& project;
     CookCache* cache;
+    const GameDataSource& gameData;
     CookResult result;
     std::vector<Bytes> blobs;
     std::vector<std::uint32_t> types;
@@ -831,6 +1056,15 @@ struct Cooker {
                 auto& codes = fontGlyphs[text.font];
                 codes.insert('?');
                 collectGlyphs(text.text, codes);
+                for (const char* p = text.text.c_str(); *p; ++p) {
+                    if (!p2e_data_token(p)) continue;
+                    codes.insert(gameData.glyphs.begin(), gameData.glyphs.end());
+                    if (p[1] == 'n') {
+                        codes.insert(' ');
+                        for (std::uint32_t digit = '0'; digit <= '9'; ++digit) codes.insert(digit);
+                    }
+                    p += 3;
+                }
             }
         }
         std::vector<P2eEntity> entities;
@@ -1325,9 +1559,22 @@ struct Cooker {
 
 } // namespace
 
-CookResult cook(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath)
+void validateGameData(std::string_view source)
 {
-    Cooker c{project, cache};
+    if (source.empty()) fail("data/game.p2data: Expected a JSON object.");
+    (void)GameDataSource(source);
+}
+
+CookResult cook(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath,
+                std::optional<std::string_view> gameDataSource)
+{
+    const auto dataPath = project.root / "data/game.p2data";
+    const bool present = gameDataSource.has_value() || std::filesystem::exists(dataPath);
+    const auto original = !gameDataSource && present ? readFile(dataPath) : std::string();
+    const auto source = gameDataSource.value_or(original);
+    if (present && source.empty()) fail("data/game.p2data: Expected a JSON object.");
+    const GameDataSource gameData(source);
+    Cooker c{project, cache, gameData};
     const std::string startPath = scenePath.empty() ? project.startupScene : scenePath;
     c.add(P2E_ASSET_SCENE, sceneId(startPath), scene.name, {});
     c.sceneOf[startPath] = 0;
@@ -1343,6 +1590,7 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
         c.result.scenes.push_back({static_cast<std::uint32_t>(index), path, std::move(entities)});
     }
 
+    if (present) c.add(P2E_ASSET_DATA, fnv1a64(std::string_view("data/game.p2data")), "Game data", gameData.blob());
     CookResult& result = c.result;
     if (c.blobs.size() > P2E_MAX_ASSETS) fail("Too many assets in one PAK.");
     const std::size_t count = c.blobs.size();
@@ -1354,7 +1602,7 @@ CookResult cook(const Project& project, const Scene& scene, CookCache* cache, co
     // The scene whose group an entry belongs to, or none: it is resident.
     const auto owner = [&](std::size_t i) -> std::optional<std::uint32_t> {
         const std::uint32_t type = c.types[i];
-        if (type == P2E_ASSET_SCENE || type == P2E_ASSET_SOUND || c.users[i].size() != 1) return std::nullopt;
+        if (type == P2E_ASSET_SCENE || type == P2E_ASSET_SOUND || type == P2E_ASSET_DATA || c.users[i].size() != 1) return std::nullopt;
         return *c.users[i].begin();
     };
 

@@ -553,10 +553,121 @@ static P2eResult check_asset(const P2ePak *pak, const P2ePakEntry *e, const uint
     return P2E_ERR_FORMAT;
 }
 
+static int valid_data_string(const P2eData *d, uint16_t offset)
+{
+    return offset < d->header->string_bytes && (!offset || d->strings[offset - 1] == '\0');
+}
+
+static int valid_data_operations(const P2eData *d, const P2eDataOperation *ops, unsigned count, int condition)
+{
+    unsigned i;
+    if (count > P2E_DATA_OPERATIONS) return 0;
+    for (i = 0; i < P2E_DATA_OPERATIONS; ++i) {
+        const P2eDataOperation *op = &ops[i];
+        if (op->reserved) return 0;
+        if (i >= count) {
+            if (op->kind || op->target || op->value) return 0;
+        } else if (!op->kind || op->kind > 5) {
+            return 0;
+        } else if (op->kind <= (condition ? P2E_ITEM_AT_LEAST : P2E_TAKE_ITEM)) {
+            if (op->target >= d->header->items || op->value < 1 || op->value > 255) return 0;
+        } else if (op->kind <= P2E_SET_STAGE) {
+            if (op->target >= d->header->quests || op->value < 0 ||
+                (op->value > d->quests[op->target].stages && op->value != 255)) return 0;
+        } else if (op->target >= P2E_VARS) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static int valid_data_key(const P2eDataKey *key, const P2eDataKey *const *previous, unsigned count,
+                          unsigned kind_start)
+{
+    unsigned i;
+    if (!key->id || key->reserved[0] || key->reserved[1]) return 0;
+    for (i = 0; i < count; ++i)
+        if (key->id == previous[i]->id || (i >= kind_start && key->hash == previous[i]->hash)) return 0;
+    return 1;
+}
+
+static P2eResult check_data(P2eData *d, const uint8_t *blob, uint32_t bytes)
+{
+    const P2eDataHeader *h = (const P2eDataHeader *)blob;
+    const P2eDataKey *keys[P2E_DATA_ITEMS + P2E_DATA_QUESTS + P2E_DATA_DIALOGUES];
+    unsigned i, j, k, node_count = 0, key_count = 0;
+    const char *text, *end;
+    if (bytes < sizeof *h || h->magic != P2E_DATA_MAGIC || h->reserved) return P2E_ERR_FORMAT;
+    if (h->items > P2E_DATA_ITEMS || h->quests > P2E_DATA_QUESTS || h->dialogues > P2E_DATA_DIALOGUES ||
+        h->nodes > P2E_DATA_NODES || h->string_bytes > P2E_DATA_STRINGS) return P2E_ERR_LIMIT;
+    if (bytes != sizeof *h + h->items * sizeof(P2eDataItem) + h->quests * sizeof(P2eDataQuest) +
+        h->dialogues * sizeof(P2eDataDialogue) + h->nodes * sizeof(P2eDataNode) + h->string_bytes)
+        return P2E_ERR_FORMAT;
+    d->header = h;
+    d->items = (const P2eDataItem *)(h + 1);
+    d->quests = (const P2eDataQuest *)(d->items + h->items);
+    d->dialogues = (const P2eDataDialogue *)(d->quests + h->quests);
+    d->nodes = (const P2eDataNode *)(d->dialogues + h->dialogues);
+    d->strings = (const char *)(d->nodes + h->nodes);
+    end = d->strings + h->string_bytes;
+    for (text = d->strings; text != end; ++text) {
+        const char *nul = (const char *)memchr(text, 0, (size_t)(end - text));
+        if (!nul || (size_t)(nul - text) > P2E_DATA_STRING) return P2E_ERR_FORMAT;
+        while (text != nul)
+            if (p2e_utf8_next(&text, nul) == P2E_UTF8_INVALID) return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < h->items; ++i) {
+        const P2eDataItem *item = &d->items[i];
+        if (!valid_data_key(&item->key, keys, key_count, 0) || !item->maximum ||
+            item->slot > P2E_SLOT_ACCESSORY || item->reserved ||
+            !valid_data_string(d, item->title) || !valid_data_string(d, item->description)) return P2E_ERR_FORMAT;
+        keys[key_count++] = &item->key;
+    }
+    for (i = 0; i < h->quests; ++i) {
+        const P2eDataQuest *quest = &d->quests[i];
+        if (!valid_data_key(&quest->key, keys, key_count, h->items) || !quest->stages ||
+            quest->stages > P2E_DATA_STAGES || quest->reserved || !valid_data_string(d, quest->title))
+            return P2E_ERR_FORMAT;
+        for (j = 0; j < P2E_DATA_STAGES; ++j)
+            if (j < quest->stages ? !valid_data_string(d, quest->journal[j]) : quest->journal[j] != 0)
+                return P2E_ERR_FORMAT;
+        keys[key_count++] = &quest->key;
+    }
+    for (i = 0; i < h->dialogues; ++i) {
+        const P2eDataDialogue *dialogue = &d->dialogues[i];
+        if (!valid_data_key(&dialogue->key, keys, key_count, h->items + h->quests) || !dialogue->nodes ||
+            dialogue->nodes > P2E_DATA_LOCAL_NODES || dialogue->reserved || dialogue->first_node != node_count ||
+            dialogue->nodes > h->nodes - node_count) return P2E_ERR_FORMAT;
+        keys[key_count++] = &dialogue->key;
+        for (j = 0; j < dialogue->nodes; ++j) {
+            const P2eDataNode *node = &d->nodes[node_count++];
+            if (!valid_data_string(d, node->speaker) || !valid_data_string(d, node->text) ||
+                (node->next != P2E_DATA_END && node->next >= dialogue->nodes) ||
+                node->choice_count > P2E_DATA_CHOICES ||
+                !valid_data_operations(d, node->effects, node->effect_count, 0)) return P2E_ERR_FORMAT;
+            for (k = 0; k < P2E_DATA_CHOICES; ++k) {
+                const P2eDataChoice *choice = &node->choices[k];
+                if (choice->reserved) return P2E_ERR_FORMAT;
+                if (k >= node->choice_count) {
+                    if (choice->text || choice->next || choice->condition_count || choice->effect_count)
+                        return P2E_ERR_FORMAT;
+                } else if (!valid_data_string(d, choice->text) ||
+                           (choice->next != P2E_DATA_END && choice->next >= dialogue->nodes)) {
+                    return P2E_ERR_FORMAT;
+                }
+                if (!valid_data_operations(d, choice->conditions, choice->condition_count, 1) ||
+                    !valid_data_operations(d, choice->effects, choice->effect_count, 0)) return P2E_ERR_FORMAT;
+            }
+        }
+    }
+    return node_count == h->nodes ? P2E_OK : P2E_ERR_FORMAT;
+}
+
 P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
 {
     const P2ePakHeader *h = (const P2ePakHeader *)data;
     uint32_t i, total, resident, sound_bytes = 0;
+    int data_seen = 0;
     if (!data || (uintptr_t)data % P2E_ALIGN) return P2E_ERR_ALIGNMENT;
     if (size < 8u || h->magic != P2E_PAK_MAGIC) return P2E_ERR_FORMAT;
     if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
@@ -585,6 +696,10 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         const P2ePakEntry *e = &pak->entries[i];
         if (!e->size || e->offset % P2E_ALIGN || !fits(e->offset, e->size, 1u, total)) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_SOUND && !(h->required_modules & P2E_MODULE_AUDIO)) return P2E_ERR_FORMAT;
+        if (e->type == P2E_ASSET_DATA) {
+            if (data_seen || e->offset >= resident) return P2E_ERR_FORMAT;
+            data_seen = 1;
+        }
         /* Wholly on one side of the boundary; scenes are always resident. */
         if (e->offset < resident && e->size > resident - e->offset) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_SCENE && e->offset >= resident) return P2E_ERR_FORMAT;
@@ -595,7 +710,8 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         const uint8_t *blob = (const uint8_t *)p2e_pak_blob(pak, i);
         P2eResult r;
         if (e->type == P2E_ASSET_SCENE || !blob) continue;
-        r = check_asset(pak, e, blob);
+        if (e->type == P2E_ASSET_DATA) r = check_data(&pak->game_data, blob, e->size);
+        else r = check_asset(pak, e, blob);
         if (r != P2E_OK) return r;
         if (e->type == P2E_ASSET_SOUND && !((const P2eSoundHeader *)blob)->stream_offset) {
             sound_bytes += ((const P2eSoundHeader *)blob)->data_size;

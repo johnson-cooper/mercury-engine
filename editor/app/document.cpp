@@ -2,12 +2,165 @@
 
 #include <algorithm>
 #include <map>
+#include <nlohmann/json.hpp>
+
+#include "cook.hpp"
 
 namespace fs = std::filesystem;
 
 namespace p2e {
 namespace {
 constexpr std::size_t kUndoLimit = 200;
+using Json = nlohmann::ordered_json;
+
+Json gameDataJson(const std::string& text)
+{
+    return text.empty() ? Json{{"items", Json::array()}, {"quests", Json::array()}, {"dialogues", Json::array()}}
+                        : Json::parse(text);
+}
+
+// Moving nodes keeps all links aimed at the same authored records. Deleting a
+// linked node clears that link to end the conversation at its source.
+void remapNodeLinks(Json& nodes, std::size_t from, std::optional<std::size_t> to)
+{
+    const auto remap = [&](Json& record) {
+        const auto link = record.find("next");
+        if (link == record.end() || !link->is_number_unsigned()) return;
+        const auto old = link->get<std::size_t>();
+        if (old == from) {
+            *link = to ? Json(*to) : Json(nullptr);
+        } else if (old > from && (!to || old <= *to)) {
+            *link = old - 1;
+        } else if (to && old >= *to && old < from) {
+            *link = old + 1;
+        }
+    };
+    for (auto& node : nodes) {
+        remap(node);
+        const auto options = node.find("choices");
+        if (options != node.end())
+            for (auto& choice : *options) remap(choice);
+    }
+}
+}
+
+void GameDataDocument::open(const fs::path& root)
+{
+    const auto file = root / "data/game.p2data";
+    const bool present = fs::exists(file);
+    const auto source = present ? readFile(file) : std::string();
+    file_ = file;
+    source_ = saved_ = source;
+    undo_.clear();
+    redo_.clear();
+    ++revision_;
+    validate();
+    if (present && source.empty()) diagnostic_ = "data/game.p2data: Expected a JSON object.";
+}
+
+void GameDataDocument::validate()
+{
+    diagnostic_.clear();
+    if (source_.empty()) return;
+    try {
+        validateGameData(source_);
+    } catch (const std::exception& e) {
+        diagnostic_ = e.what();
+    }
+}
+
+void GameDataDocument::save()
+{
+    if (!dirty()) return;
+    if (source_.empty()) {
+        fs::remove(file_);
+    } else {
+        fs::create_directories(file_.parent_path());
+        writeFileAtomic(file_, source_);
+    }
+    saved_ = source_;
+}
+
+void GameDataDocument::discard()
+{
+    source_ = saved_;
+    undo_.clear();
+    redo_.clear();
+    ++revision_;
+    validate();
+}
+
+void GameDataDocument::change(std::string source)
+{
+    if (source == source_) return;
+    undo_.push_back(std::move(source_));
+    if (undo_.size() > kUndoLimit) undo_.erase(undo_.begin());
+    redo_.clear();
+    source_ = std::move(source);
+    ++revision_;
+    validate();
+}
+
+void GameDataDocument::replace(const std::string& path, const std::string& json)
+{
+    auto value = Json::parse(json);
+    if (path.empty()) {
+        change(value.dump(2) + "\n");
+        return;
+    }
+    auto root = gameDataJson(source_);
+    root[Json::json_pointer(path)] = std::move(value);
+    change(root.dump(2) + "\n");
+}
+
+void GameDataDocument::append(const std::string& path, const std::string& json)
+{
+    auto root = gameDataJson(source_);
+    auto& array = root[Json::json_pointer(path)];
+    if (array.is_null()) array = Json::array();
+    array.push_back(Json::parse(json));
+    change(root.dump(2) + "\n");
+}
+
+void GameDataDocument::remove(const std::string& path, std::size_t index)
+{
+    auto root = gameDataJson(source_);
+    auto& array = root.at(Json::json_pointer(path));
+    array.erase(index);
+    if (path.ends_with("/nodes")) remapNodeLinks(array, index, std::nullopt);
+    change(root.dump(2) + "\n");
+}
+
+void GameDataDocument::move(const std::string& path, std::size_t from, std::size_t to)
+{
+    auto root = gameDataJson(source_);
+    auto& array = root.at(Json::json_pointer(path));
+    if (from == to || from >= array.size() || to >= array.size()) return;
+    auto value = std::move(array.at(from));
+    array.erase(from);
+    array.insert(array.begin() + static_cast<std::ptrdiff_t>(to), std::move(value));
+    if (path.ends_with("/nodes")) remapNodeLinks(array, from, to);
+    change(root.dump(2) + "\n");
+}
+
+void GameDataDocument::undo()
+{
+    if (!canUndo()) return;
+    redo_.push_back(std::move(source_));
+    source_ = std::move(undo_.back());
+    undo_.pop_back();
+    ++revision_;
+    validate();
+}
+
+void GameDataDocument::redo()
+{
+    if (!canRedo()) return;
+    undo_.push_back(std::move(source_));
+    source_ = std::move(redo_.back());
+    redo_.pop_back();
+    ++revision_;
+    validate();
 }
 
 void Document::open(const fs::path& projectFile)
@@ -15,6 +168,7 @@ void Document::open(const fs::path& projectFile)
     Project loaded = loadProject(projectFile);
     Scene loadedScene = loadScene(loaded); // load both before changing state
     notice = migrateProject(loaded);
+    gameData.open(loaded.root);
     project = std::move(loaded);
     adopt(std::move(loadedScene), project.startupScene);
 }
@@ -61,6 +215,7 @@ void Document::makeStartupScene()
 void Document::save()
 {
     commit();
+    gameData.save();
     saveScene(project, scene, scenePath);
     saved_ = committed_;
     discardAutosave();
@@ -300,7 +455,7 @@ fs::path Document::autosavePath() const
 
 void Document::autosave() const
 {
-    if (dirty()) writeFileAtomic(autosavePath(), sceneToJson(scene));
+    if (sceneDirty()) writeFileAtomic(autosavePath(), sceneToJson(scene));
 }
 
 bool Document::hasAutosave() const { return fs::exists(autosavePath()); }

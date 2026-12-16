@@ -59,6 +59,7 @@ add_executable(mercury_editor
   app/editor.cpp
   app/extensions_ui.cpp
   app/help.cpp
+  app/game_data.cpp
   app/jobs.cpp
   app/inspector.cpp
   app/layout.cpp
@@ -94,7 +95,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}" P2E_SOURCE_PATH)
 target_compile_definitions(mercury_editor PRIVATE P2E_SOURCE_DIR="${P2E_SOURCE_PATH}"
   MERCURY_VERSION="${PROJECT_VERSION}" MERCURY_COMMIT="${MERCURY_COMMIT}")
 target_include_directories(mercury_editor SYSTEM PRIVATE ${stb_SOURCE_DIR})
-target_link_libraries(mercury_editor PRIVATE p2e_document p2e_imgui)
+target_link_libraries(mercury_editor PRIVATE nlohmann_json::nlohmann_json p2e_document p2e_imgui)
 # The interface font (Apache-2.0) ships with Dear ImGui; it sits beside the program.
 add_custom_command(TARGET mercury_editor POST_BUILD
   COMMAND ${CMAKE_COMMAND} -E copy_if_different ${imgui_SOURCE_DIR}/misc/fonts/Roboto-Medium.ttf

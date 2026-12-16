@@ -302,6 +302,68 @@ static void extensions(const fs::path& dir)
     }
 }
 
+static void gameDataOperations(p2e::Document& document)
+{
+    auto& data = document.gameData;
+    constexpr const char* dialogue = R"({"id":"0000000000000001","name":"guide","nodes":[{"speaker":"Guide","text":"First","choices":[{"text":"Go","next":1}]},{"speaker":"Guide","text":"Last"}]})";
+    data.append("/dialogues", dialogue);
+    CHECK(data.dirty() && data.canUndo() && data.diagnostic().empty());
+    const auto initial = data.source();
+    data.move("/dialogues/0/nodes", 1, 0);
+    CHECK(data.source().find("Last") < data.source().find("First"));
+    CHECK(data.source().find("\"next\": 0") != std::string::npos);
+    data.remove("/dialogues/0/nodes", 0);
+    CHECK(data.source().find("\"next\": null") != std::string::npos);
+    data.undo();
+    data.undo();
+    CHECK(data.source() == initial);
+    data.redo();
+    CHECK(data.source() != initial && data.diagnostic().empty());
+    data.replace("/dialogues/0/name", "\"bad name\"");
+    CHECK(data.diagnostic().find("dialogues[0]") != std::string::npos);
+    data.undo();
+    data.append("/dialogues/0/nodes/0/choices", R"({"text":"No","next":null})");
+    data.append("/dialogues/0/nodes/0/choices", R"({"text":"Yes","next":1})");
+    data.move("/dialogues/0/nodes/0/choices", 1, 0);
+    data.remove("/dialogues/0/nodes/0/choices", 1);
+    data.append("/items", R"({"id":2,"name":"item","title":"Item","description":"","max_count":1,"slot":"none"})");
+    data.append("/quests", R"({"id":3,"name":"quest","title":"Quest","stages":["Look around"]})");
+    CHECK(data.diagnostic().empty());
+    data.save();
+    p2e::GameDataDocument reopened;
+    reopened.open(document.project.root);
+    CHECK(!reopened.dirty() && data.source() == reopened.source());
+
+    // Unfinished data is kept: it saves, and the complaint names the record.
+    const std::uint64_t revision = data.revision();
+    const std::string complete = data.source();
+    data.append("/dialogues/0/nodes/0/effects", R"({"kind":"give","target":999,"value":1})");
+    CHECK(data.revision() != revision && data.diagnostic().find("nodes[0]: effects[0]:") != std::string::npos);
+    CHECK(document.dirty() && !document.sceneDirty());
+    document.autosave(); // game data alone leaves no scene autosave behind
+    CHECK(!document.hasAutosave());
+    data.discard();
+    CHECK(!data.dirty() && !data.canUndo() && data.source() == complete && data.diagnostic().empty());
+    data.append("/dialogues/0/nodes/0/effects", R"({"kind":"give","target":999,"value":1})");
+    data.save();
+    reopened.open(document.project.root);
+    CHECK(reopened.source() == data.source() && !reopened.diagnostic().empty());
+    data.undo();
+    CHECK(data.dirty() && data.source() == complete);
+    data.save();
+
+    // Moving a node later keeps the links on the same records.
+    data.append("/dialogues/0/nodes", R"({"speaker":"","text":"Third","next":0})");
+    data.replace("/dialogues/0/nodes/0/next", "1");
+    data.move("/dialogues/0/nodes", 0, 2);
+    CHECK(data.diagnostic().empty() && data.source().find("\"next\": 2") != std::string::npos &&
+          data.source().find("\"next\": 0") != std::string::npos);
+    data.undo();
+    data.undo();
+    data.undo();
+    CHECK(!data.dirty() && data.source() == complete);
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -309,6 +371,7 @@ int main()
     p2e::Document d;
     d.open(dir / "project.p2proj");
     CHECK(!d.dirty() && !d.canUndo());
+    gameDataOperations(d);
 
     const p2e::Id parent = d.add(p2e::NewEntity::Cube, 0);
     const p2e::Id child = d.add(p2e::NewEntity::Sprite, parent);

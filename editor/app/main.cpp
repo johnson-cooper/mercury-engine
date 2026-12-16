@@ -1,7 +1,7 @@
 // mercury-engine [project.p2proj] [--screenshot out.png [--game] [--play] [--select name]
 //            [--tab warnings|memory|gs|audio|scenes|profiler|targets] [--report file]
 //            [--frames N]  capture after N frames (of play, with --play)]
-//            [--scene scenes/name.p2scene] [--show about|shortcuts|extensions|setup]
+//            [--scene scenes/name.p2scene] [--show about|shortcuts|extensions|setup|game-data]
 // mercury-engine project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
 // mercury-engine project.p2proj --export folder-or-file.iso   build, write the game, exit
@@ -195,6 +195,7 @@ int main(int argc, char** argv)
             if (e.name == select) editor.selected = e.id;
     if (screenshot || buildOnce) editor.askRecover = false;
     editor.showAbout = show && !std::strcmp(show, "about");
+    editor.showGameData = show && !std::strcmp(show, "game-data");
     editor.showShortcuts = show && !std::strcmp(show, "shortcuts");
     editor.showExtensions = show && !std::strcmp(show, "extensions");
     editor.askFeatures = show && !std::strcmp(show, "features");

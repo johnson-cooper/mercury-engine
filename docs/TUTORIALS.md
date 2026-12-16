@@ -184,6 +184,46 @@ wraps at the ends. CROSS chooses the highlighted item. You can use the built-in
 bitmap font or an imported TrueType font. See [Text and fonts](GETTING_STARTED.md#text-and-fonts)
 and [Menu focus](GAMEPLAY.md#menu-focus).
 
+## Talking and quests
+
+Someone gives the player a key and a task.
+
+1. Open **File > Game data...**. On **Items**, add one; name it `key`, title `Old key`. On
+   **Quests**, add one; name it `errand` and write `Open the gate.` as its stage.
+2. On **Dialogues**, add one and name it `guard`. In its first node set the speaker `Guard` and
+   the text `The gate is shut. Will you open it?`. Add a choice `I will` with two effects: **Give
+   item** `key`, count 1, and **Set quest stage** `errand`, stage 1. Add a second choice
+   `Not now`. Both lead to **End**. Press **Save data**.
+3. In a 2D scene, add **Text** entities with the texts `{ds}`, `{dt}`, `{d1}`, `{d2}`, `{j1}` and
+   `{n1}`, one below the other. Give the `{d1}` and `{d2}` entities the tag `answer`.
+4. Add a controller entity with this behaviour:
+
+```c
+#include "p2e/game.h"
+
+static void guard(P2eWorld *w, P2eScript *self, float dt)
+{
+    static const uint8_t highlight[4] = {255, 214, 96, 255};
+    (void)dt;
+    if (!p2e_dialogue_open(w)) {
+        if (p2e_pressed(w) & P2E_PAD_SQUARE) p2e_dialogue_start(w, self->entity, p2e_hash("guard"));
+        return;
+    }
+    const uint32_t tag = p2e_hash("answer");
+    const uint32_t chosen = p2e_menu_update(w, tag, highlight);
+    if (chosen != P2E_NONE) p2e_dialogue_choose(w, chosen == p2e_find(w, tag, P2E_NONE) ? 0 : 1);
+}
+
+P2E_REGISTER({.name = "guard", .update = guard});
+```
+
+Press Play, then SQUARE to talk and CROSS to answer. Accepting adds the journal line and the key.
+To offer the task only once, give the first choice the condition **Quest stage is** `errand`,
+**Not started**. The script then has one answer left to show on a second visit, so disable the
+spare text with `p2e_despawn` as `tests/fixtures/dialogue/project/scripts/keeper.c` does. That
+project also shows equipping, saving, loading and `P2E_EVENT_DIALOGUE_END`. See
+[Items, quests and dialogue](GAMEPLAY.md#items-quests-and-dialogue).
+
 ## Saving memory
 
 Open **PS2 Budget > Memory** first: it shows what is used and by what.

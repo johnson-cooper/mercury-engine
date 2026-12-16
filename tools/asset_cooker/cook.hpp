@@ -3,9 +3,10 @@
 
 #include <cstdint>
 #include <map>
-#include <set>
+#include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "project.hpp"
@@ -46,6 +47,10 @@ using CookCache = std::map<Id, std::vector<std::uint8_t>>;
 // Cooks what the scene references, including scenes its triggers lead to.
 // `scenePath` is where `scene` lives (default: the project's startup scene), so
 // that links back to it use `scene` rather than the file. Throws std::runtime_error.
-CookResult cook(const Project& project, const Scene& scene, CookCache* cache = nullptr, const std::string& scenePath = {});
+CookResult cook(const Project& project, const Scene& scene, CookCache* cache = nullptr, const std::string& scenePath = {},
+                std::optional<std::string_view> gameDataSource = std::nullopt);
+
+// Throws a record-qualified diagnostic for invalid source.
+void validateGameData(std::string_view source);
 
 } // namespace p2e

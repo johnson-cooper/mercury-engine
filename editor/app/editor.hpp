@@ -142,6 +142,10 @@ struct Editor {
     bool quit = false;
     std::function<void()> afterUnsaved; // waiting for Save / Discard / Cancel
     bool askRecover = false;
+    bool showGameData = false, gameDataFocused = false; // focused: undo keys act on it
+    std::string gameDataEditError, gameDataDraftPath, gameDataDraft;
+    std::uint64_t gameDataRevision = 0; // what the preview was cooked from
+    bool unsavedLeaves = false;         // the waiting action leaves the project
     bool askFeatures = false; // open the Project features window
 
     UiSettings ui;
@@ -160,8 +164,9 @@ struct Editor {
     void newProject(const std::filesystem::path& folder, const std::string& name, ProjectTemplate kind);
     void openScene(const std::string& path);
     void newScene(const std::string& name, bool twoD);
-    // Runs `action` now, or after asking about unsaved changes.
-    void guarded(std::function<void()> action);
+    // Runs `action` now, or after asking about unsaved changes. Game data stays
+    // open across scenes, so it is only asked about when `leaving` the project.
+    void guarded(std::function<void()> action, bool leaving = false);
     void save();
     void importAsset(const std::filesystem::path& file);
     void reimport(); // rescans assets/ and recooks
@@ -216,5 +221,7 @@ void drawBudget(Editor& editor);
 void drawInspector(Editor& editor);
 // `optional` offers "None" for meshes too.
 bool assetCombo(Editor& editor, const char* label, AssetType type, Id& value, bool optional = false);
+
+void gameDataWindow(Editor& editor);
 
 } // namespace p2e

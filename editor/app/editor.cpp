@@ -79,8 +79,15 @@ void shortcuts(Editor& e)
     const auto pressed = [](ImGuiKeyChord chord) { return ImGui::IsKeyChordPressed(chord); };
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_S)) e.save();
     if (pressed(ImGuiKey_F5)) e.buildAndRun();
-    if (pressed(ImGuiMod_Ctrl | ImGuiKey_Z)) e.doc.undo();
-    if (pressed(ImGuiMod_Ctrl | ImGuiKey_Y) || pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z)) e.doc.redo();
+    const bool undo = pressed(ImGuiMod_Ctrl | ImGuiKey_Z);
+    const bool redo = pressed(ImGuiMod_Ctrl | ImGuiKey_Y) || pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z);
+    if (e.gameDataFocused) { // the scene's other keys stay out of the way
+        if (undo) e.doc.gameData.undo();
+        if (redo) e.doc.gameData.redo();
+        return;
+    }
+    if (undo) e.doc.undo();
+    if (redo) e.doc.redo();
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicateSelected(e);
     if (pressed(ImGuiKey_Delete)) deleteSelected(e);
     if (e.view2D) {
@@ -182,12 +189,19 @@ void menuBar(Editor& e)
     if (!ImGui::BeginMainMenuBar()) return;
     if (ImGui::BeginMenu("File")) {
         if (ImGui::MenuItem("Close project", nullptr, false, e.open)) {
-            e.doc.commit();
-            e.doc.autosave();
-            e.open = false;
+            const auto close = [&e] {
+                e.doc.commit();
+                e.doc.autosave();
+                e.doc.gameData.discard();
+                e.open = false;
+            };
+            // The scene is kept as an autosave; game data has none, so ask.
+            if (e.doc.gameData.dirty()) e.guarded(close, true);
+            else close();
         }
         if (ImGui::MenuItem("Save", "Ctrl+S", false, e.open)) e.save();
         if (ImGui::MenuItem("Import asset...", nullptr, false, e.open)) showDialog(e, DialogKind::ImportAsset);
+        if (ImGui::MenuItem("Game data...", nullptr, false, e.open)) e.showGameData = true;
         if (ImGui::MenuItem("Project features...", nullptr, false, e.open)) e.askFeatures = true;
         ImGui::Separator();
         if (ImGui::MenuItem("Quit")) e.requestQuit();
@@ -512,7 +526,8 @@ void popups(Editor& e)
 {
     if (e.afterUnsaved) ImGui::OpenPopup("Unsaved changes");
     if (ImGui::BeginPopupModal("Unsaved changes", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Save changes to %s?", e.doc.scenePath.c_str());
+        const bool data = e.unsavedLeaves && e.doc.gameData.dirty();
+        ImGui::Text("Save changes to %s%s?", e.doc.scenePath.c_str(), data ? " and the game data" : "");
         const auto proceed = [&e] {
             const auto action = std::move(e.afterUnsaved);
             e.afterUnsaved = nullptr;
@@ -521,11 +536,12 @@ void popups(Editor& e)
         };
         if (ImGui::Button("Save")) {
             e.save();
-            if (!e.doc.dirty()) proceed();
+            if (!(e.unsavedLeaves ? e.doc.dirty() : e.doc.sceneDirty())) proceed();
         }
         ImGui::SameLine();
         if (ImGui::Button("Discard")) {
             e.doc.discardAutosave();
+            if (e.unsavedLeaves) e.doc.gameData.discard();
             proceed();
         }
         ImGui::SameLine();
@@ -565,7 +581,14 @@ void popups(Editor& e)
 std::string Preview::rebuild(const Document& doc, CookCache& cache)
 {
     try {
-        CookResult cooked = cook(doc.project, doc.scene, &cache, doc.scenePath);
+        // Unsaved game data plays like unsaved scene edits. Data with an error is
+        // left out, so the scene stays on screen and editable while it is fixed.
+        const auto& story = doc.gameData;
+        std::optional<std::string_view> source;
+        if (!story.diagnostic().empty()) source = "{}";
+        else if (!story.source().empty()) source = story.source();
+        CookResult cooked = cook(doc.project, doc.scene, &cache, doc.scenePath, source);
+        if (!story.diagnostic().empty()) cooked.blockers.push_back(story.diagnostic());
         std::vector<Block> data((cooked.pak.size() + 15) / 16);
         std::memcpy(data.data(), cooked.pak.data(), cooked.pak.size());
         P2ePak pak{};
@@ -829,7 +852,9 @@ void Editor::importAsset(const fs::path& file)
 void Editor::exportPak()
 {
     try {
-        const CookResult r = cook(doc.project, doc.scene, nullptr, doc.scenePath);
+        std::optional<std::string_view> source;
+        if (!doc.gameData.source().empty()) source = doc.gameData.source();
+        const CookResult r = cook(doc.project, doc.scene, nullptr, doc.scenePath, source);
         for (const auto& b : r.blockers) log("error: " + b);
         if (!r.blockers.empty()) throw std::runtime_error("The scene exceeds PS2 limits.");
         const fs::path dir = doc.project.root / ".build" / "export";
@@ -1021,11 +1046,15 @@ void Editor::beforeFrame()
     }
 }
 
-void Editor::guarded(std::function<void()> action)
+void Editor::guarded(std::function<void()> action, bool leaving)
 {
     doc.commit();
-    if (open && doc.dirty()) afterUnsaved = std::move(action);
-    else action();
+    if (open && (leaving ? doc.dirty() : doc.sceneDirty())) {
+        afterUnsaved = std::move(action);
+        unsavedLeaves = leaving;
+    } else {
+        action();
+    }
 }
 
 void Editor::requestQuit()
@@ -1035,7 +1064,7 @@ void Editor::requestQuit()
         openSetup(*this);
         return;
     }
-    guarded([this] { quit = true; });
+    guarded([this] { quit = true; }, true);
 }
 
 void Editor::frame(float dt)
@@ -1103,6 +1132,13 @@ void Editor::frame(float dt)
     if (ui.show[kAssets]) assets(*this);
     if (ui.show[kConsole]) consolePanel(*this);
 
+    // Saved values are indexed by record, so changed data starts them over.
+    if (gameDataRevision != doc.gameData.revision()) {
+        gameDataRevision = doc.gameData.revision();
+        preview.game() = {};
+        doc.bumpRevision();
+    }
+
     // Recook before drawing, so the viewport and budget reflect this frame's edits.
     if (cookedRevision != doc.revision()) {
         cookedRevision = doc.revision();
@@ -1136,6 +1172,7 @@ void Editor::frame(float dt)
     else if (playing) setPlaying(false); // the game is stepped by the viewport
     followGame();
     if (ui.show[kBudget]) drawBudget(*this);
+    gameDataWindow(*this);
     popups(*this);
     // A panel closed with its own button is remembered.
     if (!std::equal(std::begin(shown), std::end(shown), ui.show)) saveUi();

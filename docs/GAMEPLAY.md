@@ -54,7 +54,8 @@ script without calling `destroy`.
 ## What scripts can do
 
 - **State**: `self->state` is 64 bytes per scripted entity, zero at scene start and after a
-  spawn. `p2e_var`/`p2e_set_var` are 64 integers that survive scene changes and are saved.
+  spawn. `p2e_var`/`p2e_set_var` are 64 integers that survive scene changes and are saved, as do
+  [items, equipment and quest stages](#items-quests-and-dialogue).
   Do not keep state in C globals or `static` variables: the editor does not reset them when
   Play starts again, and a save does not include them.
 - **Input**: `p2e_input` (held buttons and sticks), `p2e_pressed` (went down this step).
@@ -199,6 +200,69 @@ color for bitmap and cooked fonts. The world holds one focus, which clears on
 a scene change or restart and lives outside the save data. Navigation uses
 button edges, so holding a direction produces one move.
 
+## Items, quests and dialogue
+
+A project may have one `data/game.p2data` with its items, quests and conversations. Edit it in
+**File > Game data...**, or by hand: it is JSON. Scripts name records by `p2e_hash("name")`.
+
+| Record | Holds |
+|---|---|
+| Item | `title`, `description`, `max_count` 1..255, `slot`: `none`, `weapon`, `armor`, `accessory` |
+| Quest | `title` and 1..8 `stages`, each the journal text for that stage |
+| Dialogue | 1..64 `nodes`; the conversation starts at the first |
+| Node | `speaker`, `text`, up to 2 `effects` on entry, up to 4 `choices`, and `next` (used without choices) |
+| Choice | `text`, up to 2 `conditions` that must all hold, up to 2 `effects`, and `next` |
+
+Every item, quest and dialogue also has an `id`, which saves refer to, and a `name` of at most 31
+characters, unique among records of its kind. Keep the ID when you rename a record and never give
+it to another. `next` is the number of a node in the same dialogue, counting from 0, or `null` to
+end. A condition or effect has a `kind`, a `target` and a `value`:
+
+| Kind | Target | Value |
+|---|---|---|
+| Condition `item_at_least` | item ID | count |
+| Conditions `stage_equal`, `stage_at_least` | quest ID | stage |
+| Conditions `var_equal`, `var_at_least` | variable 0..63 | number |
+| Effects `give`, `take` | item ID | count |
+| Effect `set_stage` | quest ID | stage |
+| Effects `set_var`, `add_var` | variable 0..63 | number |
+
+A quest stage is 0 (not started), 1 to its number of stages, or 255 (done).
+
+From a script:
+
+- Items: `p2e_item_count`, `p2e_item_give` and `p2e_item_take` (both return how many actually
+  moved), `p2e_item_lookup`.
+- Equipment: `p2e_equip` puts a held item in its slot, replacing what was there;
+  `p2e_equipped(w, P2E_SLOT_WEAPON, &name)` asks. Taking the last copy unequips it.
+- Quests: `p2e_quest_stage`, `p2e_set_quest_stage`.
+- Conversations: `p2e_dialogue_start(w, self->entity, name)`, `p2e_dialogue_open`,
+  `p2e_dialogue_choices` (how many are available now), `p2e_dialogue_choose(w, n)` (the nth
+  available, from 0), `p2e_dialogue_advance` (a node without choices), `p2e_dialogue_close`.
+  Ending or closing sends `P2E_EVENT_DIALOGUE_END` to the entity that started it.
+
+A call with an unknown name changes nothing and returns 0, or `P2E_NONE` from
+`p2e_item_lookup` and `p2e_quest_stage`. Items, equipment and stages last across scenes and are
+saved; an open conversation ends with its scene and is not saved.
+
+There is no built-in dialogue box. Ordinary **Text** components show the state through tokens:
+
+| Token | Shows |
+|---|---|
+| `{ds}`, `{dt}` | The speaker and line of the open conversation |
+| `{d1}` to `{d4}` | The available choices, in order |
+| `{j1}` to `{j4}` | The journal text of the first to fourth quest under way |
+| `{n1}` to `{n8}` | The title and count of the first to eighth item held |
+
+A token with nothing to show is empty. To pick choices, give the choice texts a tag and use
+[menu focus](#menu-focus). Long lines wrap only with a TrueType font and a wrap width; the
+built-in bitmap font also has no accented letters. A font used by a text with one of these tokens
+is cooked with every character in the game data.
+
+While a record has an error, the game data window shows it beside the record. The file can be
+saved unfinished, the editor's preview runs without the data, and building or exporting fails
+until it is fixed.
+
 ## Limits
 
 | What | Limit | When it is reached |
@@ -208,6 +272,9 @@ button edges, so holding a direction produces one move.
 | Events waiting | 32 | Counted in `dropped_events`; the event is lost |
 | Timers | 32 a scene | Counted in `dropped_events`; a due timer waits for room, it is not lost |
 | Variables | 64 `int32_t` | Out-of-range calls do nothing |
+| Items, quests, dialogues | 128, 32, 64 | The cook fails |
+| Dialogue nodes | 64 each, 512 in all | The cook fails |
+| Game data strings | 127 bytes each, 32 KiB in all | The cook fails |
 | Keyframe animations, keys | 128 and 2048 a scene | The cook fails |
 | Save slots | 3 | Out-of-range requests do nothing |
 | Entities holding a path | 8 | `P2E_PATH_FULL` |
@@ -218,8 +285,8 @@ nothing interrupts it. Entity numbers are only meaningful inside the current sce
 
 ## Saving
 
-`p2e_request_save(w, slot)` stores the variables and the current scene;
-`p2e_request_load(w, slot)` restores the variables and restarts that scene. Positions, script
+`p2e_request_save(w, slot)` stores the variables, held items, equipment, quest stages and the
+current scene; `p2e_request_load(w, slot)` restores them and restarts that scene. Positions, script
 state and spawned entities are not saved: derive them from variables in `start`, as the lanterns
 in the sample do. The result comes back as `P2E_EVENT_SAVED` or `P2E_EVENT_NOT_LOADED`.
 
@@ -229,7 +296,9 @@ save. Save only at deliberate points: a card write stalls the game (about 0.6 s 
 in PCSX2). On the card the folder is `P2E-` and the game ID in hexadecimal.
 
 Changing the order of variables or removing a scene breaks existing saves. Renaming the project
-does not; `"id"` in `project.p2proj` names the save data.
+does not; `"id"` in `project.p2proj` names the save data. Items and quests are found again by ID:
+one that was removed is dropped, a count above a lowered maximum is cut to it, and a quest saved
+at a stage that no longer exists starts over. A save is at most 2 KiB.
 
 ## Keyframes
 

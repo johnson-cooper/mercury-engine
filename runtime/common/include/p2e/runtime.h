@@ -5,6 +5,7 @@
 
 #include <stddef.h>
 #include "p2e/format.h"
+#include "p2e/data.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -52,6 +53,7 @@ typedef struct P2ePak {
     size_t size;          /* bytes at `data` */
     const uint8_t *group; /* the group loaded with p2e_pak_load_group, or NULL */
     uint32_t group_offset, group_size;
+    P2eData game_data;
 } P2ePak;
 
 /* `data` must be P2E_ALIGN aligned and hold the whole file, or exactly the
@@ -115,6 +117,9 @@ typedef struct P2eGame {
     uint32_t request, slot; /* P2E_REQUEST_* from scripts; p2e_save_service clears it */
     uint32_t status;        /* P2E_SAVE_* result of the last request */
     float save_cooldown;    /* seconds before another save is accepted */
+    uint8_t inventory[P2E_DATA_ITEMS];
+    uint8_t stages[P2E_DATA_QUESTS];
+    uint8_t equipped[3];   /* item index plus one; zero means empty */
 } P2eGame;
 
 #define P2E_MAX_EVENTS 32u
@@ -166,6 +171,8 @@ typedef struct P2eWorld {
 
     /* Gameplay: see p2e/game.h. */
     P2eGame *game;         /* may be NULL */
+    uint16_t dialogue, dialogue_node; /* dialogue index plus one; zero means closed */
+    uint32_t dialogue_owner;
     const struct P2eBehaviour *behaviours;
     uint32_t behaviour_count;
     struct P2eScript *scripts;

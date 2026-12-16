@@ -1,0 +1,1 @@
+held=1 quest=255 equipped=1 ends=1 value=11 open=0 status=1
