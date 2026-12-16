@@ -591,7 +591,7 @@ void skinningTests(const fs::path& dir)
     CHECK(one.ok && one.skin() && one.skinned() == 1);
     if (!one.ok || !one.skin()) return;
     const P2eSkinHeader* skin = one.skin();
-    CHECK(one.pak.header->version == 10 && (one.pak.header->required_modules & (P2E_MODULE_3D | P2E_MODULE_SKINNING)) ==
+    CHECK(one.pak.header->version == 11 && (one.pak.header->required_modules & (P2E_MODULE_3D | P2E_MODULE_SKINNING)) ==
                                                (P2E_MODULE_3D | P2E_MODULE_SKINNING));
     CHECK(skin->joint_count == 32 && skin->vertex_count == 1008 && skin->clip_count == 3 && skin->frame_count == 61 + 31 + 46);
     CHECK(p2e_skin_find(skin, p2e_hash("idle")) == 0 && p2e_skin_find(skin, p2e_hash("walk")) == 1 &&
@@ -972,7 +972,7 @@ void skinningTests(const fs::path& dir)
         CHECK(refused(pak, record + offsetof(P2eSkinInstance, skin), one.entry(P2E_ASSET_MESH)));
         CHECK(refused(pak, record + offsetof(P2eSkinInstance, skin), P2E_NONE));
         CHECK(refused(pak, record + offsetof(P2eSkinInstance, clip), 3u));
-        CHECK(refused(pak, record + offsetof(P2eSkinInstance, flags), 4u));
+        CHECK(refused(pak, record + offsetof(P2eSkinInstance, flags), 8u));
         CHECK(refused(pak, record + offsetof(P2eSkinInstance, speed), -1.0f));
         CHECK(refused(pak, record + offsetof(P2eSkinInstance, speed), 0x7FC00000u));
         CHECK(refused(pak, scene + offsetof(P2eSceneHeader, section) + 8 * P2E_SEC_SKIN, 17u));

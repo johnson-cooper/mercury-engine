@@ -148,11 +148,19 @@ struct Keyframe {
     std::array<float, 3> rotation{0, 0, 0};
     std::array<float, 3> scale{1, 1, 1};
 };
+// Sent to the entity's scripts when the playing clip passes `time`.
+struct SkinEvent {
+    std::string clip; // by its name in the file; empty is the first
+    float time = 0;   // seconds
+    std::string name; // the event's name, at most 31 bytes
+};
 // Plays the clips of a skinned glTF mesh (the entity's mesh renderer).
 struct Skin {
     std::string clip; // by its name in the file; empty is the first
     bool autoplay = true, loop = true;
     float speed = 1;
+    bool rootMotion = false; // the root joint's horizontal movement goes to scripts
+    std::vector<SkinEvent> events;
 };
 struct KeyframeAnimation {
     bool loop = true, autoplay = true;
@@ -183,6 +191,7 @@ struct Entity {
     std::optional<Script> script;
     std::optional<KeyframeAnimation> keyframes;
     std::optional<Skin> skin;
+    std::string joint; // of the parent's skin: the entity is attached to it
     std::string tag;    // scripts find and spawn entities by tag
     std::string prefab; // on the root of a prefab instance: its file
     bool prefabPart = false; // below such a root, and replaced when it is updated

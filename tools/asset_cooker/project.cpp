@@ -174,8 +174,18 @@ void componentsToJson(const Entity& e, json& c)
             keys.push_back({{"time", k.time}, {"offset", k.offset}, {"rotation", k.rotation}, {"scale", k.scale}});
         c["keyframes"] = {{"loop", v->loop}, {"autoplay", v->autoplay}, {"keys", keys}};
     }
-    if (const auto& v = e.skin)
+    if (const auto& v = e.skin) {
         c["skin"] = {{"clip", v->clip}, {"autoplay", v->autoplay}, {"loop", v->loop}, {"speed", v->speed}};
+        // Written only when used, so that older scenes are saved as they were.
+        if (v->rootMotion) c["skin"]["rootMotion"] = true;
+        if (!v->events.empty()) {
+            json events = json::array();
+            for (const auto& event : v->events)
+                events.push_back({{"clip", event.clip}, {"time", event.time}, {"name", event.name}});
+            c["skin"]["events"] = events;
+        }
+    }
+    if (!e.joint.empty()) c["socket"] = {{"joint", e.joint}};
 }
 
 void componentsFromJson(const json& c, Entity& e)
@@ -305,8 +315,17 @@ void componentsFromJson(const json& c, Entity& e)
         s.autoplay = v.value("autoplay", s.autoplay);
         s.loop = v.value("loop", s.loop);
         s.speed = v.value("speed", s.speed);
+        s.rootMotion = v.value("rootMotion", s.rootMotion);
+        for (const auto& k : v.value("events", json::array())) {
+            SkinEvent event;
+            event.clip = k.value("clip", event.clip);
+            event.time = k.value("time", event.time);
+            event.name = k.value("name", event.name);
+            s.events.push_back(std::move(event));
+        }
         e.skin = std::move(s);
     }
+    if (c.contains("socket")) e.joint = c.at("socket").value("joint", e.joint);
     if (c.contains("cameraFollow")) e.cameraFollow = CameraFollow{};
     if (c.contains("pointLight")) {
         const json& v = c.at("pointLight");

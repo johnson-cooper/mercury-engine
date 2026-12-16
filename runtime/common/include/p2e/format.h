@@ -1,4 +1,4 @@
-/* Cooked data format, version 10. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 11. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -16,7 +16,7 @@
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
 #define P2E_SKIN_MAGIC P2E_FOURCC('P', '2', 'S', 'K')
-#define P2E_FORMAT_VERSION 10u
+#define P2E_FORMAT_VERSION 11u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -69,6 +69,9 @@
 #define P2E_MAX_SKINNED_VERTICES 12288u /* per scene, all instances */
 #define P2E_SKIN_RATE 30.0f           /* sampled frames per second */
 #define P2E_MAX_SKIN_SPEED 16.0f
+/* Animation events and attachment sockets (C18). */
+#define P2E_MAX_SKIN_EVENTS 8u /* per skinned instance */
+#define P2E_MAX_SOCKETS 16u    /* attached entities per scene */
 /* Surfaces whose normal has at least this y are walkable: the first-person
  * movement and the navigation grid share the limit (about 53 degrees). */
 #define P2E_GROUND_NORMAL 0.6f
@@ -236,6 +239,9 @@ typedef struct P2eSkinClip {
 
 #define P2E_SKIN_AUTOPLAY 1u
 #define P2E_SKIN_LOOP 2u
+/* The root joint's horizontal translation stays at the clip's first frame in
+ * the pose, and scripts get its movement instead (C18). The root is joint 0. */
+#define P2E_SKIN_ROOT_MOTION 4u
 
 /* One skinned entity. It has a mesh instance whose mesh the skin belongs to,
  * without levels of detail. A skin without clips holds its bind pose. */
@@ -244,7 +250,25 @@ typedef struct P2eSkinInstance {
     uint32_t clip;         /* the first one played */
     uint32_t flags;        /* P2E_SKIN_* */
     float speed;           /* 0..P2E_MAX_SKIN_SPEED */
+    /* [first_event, first_event + event_count) of P2E_SEC_SKIN_EVENT. The
+     * instances' runs cover that section in order. */
+    uint32_t first_event, event_count;
 } P2eSkinInstance;
+
+/* An event of one skinned instance: the entity's script gets `name` when the
+ * playing `clip` passes `time` seconds. A run is sorted by clip, then time. */
+typedef struct P2eSkinEvent {
+    uint32_t clip;
+    float time; /* 0 to the clip's length */
+    uint32_t name; /* p2e_hash */
+} P2eSkinEvent;
+
+/* An entity attached to a joint of its parent's skin: its world transform is
+ * the parent's, times the joint's pose in model space (rotation and translation,
+ * without scale), times its own local transform. Records are sorted by entity. */
+typedef struct P2eSocket {
+    uint32_t entity, joint;
+} P2eSocket;
 
 /* Scene sections: arrays of the records below, located by byte offset from the
  * start of the scene blob. */
@@ -274,6 +298,8 @@ enum {
     P2E_SEC_ENTITY_ORDER, /* uint16_t dense indices in strictly increasing ID order */
     P2E_SEC_NAV,          /* at most one P2eNavGrid, its cells behind it; first-person scenes only */
     P2E_SEC_SKIN,         /* P2eSkinInstance, one per skinned entity */
+    P2E_SEC_SKIN_EVENT,   /* P2eSkinEvent, in the order of the instances */
+    P2E_SEC_SOCKET,       /* P2eSocket, by ascending entity */
     P2E_SEC_COUNT
 };
 
@@ -550,13 +576,13 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 256);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 272);
 P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
 P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
 P2E_STATIC_ASSERT(nav_grid, sizeof(P2eNavGrid) == 16 && P2E_SEC_NAV == 23);
-P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 240);
-P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 248);
-P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 252);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 256);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 264);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 268);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
@@ -584,6 +610,8 @@ P2E_STATIC_ASSERT(skin_header, sizeof(P2eSkinHeader) == 64 && P2E_SEC_SKIN == 24
 P2E_STATIC_ASSERT(skin_joint, sizeof(P2eSkinJoint) == 64);
 P2E_STATIC_ASSERT(skin_vertex, sizeof(P2eSkinVertex) == 4);
 P2E_STATIC_ASSERT(skin_clip, sizeof(P2eSkinClip) == 16);
-P2E_STATIC_ASSERT(skin_instance, sizeof(P2eSkinInstance) == 20);
+P2E_STATIC_ASSERT(skin_instance, sizeof(P2eSkinInstance) == 28);
+P2E_STATIC_ASSERT(skin_event, sizeof(P2eSkinEvent) == 12 && P2E_SEC_SKIN_EVENT == 25);
+P2E_STATIC_ASSERT(socket_record, sizeof(P2eSocket) == 8 && P2E_SEC_SOCKET == 26);
 
 #endif

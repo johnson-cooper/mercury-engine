@@ -44,6 +44,14 @@ void p2e_nav_update(P2eWorld *w);               /* a bounded part of one path se
 void p2e_skins_advance(P2eWorld *w, float dt);
 void p2e_skins_reset(P2eWorld *w, uint32_t entity);
 
+/* An attached entity's joint pose, kept until its skin's state changes. */
+typedef struct P2eSocketState {
+    P2eSkinState seen; /* the state `pose` was computed from */
+    float pose[12];    /* p2e_skin_joint of it */
+    uint32_t record;   /* of the skin section: the parent's */
+    uint32_t bind;     /* `pose` is of the bind pose */
+} P2eSocketState;
+
 /* 2D player (player2d.c). */
 void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s, float dt, const P2eInput *input, uint32_t pressed);
 void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s);

@@ -15,7 +15,9 @@ static size_t skin_memory(const P2eSceneHeader *s)
 {
 #if P2E_FEATURE_SKINNING
     const size_t n = s->section[P2E_SEC_SKIN].count;
-    return n ? P2E_ROUND_UP(n * sizeof(P2eSkinState)) + P2E_ROUND_UP(s->section[P2E_SEC_MESH].count) : 0;
+    return n ? P2E_ROUND_UP(n * sizeof(P2eSkinState)) + P2E_ROUND_UP(s->section[P2E_SEC_MESH].count) +
+                   P2E_ROUND_UP(s->section[P2E_SEC_SOCKET].count * sizeof(P2eSocketState))
+             : 0;
 #else
     (void)s;
     return 0;
@@ -93,18 +95,53 @@ static void place_bounds(P2eWorld *w, uint32_t instance, uint32_t entity)
     }
 }
 
+#if P2E_FEATURE_SKINNING
+/* Brings socket `n`'s joint pose up to its skin's state; nonzero if it changed. */
+static int update_socket(P2eWorld *w, uint32_t n)
+{
+    const P2eSocket *record = (const P2eSocket *)p2e_section(w->scene, P2E_SEC_SOCKET) + n;
+    P2eSocketState *socket = &w->sockets[n];
+    const P2eSkinState *state = &w->skins[socket->record];
+    const P2eSkinInstance *skin = (const P2eSkinInstance *)p2e_section(w->scene, P2E_SEC_SKIN) + socket->record;
+    if (socket->bind == w->bind_pose && !memcmp(&socket->seen, state, sizeof *state)) return 0;
+    socket->seen = *state;
+    socket->bind = w->bind_pose;
+    p2e_skin_joint(p2e_pak_blob(w->pak, skin->skin), w->bind_pose ? NULL : state, record->joint, socket->pose);
+    return 1;
+}
+#endif
+
 void p2e_update_transforms(P2eWorld *w)
 {
     uint32_t i;
+#if P2E_FEATURE_SKINNING
+    const P2eSocket *sockets = (const P2eSocket *)p2e_section(w->scene, P2E_SEC_SOCKET);
+    const uint32_t attached = w->sockets ? p2e_count(w->scene, P2E_SEC_SOCKET) : 0;
+    uint32_t next = 0;
+#endif
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_ENTITY); i++) { /* parents precede children */
         const P2eEntity *e = &w->entities[i];
-        int place;
-        w->moved[i] = (uint8_t)(!same_pose(e, &w->posed[i]) || (e->parent >= 0 && w->moved[e->parent]));
+        const float *joint = NULL;
+        int place, turned = 0;
+#if P2E_FEATURE_SKINNING
+        if (next < attached && sockets[next].entity == i) { /* sorted by entity */
+            turned = update_socket(w, next);
+            joint = w->sockets[next++].pose;
+        }
+#endif
+        w->moved[i] = (uint8_t)(turned || !same_pose(e, &w->posed[i]) || (e->parent >= 0 && w->moved[e->parent]));
         if (!w->moved[i]) continue;
         place = w->instance_of[i] != NO_INSTANCE &&
                           !sphere_stays(e, &w->posed[i], w->local_spheres + 4u * w->instance_of[i]);
         w->posed[i] = *e;
         p2e_mat4_from_trs(&w->matrices[i], e->position, e->rotation, e->scale);
+        if (joint) { /* the joint's pose goes between the parent and the entity */
+            P2eMat4 pose;
+            int column;
+            p2e_mat4_identity(&pose);
+            for (column = 0; column < 4; column++) memcpy(&pose.m[4 * column], &joint[3 * column], 3 * sizeof(float));
+            p2e_mat4_mul(&w->matrices[i], &pose, &w->matrices[i]);
+        }
         w->visible[i] = (uint8_t)((e->flags & P2E_ENTITY_ENABLED) != 0);
         if (e->parent >= 0) {
             p2e_mat4_mul(&w->matrices[i], &w->matrices[e->parent], &w->matrices[i]);
@@ -133,6 +170,17 @@ static void init_skins(P2eWorld *w, uint8_t *at)
         w->skin_of[m] = (uint8_t)(i + 1u);
         memcpy(w->local_spheres + 4u * m, h->center, 3 * sizeof(float));
         w->local_spheres[4u * m + 3u] = h->radius;
+    }
+    if (p2e_count(w->scene, P2E_SEC_SOCKET)) {
+        const P2eSocket *sockets = (const P2eSocket *)p2e_section(w->scene, P2E_SEC_SOCKET);
+        const P2eEntity *authored = (const P2eEntity *)p2e_section(w->scene, P2E_SEC_ENTITY);
+        uint32_t k;
+        w->sockets = (P2eSocketState *)(w->skin_of + P2E_ROUND_UP(p2e_count(w->scene, P2E_SEC_MESH)));
+        for (k = 0; k < p2e_count(w->scene, P2E_SEC_SOCKET); k++) {
+            memset(&w->sockets[k], 0xFF, sizeof w->sockets[k]); /* nothing seen yet */
+            for (i = 0; i < n; i++)
+                if (records[i].entity == (uint32_t)authored[sockets[k].entity].parent) w->sockets[k].record = i;
+        }
     }
 }
 #endif

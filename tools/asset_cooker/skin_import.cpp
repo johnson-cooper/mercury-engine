@@ -367,8 +367,12 @@ SkinImport loadSkin(const fs::path& file, const std::string& name)
     const cgltf_accessor* bind = skin.inverse_bind_matrices;
     if (bind && (bind->count < count || bind->type != cgltf_type_mat4)) fail(name + ": the skin's inverse bind matrices do not match its joints.");
     out.joints.resize(count);
+    out.jointNames.resize(count);
     for (std::size_t i = 0; i < count; i++) {
         const std::size_t j = order[i];
+        const char* given = skin.joints[j]->name;
+        out.jointNames[i] = given && given[0] ? given : "joint" + number(j);
+        if (parent[j] < 0) out.roots++;
         float m[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
         if (bind && !cgltf_accessor_read_float(bind, j, m, 16)) fail(name + ": an inverse bind matrix cannot be read.");
         P2eSkinJoint& joint = out.joints[i];
@@ -426,6 +430,13 @@ Bytes skinBlob(const SkinImport& skin, const std::vector<Vertex>& order)
     std::vector<float> positions, normals(order.size() * 4, 0), skinned(order.size() * 4), turned(order.size() * 4);
     for (const Vertex& v : order) positions.insert(positions.end(), {v.position[0], v.position[1], v.position[2], 1});
     float palette[P2E_MAX_JOINTS][12];
+    // Root motion keeps the root over the clip's first frame, so a frame that
+    // has travelled is also posed there: an instance may use either.
+    const auto travelled = [&](const P2eSkinClip& clip, std::uint32_t f) {
+        const float* at = skin.translations.data() + 3 * joints * (clip.first_frame + f);
+        const float* first = skin.translations.data() + 3 * joints * clip.first_frame;
+        return at[0] != first[0] || at[2] != first[2];
+    };
     const auto poses = [&](const auto& take) {
         take(positions);
         for (std::size_t c = 0; c < clips.size(); c++) {
@@ -433,9 +444,12 @@ Bytes skinBlob(const SkinImport& skin, const std::vector<Vertex>& order)
                 P2eSkinState state{};
                 state.clip = static_cast<std::uint32_t>(c);
                 state.time = f / P2E_SKIN_RATE;
-                p2e_skin_palette(b.data(), &state, palette);
-                p2e_skin_vertices(b.data(), palette, positions.data(), normals.data(), skinned.data(), turned.data());
-                take(skinned);
+                for (int locked = 0; locked < (travelled(clips[c], f) ? 2 : 1); locked++) {
+                    state.flags = locked ? P2E_SKIN_ROOT_LOCKED : 0u;
+                    p2e_skin_palette(b.data(), &state, palette);
+                    p2e_skin_vertices(b.data(), palette, positions.data(), normals.data(), skinned.data(), turned.data());
+                    take(skinned);
+                }
             }
         }
     };
