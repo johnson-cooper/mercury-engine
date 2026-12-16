@@ -407,7 +407,7 @@ debug information; the sections are what is loaded.
 | Build | `game.elf` | .text | .data | .rodata | .bss |
 |---|---|---|---|---|---|
 | Before M-044 | 2,290,128 | 312,520 | 268,612 | 21,152 | 10,792,484 |
-| `sectors` on (default) | 2,389,776 | 326,904 | 268,628 | 21,656 | 10,810,468 |
+| `sectors` on (default) | 2,389,708 | 327,008 | 268,628 | 21,672 | 10,810,468 |
 | `sectors` off | 2,300,780 | 313,344 | 268,612 | 21,152 | 10,792,484 |
 
 Off, no sector symbol is linked and nothing is reserved; the 824 bytes of code are the loader's
