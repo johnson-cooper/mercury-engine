@@ -822,3 +822,40 @@ A range of 0 or less returns handle 0. In one step, queued one-shots take voices
 loops. Loops sound through a scene's fade out and stop at the switch. Music also fades in at
 start-up. Handles count in `P2eGame.loop_serial`, which is not saved: a handle kept in a saved
 variable could match a new loop in a later session.
+
+## Animation events, sockets and root motion (C18, planned, M-040)
+
+Extends C15. Shared code, part of `skinning`, no heap. PAK and blob version 11; scene format
+changes follow "Project files and migration", and old projects cook as before.
+
+**Events.** A Skin component lists at most 8 events: a clip name, a time in seconds and an event
+name of at most 31 bytes. An unknown clip or a time outside it fails the cook. When the playing
+clip passes the time, the entity's scripts get the event (`name` its `p2e_hash`, `target` the
+entity) through the existing queue at the end of that step. A looping clip fires once each time
+round; a time of 0 fires when the clip starts; a step that passes one event twice fires it once. A
+clip being blended from fires nothing, and neither does backward play. A full queue drops it, as
+any event.
+
+**Sockets.** A child of a skinned entity may name a joint of its mesh's skin. Its world transform
+is then the parent's, times the joint's current pose in model space, times the child's local
+transform. It follows the same clip and blend as the drawn character, in every step, in view or
+not. A scene has at most 16 attached entities. The cooker fails on an unknown or ambiguous joint,
+a parent without a Skin, or an attached entity that collides or is a player.
+
+**Root motion.** A Skin option, off by default, for the skin's root joint. When on, the joint's
+horizontal translation (model X and Z) stays at the clip's first frame in the pose, so the
+character stays on its entity, and `p2e_skin_root_motion` gives a script the movement of the last
+step in world space. It carries on round a loop and is weighted over a blend. The engine moves
+nothing: the script decides, so nothing walks through a wall by itself. Turning and vertical
+movement stay in the pose.
+
+**Not in this contract, and why.**
+- State machines: gameplay logic is in C scripts, which have the clip, its end and these events. A
+  data graph would be a second logic system.
+- Bone LOD: posing 32 joints costs about 0.2 ms a character against 1.25 ms of vertices for 1,008
+  of them (`docs/BENCHMARKS.md`, emulator figures), so fewer joints would save little. Levels of
+  detail for skinned meshes would save more and are a separate matter.
+
+**Proof.** Host tests of each rule against values computed from the source glTF. PCSX2: events
+fire in the same steps as on the host, attached entities and root motion agree with the host within
+a stated tolerance, and the added cost is measured.

@@ -371,9 +371,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   `samples/listening` (see HANDOFF).
 
 ### M-040 Animation events, sockets, root motion, states and bone LOD
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: not assigned
+- Agent: isolated Claude worker (Codex weekly limit). Contract C18, brief `tasks/M-040-brief.md`.
 - Depends on: M-037
 - Acceptance: what specification section 4 lists beyond clips and blending, or a recorded decision not
   to. Contract first.

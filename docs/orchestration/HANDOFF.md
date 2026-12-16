@@ -62,8 +62,10 @@ M-009 to M-014 batch.
 **M-038 is done** (R-062: mixer and voice priority, targeted emulator checks). It has not been
 heard: the user runs `samples/listening`.
 **M-041 is done** (R-063: loops, handles, music fades). It has not been heard either.
-**Next:** M-040 (animation events, sockets, root motion, states, bone LOD): write contract C18
-and the brief, then start one worker. Disk on `E:` is low (5.8 GB free on
+**Running now:** M-040 (clip events, sockets, root motion; contract C18, PAK 11) in
+`mercury-anim-extras`, one Claude worker. On its report: review, merge, build, CTest, ASan,
+emulator checks (a format change: take the worker's full suite into account and repeat what the
+review calls for), record. Disk on `E:` is low (5.8 GB free on
 2026-12-16); each new worktree takes about 1 GB.
 
 **M-012 is done** (R-049).

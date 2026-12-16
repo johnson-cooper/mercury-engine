@@ -185,3 +185,10 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - Consequence accepted: existing projects with a scene fade now fade their music as well.
 - Accepted from the worker: the handle counter is not saved. Saving it would change the save
   format to guard against a script that keeps a handle in a saved variable.
+
+## D-024 What M-040 builds (2026-12-16)
+
+- Built: authored clip events, attachment sockets, root motion offered to scripts (contract C18).
+- Not built: animation state machines (C scripts are the logic system) and bone LOD (posing is
+  about 0.2 ms of a 1.46 ms character in PCSX2, R-061). Reasons are in C18.
+- Root motion is reported, not applied, so that the engine never moves a character through a wall.
