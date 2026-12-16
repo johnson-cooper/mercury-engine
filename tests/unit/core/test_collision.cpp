@@ -574,6 +574,77 @@ void support(const fs::path& dir)
     }
 }
 
+// The body check on upward ground correction must stop a step that does not
+// fit without holding a walker that is already squeezed, or merely touching.
+void clearance(const fs::path& dir)
+{
+    p2e::FpsPlayer p; // 1.7 tall
+    const auto room = [&](const char* name, float ceiling) {
+        auto l = std::make_unique<Level>(dir, name);
+        l->box({0, -0.5f, 0}, {20, 1, 20});
+        l->box({0, ceiling + 0.5f, 0}, {20, 1, 20});
+        return l;
+    };
+    {
+        // A ceiling exactly as high as the walker.
+        auto l = room("exact-fit", p.height);
+        l->player({0, 0, 0}, p);
+        l->build();
+        l->walk(60, 1, 0);
+        CHECK(l->position()[0] > 3 && l->w.player.grounded && near(l->feet(p), 0));
+    }
+    {
+        // A box lowered into the walker's head, as by a closing door.
+        auto l = room("crushed", 1.6f);
+        l->player({0, 0, 0}, p);
+        l->build();
+        l->walk(60, 1, 0);
+        CHECK(l->position()[0] > 3 && l->feet(p) > -0.11f);
+        l->walk(60, -1, 0);
+        CHECK(std::fabs(l->position()[0]) < 0.5f);
+    }
+    {
+        // The floor raised under a walker, as by a lift, so that the head
+        // never presses on anything but the walker cannot be lifted clear.
+        auto l = room("lifted", 1.61f);
+        l->player({0, -0.1f, 0}, p);
+        l->build();
+        l->w.player.grounded = 1;
+        l->walk(60, 1, 0);
+        CHECK(l->position()[0] > 3 && l->w.player.grounded && l->feet(p) > -0.11f);
+    }
+    {
+        // Pushing diagonally into a step under a low ceiling slides along it.
+        auto l = room("step-slide", 1.8f);
+        l->box({1, 0.1f, 0}, {2, 0.2f, 18});
+        l->player({-0.1f, 0, 0}, p);
+        l->build();
+        l->walk(60, 0.7f, 0.7f);
+        CHECK(l->position()[0] < 0 && l->position()[2] > 2 && l->w.player.grounded && near(l->feet(p), 0));
+    }
+    {
+        // Falling onto a step with no room to stand must not pin the walker.
+        auto l = room("step-fall", 1.8f);
+        l->box({1, 0.1f, 0}, {2, 0.2f, 18});
+        l->player({0.5f, 0.05f, 0}, p);
+        l->build();
+        l->walk(30, 0, 0);
+        l->walk(60, -1, 0);
+        CHECK(l->position()[0] < -2 && l->w.player.grounded && near(l->feet(p), 0));
+    }
+    // Walls turned off the grid axes, under a ceiling that just fits.
+    for (const float turn : {17.0f, 30.0f, 61.0f}) {
+        auto l = room(("turned" + std::to_string(static_cast<int>(turn))).c_str(), p.height);
+        l->solid({0, 0.8f, -2}, {12, 1.6f, 0.5f}, p2e::kBuiltinCube, {0, turn, 0});
+        l->player({0, 0, 0}, p);
+        l->build();
+        l->walk(60, 0, -1); // into it
+        const float x = l->position()[0];
+        l->walk(60, 0, -1);
+        CHECK(std::fabs(l->position()[0] - x) > 0.5f && l->w.player.grounded && near(l->feet(p), 0));
+    }
+}
+
 void thinWalls(const fs::path& dir)
 {
     // The fastest walker is held, from either side, at the platforms' 1/60 s step.
@@ -638,4 +709,5 @@ void collisionTests(const fs::path& dir)
     corners(dir);
     thinWalls(dir);
     support(dir);
+    clearance(dir);
 }
