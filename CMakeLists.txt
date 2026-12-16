@@ -156,6 +156,11 @@ add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-ho
 add_executable(p2e_skin_dump tests/unit/skin_dump.c)
 target_link_libraries(p2e_skin_dump PRIVATE p2e_runtime)
 
+# Host half of the PCSX2 animation check (tests/emulator/anim.mjs): it runs the
+# same behaviours as the console.
+add_executable(p2e_anim_dump tests/unit/anim_dump.c tests/emulator/anim.c)
+target_link_libraries(p2e_anim_dump PRIVATE p2e_runtime)
+
 add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)
 target_link_libraries(p2e_headless_tests PRIVATE p2e_runtime)
 target_compile_definitions(p2e_headless_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
