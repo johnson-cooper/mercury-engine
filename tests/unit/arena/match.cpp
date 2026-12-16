@@ -33,6 +33,7 @@ try {
         arena_record(&replay, &input);
         p2e_world_update(&world, 1.0f / 60.0f, &input);
         arena_watch(&world, &replay);
+
     }
     char result[256];
     arena_report(&world, &replay, result, sizeof result);

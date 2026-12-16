@@ -76,29 +76,35 @@ static inline void arena_record(ArenaReplay *run, const P2eInput *input)
 
 static inline void arena_watch(P2eWorld *w, ArenaReplay *run)
 {
-    const uint32_t second = arena_bot(w, arena_bot(w, P2E_NONE));
     int active = 0, i;
     uint32_t e = P2E_NONE;
     for (i = 0; i < 3; i++) {
+        const int mask = 1 << i;
         e = arena_bot(w, e);
-        active += p2e_enabled(w, e) && p2e_health(w, e);
+        if (!p2e_enabled(w, e) || !p2e_health(w, e)) {
+            run->north_side_seen &= ~mask;
+            run->approached_cover &= ~mask;
+            continue;
+        }
+        ++active;
+        if (!run->around_cover && p2e_path_status(w, e) == P2E_PATH_READY) {
+            const float *bot = p2e_position(w, e);
+            const uint32_t player_id = p2e_player(w);
+            const float *player = p2e_position(w, player_id);
+            if (bot[2] < -0.55f) run->north_side_seen |= mask;
+            if ((run->north_side_seen & mask) && fabsf(bot[0]) > 2.75f && fabsf(bot[2]) < 0.5f)
+                run->approached_cover |= mask;
+            if ((run->approached_cover & mask) && bot[2] > 0.55f && player[2] > 0.55f && p2e_health(w, player_id)) {
+                const float dx = player[0] - bot[0], dz = player[2] - bot[2];
+                const P2eQueryFilter filter = {P2E_QUERY_ALL, -1};
+                P2eQueryHit hit;
+                if (dx*dx + dz*dz < 25.0f && p2e_query_segment(w, bot, player, filter, &hit) == P2E_QUERY_MISS)
+                    run->around_cover = 1;
+            }
+        }
     }
     if (active == 3 && p2e_var(w, 12)) ++run->stress_frames;
     if (p2e_var(w, 12) > run->max_projectiles) run->max_projectiles = p2e_var(w, 12);
-    if (!p2e_enabled(w, second) || !p2e_health(w, second)) {
-        run->north_side_seen = 0;
-        run->approached_cover = 0;
-    } else if (p2e_path_status(w, second) == P2E_PATH_READY) {
-        const float *bot = p2e_position(w, second);
-        const float *player = p2e_position(w, p2e_player(w));
-        if (bot[2] < -0.55f) run->north_side_seen = 1;
-        if (run->north_side_seen && fabsf(bot[0]) > 2.75f && fabsf(bot[2]) < 0.5f) run->approached_cover = 1;
-        if (run->approached_cover && bot[2] > 0.55f && player[2] > 0.55f && !p2e_var(w, 11) && p2e_health(w, p2e_player(w))) {
-            const P2eQueryFilter filter = {P2E_QUERY_ALL, -1};
-            P2eQueryHit hit;
-            if (p2e_query_segment(w, bot, player, filter, &hit) == P2E_QUERY_MISS) run->around_cover = 1;
-        }
-    }
 }
 
 static inline int arena_pass(P2eWorld *w, const ArenaReplay *run)

@@ -234,6 +234,7 @@ and Cross to jump. R1 fires. L1 or Triangle switches between Arc, a fast hitscan
 unlimited shots, and Pulse, a slower launcher with limited ammunition. Walk into a glowing
 charge to replenish Pulse. The deck stairs give you a higher firing position. Each drone scores
 its own kills and the first side to five wins. Press Start on the result screen to play again.
+In desktop Play mode, WASD moves, the arrows look, Space jumps, F fires, V switches and Enter restarts.
 
 Change the level in the editor and edit `scripts/arena.c` to tune the weapons and bots. Keep
 **Navigation grid** enabled when cooking changes to the arena.
