@@ -235,6 +235,82 @@ const P2eInput *p2e_input(const P2eWorld *w) { return &w->input; }
 
 uint32_t p2e_pressed(const P2eWorld *w) { return w->input.buttons & ~w->previous_buttons; }
 
+uint32_t p2e_focused(const P2eWorld *w)
+{
+    return p2e_enabled(w, w->menu_focus) ? w->menu_focus : P2E_NONE;
+}
+
+static uint32_t menu_neighbor(const P2eWorld *w, const uint32_t *items, uint32_t count, uint32_t pressed)
+{
+    const float *from = w->matrices[w->menu_focus].m + 12;
+    uint32_t i, nearest = P2E_NONE, wrap = P2E_NONE;
+    float best = 0.0f, farthest = 0.0f, sign;
+    int axis;
+
+    /* Resolve simultaneous edges in a fixed order. */
+    if (pressed & P2E_PAD_UP) axis = 1, sign = -1.0f;
+    else if (pressed & P2E_PAD_DOWN) axis = 1, sign = 1.0f;
+    else if (pressed & P2E_PAD_LEFT) axis = 0, sign = -1.0f;
+    else if (pressed & P2E_PAD_RIGHT) axis = 0, sign = 1.0f;
+    else return P2E_NONE;
+
+    for (i = 0; i < count; ++i) {
+        const float *to = w->matrices[items[i]].m + 12;
+        const float along = (to[axis] - from[axis]) * sign;
+        if (along > 0.0f) {
+            const float distance = along + 2.0f * fabsf(to[1 - axis] - from[1 - axis]);
+            if (nearest == P2E_NONE || distance < best) {
+                nearest = items[i];
+                best = distance;
+            }
+        } else if (along < farthest) {
+            wrap = items[i];
+            farthest = along;
+        }
+    }
+    return nearest != P2E_NONE ? nearest : wrap;
+}
+
+uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
+{
+    const P2eTag *tags = (const P2eTag *)p2e_section(w->scene, P2E_SEC_TAG);
+    const uint32_t tag_count = p2e_count(w->scene, P2E_SEC_TAG);
+    const uint32_t entity_count = p2e_entity_count(w);
+    uint8_t tagged[(P2E_MAX_ENTITIES + 7u) / 8u] = {0};
+    uint32_t items[P2E_MENU_ITEMS], count = 0;
+    uint32_t first = P2E_NONE, i, entity, next;
+    const uint32_t pressed = p2e_pressed(w);
+    int focus_found = 0;
+
+    /* One pass over the tag table, even if most matches are disabled. The
+     * table can be unordered or contain more than one tag for an entity. */
+    for (i = 0; i < tag_count; ++i) {
+        if (tags[i].tag != tag) continue;
+        entity = tags[i].entity;
+        tagged[entity / 8u] |= (uint8_t)(1u << (entity % 8u));
+    }
+    for (entity = 0; entity < entity_count && count < P2E_MENU_ITEMS; ++entity) {
+        const float *at, *top;
+        if (!(tagged[entity / 8u] & (1u << (entity % 8u))) || !p2e_enabled(w, entity)) continue;
+        items[count++] = entity;
+        if (entity == w->menu_focus) focus_found = 1;
+        at = w->matrices[entity].m + 12;
+        top = first == P2E_NONE ? at : w->matrices[first].m + 12;
+        if (first == P2E_NONE || at[1] < top[1] || (at[1] == top[1] && at[0] < top[0]))
+            first = entity;
+    }
+    if (!focus_found) w->menu_focus = first;
+    if (first == P2E_NONE) return P2E_NONE;
+    memcpy(w->menu_highlight, highlight, sizeof w->menu_highlight);
+    next = menu_neighbor(w, items, count, pressed);
+    if (next != P2E_NONE) w->menu_focus = next;
+    else if (pressed & P2E_PAD_CROSS) {
+        p2e_send(w, w->menu_focus, P2E_EVENT_ACTIVATE, 0);
+        return w->menu_focus;
+    }
+    return P2E_NONE;
+}
+
 int32_t p2e_var(const P2eWorld *w, uint32_t index) { return w->game && index < P2E_VARS ? w->game->var[index] : 0; }
 
 void p2e_set_var(P2eWorld *w, uint32_t index, int32_t value)

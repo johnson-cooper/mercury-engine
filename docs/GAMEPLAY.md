@@ -67,6 +67,27 @@ script without calling `destroy`.
 - **Scenes**: `p2e_load_scene` with a scene reference. A scene's **Fade** setting fades out and in.
 - **Presentation**: sounds, keyframe animations, sprite sheet clips.
 
+## Menu focus
+
+Give menu items a common tag and call `p2e_menu_update(w, tag, highlight)`
+once per step from a controller's update callback. It considers the first
+`P2E_MENU_ITEMS` (32) enabled matches in entity order. If it needs to pick a
+new focus, it starts at the topmost item, then breaks ties by leftmost position
+and lowest entity index. Navigation uses world x/y, with y increasing down the
+canvas. A d-pad edge picks the candidate with the smallest distance along the
+direction plus twice the distance across it. With no candidate in that direction,
+it wraps to the farthest item on the opposite side along the movement axis.
+Equal candidates favor the lower entity index. Simultaneous edges use Up,
+Down, Left, Right priority.
+
+CROSS queues `P2E_EVENT_ACTIVATE` with value 0 for the focused entity and
+returns that entity. A d-pad move takes precedence over CROSS in the same
+step, and a step without activation returns `P2E_NONE`. Read the current item
+with `p2e_focused(w)`. The highlight RGBA replaces the item's authored text
+color for bitmap and cooked fonts. The world holds one focus, which clears on
+a scene change or restart and lives outside the save data. Navigation uses
+button edges, so holding a direction produces one move.
+
 ## Limits
 
 | What | Limit | When it is reached |

@@ -185,6 +185,7 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     w->scene = s;
     w->scene_entry = scene_entry;
     w->next_scene = P2E_NONE;
+    w->menu_focus = P2E_NONE;
     w->previous_buttons = ~0u; /* a button held through a scene change is not a new press */
     w->entities = (P2eEntity *)at;
     at += P2E_ROUND_UP(n * sizeof(P2eEntity));

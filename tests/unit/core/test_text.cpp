@@ -1,3 +1,4 @@
+#include <array>
 #include <cstring>
 #include <limits>
 #include <stdexcept>
@@ -15,11 +16,14 @@ struct DrawList {
     std::uint32_t texture = P2E_NONE;
     float bounds[4]{};
     bool hasBounds = false;
+    std::vector<std::array<std::uint8_t, 4>> colors;
 };
+
+constexpr uint8_t highlight[4] = {17, 63, 123, 210};
 
 const P2eText* sceneText(const P2ePak& pak, std::uint32_t entry);
 
-DrawList drawText(const P2ePak& pak)
+DrawList drawText(const P2ePak& pak, bool focus = false)
 {
     const auto scene = pak.header->startup_scene;
     std::vector<Block> arena(p2e_world_memory(&pak, scene) / sizeof(Block) + 1);
@@ -33,17 +37,103 @@ DrawList drawText(const P2ePak& pak)
     world.collected = 2;
     world.collectibles = 3;
     game.var[1] = -42;
+    if (focus) {
+        CHECK(p2e_menu_update(&world, p2e_hash("item"), highlight) == P2E_NONE);
+        CHECK(p2e_focused(&world) == sceneText(pak, scene)->entity);
+    }
     DrawList list;
     list.hasBounds = p2e_text_ink_bounds(&world, sceneText(pak, scene), list.bounds) != 0;
     P2eRenderer renderer{};
     renderer.ctx = &list;
-    renderer.draw_quads = [](void* ctx, uint32_t texture, const P2eQuad* q, uint32_t n, const uint8_t*) {
+    renderer.draw_quads = [](void* ctx, uint32_t texture, const P2eQuad* q, uint32_t n, const uint8_t* color) {
         auto& list = *static_cast<DrawList*>(ctx);
         list.texture = texture;
         list.quads.insert(list.quads.end(), q, q + n);
+        list.colors.push_back({color[0], color[1], color[2], color[3]});
     };
     p2e_world_draw(&world, &renderer);
     return list;
+}
+
+void menuCases(const p2e::Project& project)
+{
+    p2e::Scene scene;
+    const auto item = [&](float x, float y, bool enabled = true) {
+        p2e::Entity e;
+        e.id = p2e::newId();
+        e.name = "Item " + std::to_string(scene.entities.size());
+        e.tag = "item";
+        e.enabled = enabled;
+        e.transform2d.emplace().position = {x, y};
+        scene.entities.push_back(e);
+    };
+    item(100, 100);
+    item(100, 140);
+    item(110, 60);
+    item(90, 60);
+    item(90, 60);
+    item(60, 100);
+    item(140, 100);
+    item(100, 20, false);
+    for (unsigned i = 8; i <= P2E_MENU_ITEMS; ++i) item(300, 200);
+    item(10, 10); // enabled, but past the item bound
+    const auto cooked = p2e::cook(project, scene);
+    const auto data = aligned(cooked.pak);
+    P2ePak pak{};
+    if (p2e_pak_open(&pak, data.data(), cooked.pak.size()) != P2E_OK) {
+        CHECK(false);
+        return;
+    }
+    const auto entry = pak.header->startup_scene;
+    std::vector<Block> arena(p2e_world_memory(&pak, entry) / sizeof(Block) + 1);
+    P2eWorld world{};
+    const auto restart = [&] {
+        CHECK(p2e_world_init(&world, &pak, entry, arena.data(), arena.size() * sizeof(Block)) == P2E_OK);
+        CHECK(p2e_focused(&world) == P2E_NONE);
+    };
+    const auto trace = [&] {
+        restart();
+        std::vector<std::uint32_t> result;
+        const auto step = [&](std::uint32_t pad, std::uint32_t want, std::uint32_t activation = P2E_NONE) {
+            world.input.buttons = pad;
+            world.event_count = 0;
+            const auto selected = p2e_menu_update(&world, p2e_hash("item"), highlight);
+            world.previous_buttons = pad;
+            const auto focus = p2e_focused(&world);
+            CHECK(focus == want && selected == activation);
+            CHECK(world.event_count == (activation == P2E_NONE ? 0u : 1u));
+            if (activation != P2E_NONE) {
+                CHECK(world.events[0].target == activation && world.events[0].name == P2E_EVENT_ACTIVATE);
+                CHECK(world.events[0].value == 0);
+            }
+            result.insert(result.end(), {focus, selected, world.event_count});
+        };
+        step(0, 3); // highest, then leftmost, then smallest index
+        step(P2E_PAD_DOWN | P2E_PAD_CROSS, 0); // directional move suppresses activation
+        step(P2E_PAD_DOWN, 0); // held direction has no repeat
+        step(P2E_PAD_UP, 2); // equal weighted distances
+        step(P2E_PAD_DOWN, 0);
+        step(P2E_PAD_LEFT, 5);
+        step(P2E_PAD_RIGHT, 0);
+        step(P2E_PAD_DOWN, 1);
+        step(0, 1);
+        step(P2E_PAD_DOWN, 8);
+        step(0, 8);
+        step(P2E_PAD_DOWN, 2); // farthest opposite row, tied by index
+        step(P2E_PAD_CROSS, 2, 2);
+        step(P2E_PAD_CROSS, 2);
+        p2e_activate(&world, 7);
+        step(0, 2);
+        step(P2E_PAD_UP, 7); // newly enabled item joins navigation
+        p2e_despawn(&world, 7);
+        CHECK(p2e_focused(&world) == P2E_NONE);
+        step(0, 3);
+        CHECK(p2e_menu_update(&world, p2e_hash("missing"), highlight) == P2E_NONE);
+        CHECK(p2e_focused(&world) == P2E_NONE);
+        return result;
+    };
+    const auto first = trace();
+    CHECK(first == trace());
 }
 
 const P2eText* sceneText(const P2ePak& pak, std::uint32_t entry)
@@ -59,6 +149,19 @@ void identical(const P2eQuad& a, const P2eQuad& b)
     CHECK(a.u0 == b.u0 && a.v0 == b.v0 && a.u1 == b.u1 && a.v1 == b.v1);
 }
 
+void checkHighlight(const P2ePak& pak, const DrawList& plain)
+{
+    const auto focused = drawText(pak, true);
+    const auto* text = sceneText(pak, pak.header->startup_scene);
+    const std::array<uint8_t, 4> authoredColor{text->color[0], text->color[1], text->color[2], text->color[3]};
+    const std::array<uint8_t, 4> focusColor{highlight[0], highlight[1], highlight[2], highlight[3]};
+    CHECK(!plain.colors.empty() && !focused.colors.empty());
+    for (const auto& color : plain.colors) CHECK(color == authoredColor);
+    for (const auto& color : focused.colors) CHECK(color == focusColor);
+    CHECK(focused.texture == plain.texture && focused.quads.size() == plain.quads.size());
+    for (std::size_t i = 0; i < std::min(plain.quads.size(), focused.quads.size()); ++i)
+        identical(plain.quads[i], focused.quads[i]);
+}
 
 void utf8Cases()
 {
@@ -234,11 +337,13 @@ void textTests(const fs::path& dir)
     project.gameId = "font-tests";
     project.startupScene = "scenes/text.p2scene";
     project.features = p2e::kFeature2D;
+    menuCases(project);
     const auto fontId = project.importAsset(fs::path(P2E_FIXTURE_DIR) / "fonts/Roboto-Medium.ttf");
     p2e::Scene scene{};
     p2e::Entity label{};
     label.id = 1;
     label.name = "Label";
+    label.tag = "item";
     label.transform2d.emplace().position = {100, 50};
     auto& text = label.text.emplace();
     text.text = "a z {c}/{t} {v1}";
@@ -255,6 +360,7 @@ void textTests(const fs::path& dir)
         const auto* t = sceneText(pak, pak.header->startup_scene);
         const auto* texture = static_cast<const P2eTextureHeader*>(p2e_pak_blob(&pak, t->texture));
         const auto drawn = drawText(pak);
+        checkHighlight(pak, drawn);
         const std::string legacyLine = "A Z 2/3 -42";
         CHECK(drawn.quads.size() == 8 && drawn.texture == t->texture);
         std::size_t n = 0;
@@ -324,6 +430,7 @@ void textTests(const fs::path& dir)
     p2e_pak_scene_textures(&pak, startup, used);
     CHECK(used[font->atlas] && !used[t->texture]);
     const auto full = drawText(pak);
+    checkHighlight(pak, full);
     CHECK(full.texture == font->atlas && full.quads.size() == 10);
     if (full.quads.size() != 10) return;
     CHECK(full.quads[0].x0 == 100 + w.offset_x && full.quads[1].x0 == 100 + w.advance + i.offset_x);

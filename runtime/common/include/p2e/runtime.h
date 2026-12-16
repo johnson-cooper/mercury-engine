@@ -177,6 +177,8 @@ typedef struct P2eWorld {
     P2eTimer timers[P2E_MAX_TIMERS];
     float fade;            /* 0 clear .. 1 black */
     uint32_t pending_scene; /* becomes next_scene when the fade-out ends */
+    uint32_t menu_focus;    /* entity, or P2E_NONE */
+    uint8_t menu_highlight[4];
 
     /* Cached so that only what moved is recomputed, and culling stays cheap.
      * World and draw code use these; nothing else should. */
