@@ -1,13 +1,4 @@
-#include <nlohmann/json.hpp>
-
-#include "../../fixtures/dialogue/replay.h"
-#define p2e_behaviours dialogue_behaviours
-#define p2e_behaviour_count dialogue_behaviour_count
-#include "../../fixtures/dialogue/project/scripts/keeper.c"
-#undef p2e_behaviour_count
-#undef p2e_behaviours
-
-namespace {
+/* C13. Included by test_gameplay.cpp inside its namespace, for Run, Store and seal. */
 using StoryJson = nlohmann::ordered_json;
 
 static void storyCookerLimits(const p2e::Project& project, const p2e::Scene& scene, const StoryJson& original)
@@ -241,5 +232,4 @@ static void storyTests()
     CHECK(p2e_load_slot(&storage, &removed.pak, 0, &removed.game, &at) == P2E_SAVE_OK);
     CHECK(!p2e_item_count(&removed.world, lantern) && p2e_quest_stage(&removed.world, quest) == P2E_NONE && removed.game.var[0] == 11);
     storySaveBounds(project, scene, source, store);
-}
 }

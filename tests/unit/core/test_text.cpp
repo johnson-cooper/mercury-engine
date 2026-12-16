@@ -630,10 +630,10 @@ void textTests(const fs::path& dir)
 
     {
         const std::string source = R"({
-            "items":[{"id":1,"name":"light","title":"?toile","description":"","max_count":2,"slot":"none"}],
+            "items":[{"id":1,"name":"light","title":"\u00c9toile","description":"","max_count":2,"slot":"none"}],
             "quests":[{"id":2,"name":"road","title":"Road","stages":["Follow it"]}],
             "dialogues":[{"id":3,"name":"talk","nodes":[{"speaker":"Guide","text":"Long line for wrap",
-              "choices":[{"text":"Hidden","conditions":[{"kind":"var_equal","target":0,"value":1}]},{"text":"Go"}]}]}]
+              "choices":[{"text":"Secrets","conditions":[{"kind":"var_equal","target":0,"value":1}]},{"text":"Go"}]}]}]
         })";
         authored.alignment = 0;
         authored.wrapWidth = 80;
@@ -647,12 +647,12 @@ void textTests(const fs::path& dir)
             return drawText(pak, false, true);
         };
         const auto tokens = render("{ds} {dt} {d1}{d2}{d3}{d4} {j1}{j2}{j3}{j4} {n1}{n2}{n3}{n4}{n5}{n6}{n7}{n8}");
-        const auto literal = render("Guide Long line for wrap Go Follow it ?toile 2{d4}{n8}");
+        const auto literal = render("Guide Long line for wrap Go Follow it \xc3\x89toile 2{j4}{d4}{n8}");
         CHECK(tokens.hasBounds && literal.hasBounds && tokens.bounds[3] > authored.size);
         CHECK(tokens.quads.size() == literal.quads.size());
-        for (std::size_t i = 0; i < std::min(tokens.quads.size(), literal.quads.size()); ++i)
-            identical(tokens.quads[i], literal.quads[i]);
-        for (unsigned i = 0; i < 4; ++i) CHECK(tokens.bounds[i] == literal.bounds[i]);
+        for (std::size_t q = 0; q < std::min(tokens.quads.size(), literal.quads.size()); ++q)
+            identical(tokens.quads[q], literal.quads[q]);
+        for (unsigned side = 0; side < 4; ++side) CHECK(tokens.bounds[side] == literal.bounds[side]);
     }
 
     // Everything in these ranges is drawn by this pinned Roboto. Together the

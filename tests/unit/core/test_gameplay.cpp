@@ -1,8 +1,18 @@
 #include <cstring>
 
+#include <nlohmann/json.hpp>
+
 #include "store.hpp"
 #include "areas.hpp"
 #include "harness.hpp"
+
+// The dialogue fixture's script and replay, shared with tests/emulator/dialogue.c.
+#include "../../fixtures/dialogue/replay.h"
+#define p2e_behaviours dialogue_behaviours
+#define p2e_behaviour_count dialogue_behaviour_count
+#include "../../fixtures/dialogue/project/scripts/keeper.c"
+#undef p2e_behaviour_count
+#undef p2e_behaviours
 
 // --- Gameplay -----------------------------------------------------------------
 namespace play {
@@ -294,6 +304,8 @@ static void saveSchema()
     CHECK(save() == P2E_SAVE_NO_DEVICE && b == current);
 }
 
+#include "story_tests.hpp"
+
 static void run(const fs::path& dir)
 {
     p2e::Project project = p2e::createProject(dir, "A project with a name longer than the title field");
@@ -483,7 +495,5 @@ static void run(const fs::path& dir)
 }
 
 } // namespace play
-
-#include "story_tests.hpp"
 
 void gameplayTests(const fs::path& dir) { play::run(dir); }

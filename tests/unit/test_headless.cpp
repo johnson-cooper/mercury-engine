@@ -158,7 +158,8 @@ void play(Machine& m)
 int main()
 {
     for (const char* path : {P2E_FIXTURE_DIR "/golden/GAME.PAK", P2E_FIXTURE_DIR "/golden/GAME6.PAK",
-                             P2E_FIXTURE_DIR "/golden/GAME7.PAK"}) {
+                             P2E_FIXTURE_DIR "/golden/GAME7.PAK",
+                             P2E_FIXTURE_DIR "/golden/GAME8.PAK"}) {
         const auto old = read(path);
         CHECK(old.size() >= 64);
         if (old.size() < 64) return checkResult();
@@ -181,7 +182,7 @@ int main()
         const P2eResult opened = p2e_pak_open(&pak, data.data(), bytes.size());
         CHECK(opened == P2E_OK);
         if (opened != P2E_OK) return checkResult();
-        CHECK(pak.header->version == 8 && pak.header->content_hash == 0x1213ef48215914a0ull);
+        CHECK(pak.header->version == 9 && pak.header->content_hash == 0xe66d7754d735a814ull);
         const auto yard = pak.header->startup_scene;
         CHECK(pak.entries[yard].asset_id == 0x8a9c32d2db8dd43dull);
         CHECK(p2e_pak_entity_index(&pak, yard, 0xe100000000000001ull) == 11);

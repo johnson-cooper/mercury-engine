@@ -311,15 +311,15 @@ static void gameDataOperations(p2e::Document& document)
     const auto initial = data.source();
     data.move("/dialogues/0/nodes", 1, 0);
     CHECK(data.source().find("Last") < data.source().find("First"));
-    CHECK(data.source().find(""next": 0") != std::string::npos);
+    CHECK(data.source().find("\"next\": 0") != std::string::npos);
     data.remove("/dialogues/0/nodes", 0);
-    CHECK(data.source().find(""next": null") != std::string::npos);
+    CHECK(data.source().find("\"next\": null") != std::string::npos);
     data.undo();
     data.undo();
     CHECK(data.source() == initial);
     data.redo();
     CHECK(data.source() != initial && data.diagnostic().empty());
-    data.replace("/dialogues/0/name", ""bad name"");
+    data.replace("/dialogues/0/name", "\"bad name\"");
     CHECK(data.diagnostic().find("dialogues[0]") != std::string::npos);
     data.undo();
     data.append("/dialogues/0/nodes/0/choices", R"({"text":"No","next":null})");
