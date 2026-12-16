@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `e846a9e`
+As of 2026-12-15. Synced with code at: `7503bb5`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P1 remainder: M-029 menus, then M-026. M-013 awaits console Ethernet validation |
+| Active milestone | P1 remainder: M-026 desktop client. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-029 on Codex |
+| Workers running | none |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -35,6 +35,8 @@ As of 2026-12-15. Synced with code at: `e846a9e`
 | M-027 | Cheaper collision casts | R-048 |
 | M-012 | Headless two-player server | R-049 |
 | M-014 | TrueType glyph atlas, wrap and alignment | R-050, R-051 |
+| M-029 | Pad-navigated menus | R-053 |
+| M-030 | Command lead follows the round trip | R-052 |
 
 ## Since the last release, in short
 

@@ -10,6 +10,7 @@ real pad.** Emulator results are not hardware results.
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
 | Shared runtime, cooked format 7 (feature requirements, stable entity IDs, content fingerprint, font atlases) | Passed desktop integration and the combined private PCSX2 suite (R-051) |
+| Menus: d-pad focus and activation | Tested on desktop; driven by injected input in PCSX2 (R-053) |
 | TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
 | Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. No client and no PS2 networking in the runtime. Retail Ethernet pending |
 | PS2 scene loading, per-scene textures, streamed music | Tested in PCSX2 (`host:`, USB, memory card) |

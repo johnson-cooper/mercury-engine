@@ -53,11 +53,10 @@ rendering, boot, streaming or memory; record a targeted run as such.
 **M-014 is done** (R-051): merged, full emulator suite passed, docs and website updated for the
 M-009 to M-014 batch.
 
-**M-030 is done** (R-052). **Running now:** M-029 (focus menus, contract C10), a Codex worker.
-It uses its own private emulator instance; it needs a picture and a `gameplay.mjs` check.
+**M-030 and M-029 are done** (R-052, R-053). M-029 had a targeted emulator run, as the user
+prefers; run the full suite at the end of the phase or before a release.
 
-**Next:** M-026 (interactive desktop client). M-029 touches the runtime and a sample, so run the
-full emulator suite after its merge.
+**Next:** M-026 (interactive desktop client). It is host-only and needs no emulator.
 
 **M-012 is done** (R-049).
 

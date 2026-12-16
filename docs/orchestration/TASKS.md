@@ -305,12 +305,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-051. Fixes `e2c0115`, merged `0a3c7e3`.
 
 ### M-029 UI: focus-navigated menus
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Codex worker
 - Depends on: M-014
 - Acceptance: menus navigated by pad focus, same on desktop and PCSX2. Contract C10, brief
   `tasks/M-029-brief.md`.
+- Evidence: R-053. Merged `82f15de`.
 
 ### H-001 Console run of the hardware package
 - Status: blocked

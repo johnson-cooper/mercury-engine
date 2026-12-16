@@ -503,3 +503,19 @@ Candidate `cae7fcb` (report `6f5ac54`), coordinator review, merged `e846a9e`.
 - Worker's own runs, not repeated here: GCC ASan/UBSan 5/5 and strict C99 in WSL.
 - 296 more bytes per client. Wire format and server unchanged.
 - Not run: two machines, a real slow link. PS2 and emulator not affected (host-only code).
+
+### R-053 M-029 menus, targeted run, 2026-12-15
+
+Merge `82f15de`, coordinator review, then the highlight changed to orange. A targeted run, not the
+full suite (last full pass: R-051).
+
+- Host: MSVC Release 0 warnings, CTest 28/28.
+- PCSX2: `gameplay.mjs` (Continue chosen with down and cross, save resumed),
+  `compare.mjs --menu` (highlight on New Game only; mean 0.67) and the 14-view `compare.mjs`
+  (VU1 build only). All passed, about 4 minutes.
+- The bitmap menu letters overlap the editor by only 0.61 (one-pixel strokes), so that view's
+  limit is 0.55. The picture was also checked by eye.
+- Worker's own runs, not repeated here: WSL ASan/UBSan 25/25; EE text +1,544 bytes and the world
+  +8 bytes.
+- Not run: `suite.ps1` (its new `compare-menu` step has run only by itself), EE-only picture
+  comparison, console.
