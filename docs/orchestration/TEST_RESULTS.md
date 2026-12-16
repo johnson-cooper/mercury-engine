@@ -582,3 +582,23 @@ Codex worker commits `bf54761..41fbfff`; coordinator review; merged `fda00e7`.
 - Looked at the worker's PCSX2 and editor screenshots, and a new editor screenshot.
 - Not run: full suite (last pass R-057; no format, loader or renderer change), a match played by
   a person with a pad or keyboard, console.
+
+### R-059 M-035 dialogue, inventory and quests, full suite, 2026-12-16
+
+Codex `f4e45fd`, its uncommitted work as `8e3301c`, then Claude worker `6f7a84e..eba0aee`;
+coordinator review; merged `ca9b766`.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 29/29.
+- Full `tests/emulator/suite.ps1`, output `runtime/ps2/build/suite-m035`: 41 of 42 steps passed.
+  `compare-menu` failed: the editor capture counted frames, vsync was not pacing this session
+  (about 4,000 frames a second) and the title was still fading in. Not caused by M-035.
+  `c282349` steps one tick a frame while capturing; the step rerun on that commit passed (letter
+  overlap 0.61, as before). The other 41 steps were not repeated after `c282349`, which changes
+  only the editor's screenshot mode.
+- PCSX2 `dialogue`: the host's result line, with a memory card save and load; 1,344 arena and 436
+  `P2eGame` bytes, 952 PAK bytes of game data, submit 99 us average with a dialogue open.
+- Default game ELF text/data/bss 318,740 / 268,316 / 10,396,324 (R-057: 312,980 / 268,316 /
+  10,394,660; M-034 adds no default code but its call).
+- Looked at the worker's editor screenshots.
+- Worker's own runs, not repeated: MSVC ASan 26/26, `inspect_pak9.py`.
+- Not run: console, typing into the data window's fields, Linux, macOS.

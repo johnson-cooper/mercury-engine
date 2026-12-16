@@ -333,10 +333,11 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   on the PS2 build by injected input with frame cost recorded.
 
 ### M-035 Dialogue, inventory and quest state
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: Codex worker until its weekly limit, then a Claude worker. Contract C13, brief
   `tasks/M-035-brief.md`.
+- Evidence: R-059. Merged `ca9b766`.
 - Depends on: M-029
 - Acceptance: data-driven with stable IDs, bounded, saved and restored, edited in the editor. Contract first.
 
