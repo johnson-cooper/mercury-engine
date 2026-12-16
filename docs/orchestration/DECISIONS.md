@@ -144,3 +144,13 @@ decision by adding a new entry that names the old one.
 C3 (simulation boundary), C5 (input actions), C6 (save schema);
 whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 (the audit advises starting on the CPU). See [ROADMAP.md](ROADMAP.md).
+
+## D-020 Only trusted fonts are supported (M-014, 2026-12-15)
+
+- `stb_truetype` makes no safety guarantee for damaged or hostile files. Fonts are project assets
+  the developer chooses, and only trusted ones are supported. This is stated in the known issues.
+- The cooker still refuses the ordinary damage cases found by M-031 with an error, not a crash.
+- Not chosen: a full TrueType validator (large, never complete) or another rasterizer (a new
+  dependency).
+- Trade-off: opening an untrusted project can crash, or worse, the editor. Revisit before the
+  editor is offered for projects from strangers.

@@ -5,10 +5,10 @@ As of 2026-12-15. Synced with code at: `229c6aa`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-014 glyph atlas under review. M-013 awaits console Ethernet validation |
+| Active milestone | M-014 glyph atlas: fixing review findings. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-031 review of M-014 on Claude Sonnet 5.5 |
+| Workers running | M-014 review fixes on Codex gpt-6.2-sol (`ctx_9a1f261df3ec`) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

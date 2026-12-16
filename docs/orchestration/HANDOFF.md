@@ -46,14 +46,14 @@ checks passed R-038 and the integrated editor and all 24 host tests passed R-039
 The full emulator suite is deferred to the end of the phase, a release, or a change to
 rendering, boot, streaming or memory; record a targeted run as such.
 
-**M-011 is done** (R-044). **M-009 fixtures:** the M-025 reviewer is adding them as
-`ctx_f289098b93ef` in `mercury-actors-review`; merge when it reports.
+**M-011 is done** (R-044). The M-025 fixtures are merged (R-047).
 
 **M-027 is done** (R-048).
 
-**Also running:** review M-031 of M-014 (candidate `835c3e8`, branch
-`johnson-cooper/mercury-glyph-atlas`, contract C9). When it is accepted: review against C9, merge, CTest, targeted PCSX2 text checks plus `compare.mjs` (the
-renderer's inputs change).
+**Running now:** M-014 review fixes, Codex `ctx_9a1f261df3ec`, branch
+`johnson-cooper/mercury-glyph-atlas` (report `19a6a71`, R-050, D-020). When it reports: check each
+finding, review against C9, merge (`835c3e8` merged cleanly with `c2b15bf`), CTest, targeted PCSX2
+text checks plus `compare.mjs` (the renderer's inputs change).
 
 **M-012 is done** (R-049). Still to do for this batch: README, `DEVELOPMENT_STATUS.md`,
 `docs/TESTING.md` and the website, after M-014 is merged.
@@ -107,8 +107,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
-Both earlier same-model retries, M-020 and M-008 are complete. M-009, M-010, M-011 and M-025
-are open: see section 2.
+Both earlier same-model retries, M-020 and M-008 are complete. Only M-014 is open: see section 2.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

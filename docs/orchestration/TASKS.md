@@ -231,13 +231,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   32-tick window and the wire format unchanged. See finding on lead in `tasks/M-028-progress.md`.
 
 ### M-031 Independent review of M-014
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: separate reviewer. Brief: `tasks/M-031-brief.md`. Codex stopped on a provider safety
   check after pinning the candidate; a Claude worker has it.
 - Depends on: M-007
 - Acceptance: review the exact candidate for loader safety, layout behaviour, legacy
   preservation and test strength. Report reviewed SHA, findings and actual checks.
+- Evidence: R-050 and `19a6a71` (`tasks/M-031-progress.md` on the review branch).
 
 ### M-018 Desktop UDP transport
 - Status: done
@@ -298,6 +299,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-007
 - Acceptance: cooked proportional fonts with UTF-8, wrap and alignment, same on desktop and
   PCSX2; legacy bitmap text unchanged. Menus moved to M-029.
+- Review: changes requested on `835c3e8` (R-050). Returned to the Codex worker as
+  `ctx_9a1f261df3ec`.
 
 ### M-029 UI: focus-navigated menus
 - Status: planned

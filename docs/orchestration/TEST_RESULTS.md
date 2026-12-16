@@ -458,3 +458,16 @@ Claude coordinator. After the merge: MSVC editor build without warnings, CTest 2
 `mercury-engine.exe` or `p2cook.exe`. Sanitizer and PS2 symbol checks were not repeated on the
 fixes, which touch no PS2 input. Not run: two machines, macOS, long soak, hardware. Commands
 stop applying at about 133 ms round trip (M-030).
+
+### R-050 Review M-031 of the M-014 candidate, 2026-12-15
+
+Claude reviewer, candidate `835c3e8`, report `19a6a71`. Disposition: changes requested.
+
+- Ran: ASan CTest 23/23 (editor off), editor CTest 26/26 with no `warning C` lines, the pak6 and
+  pak7 inspectors, a PS2Build link, PAK mutation and layout fuzz under ASan with no report.
+- Not run: EE size comparison, emulator, hardware.
+- High: two scenes using one font draw wrong in the editor (screenshots).
+- Medium: a damaged TTF segfaults `p2cook` and the editor; a zero-size PAK entry at a group end
+  passes a streamed load and is dereferenced (older than M-014).
+- Medium-low: bitmap text over 31 bytes is cut with no warning; 28 of 41 one-line removals
+  survive `core.text`. Two low editor findings.
