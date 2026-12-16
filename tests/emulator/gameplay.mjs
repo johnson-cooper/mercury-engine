@@ -24,7 +24,21 @@ console.log(root);
 const project = join(root, 'demo'), stage = join(root, 'stage');
 execFileSync(cook, ['new', project, 'Lantern Keeper', 'gameplay']);
 stageRuntime(stage, project);
-copyFileSync('tests/emulator/gameplay.c', join(stage, 'ps2/ee/gameplay_test.c'));
+// Keep the shared garden route. Drive Continue with a d-pad edge, then CROSS.
+const driver = readFileSync('tests/emulator/gameplay.c', 'utf8');
+const resume = 'input.buttons = P2E_PAD_SQUARE; // load slot 0';
+assert(driver.includes(resume), 'Update the title input for the gameplay driver');
+writeFileSync(join(stage, 'ps2/ee/gameplay_test.c'), driver
+  .replace(resume, 'input.buttons = P2E_PAD_DOWN;')
+  .replace('if (stage == 2 && !title)', `if (stage == 2 && title && step == 62) {
+        const uint32_t first = p2e_find(w, p2e_hash("title-item"), P2E_NONE);
+        const uint32_t second = p2e_find(w, p2e_hash("title-item"), first);
+        if (second != P2E_NONE && p2e_focused(w) == second) {
+            printf("P2E demo focused continue\\n");
+            input.buttons = P2E_PAD_CROSS;
+        }
+    }
+    if (stage == 2 && !title)`));
 const yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8');
 assert(yaml.includes('ldflags: ['), 'Update the linker flags for the current template');
 writeFileSync(join(stage, 'ps2.yaml'), yaml.replace('ldflags: [', 'ldflags: ["-Wl,--wrap=p2e_world_update", '));
@@ -69,6 +83,7 @@ assert.doesNotMatch(text, /P2E (ERROR|scripts unresolved|demo missing|card servi
 assert.match(text, /P2E demo gate rose=([1-9]\d*) flies=[1-9]/, 'The gate did not rise or no firefly was out');
 assert.match(text, /P2E save slot=0 status=1/);
 assert.match(text, /P2E demo won=1 lit=3/);
+assert.match(text, /P2E demo focused continue/);
 assert.match(text, /P2E load slot=0 status=1/);
 assert.match(text, /P2E demo resumed lit=2 won=0/);
 console.log('PASS scripted sample: lanterns, pool, gate, exit, save and resume');

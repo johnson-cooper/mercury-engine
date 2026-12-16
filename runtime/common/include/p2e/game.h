@@ -65,6 +65,15 @@ uint32_t p2e_world_bind(P2eWorld *w, const P2eBehaviour *behaviours, uint32_t co
 const P2eInput *p2e_input(const P2eWorld *w);
 uint32_t p2e_pressed(const P2eWorld *w); /* buttons that went down this step */
 
+/* --- Menu focus ------------------------------------------------------------ */
+#define P2E_MENU_ITEMS 32u
+#define P2E_EVENT_ACTIVATE p2e_hash("p2e.activate")
+/* Call once per step. D-pad edges move between the first 32 enabled tagged
+ * entities in canvas x/y. CROSS queues a zero-valued activation and returns
+ * its target unless focus moved. All other calls return P2E_NONE. */
+uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4]);
+uint32_t p2e_focused(const P2eWorld *w);
+
 /* --- Entities. Calls with an out-of-range entity do nothing. --------------- */
 uint32_t p2e_entity_count(const P2eWorld *w);
 /* Local position (x,y,z); 2D entities use canvas pixels, +y down. NULL if out of range. */

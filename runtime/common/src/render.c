@@ -250,14 +250,14 @@ static const char *measure_line(const P2eText *t, const P2eFontHeader *font, con
 }
 
 static void layout_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, float x, float y,
-                               const char *line, const char *end, float bounds[4])
+                               const char *line, const char *end, const uint8_t color[4], float bounds[4])
 {
     const P2eFontHeader *font = (const P2eFontHeader *)p2e_pak_blob(w->pak, t->texture);
     const P2eTextureHeader *atlas = (const P2eTextureHeader *)p2e_pak_blob(w->pak, font->atlas);
     const P2eGlyph *replacement = find_glyph(font, '?');
     const float scale = t->glyph_size / (float)font->line_height;
     const float du = 1.0f / (float)atlas->width, dv = 1.0f / (float)atlas->height;
-    if (b) begin(b, font->atlas, t->color);
+    if (b) begin(b, font->atlas, color);
     while (line != end) {
         const char *p = line;
         float width, pen;
@@ -293,13 +293,14 @@ int p2e_text_ink_bounds(const P2eWorld *w, const P2eText *t, float bounds[4])
     n = expand_text(w, t, line);
     bounds[0] = 1.0f;
     bounds[2] = 0.0f;
-    layout_cooked_text(w, NULL, t, 0.0f, 0.0f, line, line + n, bounds);
+    layout_cooked_text(w, NULL, t, 0.0f, 0.0f, line, line + n, NULL, bounds);
     return bounds[0] <= bounds[2];
 }
 
 static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
 {
     const P2eTextureHeader *font;
+    const uint8_t *color = t->entity == w->menu_focus ? w->menu_highlight : t->color;
     float x = w->matrices[t->entity].m[12], y = w->matrices[t->entity].m[13], inset_u, inset_v;
     /* The largest substitution is ten digits for a three-byte token. */
     char line[P2E_TEXT_CAPACITY * 4];
@@ -316,13 +317,13 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     x = floorf(x + 0.5f);
     y = floorf(y + 0.5f);
     if (t->flags & P2E_TEXT_FONT) {
-        layout_cooked_text(w, b, t, x, y, line, line + n, NULL);
+        layout_cooked_text(w, b, t, x, y, line, line + n, color, NULL);
         return;
     }
     font = (const P2eTextureHeader *)p2e_pak_blob(w->pak, t->texture);
     inset_u = 0.5f / (float)font->width;
     inset_v = 0.5f / (float)font->height;
-    begin(b, t->texture, t->color);
+    begin(b, t->texture, color);
     for (i = 0; i < n; i++, x += t->glyph_size) {
         int c = (unsigned char)line[i];
         float u, v;

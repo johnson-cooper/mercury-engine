@@ -204,9 +204,12 @@ Project createGameplayProject(const fs::path& folder, const std::string& name)
     Entity controller = entity("Menu", 0, 0);
     controller.script = Script{"menu"};
     controller.script->scene = garden;
+    auto newGame = label("New", "NEW GAME", 230, 16, {255, 255, 255, 255});
+    auto resume = label("Continue", "CONTINUE", 262, 16, {255, 255, 255, 255});
+    newGame.tag = resume.tag = "title-item";
     menu.entities = {controller, label("Name", "LANTERN KEEPER", 110, 32, {255, 214, 96, 255}),
-                     label("New", "CROSS: NEW GAME", 230, 16, {255, 255, 255, 255}),
-                     label("Continue", "SQUARE: CONTINUE", 262, 16, {200, 210, 255, 255}),
+                     newGame, resume,
+                     label("Controls", "D-PAD / CROSS", 385, 16, {200, 210, 255, 255}),
                      label("Wins", "GARDENS LIT {v1}", 340, 16, {150, 220, 180, 255}),
                      label("No save", "NO SAVE FOUND", 300, 16, {255, 140, 140, 255}, "nosave")};
     saveScene(project, menu);

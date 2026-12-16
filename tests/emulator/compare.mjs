@@ -1,6 +1,7 @@
 // Compare the PS2 picture of Relay Station with the desktop Game view from fixed
 // viewpoints, and optionally with a second (EE-only) build.
 //   node tests/emulator/compare.mjs <p2cook> <p2e_editor> <demo project dir> <game.elf> [ee-only game.elf]
+//   node tests/emulator/compare.mjs <p2cook> <p2e_editor> --menu
 // Uses this worktree's private instance, which must be set up and stopped.
 // Spins and movers are stopped, so both sides show the same still scene.
 import assert from 'node:assert/strict';
@@ -9,10 +10,12 @@ import { copyFileSync, cpSync, mkdirSync, mkdtempSync, readFileSync, writeFileSy
 import { join, resolve } from 'node:path';
 import zlib from 'node:zlib';
 import { capture, decodePng, emulatorArea } from './picture.mjs';
+import { stageRuntime } from './stage.mjs';
 
 const [cook, editor, demo, elf, eeElf] = process.argv.slice(2);
-if (!cook || !editor || !demo || !elf)
-  throw new Error('Usage: node tests/emulator/compare.mjs <p2cook> <p2e_editor> <demo dir> <game.elf> [ee game.elf]');
+const menu = demo === '--menu';
+if (!cook || !editor || (!menu && (!demo || !elf)))
+  throw new Error('Supply p2cook and the editor, followed by --menu or <demo dir> <game.elf> [ee game.elf]');
 
 // Eye position and [pitch, yaw] in degrees.
 const views = {
@@ -167,35 +170,51 @@ function difference(a, b) {
   return {mean: total / a.length, far: 100 * far / (a.length / 3)};
 }
 
+mkdirSync('runtime/ps2/build', {recursive: true});
 const root = resolve(mkdtempSync('runtime/ps2/build/compare-'));
-const scene = JSON.parse(readFileSync(join(demo, 'scenes/main.p2scene'), 'utf8'));
-for (const entity of scene.entities) {
-  // Movers stay, for the switch that names one, but go nowhere.
-  if (entity.components.spin) entity.components.spin.degreesPerSecond = [0, 0, 0];
-  if (entity.components.mover) entity.components.mover.offset = [0, 0, 0];
+let scene, menuElf;
+if (menu) {
+  const project = join(root, 'menu'), stage = join(root, 'stage');
+  execFileSync(cook, ['new', project, 'Lantern Keeper', 'gameplay']);
+  stageRuntime(stage, project);
+  copyFileSync('runtime/ps2/staged.yaml', join(stage, 'ps2.yaml'));
+  const built = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8'});
+  writeFileSync(join(root, 'build.log'), built);
+  assert.doesNotMatch(built, /\bwarning:/i, 'The menu build has warnings');
+  menuElf = join(stage, 'build/bin/game.elf');
+} else {
+  scene = JSON.parse(readFileSync(join(demo, 'scenes/main.p2scene'), 'utf8'));
+  for (const entity of scene.entities) {
+    // Movers stay, for the switch that names one, but go nowhere.
+    if (entity.components.spin) entity.components.spin.degreesPerSecond = [0, 0, 0];
+    if (entity.components.mover) entity.components.mover.offset = [0, 0, 0];
+  }
 }
 const results = [];
-for (const [name, view] of Object.entries(views)) {
+for (const [name, view] of Object.entries(menu ? {menu: {ink: true}} : views)) {
   const out = join(root, name);
-  mkdirSync(join(out, 'scenes'), {recursive: true});
-  cpSync(join(demo, 'assets'), join(out, 'assets'), {recursive: true});
-  copyFileSync(join(demo, 'project.p2proj'), join(out, 'project.p2proj'));
-  const test = structuredClone(scene);
-  const player = test.entities.find(e => e.name === 'Player').components.transform3d;
-  player.position = view.at;
-  player.rotation = [view.look[0], view.look[1], 0];
-  Object.assign(test.entities.find(e => e.name === 'Player').components.camera, view.camera);
-  view.edit?.(test, out);
-  writeFileSync(join(out, 'scenes/main.p2scene'), JSON.stringify(test));
+  if (!menu) {
+    mkdirSync(join(out, 'scenes'), {recursive: true});
+    cpSync(join(demo, 'assets'), join(out, 'assets'), {recursive: true});
+    copyFileSync(join(demo, 'project.p2proj'), join(out, 'project.p2proj'));
+    const test = structuredClone(scene);
+    const player = test.entities.find(e => e.name === 'Player').components.transform3d;
+    player.position = view.at;
+    player.rotation = [view.look[0], view.look[1], 0];
+    Object.assign(test.entities.find(e => e.name === 'Player').components.camera, view.camera);
+    view.edit?.(test, out);
+    writeFileSync(join(out, 'scenes/main.p2scene'), JSON.stringify(test));
+  }
   execFileSync(cook, ['cook', join(out, 'project.p2proj'), join(out, 'GAME.PAK')], {stdio: ['ignore', 'ignore', 2]});
-  const printed = execFileSync(editor, [join(out, 'project.p2proj'), '--screenshot', join(out, 'ref.png'), '--game'],
+  const printed = execFileSync(editor, [join(out, 'project.p2proj'), '--screenshot', join(out, 'ref.png'), '--game',
+    ...(menu ? ['--play', '--frames', '120'] : [])],
     {stdio: ['ignore', 'pipe', 2], encoding: 'utf8'});
   const area = /^viewport (\d+) (\d+) (\d+) (\d+)/m.exec(printed)?.slice(1).map(Number);
   assert(area && area[2] >= W, `${name}: the editor did not report a usable viewport`);
   const reference = decodePng(join(out, 'ref.png'));
   const images = [resample(reference, area)];
   const result = {name};
-  for (const [label, build] of [['vu', elf], ['ee', eeElf]]) {
+  for (const [label, build] of [['vu', menu ? menuElf : elf], ['ee', eeElf]]) {
     if (!build) continue;
     copyFileSync(build, join(out, 'game.elf'));
     const png = join(out, label + '.png');
@@ -204,6 +223,17 @@ for (const [name, view] of Object.entries(views)) {
     images.push(resample(shot, emulatorArea(shot)));
     result[label] = difference(images[0], images.at(-1));
     if (view.ink) result[label + 'Ink'] = inkOverlap(images[0], images.at(-1));
+    if (menu) {
+      // New Game starts at y=230 on the 448-pixel canvas. The next item is at
+      // y=262. Both captures must show pink ink exclusively in the first row.
+      for (const image of [images[0], images.at(-1)]) {
+        const blank = Buffer.alloc(image.length);
+        const firstRow = image.subarray(113 * W * 3, 125 * W * 3);
+        const firstInk = inkOverlap(firstRow, blank.subarray(0, firstRow.length)).preview;
+        assert(firstInk > 45 && firstInk === inkOverlap(image, blank).preview,
+          'Expected only New Game to be highlighted');
+      }
+    }
   }
   if (eeElf) result.vuVsEe = difference(images[1], images[2]);
   // Preview, console build(s), then the difference of the first build times 4.
@@ -226,6 +256,6 @@ for (const r of results) {
   assert(r.vu.mean < 6 && r.vu.far < 5, `${r.name}: console differs from the preview`);
   if (r.vuVsEe) assert(r.vuVsEe.mean < 1 && r.vuVsEe.far < 0.5, `${r.name}: VU1 and EE pictures differ`);
   for (const ink of [r.vuInk, r.eeInk])
-    if (ink) assert(ink.preview > 1000 && ink.overlap > 0.7, `${r.name}: the letters differ from the preview`);
+    if (ink) assert(ink.preview > (menu ? 45 : 1000) && ink.overlap > 0.7, `${r.name}: the letters differ from the preview`);
 }
 console.log('PASS viewpoints match;', root);

@@ -25,17 +25,21 @@ static void hush(P2eWorld *w, P2eScript *self, const P2eEvent *e)
     if (e->name == p2e_hash("hush")) p2e_despawn(w, (uint32_t)self->state.i[1]);
 }
 
-/* Title screen: cross starts over, square resumes the save. `ref` is the garden. */
+/* Title screen: the first menu item starts over, the second resumes the save.
+ * `ref` is the garden. */
 static void menu_update(P2eWorld *w, P2eScript *self, float dt)
 {
-    const uint32_t pressed = p2e_pressed(w);
+    static const uint8_t highlight[4] = {255, 0, 255, 255};
+    const uint32_t tag = p2e_hash("title-item");
+    const uint32_t selected = p2e_menu_update(w, tag, highlight);
     (void)dt;
-    if (pressed & P2E_PAD_CROSS) {
+    if (selected == P2E_NONE) return;
+    if (selected == p2e_find(w, tag, P2E_NONE)) {
         uint32_t i;
         p2e_set_var(w, VAR_LIT, 0);
         for (i = 0; i < LANTERNS; i++) p2e_set_var(w, VAR_LANTERN + i, 0);
         p2e_load_scene(w, self->ref);
-    } else if (pressed & P2E_PAD_SQUARE) {
+    } else {
         p2e_request_load(w, 0);
     }
 }

@@ -157,34 +157,32 @@ Three habits matter on this machine:
 
 ## Menus
 
-A menu is a scene with **Text** entities and one script that reads the pad:
+A menu is a scene with **Text** entities. Create two enabled labels, New Game
+above Continue, and give both the tag `title-item`. Put New Game first in the
+scene's entity order. Attach this behaviour to a separate controller entity
+and set its scene reference to the first level.
 
 ```c
 #include "p2e/game.h"
 
-/* Up and down move the marker, cross chooses. param[0] is the row spacing in pixels;
- * `ref` is the first level. */
 static void menu(P2eWorld *w, P2eScript *self, float dt)
 {
-    const uint32_t pressed = p2e_pressed(w);
-    float *marker = p2e_position(w, self->entity);
-    int row = self->state.i[0];
+    static const uint8_t highlight[4] = {255, 214, 96, 255};
+    const uint32_t tag = p2e_hash("title-item");
+    const uint32_t chosen = p2e_menu_update(w, tag, highlight);
     (void)dt;
-    if ((pressed & P2E_PAD_DOWN) && row < 1) row++, marker[1] += self->param[0];
-    if ((pressed & P2E_PAD_UP) && row > 0) row--, marker[1] -= self->param[0];
-    self->state.i[0] = row;
-    if (pressed & P2E_PAD_CROSS) {
-        if (row == 0) p2e_load_scene(w, self->ref);
-        else p2e_request_load(w, 0); /* "Continue" */
-    }
+    if (chosen == P2E_NONE) return;
+    if (chosen == p2e_find(w, tag, P2E_NONE)) p2e_load_scene(w, self->ref);
+    else p2e_request_load(w, 0);
 }
 
 P2E_REGISTER({.name = "menu", .update = menu});
 ```
 
-Attach it to the `>` marker beside the first item. The built-in font has upper-case letters,
-digits and punctuation; a line holds 31 characters. For longer or wrapped text, pick an
-imported TrueType font ([Text and fonts](GETTING_STARTED.md#text-and-fonts)).
+The top label takes focus when the scene starts. The d-pad moves focus and
+wraps at the ends. CROSS chooses the highlighted item. You can use the built-in
+bitmap font or an imported TrueType font. See [Text and fonts](GETTING_STARTED.md#text-and-fonts)
+and [Menu focus](GAMEPLAY.md#menu-focus).
 
 ## Saving memory
 

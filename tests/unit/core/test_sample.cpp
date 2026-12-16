@@ -134,16 +134,21 @@ static void run(const fs::path& dir)
     // Continue with nothing saved says so.
     game.steps(30);
     CHECK(!game.shown("No save"));
-    game.step(P2E_PAD_SQUARE);
+    CHECK(p2e_focused(&game.world) == game.at("New"));
+    game.step(P2E_PAD_DOWN);
+    CHECK(p2e_focused(&game.world) == game.at("Continue"));
+    game.step(P2E_PAD_CROSS);
     game.steps(2);
     CHECK(game.shown("No save") && game.world.scene_entry == title);
     game.steps(120);
     CHECK(!game.shown("No save"));
 
+    game.step(P2E_PAD_UP);
     game.step(P2E_PAD_CROSS);
     game.steps(40, P2E_PAD_CROSS); // held across the fade
     const std::uint32_t garden = game.world.scene_entry;
     CHECK(garden != title);
+    CHECK(p2e_focused(&game.world) == P2E_NONE);
     reachable(game.document);
 
     // Fireflies come and go from a pool of ten.
@@ -186,7 +191,9 @@ static void run(const fs::path& dir)
 
     // Continue resumes the garden as it was saved: one lantern lit.
     game.steps(10);
-    game.step(P2E_PAD_SQUARE);
+    CHECK(p2e_focused(&game.world) == game.at("New"));
+    game.step(P2E_PAD_DOWN);
+    game.step(P2E_PAD_CROSS);
     game.steps(5);
     CHECK(game.world.scene_entry == garden && game.game.var[0] == 1);
     CHECK(game.world.clips[game.at("Lantern 1")] != game.world.clips[game.at("Lantern 2")]);
