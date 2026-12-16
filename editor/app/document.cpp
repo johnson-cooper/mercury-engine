@@ -53,6 +53,7 @@ void GameDataDocument::open(const fs::path& root)
     source_ = saved_ = source;
     undo_.clear();
     redo_.clear();
+    ++revision_;
     validate();
     if (present && source.empty()) diagnostic_ = "data/game.p2data: Expected a JSON object.";
 }
@@ -74,7 +75,6 @@ void GameDataDocument::save()
     if (source_.empty()) {
         fs::remove(file_);
     } else {
-        validateGameData(source_);
         fs::create_directories(file_.parent_path());
         writeFileAtomic(file_, source_);
     }
@@ -86,6 +86,7 @@ void GameDataDocument::discard()
     source_ = saved_;
     undo_.clear();
     redo_.clear();
+    ++revision_;
     validate();
 }
 
@@ -96,6 +97,7 @@ void GameDataDocument::change(std::string source)
     if (undo_.size() > kUndoLimit) undo_.erase(undo_.begin());
     redo_.clear();
     source_ = std::move(source);
+    ++revision_;
     validate();
 }
 
@@ -147,6 +149,7 @@ void GameDataDocument::undo()
     redo_.push_back(std::move(source_));
     source_ = std::move(undo_.back());
     undo_.pop_back();
+    ++revision_;
     validate();
 }
 
@@ -156,6 +159,7 @@ void GameDataDocument::redo()
     undo_.push_back(std::move(source_));
     source_ = std::move(redo_.back());
     redo_.pop_back();
+    ++revision_;
     validate();
 }
 
@@ -451,7 +455,7 @@ fs::path Document::autosavePath() const
 
 void Document::autosave() const
 {
-    if (dirty()) writeFileAtomic(autosavePath(), sceneToJson(scene));
+    if (sceneDirty()) writeFileAtomic(autosavePath(), sceneToJson(scene));
 }
 
 bool Document::hasAutosave() const { return fs::exists(autosavePath()); }

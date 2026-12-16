@@ -28,6 +28,7 @@ public:
     bool dirty() const { return source_ != saved_; }
     const std::string& source() const { return source_; }
     const std::string& diagnostic() const { return diagnostic_; }
+    std::uint64_t revision() const { return revision_; }
 
 private:
     void change(std::string source);
@@ -35,6 +36,7 @@ private:
     std::filesystem::path file_;
     std::string source_, saved_, diagnostic_;
     std::vector<std::string> undo_, redo_;
+    std::uint64_t revision_ = 0;
 };
 
 class Document {
@@ -58,7 +60,8 @@ public:
     void redo();
     bool canUndo() const { return !undo_.empty(); }
     bool canRedo() const { return !redo_.empty(); }
-    bool dirty() const { return touched_ || committed_ != saved_ || gameData.dirty(); }
+    bool sceneDirty() const { return touched_ || committed_ != saved_; }
+    bool dirty() const { return sceneDirty() || gameData.dirty(); }
     std::uint64_t revision() const { return revision_; }
     void bumpRevision() { ++revision_; }
 

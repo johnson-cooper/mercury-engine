@@ -333,6 +333,35 @@ static void gameDataOperations(p2e::Document& document)
     p2e::GameDataDocument reopened;
     reopened.open(document.project.root);
     CHECK(!reopened.dirty() && data.source() == reopened.source());
+
+    // Unfinished data is kept: it saves, and the complaint names the record.
+    const std::uint64_t revision = data.revision();
+    const std::string complete = data.source();
+    data.append("/dialogues/0/nodes/0/effects", R"({"kind":"give","target":999,"value":1})");
+    CHECK(data.revision() != revision && data.diagnostic().find("nodes[0]: effects[0]:") != std::string::npos);
+    CHECK(document.dirty() && !document.sceneDirty());
+    document.autosave(); // game data alone leaves no scene autosave behind
+    CHECK(!document.hasAutosave());
+    data.discard();
+    CHECK(!data.dirty() && !data.canUndo() && data.source() == complete && data.diagnostic().empty());
+    data.append("/dialogues/0/nodes/0/effects", R"({"kind":"give","target":999,"value":1})");
+    data.save();
+    reopened.open(document.project.root);
+    CHECK(reopened.source() == data.source() && !reopened.diagnostic().empty());
+    data.undo();
+    CHECK(data.dirty() && data.source() == complete);
+    data.save();
+
+    // Moving a node later keeps the links on the same records.
+    data.append("/dialogues/0/nodes", R"({"speaker":"","text":"Third","next":0})");
+    data.replace("/dialogues/0/nodes/0/next", "1");
+    data.move("/dialogues/0/nodes", 0, 2);
+    CHECK(data.diagnostic().empty() && data.source().find("\"next\": 2") != std::string::npos &&
+          data.source().find("\"next\": 0") != std::string::npos);
+    data.undo();
+    data.undo();
+    data.undo();
+    CHECK(!data.dirty() && data.source() == complete);
 }
 
 int main()
