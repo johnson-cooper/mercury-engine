@@ -58,10 +58,11 @@ M-009 to M-014 batch.
 **M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
 **M-034 is done** (R-058). **M-035 is done** (R-059: PAK 9, save cap 2048).
 **M-036 and M-039 are done** (R-060).
-**M-037 is done** (R-061: skeletal animation, PAK 10, full emulator suite). No worker is running.
-**Next:** M-038 (audio mixing and voice priority). Write its contract in
-`docs/INTERFACE_CONTRACTS.md` and its brief, then start one worker. It needs a person to listen
-before it counts as working.
+**M-037 is done** (R-061: skeletal animation, PAK 10, full emulator suite).
+**Running now:** M-038 (audio mixing, contract C16) in `mercury-audio`, one Claude worker. On its
+report: review, merge, build, CTest, targeted emulator checks (audio, `streaming`, `features`,
+`walkthrough`, `gameplay`, `arena`, `rpg`), record. It stays short of "heard" until a person has
+listened. Disk on `E:` is low (under 9 GB free on 2026-12-16).
 
 **M-012 is done** (R-049).
 
