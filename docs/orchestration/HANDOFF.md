@@ -50,10 +50,10 @@ rendering, boot, streaming or memory; record a targeted run as such.
 
 **M-027 is done** (R-048).
 
-**Running now:** M-014 review fixes, Codex `ctx_9a1f261df3ec`, branch
-`johnson-cooper/mercury-glyph-atlas` (report `19a6a71`, R-050, D-020). When it reports: check each
-finding, review against C9, merge (`835c3e8` merged cleanly with `c2b15bf`), CTest, targeted PCSX2
-text checks plus `compare.mjs` (the renderer's inputs change).
+**M-014 is merged; verification is running.** 0 warnings and CTest 28/28. The full emulator
+suite is running to `runtime/ps2/build/suite-m014` (PAK, loader and renderer changed), with a new
+cooked-text view in `tests/emulator/compare.mjs` (uncommitted until it passes). When it passes:
+record it, mark M-014 done, then the docs pass below.
 
 **M-012 is done** (R-049). Still to do for this batch: README, `DEVELOPMENT_STATUS.md`,
 `docs/TESTING.md` and the website, after M-014 is merged.
