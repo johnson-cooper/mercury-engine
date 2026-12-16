@@ -323,6 +323,24 @@ the console. Press Stop and Play again to use new code.
 The desktop and PS2 compilers differ, so build for PS2 before relying on a change: `int` and
 `float` sizes match, but warnings and undefined behaviour need not.
 
+## Two actors and views
+
+A scene can be driven by two players (the arena's
+[networked match](MULTIPLAYER.md#first-person-arena)). The script calls without a slot still mean
+the first. `p2e_actor_count` is 2 then and 1 otherwise, and `p2e_actor_entity`, `p2e_actor_input`,
+`p2e_actor_pressed`, `p2e_actor_aim` and `p2e_actor_place` take the slot.
+
+A project whose script is to run over a network is split in two. A behaviour registered with
+`.view = 1` is a **view**: it runs in single player and on a client, and may only read the world and
+change what is shown or heard (2D entities, sounds, the camera through `p2e_set_camera`). The other
+behaviours are **rules** and run only where the game is simulated: in single player and on the
+server. A client therefore sees of the rules only what a snapshot carries: actors, variables 0–31,
+and the enabled flag, position and rotation of entities. Keep what a view needs in those variables,
+and count things such as shots so a view can notice a rise. `p2e_view_slot` says whose eyes a view
+draws for. `p2e_scale` returns an entity's local scale, which is not replicated; the arena's view
+uses it to keep a player's own body out of their camera. Put view entities after rules entities in
+the scene so they show what the same step did.
+
 ## Foundry Circuit
 
 The `arena` template copies [arena.c](../samples/arena/scripts/arena.c) into the new project.
