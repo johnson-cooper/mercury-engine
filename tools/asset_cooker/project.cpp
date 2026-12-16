@@ -174,6 +174,8 @@ void componentsToJson(const Entity& e, json& c)
             keys.push_back({{"time", k.time}, {"offset", k.offset}, {"rotation", k.rotation}, {"scale", k.scale}});
         c["keyframes"] = {{"loop", v->loop}, {"autoplay", v->autoplay}, {"keys", keys}};
     }
+    if (const auto& v = e.skin)
+        c["skin"] = {{"clip", v->clip}, {"autoplay", v->autoplay}, {"loop", v->loop}, {"speed", v->speed}};
 }
 
 void componentsFromJson(const json& c, Entity& e)
@@ -295,6 +297,15 @@ void componentsFromJson(const json& c, Entity& e)
             a.keys.push_back(key);
         }
         e.keyframes = std::move(a);
+    }
+    if (c.contains("skin")) {
+        const json& v = c.at("skin");
+        Skin s;
+        s.clip = v.value("clip", s.clip);
+        s.autoplay = v.value("autoplay", s.autoplay);
+        s.loop = v.value("loop", s.loop);
+        s.speed = v.value("speed", s.speed);
+        e.skin = std::move(s);
     }
     if (c.contains("cameraFollow")) e.cameraFollow = CameraFollow{};
     if (c.contains("pointLight")) {

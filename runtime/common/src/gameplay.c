@@ -246,6 +246,10 @@ void p2e_activate(P2eWorld *w, uint32_t entity)
         if (in_subtree(w, w->scripts[i].entity, entity)) reset_script(&w->scripts[i]);
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_ANIMATION); i++)
         if (in_subtree(w, animations[i].entity, entity)) reset_animation(w, i);
+#if P2E_FEATURE_SKINNING
+    for (i = entity; i < p2e_entity_count(w); i++)
+        if (in_subtree(w, i, entity)) p2e_skins_reset(w, i);
+#endif
 }
 
 uint32_t p2e_spawn(P2eWorld *w, uint32_t tag)

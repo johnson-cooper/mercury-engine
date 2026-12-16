@@ -4,6 +4,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <map>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -83,6 +84,17 @@ struct Editor {
     GlRenderer renderer;
     Preview preview;
     CookCache cache;
+    // What a mesh asset's file offers the Skin component, read when it changes.
+    struct SkinInfo {
+        std::filesystem::file_time_type written{};
+        bool skinned = false;
+        std::vector<std::string> clips;
+        std::string problem;
+    };
+    std::map<Id, SkinInfo> skins;
+    const SkinInfo& skinInfo(Id mesh);
+    // Sets the entity's mesh, adding or removing its Skin component to match.
+    void assignMesh(Entity& entity, Id mesh);
     std::uint64_t cookedRevision = 0;
     OrbitCamera camera;
     FlatCamera flat;

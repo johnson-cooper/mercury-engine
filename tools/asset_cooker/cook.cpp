@@ -19,6 +19,7 @@
 
 #include "audio.hpp"
 #include "mesh.hpp"
+#include "skin_import.hpp"
 #include "palette.hpp"
 #include "p2e/query.h"
 #include "p2e/runtime.h"
@@ -902,6 +903,13 @@ struct GameDataSource {
     }
 };
 
+std::size_t meshVertexCount(const Bytes& blob)
+{
+    P2eMeshHeader h;
+    std::memcpy(&h, blob.data(), sizeof h);
+    return h.vertex_count;
+}
+
 struct Cooker {
     static bool flat2d(const Entity& e) { return e.is2D(); }
     const Project& project;
@@ -930,7 +938,8 @@ struct Cooker {
     void require(Feature feature, const std::string& what)
     {
         static_assert(kFeature2D == P2E_MODULE_2D && kFeature3D == P2E_MODULE_3D &&
-                      kFeatureAudio == P2E_MODULE_AUDIO && kFeatureMusicStream == P2E_MODULE_MUSIC_STREAM);
+                      kFeatureAudio == P2E_MODULE_AUDIO && kFeatureMusicStream == P2E_MODULE_MUSIC_STREAM &&
+                      kFeatureSkinning == P2E_MODULE_SKINNING);
         requiredModules |= feature;
         if (project.features & feature) return;
         for (const FeatureInfo& f : kFeatures)
@@ -963,6 +972,44 @@ struct Cooker {
                                         id, a->name, std::move(blob));
         entryOf[key] = index;
         return index;
+    }
+
+    // The skin of a mesh asset, cooked once: its entry, or P2E_NONE with the
+    // reason it cannot be animated.
+    struct CookedSkin {
+        std::uint32_t entry = P2E_NONE;
+        std::string problem;
+        std::vector<std::string> clips;
+    };
+    std::map<Id, CookedSkin> skinOf;
+
+    const CookedSkin& skinAsset(Id id)
+    {
+        if (const auto it = skinOf.find(id); it != skinOf.end()) {
+            if (it->second.entry != P2E_NONE) users[it->second.entry].insert(current);
+            return it->second;
+        }
+        CookedSkin& out = skinOf[id];
+        const Asset* a = project.findAsset(id); // asset() has checked that it is a mesh
+        if (a->path.empty()) {
+            out.problem = "has no skin";
+            return out;
+        }
+        const auto file = project.root / a->path;
+        const SkinImport source = loadSkin(file, a->name);
+        out.problem = source.problem;
+        out.clips = source.clips;
+        if (!out.problem.empty()) return out;
+        std::vector<std::string> ignored; // asset() has reported them
+        std::vector<Vertex> order;
+        meshBlob(loadMesh(file, a->name, ignored), false, &order);
+        if (order.size() > P2E_MAX_SKINNED_VERTICES) {
+            out.problem = "has " + std::to_string(order.size()) + " vertices; skinned meshes have at most " +
+                          std::to_string(P2E_MAX_SKINNED_VERTICES);
+            return out;
+        }
+        out.entry = add(P2E_ASSET_SKIN, id, a->name + " (skin)", skinBlob(source, order));
+        return out;
     }
 
     std::uint32_t fontAsset(Id id, const std::set<std::uint32_t>& codes)
@@ -1071,6 +1118,8 @@ struct Cooker {
         std::vector<P2eCamera> cameras;
         std::vector<P2eMeshInstance> meshes;
         std::vector<P2eLod> lods;
+        std::vector<P2eSkinInstance> skins;
+        std::size_t skinnedVertices = 0;
         std::vector<std::uint8_t> travels; // per entity: may leave where it is cooked
         std::vector<P2eSprite> sprites;
         std::vector<P2eSpin> spins;
@@ -1403,15 +1452,48 @@ struct Cooker {
                 out.lod = P2E_NONE;
                 out.texture = asset(v->texture, AssetType::Texture, e.name);
                 std::copy(v->color.begin(), v->color.end(), out.color);
+                // A skin the engine cannot animate is a blocker: the mesh is
+                // still cooked, so the preview shows it in its bind pose.
+                bool skinned = false;
+                if (const auto& k = e.skin) {
+                    require(kFeatureSkinning, e.name + " has a skinned mesh");
+                    range(k->speed, 0, P2E_MAX_SKIN_SPEED, e.name + " animation speed");
+                    const Asset* model = project.findAsset(v->mesh);
+                    const CookedSkin& cooked = skinAsset(v->mesh);
+                    const std::string what = e.name + ": " + model->name + " ";
+                    std::uint32_t clip = 0;
+                    if (!k->clip.empty()) {
+                        const auto at = std::find(cooked.clips.begin(), cooked.clips.end(), k->clip);
+                        if (at != cooked.clips.end()) clip = static_cast<std::uint32_t>(at - cooked.clips.begin());
+                        else if (cooked.problem.empty()) fail(what + "has no clip named " + k->clip + ".");
+                    }
+                    const std::size_t count = cooked.entry == P2E_NONE ? 0 : meshVertexCount(blobs[mesh]);
+                    if (!cooked.problem.empty()) result.blockers.push_back(what + cooked.problem + ".");
+                    else if (v->lods[0].mesh) result.blockers.push_back(e.name + ": a skinned mesh cannot have levels of detail.");
+                    else if (v->lighting == Lighting::Baked)
+                        result.blockers.push_back(e.name + ": a skinned mesh cannot use baked light; choose lit or unlit.");
+                    else if (skins.size() >= P2E_MAX_SKINNED)
+                        result.blockers.push_back(e.name + ": a scene has at most " + std::to_string(P2E_MAX_SKINNED) + " skinned meshes.");
+                    else if (skinnedVertices + count > P2E_MAX_SKINNED_VERTICES)
+                        result.blockers.push_back(e.name + ": the scene's skinned meshes exceed " + std::to_string(P2E_MAX_SKINNED_VERTICES) +
+                                                  " vertices together.");
+                    else {
+                        skinned = true;
+                        skinnedVertices += count;
+                        skins.push_back({index, cooked.entry, clip,
+                                         (k->autoplay ? P2E_SKIN_AUTOPLAY : 0u) | (k->loop ? P2E_SKIN_LOOP : 0u), k->speed});
+                    }
+                }
                 out.flags = (v->lighting == Lighting::Lit ? P2E_MAT_LIT : 0u) | (v->blend == Blend::Cutout ? P2E_MAT_ALPHA_TEST : 0u) |
                             (v->blend == Blend::Alpha ? P2E_MAT_BLEND : 0u) | (v->blend == Blend::Additive ? P2E_MAT_ADDITIVE : 0u) |
                             (v->doubleSided || mirrored ? P2E_MAT_DOUBLE_SIDED : 0u) | (v->fog ? 0u : P2E_MAT_NO_FOG);
                 // A baked instance gets its own copy of each mesh, lit where it stands.
+                const bool baked = v->lighting == Lighting::Baked && !e.skin;
                 const auto lit = [&](std::uint32_t plain, const std::string& what) {
-                    if (v->lighting != Lighting::Baked) return plain;
+                    if (!baked) return plain;
                     return add(P2E_ASSET_MESH, e.id, e.name + what, meshBlob(bake(meshVertices(blobs[plain]), matrix, baking), true));
                 };
-                if (v->lighting == Lighting::Baked) {
+                if (baked) {
                     if (moves[i]) result.warnings.push_back(e.name + ": baked light stays as it was at the start position.");
                     baking.tiling = v->tiling;
                 }
@@ -1419,7 +1501,7 @@ struct Cooker {
                 range(v->cullDistance, 0, 1000000, e.name + " cull distance");
                 P2eLod lod{{P2E_NONE, P2E_NONE}, {0, 0}, v->cullDistance};
                 float previous = 0;
-                for (std::size_t level = 0; level < v->lods.size() && v->lods[level].mesh; level++) {
+                for (std::size_t level = 0; !skinned && level < v->lods.size() && v->lods[level].mesh; level++) {
                     range(v->lods[level].distance, previous, 1000000, e.name + " level of detail distance (ascending)");
                     previous = v->lods[level].distance;
                     lod.mesh[level] = lit(asset(v->lods[level].mesh, AssetType::Mesh, e.name), " (baked, level " + std::to_string(level + 1) + ")");
@@ -1446,7 +1528,9 @@ struct Cooker {
                 } else {
                     shape = meshVertices(blobs[mesh]);
                 }
-                if (moves[i]) { // moving colliders are boxes
+                if (e.skin && !v->box && !moves[i]) {
+                    result.warnings.push_back(e.name + ": a skinned mesh adds nothing to static collision.");
+                } else if (moves[i]) { // moving colliders are boxes
                     if (!v->box) {
                         std::array<float, 3> lo = shape[0].position, hi = lo;
                         for (const auto& s : shape) {
@@ -1552,6 +1636,7 @@ struct Cooker {
         section(P2E_SEC_ENTITY_ORDER, order);
         h.section[P2E_SEC_NAV].count = navigation.bytes.empty() ? 0u : 1u;
         h.section[P2E_SEC_NAV].offset = append(b, navigation.bytes.data(), navigation.bytes.size());
+        section(P2E_SEC_SKIN, skins);
         put(b, 0, h);
         return b;
     }

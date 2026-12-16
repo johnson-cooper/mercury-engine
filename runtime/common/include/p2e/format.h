@@ -1,4 +1,4 @@
-/* Cooked data format, version 9. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 10. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -15,14 +15,16 @@
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
-#define P2E_FORMAT_VERSION 9u
+#define P2E_SKIN_MAGIC P2E_FOURCC('P', '2', 'S', 'K')
+#define P2E_FORMAT_VERSION 10u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
 #define P2E_MODULE_3D (1u << 1)
 #define P2E_MODULE_AUDIO (1u << 2)
 #define P2E_MODULE_MUSIC_STREAM (1u << 3)
-#define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM)
+#define P2E_MODULE_SKINNING (1u << 6) /* 4 and 5 are save and MMCE: capabilities, not content */
+#define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM | P2E_MODULE_SKINNING)
 
 /* PS2 ELF section checked by CLI export, in uint32_t little-endian words:
  * magic, supported PAK version, supported content module bits. */
@@ -59,6 +61,14 @@
 #define P2E_MAX_ANIMATIONS 128u /* keyframe animations per scene */
 #define P2E_MAX_KEYS 2048u      /* keyframes per scene */
 #define P2E_TITLE_CAPACITY 32u  /* including the terminating NUL */
+/* Skeletal animation (C15). */
+#define P2E_MAX_JOINTS 32u            /* per skin */
+#define P2E_MAX_SKIN_CLIPS 16u        /* per skin */
+#define P2E_MAX_SKIN_FRAMES 1200u     /* per skin, all clips */
+#define P2E_MAX_SKINNED 16u           /* skinned instances per scene */
+#define P2E_MAX_SKINNED_VERTICES 12288u /* per scene, all instances */
+#define P2E_SKIN_RATE 30.0f           /* sampled frames per second */
+#define P2E_MAX_SKIN_SPEED 16.0f
 /* Surfaces whose normal has at least this y are walkable: the first-person
  * movement and the navigation grid share the limit (about 53 degrees). */
 #define P2E_GROUND_NORMAL 0.6f
@@ -79,7 +89,8 @@ typedef enum P2eAssetType {
     P2E_ASSET_SOUND = 5,
     P2E_ASSET_COLLISION = 6,
     P2E_ASSET_FONT = 7,
-    P2E_ASSET_DATA = 8
+    P2E_ASSET_DATA = 8,
+    P2E_ASSET_SKIN = 9
 } P2eAssetType;
 
 /* The file has two parts. The resident part, [0, resident_size), holds the
@@ -190,6 +201,51 @@ typedef struct P2eSoundHeader {
     uint32_t reserved;
 } P2eSoundHeader;
 
+/* A skinned mesh's skeleton, weights and clips. It goes with the mesh it was
+ * cooked from: `vertex_count` entries of P2eSkinVertex follow that mesh's
+ * vertex stream. Joints have their parents before them. Every offset is
+ * P2E_ALIGN aligned. Frame f of joint j is at (f * joint_count + j): four
+ * int16 of a unit quaternion (32767 is 1.0) and three floats of translation,
+ * relative to the parent joint, or to the model for a root. A clip's frames
+ * are 1/P2E_SKIN_RATE apart and start at `first_frame`; clips follow each
+ * other in order. The sphere holds the mesh in the bind pose and in every
+ * sampled frame, with a margin for blends. */
+typedef struct P2eSkinHeader {
+    uint32_t magic, version, joint_count, vertex_count;
+    uint32_t clip_count, frame_count; /* frames of all clips together */
+    uint32_t joint_offset, vertex_offset, clip_offset, rotation_offset, translation_offset, reserved;
+    float center[3], radius;
+} P2eSkinHeader;
+
+/* The inverse bind matrix is 3x4, column major: the fourth row is 0 0 0 1. */
+typedef struct P2eSkinJoint {
+    float inverse_bind[12];
+    int32_t parent; /* -1, or an index lower than this joint's */
+    uint32_t reserved[3];
+} P2eSkinJoint;
+
+/* The weights sum to 255. */
+typedef struct P2eSkinVertex {
+    uint8_t joint[2], weight[2];
+} P2eSkinVertex;
+
+typedef struct P2eSkinClip {
+    uint32_t name; /* p2e_hash, unique in the skin */
+    uint32_t frame_count, first_frame, reserved;
+} P2eSkinClip;
+
+#define P2E_SKIN_AUTOPLAY 1u
+#define P2E_SKIN_LOOP 2u
+
+/* One skinned entity. It has a mesh instance whose mesh the skin belongs to,
+ * without levels of detail. A skin without clips holds its bind pose. */
+typedef struct P2eSkinInstance {
+    uint32_t entity, skin; /* skin is an entry index */
+    uint32_t clip;         /* the first one played */
+    uint32_t flags;        /* P2E_SKIN_* */
+    float speed;           /* 0..P2E_MAX_SKIN_SPEED */
+} P2eSkinInstance;
+
 /* Scene sections: arrays of the records below, located by byte offset from the
  * start of the scene blob. */
 enum {
@@ -217,6 +273,7 @@ enum {
     P2E_SEC_ENTITY_ID,    /* uint64_t per dense entity, unique and nonzero within the scene */
     P2E_SEC_ENTITY_ORDER, /* uint16_t dense indices in strictly increasing ID order */
     P2E_SEC_NAV,          /* at most one P2eNavGrid, its cells behind it; first-person scenes only */
+    P2E_SEC_SKIN,         /* P2eSkinInstance, one per skinned entity */
     P2E_SEC_COUNT
 };
 
@@ -493,13 +550,13 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 248);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 256);
 P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
 P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
 P2E_STATIC_ASSERT(nav_grid, sizeof(P2eNavGrid) == 16 && P2E_SEC_NAV == 23);
-P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 232);
-P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 240);
-P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 244);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 240);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 248);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 252);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
@@ -523,5 +580,10 @@ P2E_STATIC_ASSERT(script, sizeof(P2eScriptInstance) == 32);
 P2E_STATIC_ASSERT(tag, sizeof(P2eTag) == 8);
 P2E_STATIC_ASSERT(animation, sizeof(P2eAnimation) == 16);
 P2E_STATIC_ASSERT(key, sizeof(P2eKey) == 44);
+P2E_STATIC_ASSERT(skin_header, sizeof(P2eSkinHeader) == 64 && P2E_SEC_SKIN == 24 && P2E_ASSET_SKIN == 9);
+P2E_STATIC_ASSERT(skin_joint, sizeof(P2eSkinJoint) == 64);
+P2E_STATIC_ASSERT(skin_vertex, sizeof(P2eSkinVertex) == 4);
+P2E_STATIC_ASSERT(skin_clip, sizeof(P2eSkinClip) == 16);
+P2E_STATIC_ASSERT(skin_instance, sizeof(P2eSkinInstance) == 20);
 
 #endif

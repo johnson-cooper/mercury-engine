@@ -47,6 +47,7 @@ add_library(p2e_runtime STATIC
   runtime/common/src/player2d.c
   runtime/common/src/render.c
   runtime/common/src/save.c
+  runtime/common/src/skin.c
   runtime/common/src/world.c)
 target_include_directories(p2e_runtime PUBLIC runtime/common/include)
 if(NOT MSVC)
@@ -96,6 +97,7 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/prefab.cpp
   tools/asset_cooker/project.cpp
   tools/asset_cooker/rpg.cpp
+  tools/asset_cooker/skin_import.cpp
   tools/asset_cooker/staging.cpp
   tools/asset_cooker/stb_impl.cpp)
 target_include_directories(p2e_cooker PUBLIC tools/asset_cooker)
@@ -124,14 +126,16 @@ add_executable(p2e_tests
   tests/unit/core/test_roundtrip.cpp
   tests/unit/core/test_sample.cpp
   tests/unit/core/test_scale.cpp
+  tests/unit/core/test_skin.cpp
   tests/unit/core/test_text.cpp
   samples/gameplay/scripts/lantern.c)
 target_link_libraries(p2e_tests PRIVATE p2e_cooker nlohmann_json::nlohmann_json)
+target_include_directories(p2e_tests SYSTEM PRIVATE ${cgltf_SOURCE_DIR})
 file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text)
+    streaming golden replay roundtrip collision actors text skinning)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 

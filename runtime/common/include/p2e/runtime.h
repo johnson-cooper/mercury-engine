@@ -211,6 +211,10 @@ typedef struct P2eWorld {
     float *spheres;        /* the same in the world */
     uint16_t *cluster_of;  /* per mesh instance */
     float *cluster_boxes;  /* per cluster: min x,y,z, max x,y,z; they only grow */
+
+    /* Skeletal animation (p2e/skin.h); NULL in a scene without skins. */
+    struct P2eSkinState *skins; /* per record of the skin section */
+    uint8_t *skin_of;           /* per mesh instance: 1 + its skin record, or 0 */
 } P2eWorld;
 
 /* Canvas pixels, already clipped to 0..640 x 0..448. u0 > u1 mirrors. */
@@ -239,6 +243,10 @@ typedef struct P2eMeshDraw {
     uint32_t mesh, texture, flags; /* entry indices and P2E_MAT_* */
     const P2eMat4 *world;
     const uint8_t *color;
+    /* Skinned draws replace the asset's positions and normals (4 floats per
+     * vertex) and its bounds: x, y, z, radius in the mesh's space. All three are
+     * NULL to draw the asset as it is. */
+    const float *positions, *normals, *bounds;
 } P2eMeshDraw;
 
 /* Implemented by each platform backend. Frame begin/end, clearing and resource
@@ -250,6 +258,10 @@ typedef struct P2eRenderer {
     /* 1..P2E_MAX_QUADS_PER_DRAW quads sharing one texture and tint. */
     void (*draw_quads)(void *ctx, uint32_t texture, const P2eQuad *quads, uint32_t count, const uint8_t color[4]);
     void (*draw_sprite)(void *ctx, const P2eSpriteDraw *sprite);
+    /* Room for a skinned mesh of `vertices`: 8 floats each (the position stream,
+     * then the normal stream), P2E_ALIGN aligned, not touched again until the
+     * frame is drawn. NULL, or returning NULL, draws the bind pose. */
+    float *(*skin_streams)(void *ctx, uint32_t vertices);
 } P2eRenderer;
 
 size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry);

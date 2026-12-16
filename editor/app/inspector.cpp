@@ -188,6 +188,36 @@ bool script(Editor& e, Script& s)
     return changed;
 }
 
+bool skin(Editor& e, Entity& entity)
+{
+    Skin& k = *entity.skin;
+    bool changed = false;
+    if (!entity.mesh) {
+        ImGui::TextDisabled("Needs a MeshRenderer with a skinned mesh.");
+    } else {
+        const Editor::SkinInfo& info = e.skinInfo(entity.mesh->mesh);
+        if (!info.problem.empty()) ImGui::TextWrapped("The mesh %s.", info.problem.c_str());
+        const char* first = info.clips.empty() ? "(none)" : info.clips.front().c_str();
+        if (ImGui::BeginCombo("Clip##skin", k.clip.empty() ? first : k.clip.c_str())) {
+            for (std::size_t i = 0; i < info.clips.size(); i++) {
+                ImGui::PushID(static_cast<int>(i));
+                if (ImGui::Selectable(info.clips[i].c_str(), info.clips[i] == (k.clip.empty() ? first : k.clip))) {
+                    k.clip = info.clips[i];
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+    }
+    changed |= ImGui::Checkbox("Starts playing##skin", &k.autoplay);
+    ImGui::SameLine();
+    changed |= ImGui::Checkbox("Loops##skin", &k.loop);
+    changed |= ImGui::DragFloat("Speed##skin", &k.speed, 0.02f, 0.0f, P2E_MAX_SKIN_SPEED, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    ImGui::TextDisabled("Shown in its bind pose until you press Play.");
+    return changed;
+}
+
 bool keyframes(KeyframeAnimation& a, bool flat)
 {
     bool changed = ImGui::Checkbox("Loops", &a.loop);
@@ -251,7 +281,10 @@ bool entityComponents(Editor& e, Entity& entity)
     }
     if (component(e, "MeshRenderer", entity.mesh)) {
         MeshRenderer& m = *entity.mesh;
-        changed |= assetCombo(e, "Mesh", AssetType::Mesh, m.mesh);
+        if (Id mesh = m.mesh; assetCombo(e, "Mesh", AssetType::Mesh, mesh)) {
+            e.assignMesh(entity, mesh);
+            changed = true;
+        }
         changed |= assetCombo(e, "Texture##mesh", AssetType::Texture, m.texture);
         changed |= colorEdit("Tint##mesh", m.color);
         static const char* const lighting[] = {"Unlit", "Lit (sun and ambient)", "Baked (static)"};
@@ -291,6 +324,7 @@ bool entityComponents(Editor& e, Entity& entity)
                                     m.cullDistance > 0 ? "%.1f" : "Never", ImGuiSliderFlags_AlwaysClamp);
         ImGui::TextDisabled("Measured camera to object.");
     }
+    if (component(e, "Skin", entity.skin)) changed |= skin(e, entity);
     if (component(e, "PointLight", entity.light)) {
         PointLight& l = *entity.light;
         changed |= colorEdit("Color##light", l.color);
@@ -523,6 +557,7 @@ void drawInspector(Editor& e)
             item("Transform2D", entity->transform2d);
             item("Camera", entity->camera);
             item("MeshRenderer", entity->mesh);
+            item("Skin", entity->skin);
             item("SpriteRenderer", entity->sprite);
             item("SpriteAnimation", entity->animation);
             item("Tilemap", entity->tilemap);

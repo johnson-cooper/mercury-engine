@@ -1,4 +1,5 @@
 #include "editor.hpp"
+#include "skin_import.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -494,7 +495,7 @@ void assets(Editor& e)
             }
             if (clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                 Entity* entity = e.doc.scene.find(e.selected);
-                if (entity && a.type == AssetType::Mesh && entity->mesh) entity->mesh->mesh = a.id;
+                if (entity && a.type == AssetType::Mesh && entity->mesh) e.assignMesh(*entity, a.id);
                 else if (entity && a.type == AssetType::Texture && entity->mesh) entity->mesh->texture = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->sprite) entity->sprite->texture = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->tilemap) entity->tilemap->tileset = a.id;
@@ -683,6 +684,7 @@ void Editor::openProject(const fs::path& file)
         doc.open(file);
         open = true;
         cache.clear();
+        skins.clear();
         renderer.clearCache();
         play.reset();
         sceneChanged();
@@ -836,6 +838,44 @@ void Editor::reimport()
     renderer.clearCache();
     play.reset();
     doc.bumpRevision();
+}
+
+const Editor::SkinInfo& Editor::skinInfo(Id mesh)
+{
+    const Asset* asset = doc.project.findAsset(mesh);
+    std::error_code ec;
+    fs::file_time_type written{};
+    if (asset && !asset->path.empty()) written = fs::last_write_time(doc.project.root / asset->path, ec);
+    const auto [at, added] = skins.try_emplace(mesh);
+    SkinInfo& info = at->second;
+    if (!added && info.written == written) return info;
+    info = SkinInfo{};
+    info.written = written;
+    info.problem = "has no skin";
+    if (asset && !asset->path.empty()) {
+        try {
+            SkinImport skin = loadSkin(doc.project.root / asset->path, asset->name);
+            info.skinned = skin.skinned;
+            info.clips = std::move(skin.clips);
+            info.problem = std::move(skin.problem);
+        } catch (const std::exception& error) {
+            info.problem = std::string("cannot be read: ") + error.what();
+        }
+    }
+    return info;
+}
+
+void Editor::assignMesh(Entity& entity, Id mesh)
+{
+    if (!entity.mesh) return;
+    entity.mesh->mesh = mesh;
+    const SkinInfo& info = skinInfo(mesh);
+    if (!info.skinned) {
+        entity.skin.reset();
+        return;
+    }
+    if (!entity.skin) entity.skin.emplace();
+    if (std::find(info.clips.begin(), info.clips.end(), entity.skin->clip) == info.clips.end()) entity.skin->clip.clear();
 }
 
 void Editor::importAsset(const fs::path& file)

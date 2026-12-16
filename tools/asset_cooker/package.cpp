@@ -216,7 +216,8 @@ void verifyExportElf(const fs::path& elf, std::uint32_t version, std::uint32_t r
         read(readLE32(&entry[16]), marker);
         const auto modules = readLE32(&marker[8]);
         if (readLE32(marker.data()) != P2E_ELF_PAK_MAGIC || (modules & ~P2E_MODULE_MASK) ||
-            ((modules & P2E_MODULE_MUSIC_STREAM) && !(modules & P2E_MODULE_AUDIO)))
+            ((modules & P2E_MODULE_MUSIC_STREAM) && !(modules & P2E_MODULE_AUDIO)) ||
+            ((modules & P2E_MODULE_SKINNING) && !(modules & P2E_MODULE_3D)))
             reject("has an invalid Mercury PAK compatibility marker");
         if (readLE32(&marker[4]) != version) reject("supports a different PAK version");
         if (requiredModules & ~modules) reject("is missing features required by the cooked PAK");

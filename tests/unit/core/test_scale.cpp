@@ -264,7 +264,7 @@ static void streaming(const fs::path& dir)
     CHECK(cooked.largestGroupBytes > 0 && cooked.residentBytes < cooked.pak.size() - cooked.streamedBytes);
     const auto* header = reinterpret_cast<const P2ePakHeader*>(cooked.pak.data());
     CHECK(header->resident_size == cooked.residentBytes && header->resident_size % P2E_STREAM_ALIGN == 0);
-    CHECK(header->required_modules == P2E_MODULE_MASK && header->total_size == cooked.pak.size());
+    CHECK(header->required_modules == (P2E_MODULE_MASK & ~P2E_MODULE_SKINNING) && header->total_size == cooked.pak.size());
     CHECK(p2e::cook(project, first).pak == cooked.pak);
     const auto contentHash = [](const auto& data) {
         std::uint64_t hash = 0xcbf29ce484222325ull;

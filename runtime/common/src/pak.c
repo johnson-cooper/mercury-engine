@@ -312,6 +312,94 @@ static P2eResult check_nav(const uint8_t *blob, uint32_t size, uint32_t offset)
     return P2E_OK;
 }
 
+#if P2E_FEATURE_SKINNING
+static P2eResult check_skin(const uint8_t *blob, uint32_t size)
+{
+    const P2eSkinHeader *h = (const P2eSkinHeader *)blob;
+    const P2eSkinJoint *joints;
+    const P2eSkinVertex *vertices;
+    const P2eSkinClip *clips;
+    const int16_t *rotations;
+    uint32_t offsets[5], strides[5], counts[5], i, k, frames = 0, poses;
+    if (size < sizeof *h || h->magic != P2E_SKIN_MAGIC) return P2E_ERR_FORMAT;
+    if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
+    if (h->joint_count > P2E_MAX_JOINTS || h->vertex_count > P2E_MAX_SKINNED_VERTICES || h->clip_count > P2E_MAX_SKIN_CLIPS ||
+        h->frame_count > P2E_MAX_SKIN_FRAMES)
+        return P2E_ERR_LIMIT;
+    if (!h->joint_count || !h->vertex_count || h->vertex_count % 3u || h->reserved || !finite_floats(h->center, 4) ||
+        h->radius < 0.0f)
+        return P2E_ERR_FORMAT;
+    poses = h->frame_count * h->joint_count;
+    offsets[0] = h->joint_offset, counts[0] = h->joint_count, strides[0] = sizeof(P2eSkinJoint);
+    offsets[1] = h->vertex_offset, counts[1] = h->vertex_count, strides[1] = sizeof(P2eSkinVertex);
+    offsets[2] = h->clip_offset, counts[2] = h->clip_count, strides[2] = sizeof(P2eSkinClip);
+    offsets[3] = h->rotation_offset, counts[3] = poses, strides[3] = 4u * sizeof(int16_t);
+    offsets[4] = h->translation_offset, counts[4] = poses, strides[4] = 3u * sizeof(float);
+    for (i = 0; i < 5; i++)
+        if (offsets[i] % P2E_ALIGN || !fits(offsets[i], counts[i], strides[i], size)) return P2E_ERR_FORMAT;
+    joints = (const P2eSkinJoint *)(blob + h->joint_offset);
+    for (i = 0; i < h->joint_count; i++) { /* parents come first */
+        if (joints[i].parent < -1 || joints[i].parent >= (int32_t)i || joints[i].reserved[0] || joints[i].reserved[1] ||
+            joints[i].reserved[2] || !finite_floats(joints[i].inverse_bind, 12))
+            return P2E_ERR_FORMAT;
+    }
+    vertices = (const P2eSkinVertex *)(blob + h->vertex_offset);
+    for (i = 0; i < h->vertex_count; i++) {
+        if (vertices[i].joint[0] >= h->joint_count || vertices[i].joint[1] >= h->joint_count ||
+            (uint32_t)vertices[i].weight[0] + vertices[i].weight[1] != 255u)
+            return P2E_ERR_FORMAT;
+    }
+    clips = (const P2eSkinClip *)(blob + h->clip_offset);
+    for (i = 0; i < h->clip_count; i++) {
+        if (!clips[i].frame_count || clips[i].reserved || clips[i].first_frame != frames ||
+            clips[i].frame_count > h->frame_count - frames)
+            return P2E_ERR_FORMAT;
+        frames += clips[i].frame_count;
+        for (k = 0; k < i; k++)
+            if (clips[k].name == clips[i].name) return P2E_ERR_FORMAT;
+    }
+    if (frames != h->frame_count) return P2E_ERR_FORMAT;
+    rotations = (const int16_t *)(blob + h->rotation_offset);
+    for (i = 0; i < poses; i++) {
+        float squared = 0.0f;
+        for (k = 0; k < 4; k++) {
+            const float v = (float)rotations[4u * i + k] * (1.0f / 32767.0f);
+            squared += v * v;
+        }
+        if (!(squared > 0.9f && squared < 1.1f)) return P2E_ERR_FORMAT; /* not a unit quaternion */
+    }
+    return finite_floats((const float *)(blob + h->translation_offset), (size_t)poses * 3u) ? P2E_OK : P2E_ERR_FORMAT;
+}
+#endif
+
+/* What ties a scene's skinned entities to their skins and meshes. A blob of a
+ * group that is not loaded yet is checked when it is. */
+static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
+{
+    const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
+    const P2eSkinInstance *skins = (const P2eSkinInstance *)p2e_section(s, P2E_SEC_SKIN);
+    const P2eMeshInstance *meshes = (const P2eMeshInstance *)p2e_section(s, P2E_SEC_MESH);
+    uint32_t i, k, vertices = 0;
+    for (i = 0; i < p2e_count(s, P2E_SEC_SKIN); i++) {
+        const P2eSkinHeader *skin = (const P2eSkinHeader *)p2e_pak_blob(pak, skins[i].skin);
+        const P2eMeshHeader *mesh;
+        for (k = 0; k < p2e_count(s, P2E_SEC_MESH); k++)
+            if (meshes[k].entity == skins[i].entity) break;
+        if (k == p2e_count(s, P2E_SEC_MESH)) return P2E_ERR_FORMAT;
+        if (meshes[k].lod != P2E_NONE) { /* a cull distance, but no other levels */
+            const P2eLod *lod = (const P2eLod *)p2e_section(s, P2E_SEC_LOD) + meshes[k].lod;
+            if (lod->mesh[0] != P2E_NONE) return P2E_ERR_FORMAT;
+        }
+        mesh = (const P2eMeshHeader *)p2e_pak_blob(pak, meshes[k].mesh);
+        if (!skin || !mesh) continue;
+        if (mesh->vertex_count != skin->vertex_count || (skins[i].clip && skins[i].clip >= skin->clip_count))
+            return P2E_ERR_FORMAT;
+        vertices += skin->vertex_count;
+        if (vertices > P2E_MAX_SKINNED_VERTICES) return P2E_ERR_LIMIT;
+    }
+    return P2E_OK;
+}
+
 static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t size)
 {
     static const uint32_t stride[P2E_SEC_COUNT] = {
@@ -320,7 +408,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eTrigger), sizeof(P2eMover),    sizeof(P2eText),         sizeof(uint32_t),
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
-        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid)};
+        sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid), sizeof(P2eSkinInstance)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -341,10 +429,12 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     if (n[P2E_SEC_CAMERA] || n[P2E_SEC_MESH] || n[P2E_SEC_ENVIRONMENT] || n[P2E_SEC_FPS_PLAYER] ||
         n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || n[P2E_SEC_NAV] || s->collision != P2E_NONE)
         required |= P2E_MODULE_3D;
+    if (n[P2E_SEC_SKIN]) required |= P2E_MODULE_3D | P2E_MODULE_SKINNING;
     if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
-        n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS)
+        n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS ||
+        n[P2E_SEC_SKIN] > P2E_MAX_SKINNED)
         return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
     if (n[P2E_SEC_ENTITY_ID] != entities || n[P2E_SEC_ENTITY_ORDER] != entities ||
@@ -535,6 +625,18 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const uint32_t which = kind == P2E_DRAW_SPRITE ? P2E_SEC_SPRITE : kind == P2E_DRAW_TILEMAP ? P2E_SEC_TILEMAP : P2E_SEC_TEXT;
         if (kind > P2E_DRAW_TEXT || P2E_DRAW_INDEX(item) >= n[which]) return P2E_ERR_FORMAT;
     }
+    for (i = 0; i < n[P2E_SEC_SKIN]; i++) {
+        const P2eSkinInstance *r = (const P2eSkinInstance *)at[P2E_SEC_SKIN] + i;
+        if (r->entity >= entities || !scene_asset(pak, s, r->skin, P2E_ASSET_SKIN) ||
+            r->flags > (P2E_SKIN_AUTOPLAY | P2E_SKIN_LOOP) || !in_range(r->speed, 0.0f, P2E_MAX_SKIN_SPEED))
+            return P2E_ERR_FORMAT;
+        for (k = 0; k < i; k++) /* one skin per entity */
+            if (((const P2eSkinInstance *)at[P2E_SEC_SKIN])[k].entity == r->entity) return P2E_ERR_FORMAT;
+    }
+    if (n[P2E_SEC_SKIN]) {
+        const P2eResult r = check_skinned(pak, blob);
+        if (r != P2E_OK) return r;
+    }
     if (n[P2E_SEC_NAV]) {
         if (n[P2E_SEC_NAV] != 1u || n[P2E_SEC_FPS_PLAYER] != 1u) return P2E_ERR_FORMAT;
         return check_nav(blob, size, s->section[P2E_SEC_NAV].offset);
@@ -550,6 +652,9 @@ static P2eResult check_asset(const P2ePak *pak, const P2ePakEntry *e, const uint
     if (e->type == P2E_ASSET_TILEMAP) return check_tilemap(blob, e->size);
     if (e->type == P2E_ASSET_COLLISION) return check_collision(blob, e->size);
     if (e->type == P2E_ASSET_SOUND) return check_sound(blob, e->size, pak->header);
+#if P2E_FEATURE_SKINNING
+    if (e->type == P2E_ASSET_SKIN) return check_skin(blob, e->size);
+#endif
     return P2E_ERR_FORMAT;
 }
 
@@ -672,7 +777,8 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     if (size < 8u || h->magic != P2E_PAK_MAGIC) return P2E_ERR_FORMAT;
     if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
     if (size < sizeof *h || h->reserved || (h->required_modules & ~P2E_MODULE_MASK) ||
-        ((h->required_modules & P2E_MODULE_MUSIC_STREAM) && !(h->required_modules & P2E_MODULE_AUDIO)))
+        ((h->required_modules & P2E_MODULE_MUSIC_STREAM) && !(h->required_modules & P2E_MODULE_AUDIO)) ||
+        ((h->required_modules & P2E_MODULE_SKINNING) && !(h->required_modules & P2E_MODULE_3D)))
         return P2E_ERR_FORMAT;
     total = h->total_size;
     resident = h->resident_size;
@@ -696,6 +802,7 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         const P2ePakEntry *e = &pak->entries[i];
         if (!e->size || e->offset % P2E_ALIGN || !fits(e->offset, e->size, 1u, total)) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_SOUND && !(h->required_modules & P2E_MODULE_AUDIO)) return P2E_ERR_FORMAT;
+        if (e->type == P2E_ASSET_SKIN && !(h->required_modules & P2E_MODULE_SKINNING)) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_DATA) {
             if (data_seen || e->offset >= resident) return P2E_ERR_FORMAT;
             data_seen = 1;
@@ -806,6 +913,14 @@ P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *byte
         if (e->size > size - (e->offset - offset)) r = P2E_ERR_FORMAT;
         else if (e->type == P2E_ASSET_FONT) r = check_font(pak, e, pak->group + (e->offset - offset), scene);
         else r = check_asset(pak, e, pak->group + (e->offset - offset));
+        if (r != P2E_OK) {
+            pak->group = NULL;
+            pak->group_offset = pak->group_size = 0;
+            return r;
+        }
+    }
+    {
+        const P2eResult r = check_skinned(pak, (const uint8_t *)scene);
         if (r != P2E_OK) {
             pak->group = NULL;
             pak->group_offset = pak->group_size = 0;

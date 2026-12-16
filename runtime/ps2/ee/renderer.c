@@ -604,9 +604,19 @@ static void draw_notice(const char *message, int ok)
     }
 }
 
+#if P2E_FEATURE_SKINNING
+static float *skin_streams(void *ctx, uint32_t vertices)
+{
+    (void)ctx;
+    return mesh_skin_streams(vertices);
+}
+#else
+#define skin_streams NULL
+#endif
+
 const char *renderer_frame(const P2eWorld *world, RenderStats *out)
 {
-    const P2eRenderer renderer = {NULL, set_view, mesh, quads, sprite};
+    const P2eRenderer renderer = {NULL, set_view, mesh, quads, sprite, skin_streams};
     stats = out;
     *stats = (RenderStats){ .textures_bytes = texture_bytes };
 #if P2E_PROFILE
