@@ -51,6 +51,10 @@ rendering, boot, streaming or memory; record a targeted run as such.
 
 **M-027 is done** (R-048).
 
+**Also running:** M-014 (`ctx_6433ba34adb9`, Codex, `mercury-glyph-atlas`), contract C9. When it
+reports: review against C9, merge, CTest, targeted PCSX2 text checks plus `compare.mjs` (the
+renderer's inputs change).
+
 **M-012** is reported at `4784fda` (`mercury-headless-server`, 27/27 in the worker's tree) and
 held for review M-028 (`ctx_3eecf139273c`, Codex, `mercury-server-review`). When it reports: fix
 findings, merge, CTest, the offline symbol check, then update README, `DEVELOPMENT_STATUS.md`,
