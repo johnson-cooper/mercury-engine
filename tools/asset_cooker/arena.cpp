@@ -98,6 +98,16 @@ struct Arena {
         Entity& spectator = object("Spectator camera", {8, 4.8f, 8});
         spectator.transform3d->rotation = {-16, 43, 0};
         spectator.camera = Camera{66, 0.15f, 32};
+        spectator.tag = "arena-spectator";
+
+        // The second player of a two-player match; off in single player.
+        Entity& guest = object("Second player", {0, 1.5f, -7});
+        guest.id = kArenaGuestId;
+        guest.transform3d->rotation = {0, 180, 0};
+        guest.enabled = false;
+        guest.camera = Camera{64, 0.15f, 32};
+        guest.trigger = Trigger{TriggerKind::Script, {0.32f, 0.52f}};
+        guest.trigger->halfDepth = 0.32f;
 
         box("Foundry floor", {0, -0.15f, 0}, {20, 0.3f, 20}, floor, neutral);
         box("Ceiling", {0, 5.5f, 0}, {20, 0.4f, 20}, panel, {95, 120, 145, 255});
@@ -137,7 +147,6 @@ struct Arena {
             shot.enabled = false;
             shot.tag = "arena-bolt";
             shot.script = Script{"arena_bolt"};
-            shot.script->sound = bolt;
             shot.script->params[0] = static_cast<float>(i);
         }
 
@@ -150,13 +159,36 @@ struct Arena {
             pickup.script->target = model;
         }
 
+        // Bodies by which the two players of a match see each other, with a
+        // visor to show which way they look.
+        const Color bodies[] = {{110, 236, 214, 255}, {214, 255, 122, 255}};
+        for (const Color& color : bodies) {
+            Entity& body = box("Player body", {0, 1.5f, 0}, {0.62f, 1.0f, 0.62f}, drone, color, false);
+            body.enabled = false;
+            body.tag = "arena-body";
+            const Id of = body.id;
+            box("Player visor", {0, 0.17f, -0.52f}, {0.66f, 0.14f, 0.08f}, white, amber, false).parent = of;
+        }
+
+        // The views come after the rules, so they show what this step did.
+        Entity& view = object("Foundry Circuit view", {0, 0, 0});
+        view.script = Script{"arena_view"};
+        view.script->sound = rifle;
+        Entity& pulse = object("Launcher sound", {0, 0, 0});
+        pulse.script = Script{"arena_view_pulse"};
+        pulse.script->sound = bolt;
+
         sprite("Match header", 320, 25, 608, 32, white, dark);
         sprite("Weapon panel", 320, 411, 608, 52, white, dark);
         label("Arena name", 26, 18, "FOUNDRY CIRCUIT", 14, ice);
-        label("Scores", 270, 18, "YOU {v0}  A {v1} B {v2} C {v3}", 11, neutral);
-        label("Health", 27, 395, "HP {v4}", 17, ice);
+        label("Scores", 270, 18, "YOU {v0}  A {v1} B {v2} C {v3}", 11, neutral, "arena-score");
+        label("Scores, first player", 270, 18, "YOU {v0}  P2 {v1} B {v2} C {v3}", 11, neutral, "arena-score-1", false);
+        label("Scores, second player", 270, 18, "P1 {v0}  YOU {v1} B {v2} C {v3}", 11, neutral, "arena-score-2", false);
+        label("Health", 27, 395, "HP {v4}", 17, ice, "arena-hp");
+        label("Health, second player", 27, 395, "HP {v17}", 17, ice, "arena-hp-2", false);
         label("Arc", 138, 396, "ARC / INF", 16, amber, "arena-rifle");
         label("Pulse", 138, 396, "PULSE / {v5}", 16, ice, "arena-launcher", false);
+        label("Pulse, second player", 138, 396, "PULSE / {v18}", 16, ice, "arena-launcher-2", false);
         label("Controls", 28, 418, "R1 FIRE  L1 SWAP  X JUMP", 11, neutral);
         sprite("Crosshair", 320, 224, 16, 16, reticle, neutral, "arena-reticle");
         sprite("Muzzle pulse", 320, 239, 6, 3, white, amber, "arena-fire", false);
@@ -166,6 +198,7 @@ struct Arena {
         sprite("Result plate", 320, 224, 408, 108, white, dark, "arena-result", false);
         label("Win", 238, 195, "YOU WIN", 23, ice, "arena-win", false);
         label("Loss", 192, 195, "DRONES WIN", 21, amber, "arena-lose", false);
+        label("Loss to the other player", 196, 195, "RIVAL WINS", 21, amber, "arena-rival", false);
         label("Restart", 213, 240, "START TO RESTART", 14, neutral, "arena-result-help", false);
     }
 };
