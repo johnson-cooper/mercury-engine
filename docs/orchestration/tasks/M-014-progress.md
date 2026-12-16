@@ -35,3 +35,11 @@ Integration review, private emulator visual checks and retail hardware validatio
 remain pending. This worker did not launch the emulator. The orchestration
 checker reports the dispatched branch and worktree as missing from WORKERS
 and the code commits as newer than the coordinator's sync point.
+
+## M-031 follow-up in progress
+
+Implemented per-entry editor texture slots, empty PAK entry rejection, TrueType table
+damage checks, legacy bitmap input and diagnostics, cooked-text picking bounds, and
+font atlas budget rows. Added focused regression cases in core.text and core.golden.
+Build output for the follow-up uses build, build/m014-asan and runtime/ps2/build/m014-review.
+Next finish Release and ASan CTest, verify the fixture and export, and record results.

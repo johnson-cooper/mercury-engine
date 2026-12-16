@@ -11,6 +11,7 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #include <stb_image.h>
 #include <stb_truetype.h>
@@ -219,22 +220,76 @@ struct RasterFont {
 
 constexpr unsigned kFontLineHeight = 32;
 
+unsigned fontU16(const unsigned char* p) { return unsigned(p[0]) * 256u + p[1]; }
+std::uint32_t fontU32(const unsigned char* p) { return fontU16(p) * 65536u + fontU16(p + 2); }
+
+// Check common damage in trusted SFNT input before stb follows table offsets.
+unsigned checkFontTables(const std::string& bytes, const std::string& name)
+{
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    const auto invalid = [&name](const char* table) { fail(name + ": invalid TrueType " + table + "."); };
+    if (bytes.size() < 12 || bytes.size() > INT32_MAX || fontU32(data) != 0x00010000u ||
+        fontU16(data + 4) > (bytes.size() - 12) / 16)
+        invalid("table directory");
+    std::map<std::string_view, std::string_view> tables;
+    for (unsigned i = 0; i < fontU16(data + 4); ++i) {
+        const auto* record = data + 12 + i * 16;
+        const std::string_view tag(reinterpret_cast<const char*>(record), 4);
+        const auto offset = fontU32(record + 8), length = fontU32(record + 12);
+        if (offset > bytes.size() || length > bytes.size() - offset ||
+            !tables.emplace(tag, std::string_view(bytes.data() + offset, length)).second)
+            fail(name + ": invalid TrueType table " + std::string(tag) + ".");
+    }
+    const auto table = [&](const char* tag, std::size_t minimum) {
+        const auto it = tables.find(tag);
+        if (it == tables.end() || it->second.size() < minimum) invalid(tag);
+        return it->second;
+    };
+    const auto cmap = table("cmap", 4);
+    const auto* cm = reinterpret_cast<const unsigned char*>(cmap.data());
+    const unsigned encodings = fontU16(cm + 2);
+    if (encodings > (cmap.size() - 4) / 8) invalid("cmap encoding directory");
+    for (unsigned i = 0; i < encodings; ++i) {
+        const auto offset = fontU32(cm + 8 + i * 8);
+        if (offset < 4u + encodings * 8u || offset > cmap.size() - 2) invalid("cmap subtable offset");
+        const auto format = fontU16(cm + offset);
+        const std::size_t available = cmap.size() - offset;
+        // Formats stb reads have at least this much fixed header data.
+        if ((format == 0 && available < 6) || (format == 4 && available < 16) ||
+            (format == 6 && available < 10) || ((format == 12 || format == 13) && available < 16))
+            invalid("cmap subtable header");
+    }
+
+    const unsigned glyphs = fontU16(reinterpret_cast<const unsigned char*>(table("maxp", 6).data()) + 4);
+    const auto* head = reinterpret_cast<const unsigned char*>(table("head", 54).data());
+    const auto* hhea = reinterpret_cast<const unsigned char*>(table("hhea", 36).data());
+    const unsigned metrics = fontU16(hhea + 34), locaFormat = fontU16(head + 50);
+    if (!glyphs) invalid("maxp glyph count");
+    if (locaFormat > 1) invalid("head loca format");
+    if (!metrics || metrics > glyphs) invalid("hhea metric count");
+    table("hmtx", 4u * metrics + 2u * (glyphs - metrics));
+
+    const unsigned stride = locaFormat ? 4u : 2u;
+    const auto* loca = reinterpret_cast<const unsigned char*>(table("loca", (glyphs + 1u) * stride).data());
+    const auto glyf = table("glyf", 0);
+    std::uint32_t previous = 0;
+    for (unsigned i = 0; i <= glyphs; ++i) {
+        const auto* entry = loca + i * stride;
+        const auto offset = locaFormat ? fontU32(entry) : fontU16(entry) * 2u;
+        if (offset > glyf.size() || offset < previous ||
+            (i && offset != previous && offset - previous < 10u))
+            invalid("loca glyph offsets");
+        previous = offset;
+    }
+    return glyphs;
+}
+
 RasterFont rasterFont(const std::filesystem::path& path, const std::set<std::uint32_t>& codes)
 {
     const std::string bytes = readFile(path);
     const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
     const std::string name = path.filename().string();
-    // stb_truetype expects an SFNT buffer. Check the table directory before passing it in.
-    const auto be16 = [](const unsigned char* p) { return unsigned(p[0]) * 256u + p[1]; };
-    const auto be32 = [&](const unsigned char* p) { return be16(p) * 65536u + be16(p + 2); };
-    if (bytes.size() < 12 || be32(data) != 0x00010000u || be16(data + 4) > (bytes.size() - 12) / 16)
-        fail(name + ": invalid TrueType font.");
-    for (unsigned i = 0; i < be16(data + 4); ++i) {
-        const auto* table = data + 12 + i * 16;
-        const auto offset = be32(table + 8), length = be32(table + 12);
-        if (offset > bytes.size() || length > bytes.size() - offset)
-            fail(name + ": truncated TrueType font table.");
-    }
+    const unsigned glyphCount = checkFontTables(bytes, name);
     stbtt_fontinfo font{};
     if (!stbtt_InitFont(&font, data, 0)) fail(name + ": invalid TrueType font.");
     if (codes.size() > P2E_MAX_GLYPHS) fail(name + ": atlas does not fit (more than 512 glyphs).");
@@ -252,6 +307,7 @@ RasterFont rasterFont(const std::filesystem::path& path, const std::set<std::uin
             message << name << ": missing glyph U+" << std::uppercase << std::hex << code << '.';
             fail(message.str());
         }
+        if (index < 0 || static_cast<unsigned>(index) >= glyphCount) fail(name + ": invalid TrueType cmap glyph index.");
         int x0, y0, x1, y1, advance;
         stbtt_GetGlyphBitmapBox(&font, index, scale, scale, &x0, &y0, &x1, &y1);
         stbtt_GetGlyphHMetrics(&font, index, &advance, nullptr);
@@ -567,7 +623,7 @@ struct Cooker {
         for (const Entity& entity : source.entities) {
             if (!entity.text) continue;
             const Text& text = *entity.text;
-            if (text.text.size() >= P2E_TEXT_CAPACITY)
+            if (text.font && text.text.size() >= P2E_TEXT_CAPACITY)
                 fail(entity.name + ": text exceeds 127 UTF-8 bytes.");
             if (text.text.find('\0') != std::string::npos)
                 fail(entity.name + ": text contains an embedded NUL.");
@@ -791,7 +847,10 @@ struct Cooker {
                 range(v->size, 1, 128, name + " text size");
                 t.glyph_size = v->size;
                 std::copy(v->color.begin(), v->color.end(), t.color);
-                v->text.copy(t.text, sizeof t.text - 1);
+                const auto capacity = v->font ? P2E_TEXT_CAPACITY : P2E_BITMAP_TEXT_CAPACITY;
+                if (!v->font && v->text.size() >= capacity)
+                    result.warnings.push_back(name + ": bitmap text cut to 31 bytes.");
+                v->text.copy(t.text, capacity - 1);
                 draw.emplace_back(v->layer, P2E_DRAW_ITEM(P2E_DRAW_TEXT, texts.size()));
                 texts.push_back(t);
             }

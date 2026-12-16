@@ -54,6 +54,8 @@ void malformed(const std::vector<std::uint8_t>& bytes, const P2ePak& good)
         CHECK(p2e_pak_open(&bad, data.data(), good.header->resident_size) == P2E_ERR_FORMAT);
         CHECK(p2e_pak_open(&bad, data.data(), bytes.size()) == P2E_ERR_FORMAT);
     };
+    for (std::uint32_t i = 0; i < good.header->asset_count; ++i)
+        reject(good.header->entry_offset + i * sizeof(P2ePakEntry) + offsetof(P2ePakEntry, size), 0u);
     reject(offsetof(P2ePakHeader, reserved), 1u);
     reject(offsetof(P2ePakHeader, required_modules), 1u << 4); // save is not a content requirement
     reject(offsetof(P2ePakHeader, required_modules), 1u << 31);

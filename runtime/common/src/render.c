@@ -170,7 +170,8 @@ static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
     const char *p = t->text;
     const char *end = p + strlen(p);
     /* Preserve the original bitmap field's visible byte limit. */
-    if (!(t->flags & P2E_TEXT_FONT) && end - p > 31) end = p + 31;
+    if (!(t->flags & P2E_TEXT_FONT) && end - p >= P2E_BITMAP_TEXT_CAPACITY)
+        end = p + P2E_BITMAP_TEXT_CAPACITY - 1;
     while (p != end) {
         unsigned var;
         unsigned length = p2e_text_token(p, &var);
@@ -248,15 +249,15 @@ static const char *measure_line(const P2eText *t, const P2eFontHeader *font, con
     return end;
 }
 
-static void draw_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, float x, float y,
-                             const char *line, const char *end)
+static void layout_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, float x, float y,
+                               const char *line, const char *end, float bounds[4])
 {
     const P2eFontHeader *font = (const P2eFontHeader *)p2e_pak_blob(w->pak, t->texture);
     const P2eTextureHeader *atlas = (const P2eTextureHeader *)p2e_pak_blob(w->pak, font->atlas);
     const P2eGlyph *replacement = find_glyph(font, '?');
     const float scale = t->glyph_size / (float)font->line_height;
     const float du = 1.0f / (float)atlas->width, dv = 1.0f / (float)atlas->height;
-    begin(b, font->atlas, t->color);
+    if (b) begin(b, font->atlas, t->color);
     while (line != end) {
         const char *p = line;
         float width, pen;
@@ -266,14 +267,34 @@ static void draw_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, floa
             const P2eGlyph *g = glyph_for(font, replacement, p2e_utf8_next(&p, last));
             if (g->width && g->height) {
                 const float left = pen + g->offset_x * scale, top = y + g->offset_y * scale;
-                quad(b, left, top, left + g->width * scale, top + g->height * scale,
-                     (g->x + 0.5f) * du, (g->y + 0.5f) * dv,
-                     (g->x + g->width - 0.5f) * du, (g->y + g->height - 0.5f) * dv);
+                const float right = left + g->width * scale, bottom = top + g->height * scale;
+                if (b) {
+                    quad(b, left, top, right, bottom, (g->x + 0.5f) * du, (g->y + 0.5f) * dv,
+                         (g->x + g->width - 0.5f) * du, (g->y + g->height - 0.5f) * dv);
+                } else if (bounds[0] > bounds[2]) {
+                    bounds[0] = left; bounds[1] = top;
+                    bounds[2] = right; bounds[3] = bottom;
+                } else {
+                    bounds[0] = fminf(bounds[0], left); bounds[1] = fminf(bounds[1], top);
+                    bounds[2] = fmaxf(bounds[2], right); bounds[3] = fmaxf(bounds[3], bottom);
+                }
             }
             pen += g->advance * scale;
         }
         y += t->glyph_size;
     }
+}
+
+int p2e_text_ink_bounds(const P2eWorld *w, const P2eText *t, float bounds[4])
+{
+    char line[P2E_TEXT_CAPACITY * 4];
+    int n;
+    if (!(t->flags & P2E_TEXT_FONT)) return 0;
+    n = expand_text(w, t, line);
+    bounds[0] = 1.0f;
+    bounds[2] = 0.0f;
+    layout_cooked_text(w, NULL, t, 0.0f, 0.0f, line, line + n, bounds);
+    return bounds[0] <= bounds[2];
 }
 
 static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
@@ -295,7 +316,7 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     x = floorf(x + 0.5f);
     y = floorf(y + 0.5f);
     if (t->flags & P2E_TEXT_FONT) {
-        draw_cooked_text(w, b, t, x, y, line, line + n);
+        layout_cooked_text(w, b, t, x, y, line, line + n, NULL);
         return;
     }
     font = (const P2eTextureHeader *)p2e_pak_blob(w->pak, t->texture);

@@ -180,7 +180,7 @@ please record what happens.
 
 ## Text and fonts
 
-Import a `.ttf` file in the Assets panel, then select it in a Text component's
+Import a `.ttf` file you trust in the Assets panel, then select it in a Text component's
 Font picker. Line height is in canvas pixels. Set a wrap width to fit words
 inside a box. Use zero to keep explicit line breaks only. Center and right
 alignment use the box when wrapping is enabled and the entity position as
@@ -196,3 +196,4 @@ unavailable characters.
 
 Choose Built-in bitmap to use the original square glyphs and uppercase display.
 The bitmap font displays the first 31 bytes of the source string.
+The TrueType importer checks common file damage. Some malformed fonts can still crash the cooker or editor.

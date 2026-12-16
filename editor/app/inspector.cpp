@@ -405,13 +405,20 @@ bool entityComponents(Editor& e, Entity& entity)
     if (component(e, "Text", entity.text)) {
         Text& t = *entity.text;
         changed |= assetCombo(e, "Font", AssetType::Font, t.font);
-        changed |= ImGui::InputTextMultiline("Text##value", &t.text, ImVec2(0, 3 * ImGui::GetTextLineHeight()));
-        if (t.text.size() >= P2E_TEXT_CAPACITY)
-            ImGui::TextWrapped("%zu bytes. Text can use up to %u UTF-8 bytes.", t.text.size(), P2E_TEXT_CAPACITY - 1);
         if (t.font) {
+            changed |= ImGui::InputTextMultiline("Text##value", &t.text, ImVec2(0, 3 * ImGui::GetTextLineHeight()));
+            if (t.text.size() >= P2E_TEXT_CAPACITY)
+                ImGui::TextWrapped("%zu bytes. Text can use up to %u UTF-8 bytes.", t.text.size(), P2E_TEXT_CAPACITY - 1);
             changed |= ImGui::DragFloat("Wrap width", &t.wrapWidth, 1.0f, 0.0f, 65536.0f, "%.0f",
                                         ImGuiSliderFlags_AlwaysClamp);
             changed |= ImGui::Combo("Alignment", &t.alignment, "Left\0Center\0Right\0");
+        } else {
+            char bitmap[P2E_BITMAP_TEXT_CAPACITY]{};
+            t.text.copy(bitmap, sizeof bitmap - 1);
+            if (ImGui::InputText("Text##bitmap", bitmap, sizeof bitmap)) {
+                t.text = bitmap;
+                changed = true;
+            }
         }
         ImGui::TextDisabled("{c} collected, {t} total, {v0} variable 0");
         changed |= ImGui::DragFloat(t.font ? "Line height" : "Glyph size", &t.size, 0.5f, 1.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);

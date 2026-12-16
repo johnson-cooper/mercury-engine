@@ -238,6 +238,9 @@ void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
 /* Meshes through the first visible camera (opaque first, then blended ones back
  * to front), then 2D items back to front. Returns the number of meshes skipped
  * because their bounds are outside the view. */
+/* Cooked text's visible bounds [left, top, right, bottom], relative to its
+ * anchor, before clipping. Returns zero for bitmap text or empty ink. */
+int p2e_text_ink_bounds(const P2eWorld *world, const P2eText *text, float bounds[4]);
 uint32_t p2e_world_draw(const P2eWorld *world, const P2eRenderer *renderer);
 /* The environment of a scene, or the default (white ambient, no sun, no fog). */
 const P2eEnvironment *p2e_scene_environment(const P2eSceneHeader *scene);

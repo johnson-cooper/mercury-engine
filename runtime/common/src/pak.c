@@ -544,7 +544,7 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
 
     for (i = 0; i < h->asset_count; i++) {
         const P2ePakEntry *e = &pak->entries[i];
-        if (e->offset % P2E_ALIGN || !fits(e->offset, e->size, 1u, total)) return P2E_ERR_FORMAT;
+        if (!e->size || e->offset % P2E_ALIGN || !fits(e->offset, e->size, 1u, total)) return P2E_ERR_FORMAT;
         if (e->type == P2E_ASSET_SOUND && !(h->required_modules & P2E_MODULE_AUDIO)) return P2E_ERR_FORMAT;
         /* Wholly on one side of the boundary; scenes are always resident. */
         if (e->offset < resident && e->size > resident - e->offset) return P2E_ERR_FORMAT;

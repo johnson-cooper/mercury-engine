@@ -40,6 +40,7 @@
 #define P2E_MAX_TILEMAP_SIDE 256u
 #define P2E_MAX_TILES 1023u         /* tile IDs in one tileset */
 #define P2E_MAX_TILEMAPS 8u         /* per scene */
+#define P2E_BITMAP_TEXT_CAPACITY 32u
 #define P2E_TEXT_CAPACITY 128u       /* including the terminating NUL */
 /* GS memory left for textures with 640x448 double CT32 + Z16S. */
 #define P2E_GS_TEXTURE_BYTES (1296u * 1024u)

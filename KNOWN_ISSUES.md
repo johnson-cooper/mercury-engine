@@ -62,8 +62,9 @@
 - Collision queries stop working beyond 131072 world units from the origin.
 - Tilemaps ignore the rotation and scale of their entity.
 - Dragging a child of a rotated or scaled parent in the 2D view moves it in the parent's axes.
-- The built-in font has ASCII 32 to 95 only (lower case draws as upper case); text is at most
-  31 characters.
+- The built-in bitmap font displays ASCII 32 to 95 in uppercase, with a limit of 31 source
+  bytes. Import TrueType fonts from sources you trust. The cooker checks common damage, but
+  stb_truetype can still crash on malformed font data.
 - Opening another scene clears the undo history.
 - Point lights exist only in baked vertex colours: they do not reach moving or `Lit` meshes,
   and baking has no shadows or occlusion.

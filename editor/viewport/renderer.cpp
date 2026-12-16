@@ -154,9 +154,9 @@ void GlRenderer::clearCache()
         gl::DeleteVertexArrays(1, &m.vao);
         gl::DeleteBuffers(1, &m.vbo);
     }
-    for (auto& [id, t] : textures_) glDeleteTextures(1, &t);
+    for (auto& slot : textures_.slots) if (slot.handle) glDeleteTextures(1, &slot.handle);
     meshes_.clear();
-    textures_.clear();
+    textures_.slots.clear();
 }
 
 void GlRenderer::shutdown()
@@ -177,19 +177,27 @@ void GlRenderer::shutdown()
 
 void GlRenderer::prepare(const P2ePak& pak)
 {
+    auto& slots = textures_.slots;
+    for (std::size_t i = pak.header->asset_count; i < slots.size(); ++i)
+        if (slots[i].handle) glDeleteTextures(1, &slots[i].handle);
+    slots.resize(pak.header->asset_count);
     for (std::uint32_t i = 0; i < pak.header->asset_count; i++) {
         const P2ePakEntry& e = pak.entries[i];
         const auto* blob = static_cast<const std::uint8_t*>(p2e_pak_blob(&pak, i));
+        auto& slot = slots[i];
+        if ((e.type != P2E_ASSET_TEXTURE || !blob) && slot.handle) {
+            glDeleteTextures(1, &slot.handle);
+            slot = {};
+        }
+        if (!blob) continue;
         if (e.type == P2E_ASSET_TEXTURE) {
-            // The same ID cooks differently when its format or file changes.
+            // An entry may move or change contents after the next cook.
             std::uint64_t hash = 14695981039346656037ull;
             for (std::uint32_t b = 0; b < e.size; b++) hash = (hash ^ blob[b]) * 1099511628211ull;
-            if (const auto it = textures_.find(e.asset_id); it != textures_.end()) {
-                if (textureHashes_[e.asset_id] == hash) continue;
-                glDeleteTextures(1, &it->second);
-                textures_.erase(it);
-            }
-            textureHashes_[e.asset_id] = hash;
+            slot.assetId = e.asset_id;
+            if (slot.handle && slot.hash == hash) continue;
+            if (slot.handle) glDeleteTextures(1, &slot.handle);
+            slot.hash = hash;
             const auto* h = reinterpret_cast<const P2eTextureHeader*>(blob);
             std::vector<std::uint8_t> rgba(std::size_t(h->width) * h->height * 4);
             p2e_texture_rgba(blob, rgba.data());
@@ -198,7 +206,7 @@ void GlRenderer::prepare(const P2ePak& pak)
             glBindTexture(GL_TEXTURE_2D, t);
             glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, static_cast<int>(h->width), static_cast<int>(h->height), 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
             setTextureParameters();
-            textures_[e.asset_id] = t;
+            slot.handle = t;
         } else if (e.type == P2E_ASSET_MESH) {
             // Baked meshes change when lights or transforms do, under the same ID.
             std::uint64_t hash = 14695981039346656037ull;
@@ -245,9 +253,8 @@ P2eMat4 GlRenderer::perspective(float fovY, float aspect, float nearZ, float far
 
 unsigned GlRenderer::textureFor(std::uint32_t entry) const
 {
-    if (entry == P2E_NONE) return white_;
-    const auto it = textures_.find(pak_->entries[entry].asset_id);
-    return it == textures_.end() ? white_ : it->second;
+    const unsigned texture = textures_.forEntry(entry);
+    return texture ? texture : white_;
 }
 
 void GlRenderer::setView(void* ctx, const P2eView* view)
