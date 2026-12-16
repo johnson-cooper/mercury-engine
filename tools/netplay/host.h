@@ -24,6 +24,7 @@
 #include <time.h>
 #endif
 
+#include "p2e/netarena.h"
 #include "p2e/netgame.h"
 #include "p2e/session.h"
 
@@ -167,6 +168,7 @@ typedef struct Options {
     uint64_t actors[P2E_NETGAME_ACTOR_IDS], seed;
     uint32_t actor_count, ticks, loss, wait;
     uint32_t frames, pad; /* desktop only: pad is a one-based enumeration index */
+    uint32_t players;     /* arena server only */
     const char *screenshot;
 } Options;
 
@@ -202,17 +204,19 @@ static int parse_address(const char *text, P2eUdpEndpoint *address)
 }
 
 typedef enum NetplayProgram {
-    NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP
+    NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP, NETPLAY_ARENA_SERVER, NETPLAY_ARENA_DESKTOP
 } NetplayProgram;
 
 static int parse_options(Options *o, int argc, char **argv, NetplayProgram program)
 {
+    const int server = program == NETPLAY_SERVER || program == NETPLAY_ARENA_SERVER;
+    const int desktop = program == NETPLAY_DESKTOP || program == NETPLAY_ARENA_DESKTOP;
     int i;
     memset(o, 0, sizeof *o);
     parse_address("127.0.0.1", &o->address);
     o->address.port = NETPLAY_PORT;
     o->seed = 1;
-    o->wait = P2E_ACTOR_SLOTS;
+    o->wait = o->players = P2E_ACTOR_SLOTS;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     for (i = 1; i < argc; i += 2) {
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
@@ -221,9 +225,10 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         if (!strcmp(name, "--pak")) o->pak = value;
         else if (!strcmp(name, "--port-file")) o->port_file = value;
         else if (!strcmp(name, "--result")) o->result = value;
-        else if (program != NETPLAY_SERVER && !strcmp(name, "--script")) o->script = value;
-        else if (program != NETPLAY_SERVER && !strcmp(name, "--pattern")) {
-            if (strcmp(value, "walk") && strcmp(value, "idle")) return 0;
+        else if (!server && !strcmp(name, "--script")) o->script = value;
+        else if (!server && !strcmp(name, "--pattern")) {
+            if (strcmp(value, "walk") && strcmp(value, "idle") &&
+                (program != NETPLAY_ARENA_DESKTOP || strcmp(value, "hunt"))) return 0;
             o->pattern = value;
         } else if (!strcmp(name, "--address")) {
             if (!parse_address(value, &o->address)) return 0;
@@ -242,20 +247,25 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         } else if (!strcmp(name, "--ticks")) {
             if (!parse_number(value, 10, UINT32_C(0x7fffffff), &number)) return 0;
             o->ticks = (uint32_t)number;
-        } else if (program == NETPLAY_DESKTOP && !strcmp(name, "--frames")) {
+        } else if (desktop && !strcmp(name, "--frames")) {
             if (!parse_number(value, 10, UINT32_MAX, &number) || !number) return 0;
             o->frames = (uint32_t)number;
-        } else if (program == NETPLAY_DESKTOP && !strcmp(name, "--pad")) {
+        } else if (desktop && !strcmp(name, "--pad")) {
             if (!parse_number(value, 10, INT32_MAX, &number) || !number) return 0;
             o->pad = (uint32_t)number;
-        } else if (program == NETPLAY_DESKTOP && !strcmp(name, "--screenshot")) {
+        } else if (desktop && !strcmp(name, "--screenshot")) {
             o->screenshot = value;
         } else if (program == NETPLAY_SERVER && !strcmp(name, "--wait")) {
             if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number)) return 0;
             o->wait = (uint32_t)number;
+        } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--players")) {
+            if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number) || !number) return 0;
+            o->players = (uint32_t)number;
         } else return 0;
     }
-    if (program == NETPLAY_DESKTOP && o->pad && (o->script || o->pattern)) return 0;
+    if (desktop && o->pad && (o->script || o->pattern)) return 0;
+    if ((program == NETPLAY_ARENA_SERVER || program == NETPLAY_ARENA_DESKTOP) && !o->actor_count)
+        o->actors[o->actor_count++] = P2E_NETARENA_TEMPLATE_GUEST;
     return o->pak && o->actor_count;
 }
 
@@ -269,7 +279,7 @@ static void wire_seed(Wire *wire, const Options *o, uint64_t salt)
 /* --- Output ---------------------------------------------------------------- */
 
 /* The lines both programs end with; the loopback test compares them. */
-static void write_state(FILE *out, uint32_t tick, const uint64_t *ids, int32_t position[P2E_ACTOR_SLOTS][2])
+static inline void write_state(FILE *out, uint32_t tick, const uint64_t *ids, int32_t position[P2E_ACTOR_SLOTS][2])
 {
     unsigned i;
     fprintf(out, "final tick %lu\n", (unsigned long)tick);

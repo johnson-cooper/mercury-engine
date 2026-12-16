@@ -259,6 +259,9 @@ size_t p2e_pak_world_memory(const P2ePak *pak);
 P2eResult p2e_world_init(P2eWorld *world, const P2ePak *pak, uint32_t scene_entry, void *arena, size_t arena_size);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
+/* The rotation of a first-person actor looking along yaw (zero is -Z) and
+ * pitch (up is positive), radians. */
+void p2e_look_rotation(float q[4], float yaw, float pitch);
 /* For a client that is given the state instead of simulating it. After writing
  * entities, bring the matrices and visibility up to date. */
 void p2e_world_transforms(P2eWorld *world);

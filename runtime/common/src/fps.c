@@ -13,7 +13,7 @@
  * smallest radius the loader accepts. */
 #define SKIN 0.001f
 
-void p2e_fps_orient(float q[4], float yaw, float pitch)
+void p2e_look_rotation(float q[4], float yaw, float pitch)
 {
     const float cy = cosf(yaw * 0.5f), sy = sinf(yaw * 0.5f);
     const float cp = cosf(pitch * 0.5f), sp = sinf(pitch * 0.5f);
@@ -25,7 +25,7 @@ void p2e_fps_orient(float q[4], float yaw, float pitch)
 
 static void look(P2eWorld *w, const P2eFpsPlayer *p, const P2ePlayerState *s)
 {
-    p2e_fps_orient(w->entities[p->entity].rotation, s->yaw, s->pitch);
+    p2e_look_rotation(w->entities[p->entity].rotation, s->yaw, s->pitch);
 }
 
 void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s)
@@ -88,7 +88,7 @@ int p2e_actor_place(P2eWorld *w, uint32_t slot, const float eye[3], float yaw)
     s->pitch = 0.0f;
     s->rise = 0.0f;
     s->grounded = 0;
-    p2e_fps_orient(w->entities[entity].rotation, s->yaw, s->pitch);
+    p2e_look_rotation(w->entities[entity].rotation, s->yaw, s->pitch);
     return 1;
 }
 

@@ -1,0 +1,115 @@
+/* The first-person arena over Mercury 1.0 messages (contract C14). The server
+ * alone simulates and runs the rules behaviours; a client sends held input,
+ * takes WORLD_SNAPSHOTs and runs only the view behaviours. No prediction and no
+ * lag compensation. As p2e/netgame.h: no sockets, no clocks, no allocation,
+ * and one caller owns each object. Commands, their repeat and neutral rules,
+ * the command clock and sessions are those of the two-actor game. */
+#ifndef P2E_NETARENA_H
+#define P2E_NETARENA_H
+
+#include "p2e/netgame.h"
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+/* The authored ID of the second player in the arena template. */
+#define P2E_NETARENA_TEMPLATE_GUEST UINT64_C(0xa11e4a0000000002)
+/* Dense entity indices, as one bit each. */
+#define P2E_NETARENA_MASK_BYTES ((P2E_MAX_ENTITIES + 7u) / 8u)
+
+/* FNV-1a-64 over "MERCURY-FPS-1" and the PAK's content hash, little-endian. */
+uint64_t p2e_netarena_fingerprint(const P2ePak *pak);
+
+/* --- Server ---------------------------------------------------------------- */
+
+typedef struct P2eNetArenaConfig {
+    const P2ePak *pak;  /* the whole file; outlives the server */
+    void *arena;        /* P2E_ALIGN aligned, for the largest scene played */
+    size_t arena_size;
+    uint64_t guest_id;  /* authored ID of the second player's entity */
+    const P2eBehaviour *behaviours; /* outlives the server */
+    uint32_t behaviour_count;
+    /* People in the match: 1 or 2. With 1 no actor set is bound, so the rules
+     * give the second side to the computer. */
+    uint32_t players;
+} P2eNetArenaConfig;
+
+typedef struct P2eNetArenaServer {
+    P2eWorld world;
+    P2eGame game;
+    P2eActorSet actors;
+    P2eNetGameSlot slots[P2E_ACTOR_SLOTS];
+    const P2ePak *pak;
+    void *arena;
+    size_t arena_size;
+    uint64_t guest_id;
+    uint32_t guest; /* its entity in the current scene */
+    const P2eBehaviour *behaviours;
+    uint32_t behaviour_count, players;
+    uint32_t tick; /* next tick to simulate; carries over restarts */
+    uint32_t scene_changes;
+    uint32_t unbound_scripts;
+    /* Over all snapshots taken: the most differing entities one had, and how
+     * many did not fit (the lowest indices are sent). */
+    uint32_t most_entities, omitted_entities;
+    uint8_t replicated[P2E_NETARENA_MASK_BYTES]; /* 3D entities that are not actors */
+    P2eResult status; /* not P2E_OK: stopped for good */
+} P2eNetArenaServer;
+
+/* Starts the PAK's startup scene at tick 0. P2E_ERR_FORMAT without a
+ * first-person player or a usable second one, P2E_ERR_LIMIT for a player count
+ * other than 1 or 2, and what p2e_world_init returns otherwise. */
+P2eResult p2e_netarena_server_init(P2eNetArenaServer *server, const P2eNetArenaConfig *config);
+/* As p2e_netgame_server_slot and _input. */
+void p2e_netarena_server_slot(P2eNetArenaServer *server, unsigned slot, uint32_t session);
+void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input);
+/* One 1/60 s tick; a restart or scene change is entered in the same call. */
+P2eResult p2e_netarena_server_step(P2eNetArenaServer *server);
+int p2e_netarena_server_snapshot_due(const P2eNetArenaServer *server);
+/* The state now. Returns 0 and leaves *snapshot alone once stopped. */
+int p2e_netarena_server_snapshot(P2eNetArenaServer *server, P2eNetWorldSnapshot *snapshot);
+
+/* --- Client ---------------------------------------------------------------- */
+
+typedef struct P2eNetArenaClient {
+    /* The command clock and counters of the two-actor client. Send with
+     * p2e_netgame_client_send(&link, ...), and read link.status, have_snapshot,
+     * next_tick, accepted, stale, mismatched and rtt_ticks. Its positions are
+     * unused. */
+    P2eNetGameClient link;
+    P2eGame game;          /* the variables, as last received */
+    P2eActorSet actors;
+    uint8_t replicated[P2E_NETARENA_MASK_BYTES];
+} P2eNetArenaClient;
+
+/* Initialize a world for the startup scene with the views of `behaviours`
+ * bound and the second player in place. Use an aligned arena, the whole PAK
+ * loaded, and keep the client where it is: the world points into it. */
+P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, const P2ePak *pak,
+                                   void *arena, size_t arena_size, uint64_t guest_id,
+                                   const P2eBehaviour *behaviours, uint32_t behaviour_count);
+/* The slot WELCOME gave: whose eyes the views draw for. */
+void p2e_netarena_client_slot(const P2eNetArenaClient *client, P2eWorld *world, unsigned slot);
+/* Take a delivered WORLD_SNAPSHOT and write it into the world: the variables,
+ * both actors, and every other 3D entity (as authored unless listed). Only one
+ * newer than the last that names this scene and only replicated entities.
+ * Returns 1 if taken. `ack` is the session's snapshot_ack, or NULL. */
+int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
+                                 const P2eNetWorldSnapshot *snapshot, const P2eNetWindow *ack);
+/* Once per 60 Hz tick: run the views, if a snapshot has been taken. Play and
+ * clear world->sounds afterwards. */
+void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world);
+
+/* --- Wire units ------------------------------------------------------------ */
+
+/* Rounded to nearest and held inside the field. */
+int32_t p2e_netarena_fine(float position);  /* 1/256 unit, actors */
+int16_t p2e_netarena_coarse(float position); /* 1/64 unit, entities */
+int16_t p2e_netarena_unit(float component); /* 1/32767, rotations */
+int16_t p2e_netarena_angle(float radians);  /* wrapped, 32767 is pi */
+
+#ifdef __cplusplus
+}
+#endif
+#endif
