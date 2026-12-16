@@ -431,6 +431,32 @@ scene loads. The `P2E mem` line's `pak=` figure includes the slots and does not 
 sectors come and go. In the level of `tests/emulator/sectors.mjs` two slots of 862 KiB and
 280 KiB of GS memory give `pak=1787904/9437184`.
 
+## Particles, sky and decals (M-045)
+
+Sizes of the runtime template (PS2Build, gcc), 2026-12-16. `game.elf` includes debug
+information; the sections are what is loaded.
+
+| Build | `game.elf` | .text | .data | .rodata | .bss |
+|---|---|---|---|---|---|
+| Before M-045 (`840f90c`) | 2,391,220 | 327,080 | 269,092 | 21,672 | 10,810,468 |
+| `particles` on (default) | 2,463,608 | 336,664 | 269,092 | 21,896 | 10,811,620 |
+| `particles` off | 2,402,928 | 328,568 | 269,092 | 21,736 | 10,810,468 |
+
+Off, no particle symbol is linked and nothing is reserved; the 1,488 bytes of code are the sky,
+the placement call and the loader's checks. On, the 1,152 bytes of .bss are the image corners of
+one batch of world particles.
+
+A scene with particle emitters takes from its arena, fixed when it loads, for each emitter and
+its maximum: 148 bytes a particle in the world (28 of state, six vertices of 20) and 68 on the
+canvas (two vertices of 20). 512 world particles are 74 KiB. A scene without emitters takes
+nothing.
+
+A scene with a sky holds a sphere of 1,584 vertices, 76,448 bytes of the resident PAK, and the
+panorama in GS memory like any other texture: 512x256 is 512 KiB as RGBA32 and about 128 KiB
+indexed.
+
+A decal is an ordinary mesh instance.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

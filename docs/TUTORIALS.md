@@ -265,6 +265,25 @@ Meshes and textures used by two sectors stay in memory with the scene. A read ta
 while the game goes on, so put the boundary far enough ahead that the content is there before it
 is seen, or pin the sector from a script.
 
+## Smoke, sparks, a sky and scorch marks
+
+Start from a first-person project.
+
+1. **A sky**: import a panorama twice as wide as it is high (512x256 is plenty), select nothing,
+   and choose it under **Sky** in the Inspector.
+2. **Smoke**: add an empty entity, then **Add component > Particle emitter**. Give it a soft
+   round texture with alpha, a rate of 15, a lifetime of 3 s, a speed of 0.5 m/s, a spread of
+   20 degrees, a gravity of -0.2 so that it rises, sizes 0.3 to 1.2 and an end color with alpha
+   0. The Scene and Game views show it while you work.
+3. **Sparks**: a second emitter with **Additive** on, a rate of 0, gravity 6, speed 4, spread
+   60. A script calls `p2e_emit` when something should spark.
+4. **Scorch marks**: add an entity with a Mesh renderer, choose the **Quad (built-in)** mesh and
+   a mark texture with alpha, set the material to alpha, disable it, tag it `mark` and use
+   **Make a pool of 8**. The script in [marks on surfaces](GAMEPLAY.md#marks-on-surfaces) puts
+   them where shots land.
+
+The **PS2 Budget** window counts the emitters and particles of the largest scene.
+
 ## Menus
 
 A menu is a scene with **Text** entities. Create two enabled labels, New Game

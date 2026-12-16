@@ -113,6 +113,17 @@ at, and a distance beyond which nothing is drawn (`lods` and `cullDistance` in t
 does not simplify geometry. They use the same texture and material, and `Baked` instances get
 baked copies of every level.
 
+## Built-in meshes, sky images and particle textures
+
+**Cube** and **Quad** are built in. The Quad is 1 by 1 in the XY plane, faces +Z and has the
+image upright, for [decals](GAMEPLAY.md#marks-on-surfaces).
+
+A scene's [sky](GAMEPLAY.md#sky) takes an ordinary texture, read as an equirectangular panorama:
+twice as wide as it is high keeps the pixels square. For a scene with a sky the cooker adds a
+sphere of its own (528 triangles, about 75 KiB). The sky's texture and the textures of
+[particle emitters](GAMEPLAY.md#particles) stay in memory with the scene, also for an emitter
+inside a sector.
+
 ## Draw order and clusters
 
 Mesh instances are sorted into clusters of at most 16 neighbours (median splits), so that the

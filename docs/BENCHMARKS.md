@@ -205,3 +205,20 @@ underrun.
 From `host:`, most of a load's time is deliberate: the reader sleeps 2 ms after each 1,024 vertices it checks,
 so that the checks never take a whole frame. ELF sizes with and without the feature are in
 [MEMORY_BUDGETS.md](MEMORY_BUDGETS.md#world-sectors-m-044).
+
+## Particles (PCSX2, `tests/emulator/effects.mjs`)
+
+2026-12-16, PCSX2 software GS, retail memory, NTSC. Emulator figures, not a console's. PCSX2
+does not model the time the GS takes to fill, which on a console grows with the size of
+transparent particles and how many lie over each other. Averages of the profile reports; the
+cost is `update_us` plus `submit_us`, less the same scene without emitters (151 us).
+
+| Load (512 particles) | EE time | Whole frame's EE work |
+|---|---|---|
+| None | 0 | 200 us |
+| 400 in the world (200 alpha, 200 additive) and 112 on the canvas | 1,501 us | 1,740 us |
+| 512 large ones in the world, over the sides of the view | 1,659 us | 1,908 us |
+| 512 on the canvas | 885 us | 1,085 us |
+
+That is about 3.2 us for a particle in the world and 1.7 us on the canvas, so no count within
+the limit of 512 costs 2 ms; the cooker has no warning below the limit. A console may differ.
