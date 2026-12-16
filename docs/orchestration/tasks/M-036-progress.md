@@ -56,9 +56,8 @@ Hardware validation is pending.
 
 ## Screenshots (looked at, in this worktree, not in git)
 
-- PCSX2: `build/rpg-emu-mmi88g/ps2-{title,village,talk,combat,bag,battle,ending}.png`
-  (`bag` and the run's log are from this last run; the others were looked at on the run before,
-  which differs only in the messages the bag takes down)
+- PCSX2: `build/rpg-emu-qh3gmY/ps2-{title,village,talk,combat,battle,ending}.png` and, from the
+  final run, `build/rpg-emu-mmi88g/ps2-bag.png`
 - Desktop preview: `build/rpg-shots/desktop-{title,village,vault,ending}.png`, and the editor's
   scene view `build/rpg-shots/editor-village.png`
 
