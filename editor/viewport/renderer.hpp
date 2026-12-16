@@ -7,6 +7,7 @@
 #include <vector>
 
 #include "p2e/runtime.h"
+#include "texture_slots.hpp"
 
 namespace p2e {
 
@@ -16,7 +17,7 @@ public:
     void shutdown();
     void clearCache(); // after assets change
 
-    // Uploads anything new or changed in the PAK, keyed by asset ID.
+    // Uploads anything new or changed in the PAK.
     void prepare(const P2ePak& pak);
 
     // Renders into an internal target and returns its GL texture name.
@@ -35,8 +36,7 @@ public:
     // GL texture of an uploaded asset (0 if not uploaded), for palettes.
     unsigned assetTexture(std::uint64_t id) const
     {
-        const auto it = textures_.find(id);
-        return it == textures_.end() ? 0 : it->second;
+        return textures_.forAsset(id);
     }
     static P2eMat4 perspective(float fovY, float aspect, float nearZ, float farZ);
 
@@ -53,8 +53,7 @@ private:
     void plainState();
 
     std::unordered_map<std::uint64_t, Mesh> meshes_;
-    std::unordered_map<std::uint64_t, unsigned> textures_;
-    std::unordered_map<std::uint64_t, std::uint64_t> textureHashes_;
+    TextureSlots textures_;
     const P2ePak* pak_ = nullptr;
     std::vector<float> vertices_; // 2D triangles being built, x,y,z,u,v
     float viewSize_[2] = {P2E_CANVAS_WIDTH, P2E_CANVAS_HEIGHT};

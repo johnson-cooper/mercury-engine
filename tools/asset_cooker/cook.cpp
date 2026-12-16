@@ -11,13 +11,17 @@
 #include <map>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #include <stb_image.h>
+#include <stb_truetype.h>
 
 #include "audio.hpp"
 #include "mesh.hpp"
 #include "palette.hpp"
 #include "p2e/runtime.h"
+#include "p2e/text_token.h"
+#include "p2e/utf8.h"
 
 namespace p2e {
 namespace {
@@ -192,6 +196,179 @@ Bytes textureBlob(Image im, TextureFormat format = TextureFormat::Rgba32, const 
     return b;
 }
 
+void collectGlyphs(const std::string& text, std::set<std::uint32_t>& codes)
+{
+    const char* p = text.data();
+    const char* end = p + text.size();
+    while (p != end) {
+        unsigned var = 0;
+        if (const unsigned length = p2e_text_token(p, &var)) {
+            for (std::uint32_t digit = '0'; digit <= '9'; ++digit) codes.insert(digit);
+            if (length != 3) codes.insert('-');
+            p += length;
+        } else {
+            const auto code = p2e_utf8_next(&p, end);
+            if (code != '\n' && code != P2E_UTF8_INVALID) codes.insert(code);
+        }
+    }
+}
+
+struct RasterFont {
+    Bytes atlas;
+    std::vector<P2eGlyph> glyphs;
+};
+
+constexpr unsigned kFontLineHeight = 32;
+
+unsigned fontU16(const unsigned char* p) { return unsigned(p[0]) * 256u + p[1]; }
+std::uint32_t fontU32(const unsigned char* p) { return fontU16(p) * 65536u + fontU16(p + 2); }
+
+// Check common damage in trusted SFNT input before stb follows table offsets.
+unsigned checkFontTables(const std::string& bytes, const std::string& name)
+{
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    const auto invalid = [&name](const char* table) { fail(name + ": invalid TrueType " + table + "."); };
+    if (bytes.size() < 12 || bytes.size() > INT32_MAX || fontU32(data) != 0x00010000u ||
+        fontU16(data + 4) > (bytes.size() - 12) / 16)
+        invalid("table directory");
+    std::map<std::string_view, std::string_view> tables;
+    for (unsigned i = 0; i < fontU16(data + 4); ++i) {
+        const auto* record = data + 12 + i * 16;
+        const std::string_view tag(reinterpret_cast<const char*>(record), 4);
+        const auto offset = fontU32(record + 8), length = fontU32(record + 12);
+        if (offset > bytes.size() || length > bytes.size() - offset ||
+            !tables.emplace(tag, std::string_view(bytes.data() + offset, length)).second)
+            fail(name + ": invalid TrueType table " + std::string(tag) + ".");
+    }
+    const auto table = [&](const char* tag, std::size_t minimum) {
+        const auto it = tables.find(tag);
+        if (it == tables.end() || it->second.size() < minimum) invalid(tag);
+        return it->second;
+    };
+    const auto cmap = table("cmap", 4);
+    const auto* cm = reinterpret_cast<const unsigned char*>(cmap.data());
+    const unsigned encodings = fontU16(cm + 2);
+    if (encodings > (cmap.size() - 4) / 8) invalid("cmap encoding directory");
+    for (unsigned i = 0; i < encodings; ++i) {
+        const auto offset = fontU32(cm + 8 + i * 8);
+        if (offset < 4u + encodings * 8u || offset > cmap.size() - 2) invalid("cmap subtable offset");
+        const auto format = fontU16(cm + offset);
+        const std::size_t available = cmap.size() - offset;
+        // Formats stb reads have at least this much fixed header data.
+        if ((format == 0 && available < 6) || (format == 4 && available < 16) ||
+            (format == 6 && available < 10) || ((format == 12 || format == 13) && available < 16))
+            invalid("cmap subtable header");
+    }
+
+    const unsigned glyphs = fontU16(reinterpret_cast<const unsigned char*>(table("maxp", 6).data()) + 4);
+    const auto* head = reinterpret_cast<const unsigned char*>(table("head", 54).data());
+    const auto* hhea = reinterpret_cast<const unsigned char*>(table("hhea", 36).data());
+    const unsigned metrics = fontU16(hhea + 34), locaFormat = fontU16(head + 50);
+    if (!glyphs) invalid("maxp glyph count");
+    if (locaFormat > 1) invalid("head loca format");
+    if (!metrics || metrics > glyphs) invalid("hhea metric count");
+    table("hmtx", 4u * metrics + 2u * (glyphs - metrics));
+
+    const unsigned stride = locaFormat ? 4u : 2u;
+    const auto* loca = reinterpret_cast<const unsigned char*>(table("loca", (glyphs + 1u) * stride).data());
+    const auto glyf = table("glyf", 0);
+    std::uint32_t previous = 0;
+    for (unsigned i = 0; i <= glyphs; ++i) {
+        const auto* entry = loca + i * stride;
+        const auto offset = locaFormat ? fontU32(entry) : fontU16(entry) * 2u;
+        if (offset > glyf.size() || offset < previous ||
+            (i && offset != previous && offset - previous < 10u))
+            invalid("loca glyph offsets");
+        previous = offset;
+    }
+    return glyphs;
+}
+
+RasterFont rasterFont(const std::filesystem::path& path, const std::set<std::uint32_t>& codes)
+{
+    const std::string bytes = readFile(path);
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    const std::string name = path.filename().string();
+    const unsigned glyphCount = checkFontTables(bytes, name);
+    stbtt_fontinfo font{};
+    if (!stbtt_InitFont(&font, data, 0)) fail(name + ": invalid TrueType font.");
+    if (codes.size() > P2E_MAX_GLYPHS) fail(name + ": atlas does not fit (more than 512 glyphs).");
+    int ascent = 0, descent = 0, gap = 0;
+    stbtt_GetFontVMetrics(&font, &ascent, &descent, &gap);
+    if (ascent <= descent) fail(name + ": invalid TrueType line metrics.");
+    const float scale = stbtt_ScaleForPixelHeight(&font, static_cast<float>(kFontLineHeight));
+    const int baseline = static_cast<int>(std::lround(static_cast<float>(ascent) * scale));
+    RasterFont out;
+    std::vector<int> glyphIndices;
+    for (auto code : codes) {
+        const int index = stbtt_FindGlyphIndex(&font, static_cast<int>(code));
+        if (!index) {
+            std::ostringstream message;
+            message << name << ": missing glyph U+" << std::uppercase << std::hex << code << '.';
+            fail(message.str());
+        }
+        if (index < 0 || static_cast<unsigned>(index) >= glyphCount) fail(name + ": invalid TrueType cmap glyph index.");
+        int x0, y0, x1, y1, advance;
+        stbtt_GetGlyphBitmapBox(&font, index, scale, scale, &x0, &y0, &x1, &y1);
+        stbtt_GetGlyphHMetrics(&font, index, &advance, nullptr);
+        const long pixels = std::lround(static_cast<float>(advance) * scale);
+        const int w = x1 - x0, h = y1 - y0, y = y0 + baseline;
+        if (w < 0 || w > 254 || h < 0 || h > 254 || x0 < -128 || x0 > 127 ||
+            y < -128 || y > 127 || pixels < 0 || pixels > 255)
+            fail(name + ": glyph metrics do not fit the atlas format.");
+        P2eGlyph g{};
+        g.codepoint = code;
+        g.width = static_cast<std::uint8_t>(w);
+        g.height = static_cast<std::uint8_t>(h);
+        g.offset_x = static_cast<std::int8_t>(x0);
+        g.offset_y = static_cast<std::int8_t>(y);
+        g.advance = static_cast<std::uint8_t>(std::max(1L, pixels));
+        glyphIndices.push_back(index);
+        out.glyphs.push_back(g);
+    }
+
+    // Pack tallest glyphs first, with transparent gutters for texture filtering.
+    std::vector<std::size_t> order(out.glyphs.size());
+    for (std::size_t i = 0; i < order.size(); ++i) order[i] = i;
+    std::stable_sort(order.begin(), order.end(), [&](std::size_t a, std::size_t b) {
+        return out.glyphs[a].height > out.glyphs[b].height;
+    });
+    for (int side = P2E_MIN_INDEXED_SIZE; side <= static_cast<int>(P2E_MAX_ATLAS_SIDE); side *= 2) {
+        int x = 1, y = 1, row = 0;
+        for (const auto i : order) {
+            P2eGlyph& g = out.glyphs[i];
+            if (!g.width || !g.height) continue;
+            if (x + g.width >= side) {
+                x = 1;
+                y += row;
+                row = 0;
+            }
+            if (x + g.width >= side || y + g.height >= side) {
+                y = side;
+                break;
+            }
+            g.x = static_cast<std::uint16_t>(x);
+            g.y = static_cast<std::uint16_t>(y);
+            x += g.width + 2;
+            row = std::max(row, g.height + 2);
+        }
+        if (y >= side) continue;
+        const int height = std::max(static_cast<int>(P2E_MIN_INDEXED_SIZE), powerOfTwo(y + row - 1));
+        Bytes alpha(static_cast<std::size_t>(side) * height);
+        for (std::size_t i = 0; i < out.glyphs.size(); ++i) {
+            const P2eGlyph& g = out.glyphs[i];
+            if (g.width && g.height)
+                stbtt_MakeGlyphBitmap(&font, alpha.data() + g.y * side + g.x, g.width, g.height, side, scale, scale, glyphIndices[i]);
+        }
+        Image image{side, height, Bytes(alpha.size() * 4, 255)};
+        for (std::size_t i = 0; i < alpha.size(); ++i)
+            image.rgba[4 * i + 3] = static_cast<std::uint8_t>(((alpha[i] + 8) / 17) * 17);
+        out.atlas = textureBlob(std::move(image), TextureFormat::Indexed4);
+        return out;
+    }
+    fail(name + ": glyph atlas does not fit in 256x256 pixels.");
+}
+
 // q = qz * qy * qx, so X is applied first.
 void quaternion(const std::array<float, 3>& degrees, float q[4])
 {
@@ -363,6 +540,23 @@ struct Cooker {
         return index;
     }
 
+    std::uint32_t fontAsset(Id id, const std::set<std::uint32_t>& codes)
+    {
+        const Asset* asset = project.findAsset(id);
+        if (!asset || asset->type != AssetType::Font || !std::filesystem::is_regular_file(project.root / asset->path))
+            fail("Missing font " + idToString(id) + ".");
+        RasterFont font = rasterFont(project.root / asset->path, codes);
+        P2eFontHeader header{};
+        header.magic = P2E_FONT_MAGIC;
+        header.glyph_count = static_cast<std::uint32_t>(font.glyphs.size());
+        header.atlas = add(P2E_ASSET_TEXTURE, id, asset->name + " (atlas)", std::move(font.atlas));
+        header.line_height = kFontLineHeight;
+        Bytes blob(sizeof header, 0);
+        put(blob, 0, header);
+        append(blob, font.glyphs.data(), font.glyphs.size());
+        return add(P2E_ASSET_FONT, id, asset->name, std::move(blob));
+    }
+
     std::uint32_t sceneEntry(const std::string& path, const std::string& user)
     {
         if (const auto it = sceneOf.find(path); it != sceneOf.end()) return it->second;
@@ -424,6 +618,21 @@ struct Cooker {
     Bytes scene(const Scene& source, std::vector<Id>& entityIds)
     {
         if (source.entities.size() > P2E_MAX_ENTITIES) fail("Too many entities.");
+        std::map<Id, std::set<std::uint32_t>> fontGlyphs;
+        std::map<Id, std::uint32_t> fonts;
+        for (const Entity& entity : source.entities) {
+            if (!entity.text) continue;
+            const Text& text = *entity.text;
+            if (text.font && text.text.size() >= P2E_TEXT_CAPACITY)
+                fail(entity.name + ": text exceeds 127 UTF-8 bytes.");
+            if (text.text.find('\0') != std::string::npos)
+                fail(entity.name + ": text contains an embedded NUL.");
+            if (text.font) {
+                auto& codes = fontGlyphs[text.font];
+                codes.insert('?');
+                collectGlyphs(text.text, codes);
+            }
+        }
         std::vector<P2eEntity> entities;
         std::vector<P2eCamera> cameras;
         std::vector<P2eMeshInstance> meshes;
@@ -624,13 +833,24 @@ struct Cooker {
             if (const auto& v = e->text) {
                 P2eText t{};
                 t.entity = index;
-                t.texture = asset(kBuiltinFont, AssetType::Texture, name);
                 t.flags = v->world ? 0 : P2E_SCREEN_SPACE;
+                if (v->font) {
+                    auto [it, inserted] = fonts.try_emplace(v->font, P2E_NONE);
+                    if (inserted) it->second = fontAsset(v->font, fontGlyphs.at(v->font));
+                    t.texture = it->second;
+                    t.flags |= P2E_TEXT_FONT;
+                } else t.texture = asset(kBuiltinFont, AssetType::Texture, name);
+                if (!std::isfinite(v->wrapWidth) || v->wrapWidth < 0) fail(name + ": invalid text wrap width.");
+                if (v->alignment < 0 || v->alignment > 2) fail(name + ": invalid text alignment.");
+                t.wrap_width = v->wrapWidth;
+                t.alignment = static_cast<std::uint8_t>(v->alignment);
                 range(v->size, 1, 128, name + " text size");
                 t.glyph_size = v->size;
                 std::copy(v->color.begin(), v->color.end(), t.color);
-                if (v->text.size() >= P2E_TEXT_CAPACITY) result.warnings.push_back(name + ": text cut to 31 characters.");
-                v->text.copy(t.text, P2E_TEXT_CAPACITY - 1);
+                const auto capacity = v->font ? P2E_TEXT_CAPACITY : P2E_BITMAP_TEXT_CAPACITY;
+                if (!v->font && v->text.size() >= capacity)
+                    result.warnings.push_back(name + ": bitmap text cut to 31 bytes.");
+                v->text.copy(t.text, capacity - 1);
                 draw.emplace_back(v->layer, P2E_DRAW_ITEM(P2E_DRAW_TEXT, texts.size()));
                 texts.push_back(t);
             }

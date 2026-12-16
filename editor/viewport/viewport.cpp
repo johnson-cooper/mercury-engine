@@ -84,10 +84,23 @@ bool box2D(const Editor& e, const Entity& entity, Box& box)
     }
     if (entity.text) {
         const Text& t = *entity.text;
-        box = {{p[0], p[1]},
-               {p[0] + t.size * static_cast<float>(std::max<std::size_t>(t.text.size(), 1)), p[1] + t.size},
-               !t.world,
-               t.layer};
+        const P2eWorld* world = e.preview.world();
+        const int index = t.font && world && world->scene_entry == 0 ? cookedIndex(e, entity.id) : -1;
+        if (index >= 0) {
+            const P2eSection section = world->scene->section[P2E_SEC_TEXT];
+            const auto* labels = reinterpret_cast<const P2eText*>(reinterpret_cast<const std::uint8_t*>(world->scene) + section.offset);
+            const auto* label = std::find_if(labels, labels + section.count, [index](const P2eText& l) {
+                return l.entity == static_cast<std::uint32_t>(index);
+            });
+            float ink[4];
+            if (label != labels + section.count && p2e_text_ink_bounds(world, label, ink)) {
+                const float x = std::floor(p[0] + 0.5f), y = std::floor(p[1] + 0.5f);
+                box = {{x + ink[0], y + ink[1]}, {x + ink[2], y + ink[3]}, !t.world, t.layer};
+                return true;
+            }
+        }
+        const auto cells = t.font ? 1u : std::clamp<std::size_t>(t.text.size(), 1, P2E_BITMAP_TEXT_CAPACITY - 1);
+        box = {{p[0], p[1]}, {p[0] + t.size * static_cast<float>(cells), p[1] + t.size}, !t.world, t.layer};
         return true;
     }
     if (entity.sprite) {

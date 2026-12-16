@@ -125,6 +125,9 @@ struct Text {
     Color color{255, 255, 255, 255};
     int layer = 100;
     bool world = false; // otherwise it stays put on screen
+    Id font = 0;
+    float wrapWidth = 0;
+    int alignment = 0;
 };
 struct CameraFollow {};
 
@@ -202,7 +205,7 @@ struct Scene {
     const Entity* find(Id id) const;
 };
 
-enum class AssetType { Mesh, Texture, Sound };
+enum class AssetType { Mesh, Texture, Sound, Font };
 
 // How a texture is cooked. Auto picks the smallest format that keeps every
 // colour; an indexed format reduces the colours when there are too many.

@@ -154,7 +154,7 @@ const json& list(const json& j, const char* key)
 
 bool isAssetExtension(const std::string& e)
 {
-    static const std::set<std::string> known{".png", ".bmp", ".tga", ".jpg", ".jpeg", ".obj", ".gltf", ".glb", ".wav"};
+    static const std::set<std::string> known{".png", ".bmp", ".tga", ".jpg", ".jpeg", ".obj", ".gltf", ".glb", ".wav", ".ttf"};
     return known.count(e) != 0;
 }
 

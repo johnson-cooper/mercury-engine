@@ -177,3 +177,23 @@ please record what happens.
 | The project did not save before a crash | Reopen it: the editor offers the autosave |
 | The editor closed unexpectedly | **Help > Open the log folder**: `editor.previous.log` |
 | A project from an older version | It is upgraded when opened; the old file is kept as `.bak` |
+
+## Text and fonts
+
+Import a `.ttf` file you trust in the Assets panel, then select it in a Text component's
+Font picker. Line height is in canvas pixels. Set a wrap width to fit words
+inside a box. Use zero to keep explicit line breaks only. Center and right
+alignment use the box when wrapping is enabled and the entity position as
+their anchor otherwise. The Game view uses the same layout as the exported game.
+
+The cooker packs the characters used by a scene, including digits and a minus
+sign when the text expands variables. `{c}` shows collectibles collected,
+`{t}` shows the total and `{vN}` shows game variable N. Each text can use up to
+127 UTF-8 bytes. Each font used by a scene has one indexed atlas up to 256 by
+256 pixels and 512 glyphs. Text layout supports left-to-right text without
+kerning or shaping. The runtime displays a question mark for invalid or
+unavailable characters.
+
+Choose Built-in bitmap to use the original square glyphs and uppercase display.
+The bitmap font displays the first 31 bytes of the source string.
+The TrueType importer checks common file damage. Some malformed fonts can still crash the cooker or editor.

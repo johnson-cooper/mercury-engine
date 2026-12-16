@@ -39,7 +39,7 @@ SAME(SpriteAnimation, a, b, c, d)
 SAME(Player, a, b, c, d, e, f, g, h)
 SAME(Trigger, a, b, c, d, e, f, g, h)
 SAME(Mover, a, b, c)
-SAME(Text, a, b, c, d, e)
+SAME(Text, a, b, c, d, e, f, g, h)
 static bool operator==(const CameraFollow&, const CameraFollow&) { return true; }
 SAME(Script, a, b, c, d, e)
 SAME(Keyframe, a, b, c, d)

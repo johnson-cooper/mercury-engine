@@ -112,9 +112,10 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         switch (pak.entries[i].type) {
         case P2E_ASSET_TEXTURE: {
             const auto* t = static_cast<const P2eTextureHeader*>(blob);
-            TextureUse use{asset.id, name, t->width, t->height, t->psm,
+            const bool imported = source && source->type == AssetType::Texture && !source->path.empty();
+            TextureUse use{asset.id, imported ? name : asset.name, t->width, t->height, t->psm,
                            std::size_t(P2E_TEXTURE_PAGES(t->psm, t->width, t->height)) * P2E_PAGE_BYTES,
-                           P2E_CLUT_BLOCKS(t->psm), 0, source && !source->path.empty()};
+                           P2E_CLUT_BLOCKS(t->psm), 0, imported};
             use.losslessBytes = use.gsBytes + (use.clutBlocks ? P2E_CLUT_BYTES(use.clutBlocks) : 0);
             if (t->psm == P2E_PSMCT32) {
                 std::vector<std::uint8_t> rgba(std::size_t(t->width) * t->height * 4);

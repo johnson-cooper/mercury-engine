@@ -52,7 +52,7 @@ void showDialog(Editor& e, DialogKind kind)
     } else if (kind == DialogKind::Pcsx2) {
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
     } else {
-        static const SDL_DialogFileFilter filters[] = {{"Images, meshes and sounds", "png;bmp;tga;jpg;jpeg;obj;gltf;glb;wav"}};
+        static const SDL_DialogFileFilter filters[] = {{"Images, meshes, sounds and fonts", "png;bmp;tga;jpg;jpeg;obj;gltf;glb;wav;ttf"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
     }
 }
@@ -482,13 +482,14 @@ void assets(Editor& e)
                 else if (entity && a.type == AssetType::Texture && entity->mesh) entity->mesh->texture = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->sprite) entity->sprite->texture = a.id;
                 else if (entity && a.type == AssetType::Texture && entity->tilemap) entity->tilemap->tileset = a.id;
+                else if (entity && a.type == AssetType::Font && entity->text) entity->text->font = a.id;
                 else if (!entity && a.type == AssetType::Sound) e.doc.scene.music = a.id;
                 else e.log("Select an entity that can use this asset, then double-click it.");
                 e.doc.touch();
             }
             ImGui::PopID();
             ImGui::TableNextColumn();
-            ImGui::TextUnformatted(a.type == AssetType::Mesh ? "Mesh" : a.type == AssetType::Sound ? "Sound" : "Texture");
+            ImGui::TextUnformatted(a.type == AssetType::Mesh ? "Mesh" : a.type == AssetType::Sound ? "Sound" : a.type == AssetType::Font ? "Font" : "Texture");
         }
         ImGui::EndTable();
     }

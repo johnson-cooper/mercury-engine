@@ -14,7 +14,8 @@
 #define P2E_TILEMAP_MAGIC P2E_FOURCC('P', '2', 'T', 'M')
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
-#define P2E_FORMAT_VERSION 6u
+#define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
+#define P2E_FORMAT_VERSION 7u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -39,7 +40,8 @@
 #define P2E_MAX_TILEMAP_SIDE 256u
 #define P2E_MAX_TILES 1023u         /* tile IDs in one tileset */
 #define P2E_MAX_TILEMAPS 8u         /* per scene */
-#define P2E_TEXT_CAPACITY 32u       /* including the terminating NUL */
+#define P2E_BITMAP_TEXT_CAPACITY 32u
+#define P2E_TEXT_CAPACITY 128u       /* including the terminating NUL */
 /* GS memory left for textures with 640x448 double CT32 + Z16S. */
 #define P2E_GS_TEXTURE_BYTES (1296u * 1024u)
 /* Largest GAME.PAK the PS2 runtime can hold. */
@@ -72,7 +74,8 @@ typedef enum P2eAssetType {
     P2E_ASSET_TEXTURE = 3,
     P2E_ASSET_TILEMAP = 4,
     P2E_ASSET_SOUND = 5,
-    P2E_ASSET_COLLISION = 6
+    P2E_ASSET_COLLISION = 6,
+    P2E_ASSET_FONT = 7
 } P2eAssetType;
 
 /* The file has two parts. The resident part, [0, resident_size), holds the
@@ -420,15 +423,34 @@ typedef struct P2eKey {
     float scale[3];
 } P2eKey;
 
-/* Fixed-width bitmap text. The font texture holds ASCII 32..95 as 16 columns by
+#define P2E_MAX_GLYPHS 512u
+#define P2E_MAX_ATLAS_SIDE 256u
+#define P2E_TEXT_FONT 2u
+
+typedef struct P2eFontHeader {
+    uint32_t magic, glyph_count, atlas;
+    uint16_t line_height, reserved;
+} P2eFontHeader;
+
+typedef struct P2eGlyph {
+    uint32_t codepoint;
+    uint16_t x, y;
+    uint8_t width, height;
+    int8_t offset_x, offset_y;
+    uint8_t advance, reserved[3];
+} P2eGlyph;
+
+/* Legacy fixed-width bitmap text. The font texture holds ASCII 32..95 as 16 columns by
  * 4 rows; lower case is drawn as upper case. "{c}" expands to the number of
  * collectibles taken, "{t}" to the number in the scene and "{vN}" to game
  * variable N. */
 typedef struct P2eText {
     uint32_t entity, texture, flags;
-    float glyph_size; /* canvas pixels, square */
+    float glyph_size; /* canvas pixels per line for a cooked font, square cell for legacy */
     uint8_t color[4];
     char text[P2E_TEXT_CAPACITY];
+    float wrap_width;
+    uint8_t alignment, reserved[3];
 } P2eText;
 
 #define P2E_STATIC_ASSERT(name, cond) typedef char p2e_assert_##name[(cond) ? 1 : -1]
@@ -467,7 +489,9 @@ P2E_STATIC_ASSERT(animator, sizeof(P2eAnimator) == 28);
 P2E_STATIC_ASSERT(player, sizeof(P2ePlayer) == 40);
 P2E_STATIC_ASSERT(trigger, sizeof(P2eTrigger) == 32);
 P2E_STATIC_ASSERT(mover, sizeof(P2eMover) == 24);
-P2E_STATIC_ASSERT(text, sizeof(P2eText) == 52);
+P2E_STATIC_ASSERT(font_header, sizeof(P2eFontHeader) == 16);
+P2E_STATIC_ASSERT(glyph, sizeof(P2eGlyph) == 16);
+P2E_STATIC_ASSERT(text, sizeof(P2eText) == 156);
 P2E_STATIC_ASSERT(collision_header, sizeof(P2eCollisionHeader) == 48);
 P2E_STATIC_ASSERT(environment, sizeof(P2eEnvironment) == 48);
 P2E_STATIC_ASSERT(fps_player, sizeof(P2eFpsPlayer) == 48);

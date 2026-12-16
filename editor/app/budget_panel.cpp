@@ -120,15 +120,17 @@ void memory(Editor& e, const BudgetReport& r)
 void formatCombo(Editor& e, Id id)
 {
     const Asset* a = e.doc.project.findAsset(id);
+    if (a && a->type == AssetType::Font) {
+        ImGui::TextDisabled("Font atlas");
+        return;
+    }
     if (!a || a->path.empty()) {
         ImGui::TextDisabled("built-in");
         return;
     }
-    ImGui::PushID(static_cast<int>(id));
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 11);
     int format = static_cast<int>(a->format);
     if (ImGui::Combo("##format", &format, kFormatNames, 4)) e.setTextureFormat(id, static_cast<TextureFormat>(format));
-    ImGui::PopID();
 }
 
 void graphicsMemory(Editor& e, const BudgetReport& r)
@@ -139,7 +141,9 @@ void graphicsMemory(Editor& e, const BudgetReport& r)
     ImGui::TextWrapped("Palettes: %.0f KiB. A scene's textures are uploaded when it loads and stay; nothing is uploaded during play.",
                        kib(r.clutBytes));
     if (table("textures", {"Texture", "Size", "KiB", "Format"})) {
-        for (const TextureUse& t : r.textures) {
+        for (std::size_t i = 0; i < r.textures.size(); ++i) {
+            const TextureUse& t = r.textures[i];
+            ImGui::PushID(static_cast<int>(i));
             ImGui::TableNextRow();
             ImGui::TableNextColumn();
             if (ImGui::Selectable(t.name.c_str(), e.selectedAsset == t.id)) e.selectedAsset = t.id;
@@ -147,6 +151,7 @@ void graphicsMemory(Editor& e, const BudgetReport& r)
             cell("%.0f", kib(t.gsBytes));
             ImGui::TableNextColumn();
             formatCombo(e, t.id);
+            ImGui::PopID();
         }
         ImGui::EndTable();
     }

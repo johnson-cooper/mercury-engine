@@ -54,6 +54,8 @@ void malformed(const std::vector<std::uint8_t>& bytes, const P2ePak& good)
         CHECK(p2e_pak_open(&bad, data.data(), good.header->resident_size) == P2E_ERR_FORMAT);
         CHECK(p2e_pak_open(&bad, data.data(), bytes.size()) == P2E_ERR_FORMAT);
     };
+    for (std::uint32_t i = 0; i < good.header->asset_count; ++i)
+        reject(good.header->entry_offset + i * sizeof(P2ePakEntry) + offsetof(P2ePakEntry, size), 0u);
     reject(offsetof(P2ePakHeader, reserved), 1u);
     reject(offsetof(P2ePakHeader, required_modules), 1u << 4); // save is not a content requirement
     reject(offsetof(P2ePakHeader, required_modules), 1u << 31);
@@ -119,7 +121,7 @@ void goldenTests(const fs::path& dir)
           (std::set<std::string>{"golden_bob", "golden_counter", "golden_gun", "golden_shot", "golden_zone"}));
 
     // Not byte for byte: baked light and bounds are floating point. The shape must match.
-    const std::string bytes = p2e::readFile(golden / "GAME6.PAK");
+    const std::string bytes = p2e::readFile(golden / "GAME7.PAK");
     const std::vector<std::uint8_t> pakBytes(bytes.begin(), bytes.end());
     const auto held = aligned(pakBytes), fresh = aligned(cooked.pak);
     P2ePak a{}, b{};
