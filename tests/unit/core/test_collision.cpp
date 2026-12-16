@@ -8,6 +8,7 @@
 
 #include "areas.hpp"
 #include "combat/scripts/combat.h"
+#include "enemy/scripts/enemy.h"
 #include "harness.hpp"
 #include "mesh.hpp"
 #include "p2e/query.h"
@@ -1695,6 +1696,51 @@ void navFollow(const fs::path& dir)
     CHECK(p2e_path_follow(&l.w, a, 100, 1) == 0);
 }
 
+// The scripted scene that tests/emulator/enemy.mjs also plays on the PS2: the
+// enemy patrols, sees the player, loses them behind the wall and reaches them
+// round its end.
+void scriptedEnemy()
+{
+    static const P2eBehaviour table[] = {ENEMY_BEHAVIOURS};
+    const fs::path folder = fs::path(P2E_FIXTURE_DIR) / ".." / "unit" / "core" / "enemy";
+    const p2e::Project project = p2e::loadProject(folder / "project.p2proj");
+    const p2e::CookResult cooked = p2e::cook(project, p2e::loadScene(project));
+    CHECK(cooked.blockers.empty() && cooked.warnings.empty());
+    std::vector<Block> data = aligned(cooked.pak);
+    P2ePak pak{};
+    CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+
+    struct Result {
+        std::vector<Block> arena;
+        P2eWorld w{};
+        P2eGame game{};
+        EnemyRun seen{};
+        char line[512];
+    } run[2];
+    const size_t need = p2e_pak_world_memory(&pak);
+    for (Result& r : run) {
+        r.arena.assign(need / sizeof(Block), Block{});
+        CHECK(p2e_world_init(&r.w, &pak, pak.header->startup_scene, r.arena.data(), need) == P2E_OK);
+        CHECK(p2e_world_bind(&r.w, table, 1, &r.game) == 0);
+        for (uint32_t step = 0; step < ENEMY_STEPS; step++) {
+            const P2eInput input = enemy_input(step);
+            p2e_world_update(&r.w, 1.0f / 60.0f, &input);
+            enemy_watch(&r.w, step, &r.seen);
+        }
+        enemy_report(&r.w, &r.seen, r.line, sizeof r.line);
+        CHECK(r.w.dropped_events == 0);
+    }
+    std::string expected = p2e::readFile(folder / "expected.txt");
+    while (!expected.empty() && (expected.back() == '\n' || expected.back() == '\r')) expected.pop_back();
+    if (expected != run[0].line) std::printf("enemy: %s\n", run[0].line);
+    CHECK(expected == run[0].line);
+    CHECK(!std::strcmp(run[0].line, run[1].line));
+    // It saw the player, lost them, and caught them past an end of the wall.
+    CHECK(p2e_var(&run[0].w, ENEMY_SIGHTINGS) >= 2 && p2e_var(&run[0].w, ENEMY_LOSSES) >= 1);
+    CHECK(p2e_var(&run[0].w, ENEMY_CAUGHT) >= 1 && std::abs(p2e_var(&run[0].w, ENEMY_ROUND_CM)) > 300);
+    CHECK(p2e_var(&run[0].w, ENEMY_FAILURES) == 0);
+}
+
 void navigation(const fs::path& dir)
 {
     navFlat(dir);
@@ -1704,6 +1750,7 @@ void navigation(const fs::path& dir)
     navSearch(dir);
     navQueue(dir);
     navFollow(dir);
+    scriptedEnemy();
 }
 
 } // namespace

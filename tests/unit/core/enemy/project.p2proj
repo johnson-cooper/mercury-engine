@@ -1,0 +1,10 @@
+{
+  "format": "p2proj",
+  "version": 3,
+  "name": "Enemy Yard",
+  "startupScene": "scenes/main.p2scene",
+  "id": "m033-enemy-yard",
+  "features": [
+    "3d"
+  ]
+}
