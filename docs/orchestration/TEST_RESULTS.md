@@ -519,3 +519,14 @@ full suite (last full pass: R-051).
   +8 bytes.
 - Not run: `suite.ps1` (its new `compare-menu` step has run only by itself), EE-only picture
   comparison, console.
+
+### R-054 M-026 windowed desktop client, 2026-12-15
+
+Codex commits `071bf2d` and `d426945`; verification finished by the coordinator after Codex hit
+its usage limit. Coordinator review, merged `5168320`. Windows, MSVC Release.
+
+- 0 warnings, CTest 28/28. Net tests 5/5 under AddressSanitizer.
+- `tools/netplay/desktop-demo.mjs --check`: server and two windowed clients on 127.0.0.1, both
+  actors moved, both clients and both screenshots agree with the server's final positions.
+- Worker's own runs, not repeated: WSL ASan/UBSan 5/5. Its Linux Xvfb CTest had not reported.
+- Not tried: a person playing, a physical gamepad, two computers, macOS, Linux windows.

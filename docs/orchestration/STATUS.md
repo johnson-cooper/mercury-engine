@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `7503bb5`
+As of 2026-12-15. Synced with code at: `5168320`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P1 remainder: M-026 desktop client. M-013 awaits console Ethernet validation |
+| Active milestone | Closing P1: full emulator suite and benchmarks, then the P2 breakdown. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-026 on Codex |
+| Workers running | none (Codex out of usage until about 06:46Z) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -37,6 +37,7 @@ As of 2026-12-15. Synced with code at: `7503bb5`
 | M-014 | TrueType glyph atlas, wrap and alignment | R-050, R-051 |
 | M-029 | Pad-navigated menus | R-053 |
 | M-030 | Command lead follows the round trip | R-052 |
+| M-026 | Windowed two-player desktop client | R-054 |
 
 ## Since the last release, in short
 

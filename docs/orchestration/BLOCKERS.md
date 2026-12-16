@@ -41,6 +41,8 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
 - Orca reports the limit when a worker hits it. There is no way found to ask in advance.
 - Handled: stalled dispatches stopped, tasks moved to Claude workers (D-018).
 - Cleared: a Codex worker started at 01:46Z after the reset delivered M-027.
+- Again at about 04:40Z on 2026-12-16 (M-026, dispatch `ctx_07733f6ad046`, stopped). Codex
+  reported a reset at 06:46Z; start no Codex worker before then.
 
 ## B-007 Codex safety check can stop a worker
 - Symptom: "Codex stopped this response after a safety check" (M-002, and M-031 on 2026-12-15,

@@ -19,8 +19,9 @@
   walls or step up into low ceilings. New collision queries: rays, segments and swept spheres.
   The controller costs more: the sample walkthrough's update rose from 173 to 252 us in PCSX2.
 - Added a fixed-step call that drives two 2D characters with separate inputs, and a headless
-  two-player server built on it for multiplayer development. There is no player client yet;
-  it has been tested over loopback on one computer only.
+  two-player server built on it for multiplayer development, with a windowed client for
+  keyboard or pad (source builds only, see `docs/MULTIPLAYER.md`). Tested over loopback on one
+  computer only.
 - Saves use a new versioned layout. Saves written by 0.1.0 load and are upgraded at the next
   save. A game built with 0.1.0 sees the new files as damaged and can overwrite them.
 

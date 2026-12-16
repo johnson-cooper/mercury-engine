@@ -53,10 +53,10 @@ rendering, boot, streaming or memory; record a targeted run as such.
 **M-014 is done** (R-051): merged, full emulator suite passed, docs and website updated for the
 M-009 to M-014 batch.
 
-**M-030 and M-029 are done** (R-052, R-053). M-029 had a targeted emulator run, as the user
-prefers; run the full suite at the end of the phase or before a release.
-
-**Running now:** M-026 (interactive desktop client), a Codex worker. Host-only, no emulator.
+**Every planned P1 task is done** (M-026 last, R-054). The full suite and the benchmark gate are
+running to `runtime/ps2/build/suite-p1-close` and `build/p1-close-bench.json`. Then record them and
+break P2 into tasks (ROADMAP). Codex hit its limit again (B-006): no Codex worker before 06:46Z
+on 2026-12-16.
 
 **M-012 is done** (R-049).
 

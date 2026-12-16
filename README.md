@@ -150,7 +150,7 @@ P2E_REGISTER({.name = "coin", .contact = coin_contact});
 For people working on the engine: [architecture](docs/ARCHITECTURE.md),
 [interface contracts](docs/INTERFACE_CONTRACTS.md), [rendering](docs/RENDERING_ARCHITECTURE.md),
 [memory budgets](docs/MEMORY_BUDGETS.md), [build system](docs/BUILD_SYSTEM.md),
-[testing](docs/TESTING.md), [benchmarks](docs/BENCHMARKS.md), [roadmap](docs/ROADMAP.md),
+[testing](docs/TESTING.md), [desktop netplay](docs/MULTIPLAYER.md), [benchmarks](docs/BENCHMARKS.md), [roadmap](docs/ROADMAP.md),
 [known issues](KNOWN_ISSUES.md), [status](DEVELOPMENT_STATUS.md), [changelog](CHANGELOG.md).
 
 ## How it works
