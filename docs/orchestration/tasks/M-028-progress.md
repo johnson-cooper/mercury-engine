@@ -144,3 +144,10 @@ After restoring the latency probe, rebuilding the fixture and rerunning CTest wi
 Logs and scratch probes are under `%TEMP%/mercury-M028-4784fda`. The startup
 orchestration check reported stale shared worker and code-sync records in this historical
 review checkout. Record reconciliation belongs to the integration coordinator.
+
+## Follow-up dispatch
+
+Starting from the clean review head `916659f` over `4784fda`. The follow-up
+addresses all four findings and keeps the existing protocol and command lead.
+The serial Windows build will use `%TEMP%/mercury-M028-fix-build`. Next, implement
+the client fixes, strict host parsing and directed delivery tests.
