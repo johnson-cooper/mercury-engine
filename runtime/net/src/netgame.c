@@ -245,21 +245,53 @@ static int known_transition(const P2eNetGameClient *client, const P2eNetSnapshot
     return 0;
 }
 
-/* Keep command ticks LEAD to 2 * LEAD + 4 ahead of the newest snapshot as it
+/* Keep command ticks near the target ahead of the newest snapshot as it
  * arrives: that distance covers the snapshot's own delay as well as the
  * command's. A reset breaks the run of consecutive samples. */
 static void follow(P2eNetGameClient *client, uint32_t next_tick)
 {
     uint32_t ahead = client->input_tick - next_tick;
+    uint32_t lead = P2E_NETGAME_LEAD_MIN;
+    if (client->rtt_count == P2E_NETGAME_RTT_SAMPLES && client->rtt_ticks > P2E_NETGAME_LEAD_MIN)
+        lead = client->rtt_ticks + (P2E_NETGAME_LEAD_MAX - P2E_NETGAME_RTT_MAX);
     if (client->have_snapshot) {
-        if (ahead - P2E_NETGAME_LEAD <= P2E_NETGAME_LEAD + 4u) return;
+        /* Preserve the command clock through normal snapshot phase changes.
+         * Bound the slack relative to the new target, including on a downshift. */
+        if (ahead - lead <= P2E_NETGAME_LEAD_MIN + P2E_NETGAME_SNAPSHOT_TICKS) return;
         ++client->resyncs;
         client->history_count = 0;
     }
-    client->input_tick = next_tick + P2E_NETGAME_LEAD;
+    client->input_tick = next_tick + lead;
 }
 
-int p2e_netgame_client_snapshot(P2eNetGameClient *client, const P2eNetSnapshot *snapshot)
+static void sample_rtt(P2eNetGameClient *client, const P2eNetWindow *ack)
+{
+    uint32_t age, elapsed;
+    unsigned i;
+    if (!ack || !ack->valid) return;
+    age = client->sent_next - 1u - ack->newest;
+    if (age >= client->sent_count) return;
+    /* Only the head avoids replaying older sends from the ACK mask. Forget it
+     * and all earlier sends, so a repeated or reordered ACK cannot inflate RTT. */
+    client->sent_count = (uint8_t)age;
+    elapsed = client->local_tick - client->sent_at[ack->newest & (P2E_NETGAME_SEND_HISTORY - 1u)];
+    if (elapsed > P2E_NETGAME_RTT_MAX) {
+        ++client->rtt_limited;
+        elapsed = P2E_NETGAME_RTT_MAX;
+    }
+    client->rtt_samples[client->rtt_cursor] = (uint8_t)elapsed;
+    client->rtt_cursor = (uint8_t)((client->rtt_cursor + 1u) % P2E_NETGAME_RTT_SAMPLES);
+    if (client->rtt_count < P2E_NETGAME_RTT_SAMPLES) ++client->rtt_count;
+    /* A lost input or late snapshot can make a single elapsed sample high.
+     * A bounded minimum rejects those spikes and lets a shorter RTT act now. */
+    client->rtt_ticks = (uint8_t)elapsed;
+    for (i = 0; i < client->rtt_count; ++i) {
+        if (client->rtt_samples[i] < client->rtt_ticks) client->rtt_ticks = client->rtt_samples[i];
+    }
+}
+
+int p2e_netgame_client_snapshot_acked(P2eNetGameClient *client, const P2eNetSnapshot *snapshot,
+                                     const P2eNetWindow *ack)
 {
     unsigned i;
     if (!client || !snapshot || client->status != P2E_NETGAME_RUNNING) return 0;
@@ -285,11 +317,17 @@ int p2e_netgame_client_snapshot(P2eNetGameClient *client, const P2eNetSnapshot *
         client->position[i][0] = snapshot->actors[i].x;
         client->position[i][1] = snapshot->actors[i].y;
     }
+    sample_rtt(client, ack);
     follow(client, snapshot->next_tick);
     client->next_tick = snapshot->next_tick;
     client->have_snapshot = 1;
     ++client->accepted;
     return 1;
+}
+
+int p2e_netgame_client_snapshot(P2eNetGameClient *client, const P2eNetSnapshot *snapshot)
+{
+    return p2e_netgame_client_snapshot_acked(client, snapshot, NULL);
 }
 
 int p2e_netgame_client_input(P2eNetGameClient *client, const P2eNetInputSample *held, P2eNetInput *input)
@@ -306,6 +344,26 @@ int p2e_netgame_client_input(P2eNetGameClient *client, const P2eNetInputSample *
     for (i = 0; i < next.count; ++i) next.samples[i] = client->history[i];
     *input = next;
     return 1;
+}
+
+P2eNetAction p2e_netgame_client_send(P2eNetGameClient *client, P2eNetClient *session, uint64_t now_ms,
+                                    const P2eNetInputSample *held, P2eNetSend send, void *context)
+{
+    P2eNetInput input;
+    P2eNetAction result;
+    uint32_t tick, sequence;
+    if (!client || !session) return P2E_NET_IGNORED;
+    tick = client->local_tick++;
+    if (!p2e_netgame_client_input(client, held, &input)) return P2E_NET_IGNORED;
+    sequence = session->next_sequence;
+    result = p2e_net_client_send(session, now_ms, &input, send, context);
+    if (result == P2E_NET_SENT) {
+        if (sequence != client->sent_next) client->sent_count = 0;
+        client->sent_at[sequence & (P2E_NETGAME_SEND_HISTORY - 1u)] = tick;
+        client->sent_next = sequence + 1u;
+        if (client->sent_count < P2E_NETGAME_SEND_HISTORY) ++client->sent_count;
+    }
+    return result;
 }
 
 int p2e_netgame_client_apply(const P2eNetGameClient *client, P2eWorld *world)

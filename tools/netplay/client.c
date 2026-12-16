@@ -131,7 +131,8 @@ static void receive(uint64_t now_us)
                                             &snapshot) != P2E_NET_DELIVERED) continue;
         /* Tick 0 is the server waiting for players: nothing to follow yet. */
         if (!game.have_snapshot && !snapshot.next_tick) continue;
-        if (p2e_netgame_client_snapshot(&game, &snapshot)) p2e_netgame_client_apply(&game, &world);
+        if (p2e_netgame_client_snapshot_acked(&game, &snapshot, &session.snapshot_ack))
+            p2e_netgame_client_apply(&game, &world);
     }
 }
 
@@ -141,6 +142,7 @@ static void report(FILE *out, uint64_t us, uint32_t frames)
     fprintf(out, "player %u inputs %lu snapshots accepted %lu stale %lu mismatched %lu resyncs %lu\n",
             (unsigned)session.player_slot, (unsigned long)frames, (unsigned long)game.accepted,
             (unsigned long)game.stale, (unsigned long)game.mismatched, (unsigned long)game.resyncs);
+    fprintf(out, "rtt ticks %u limited samples %lu\n", (unsigned)game.rtt_ticks, (unsigned long)game.rtt_limited);
     write_wire(out, &wire, &at_start, &wire, us);
     fprintf(out, "state bytes session %lu game %lu\n", (unsigned long)sizeof session,
             (unsigned long)sizeof game);
@@ -240,11 +242,8 @@ int main(int argc, char **argv)
             }
             while (now >= next_frame && ran++ < NETPLAY_CATCH_UP) {
                 P2eNetInputSample held = held_at(&o, frames);
-                P2eNetInput input;
-                if (p2e_netgame_client_input(&game, &held, &input)) {
-                    p2e_net_client_send(&session, now / 1000u, &input, wire_send, &wire);
-                    ++frames;
-                }
+                p2e_netgame_client_send(&game, &session, now / 1000u, &held, wire_send, &wire);
+                ++frames;
                 next_frame += NETPLAY_TICK_US;
             }
             if (now > next_frame + NETPLAY_CATCH_UP * NETPLAY_TICK_US) next_frame = now;
