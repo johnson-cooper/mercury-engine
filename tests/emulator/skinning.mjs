@@ -5,7 +5,7 @@
 // Uses this worktree's private instance, which must be set up and stopped.
 // Times are PCSX2's, not a console's.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
+import {execFileSync, spawnSync} from 'node:child_process';
 import {copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync} from 'node:fs';
 import {join, resolve} from 'node:path';
 import {EMU_DIR} from '../../tools/emulator/lib.mjs';
@@ -78,7 +78,15 @@ function project(name, {vertices = 1008, copies = 1, tag, clip = 'walk', speed =
   writeFileSync(file, JSON.stringify({format: 'p2scene', version: 1, name: 'Skinning', environment, entities}));
   const run = join(folder, 'run');
   mkdirSync(run);
-  execFileSync(cook, ['cook', join(folder, 'project.p2proj'), join(run, 'GAME.PAK')], {stdio: ['ignore', 'ignore', 2]});
+  const cooked = spawnSync(cook, ['cook', join(folder, 'project.p2proj'), join(run, 'GAME.PAK')],
+    {stdio: ['ignore', 'ignore', 'pipe'], encoding: 'utf8'});
+  // The large cost scenes are meant to be past the cooker's advice. The suite
+  // fails a step that prints a warning, so that one is asserted here instead.
+  const lines = cooked.stderr.split(/\r?\n/).filter(Boolean);
+  const advice = lines.filter(line => line.includes('skinned vertices; above'));
+  assert.equal(advice.length, animated && copies * vertices > 6144 ? 1 : 0, cooked.stderr);
+  for (const line of lines) if (!advice.includes(line)) console.error(line);
+  assert.equal(cooked.status, 0, cooked.stderr);
   copyFileSync(elf, join(run, 'game.elf'));
   return {folder, run, pak: join(run, 'GAME.PAK'), elf: join(run, 'game.elf')};
 }
