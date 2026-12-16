@@ -857,6 +857,8 @@ const Editor::SkinInfo& Editor::skinInfo(Id mesh)
             SkinImport skin = loadSkin(doc.project.root / asset->path, asset->name);
             info.skinned = skin.skinned;
             info.clips = std::move(skin.clips);
+            for (const std::uint32_t frames : skin.frames) info.lengths.push_back(static_cast<float>(frames - 1) / P2E_SKIN_RATE);
+            info.joints = std::move(skin.jointNames);
             info.problem = std::move(skin.problem);
         } catch (const std::exception& error) {
             info.problem = std::string("cannot be read: ") + error.what();
@@ -1199,7 +1201,12 @@ void Editor::frame(float dt)
         static std::string lastError;
         const std::string error = preview.rebuild(doc, cache);
         // Editing views do not step the world, so a scene's fade-in would stay black.
-        if (!playing && preview.world()) preview.mutableWorld()->fade = 0;
+        if (!playing && preview.world()) {
+            preview.mutableWorld()->fade = 0;
+            // Still views draw skinned meshes in their bind pose: attached entities belong on it.
+            preview.mutableWorld()->bind_pose = 1;
+            p2e_world_transforms(preview.mutableWorld());
+        }
         if (playing && error.empty()) { // an edit during Play restarts the scene
             play.reset();
             play.scene(*preview.world());

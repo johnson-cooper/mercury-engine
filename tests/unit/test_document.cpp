@@ -194,6 +194,55 @@ static void prefabs(const fs::path& dir)
     CHECK(refused);
 }
 
+// Animation events, root motion and a joint are saved, undone with the rest,
+// and survive a prefab update; a new parent has other joints.
+static void animationFields(const fs::path& dir)
+{
+    p2e::createProject(dir, "Animation");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    const p2e::Id hero = d.add(p2e::NewEntity::Empty, 0);
+    const p2e::Id sword = d.add(p2e::NewEntity::Empty, hero);
+    d.scene.find(hero)->skin.emplace();
+    d.touch();
+    d.commit();
+
+    d.scene.find(hero)->skin->events.push_back({"walk", 0.25f, "step"});
+    d.scene.find(hero)->skin->rootMotion = true;
+    d.touch();
+    d.commit();
+    d.scene.find(sword)->joint = "handR";
+    d.touch();
+    d.undo();
+    CHECK(d.scene.find(sword)->joint.empty() && d.scene.find(hero)->skin->events.size() == 1);
+    d.undo();
+    CHECK(d.scene.find(hero)->skin->events.empty() && !d.scene.find(hero)->skin->rootMotion);
+    d.redo();
+    d.redo();
+    CHECK(d.scene.find(sword)->joint == "handR" && d.scene.find(hero)->skin->rootMotion);
+
+    d.save();
+    d.open(dir / "project.p2proj");
+    {
+        const p2e::Entity* h = d.scene.find(hero);
+        CHECK(h->skin->rootMotion && h->skin->events.size() == 1 && h->skin->events[0].clip == "walk" &&
+              h->skin->events[0].time == 0.25f && h->skin->events[0].name == "step");
+        CHECK(d.scene.find(sword)->joint == "handR");
+    }
+
+    CHECK(d.reparent(sword, hero) && d.scene.find(sword)->joint == "handR"); // the same parent
+    d.makePrefab(sword, "sword");
+    CHECK(d.scene.find(sword)->joint == "handR");
+    const p2e::Id spare = d.addPrefab("prefabs/sword.p2prefab", hero);
+    CHECK(d.scene.find(spare)->joint.empty()); // placement is the instance's own
+    d.updateFromPrefab("prefabs/sword.p2prefab");
+    CHECK(d.scene.find(sword)->joint == "handR" && d.scene.find(spare)->joint.empty());
+    const p2e::Id other = d.add(p2e::NewEntity::Empty, 0);
+    CHECK(d.reparent(sword, other) && d.scene.find(sword)->joint.empty());
+    d.undo();
+    CHECK(d.scene.find(sword)->joint == "handR" && d.scene.find(sword)->parent == hero);
+}
+
 // A format 1 project is upgraded on open, once, keeping the old file.
 static void migration(const fs::path& dir)
 {
@@ -416,6 +465,7 @@ int main()
     scenes(dir);
     prefabs(dir / "prefabs");
     migration(dir / "migration");
+    animationFields(dir / "animation");
     extensions(dir / "extensions-test");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);

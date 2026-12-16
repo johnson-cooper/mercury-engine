@@ -440,6 +440,7 @@ bool Document::reparent(Id id, Id parent)
 {
     Entity* e = scene.find(id);
     if (!e || id == parent || (parent && (!scene.find(parent) || isDescendant(parent, id)))) return false;
+    if (e->parent != parent) e->joint.clear(); // it names a joint of the old parent's skin
     e->parent = parent;
     touch();
     commit();

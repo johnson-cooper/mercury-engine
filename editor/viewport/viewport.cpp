@@ -188,7 +188,16 @@ void applyGizmo(Editor& e, const P2eMat4& world, int index)
     if (!entity) return;
     P2eMat4 local = world;
     const int parent = e.preview.world()->entities[index].parent;
-    if (parent >= 0) {
+    if (!entity->joint.empty()) {
+        // A joint stands between the parent and the entity: take the frame the
+        // entity is drawn in from where it is drawn.
+        const P2eEntity& drawn = e.preview.world()->entities[index];
+        P2eMat4 authored, inverse, frame;
+        p2e_mat4_from_trs(&authored, drawn.position, drawn.rotation, drawn.scale);
+        if (!p2e_mat4_inverse_affine(&inverse, &e.preview.world()->matrices[index])) return;
+        p2e_mat4_mul(&frame, &authored, &inverse);
+        p2e_mat4_mul(&local, &frame, &world);
+    } else if (parent >= 0) {
         P2eMat4 inverse;
         if (!p2e_mat4_inverse_affine(&inverse, &e.preview.world()->matrices[parent])) return;
         p2e_mat4_mul(&local, &inverse, &world);

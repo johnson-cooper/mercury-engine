@@ -188,6 +188,99 @@ bool script(Editor& e, Script& s)
     return changed;
 }
 
+// Times in clips at which the entity's scripts are sent an event.
+bool skinEvents(Editor& e, Entity& entity)
+{
+    Skin& k = *entity.skin;
+    static const Editor::SkinInfo none;
+    const Editor::SkinInfo& info = entity.mesh ? e.skinInfo(entity.mesh->mesh) : none;
+    const std::string first = info.clips.empty() ? std::string() : info.clips.front();
+    const auto lengthOf = [&](const std::string& clip) {
+        const std::string& name = clip.empty() ? first : clip;
+        for (std::size_t i = 0; i < info.clips.size() && i < info.lengths.size(); i++)
+            if (info.clips[i] == name) return info.lengths[i];
+        return -1.0f; // not a clip of this mesh
+    };
+    bool changed = false;
+    std::size_t remove = k.events.size();
+    ImGui::SeparatorText("Events");
+    for (std::size_t i = 0; i < k.events.size(); i++) {
+        SkinEvent& event = k.events[i];
+        ImGui::PushID(static_cast<int>(i));
+        char name[32]{}; // a name is at most 31 bytes
+        event.name.copy(name, sizeof name - 1);
+        if (ImGui::InputText("Event", name, sizeof name)) {
+            event.name = name;
+            changed = true;
+        }
+        const std::string& shown = event.clip.empty() ? first : event.clip;
+        if (ImGui::BeginCombo("In clip", shown.c_str())) {
+            for (std::size_t c = 0; c < info.clips.size(); c++) {
+                ImGui::PushID(static_cast<int>(c));
+                if (ImGui::Selectable(info.clips[c].c_str(), info.clips[c] == shown)) {
+                    event.clip = info.clips[c];
+                    event.time = std::min(event.time, lengthOf(event.clip));
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+            ImGui::EndCombo();
+        }
+        const float length = lengthOf(event.clip);
+        if (length >= 0)
+            changed |= ImGui::DragFloat("At (s)", &event.time, 0.01f, 0.0f, length, "%.3f", ImGuiSliderFlags_AlwaysClamp);
+        else
+            ImGui::TextDisabled("This mesh has no such clip.");
+        if (ImGui::SmallButton("Remove event")) remove = i;
+        ImGui::PopID();
+    }
+    if (remove < k.events.size()) {
+        k.events.erase(k.events.begin() + static_cast<std::ptrdiff_t>(remove));
+        changed = true;
+    }
+    ImGui::BeginDisabled(k.events.size() >= P2E_MAX_SKIN_EVENTS || info.clips.empty());
+    if (ImGui::Button("Add event")) {
+        k.events.push_back({k.clip.empty() ? first : k.clip, 0.0f, "event"});
+        changed = true;
+    }
+    ImGui::EndDisabled();
+    return changed;
+}
+
+// The joint of the parent's skin that a child entity is carried by.
+bool socket(Editor& e, Entity& entity)
+{
+    const Entity* parent = entity.parent ? e.doc.scene.find(entity.parent) : nullptr;
+    const bool skinned = parent && parent->skin && parent->mesh;
+    if (!skinned && entity.joint.empty()) return false;
+    bool changed = false;
+    if (ImGui::BeginCombo("Attach to joint", entity.joint.empty() ? "None" : entity.joint.c_str())) {
+        if (ImGui::Selectable("None", entity.joint.empty())) {
+            entity.joint.clear();
+            changed = true;
+        }
+        if (skinned) {
+            const std::vector<std::string>& joints = e.skinInfo(parent->mesh->mesh).joints;
+            for (std::size_t i = 0; i < joints.size(); i++) {
+                ImGui::PushID(static_cast<int>(i));
+                // A name two joints share does not choose one.
+                const bool shared = std::count(joints.begin(), joints.end(), joints[i]) > 1;
+                if (ImGui::Selectable(joints[i].c_str(), joints[i] == entity.joint,
+                                      shared ? ImGuiSelectableFlags_Disabled : ImGuiSelectableFlags_None)) {
+                    entity.joint = joints[i];
+                    changed = true;
+                }
+                ImGui::PopID();
+            }
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SetItemTooltip("The entity follows the joint as the parent's clips play; its transform is\n"
+                          "relative to the joint. Stopped views show the bind pose.");
+    if (!skinned) ImGui::TextDisabled("Its parent has no Skin: choose None.");
+    return changed;
+}
+
 bool skin(Editor& e, Entity& entity)
 {
     Skin& k = *entity.skin;
@@ -214,6 +307,10 @@ bool skin(Editor& e, Entity& entity)
     ImGui::SameLine();
     changed |= ImGui::Checkbox("Loops##skin", &k.loop);
     changed |= ImGui::DragFloat("Speed##skin", &k.speed, 0.02f, 0.0f, P2E_MAX_SKIN_SPEED, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+    changed |= ImGui::Checkbox("Root motion##skin", &k.rootMotion);
+    ImGui::SetItemTooltip("The root joint stays over the entity. Scripts read how far it moved with\n"
+                          "p2e_skin_root_motion and move the entity themselves.");
+    changed |= skinEvents(e, entity);
     ImGui::TextDisabled("Shown in its bind pose until you press Play.");
     return changed;
 }
@@ -550,6 +647,7 @@ void drawInspector(Editor& e)
         changed |= ImGui::InputText("Name", &entity->name);
         changed |= ImGui::Checkbox("Enabled", &entity->enabled);
         changed |= ImGui::InputText("Tag", &entity->tag);
+        changed |= socket(e, *entity);
         if (!entity->prefab.empty()) ImGui::TextDisabled("Instance of %s", entity->prefab.c_str());
         if (entity->prefabPart) ImGui::TextDisabled("Part of a prefab instance");
         changed |= entityComponents(e, *entity);
