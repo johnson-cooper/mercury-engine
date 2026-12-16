@@ -399,6 +399,33 @@ and its tree:
 With the feature off no skinning or socket symbol is linked and nothing is reserved; the 456 bytes
 of text are in the loader, which still checks the sizes and counts of the two new PAK sections.
 
+## World sectors (M-044)
+
+Sizes of the runtime template (`staged.yaml`, PS2Build, gcc), 2026-12-16. `game.elf` includes
+debug information; the sections are what is loaded.
+
+| Build | `game.elf` | .text | .data | .rodata | .bss |
+|---|---|---|---|---|---|
+| Before M-044 | 2,290,128 | 312,520 | 268,612 | 21,152 | 10,792,484 |
+| `sectors` on (default) | 2,389,776 | 326,904 | 268,628 | 21,656 | 10,810,468 |
+| `sectors` off | 2,300,780 | 313,344 | 268,612 | 21,152 | 10,792,484 |
+
+Off, no sector symbol is linked and nothing is reserved; the 824 bytes of code are the loader's
+checks. On, the 17,984 bytes of .bss are mostly the reader thread's 16 KiB stack.
+
+A scene with sectors takes, fixed when it loads:
+
+- **EE**: `slots x largest sector group`, rounded up to 64 bytes, in the 9 MiB PAK buffer behind
+  the resident part and the scene group.
+  The scene arena holds under 200 bytes of state for them plus one byte per entity.
+- **GS**: `slots x (largest sector's texture pages + CLUT pages)` of 8 KiB, behind the scene's
+  textures.
+
+The cooker refuses a scene that does not fit either, and the console checks both again when the
+scene loads. The `P2E mem` line's `pak=` figure includes the slots and does not change as
+sectors come and go. In the level of `tests/emulator/sectors.mjs` two slots of 862 KiB and
+280 KiB of GS memory give `pak=1787904/9437184`.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
