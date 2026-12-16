@@ -123,11 +123,11 @@ static bool run(const std::vector<std::string>& args, const fs::path& cwd, std::
     return false;
 }
 
-static void scripts(const Machine& m, const fs::path& source, const fs::path& dir)
+static void scripts(const Machine& m, const fs::path& source, const fs::path& dir, const std::string& sample, const std::string& file)
 {
-    const fs::path project = dir / "project";
+    const fs::path project = dir / sample;
     fs::create_directories(project / "scripts");
-    fs::copy_file(source / "samples" / "gameplay" / "scripts" / "lantern.c", project / "scripts" / "lantern.c");
+    fs::copy_file(source / "samples" / sample / "scripts" / file, project / "scripts" / file);
     const Compilation job = prepareScripts(m, project, source / "runtime" / "common", project / ".build" / "host");
     std::string said;
     const bool built = run(job.args, job.folder, said);
@@ -191,7 +191,8 @@ static void all()
         std::printf("no C compiler: %s\n", checkDependency(m, Dependency::Compiler).missing.c_str());
         failures++;
     } else {
-        scripts(m, source, dir);
+        scripts(m, source, dir, "gameplay", "lantern.c");
+        scripts(m, source, dir, "arena", "arena.c");
         extensions(m, source, dir);
     }
     fs::remove_all(dir);

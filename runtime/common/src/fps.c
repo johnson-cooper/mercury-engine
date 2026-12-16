@@ -52,6 +52,23 @@ int p2e_aim(const P2eWorld *w, float origin[3], float direction[3])
     return 1;
 }
 
+int p2e_place_fps_player(P2eWorld *w, const float eye[3], float yaw)
+{
+    const P2eFpsPlayer *p;
+    int k;
+    if (!w || !w->scene || !eye || !isfinite(yaw) || !p2e_count(w->scene, P2E_SEC_FPS_PLAYER)) return 0;
+    p = (const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER);
+    if (w->entities[p->entity].parent >= 0) return 0;
+    for (k = 0; k < 3; k++) if (!isfinite(eye[k])) return 0;
+    for (k = 0; k < 3; k++) w->entities[p->entity].position[k] = eye[k];
+    w->player.yaw = fmodf(yaw, 6.283185307f);
+    w->player.pitch = 0.0f;
+    w->player.rise = 0.0f;
+    w->player.grounded = 0;
+    look(w, p);
+    return 1;
+}
+
 void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p)
 {
     float *position = w->entities[p->entity].position;

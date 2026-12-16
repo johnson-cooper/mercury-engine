@@ -123,6 +123,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'gameplay' { node tests/emulator/gameplay.mjs $app }
     Invoke-SuiteStep 'combat' { node tests/emulator/combat.mjs $app }
     Invoke-SuiteStep 'enemy' { node tests/emulator/enemy.mjs $app }
+    Invoke-SuiteStep 'arena' { node tests/emulator/arena.mjs $app }
     Invoke-SuiteStep 'streaming' { node tests/emulator/streaming.mjs $app }
     Invoke-SuiteStep 'disc' { node tests/emulator/disc.mjs $app }
     Invoke-SuiteStep 'mmce' { node tests/emulator/mmce.mjs $app }

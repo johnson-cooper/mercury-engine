@@ -220,3 +220,20 @@ Speed has no fixed limit; measure it. See [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_
 
 The first time, use the test package and record sheet in
 [HARDWARE_VALIDATION.md](HARDWARE_VALIDATION.md). No console result exists yet.
+
+## Foundry Circuit arena
+
+Choose **Arena shooter (sample)** in the editor's New Project dialog, or create it on the command line.
+
+```text
+p2cook new <folder> <name> arena
+```
+
+Open `project.p2proj` and choose **Play**. Use the left stick to move, the right stick to look
+and Cross to jump. R1 fires. L1 or Triangle switches between Arc, a fast hitscan weapon with
+unlimited shots, and Pulse, a slower launcher with limited ammunition. Walk into a glowing
+charge to replenish Pulse. The deck stairs give you a higher firing position. Each drone scores
+its own kills and the first side to five wins. Press Start on the result screen to play again.
+
+Change the level in the editor and edit `scripts/arena.c` to tune the weapons and bots. Keep
+**Navigation grid** enabled when cooking changes to the arena.

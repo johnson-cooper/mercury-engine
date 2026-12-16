@@ -253,3 +253,17 @@ on macOS; `MERCURY_CC` names another) and reloads them when a source changes; er
 the console. Press Stop and Play again to use new code.
 The desktop and PS2 compilers differ, so build for PS2 before relying on a change: `int` and
 `float` sizes match, but warnings and undefined behaviour need not.
+
+## Foundry Circuit
+
+The `arena` template copies [arena.c](../samples/arena/scripts/arena.c) into the new project.
+The match controller owns the clock, scores and respawn timers. Three drones acquire targets
+by sight, remember the last position they saw, and follow cooked paths. Each of the eight Pulse
+slots advances along a swept segment each step. If the pool is full, the player keeps the round
+and can retry on the next step. Drones retry after their normal firing interval. A charge
+pickup reappears after five seconds.
+
+`p2e_place_fps_player(w, eye, yaw)` moves the first-person camera and controller together
+for a respawn. The yaw is in radians, with zero looking down negative Z. The call levels the
+view and clears vertical motion. Like other script changes to a position, the new transform
+is available to collision queries after the next transform update.

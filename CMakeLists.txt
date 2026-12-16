@@ -61,7 +61,15 @@ file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/sample_scripts.h
   CONTENT "static const unsigned char kLanternScript[] = {@sample_bytes@};\n" @ONLY)
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${sample_script})
 
+set(arena_script ${CMAKE_CURRENT_SOURCE_DIR}/samples/arena/scripts/arena.c)
+file(READ ${arena_script} arena_hex HEX)
+string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," arena_bytes "${arena_hex}")
+file(CONFIGURE OUTPUT ${CMAKE_BINARY_DIR}/generated/arena_script.h
+  CONTENT "static const unsigned char kArenaScript[] = {@arena_bytes@};\n" @ONLY)
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${arena_script})
+
 add_library(p2e_cooker STATIC
+  tools/asset_cooker/arena.cpp
   tools/asset_cooker/audio.cpp
   tools/asset_cooker/benchmark.cpp
   tools/asset_cooker/budget.cpp
@@ -116,6 +124,11 @@ foreach(area document audio platformer firstperson gltf textures gameplay sample
 endforeach()
 
 set_tests_properties(core.text PROPERTIES TIMEOUT 30)
+
+add_executable(p2e_arena_tests tests/unit/arena/match.cpp samples/arena/scripts/arena.c)
+target_link_libraries(p2e_arena_tests PRIVATE p2e_cooker)
+add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/arena-host")
+
 
 # The golden PAK played by the runtime alone: no cooker, no editor.
 add_executable(p2e_headless_tests tests/unit/test_headless.cpp tests/fixtures/golden/project/scripts/golden.c)

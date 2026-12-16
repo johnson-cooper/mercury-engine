@@ -101,6 +101,11 @@ uint32_t p2e_player(const P2eWorld *w); /* entity, or P2E_NONE */
 void p2e_hurt_player(P2eWorld *w);      /* sends it back to the start or checkpoint */
 void p2e_checkpoint(P2eWorld *w);       /* respawn here from now on, until the scene restarts */
 
+/* Set an unparented first-person player's eye and yaw (radians, zero looks
+ * down -Z). Levels the view and clears vertical motion. Returns 0 on invalid
+ * input or without an FPS player. The authored fall recovery point stays set. */
+int p2e_place_fps_player(P2eWorld *w, const float eye[3], float yaw);
+
 /* --- Combat ---------------------------------------------------------------- */
 /* An entity with a maximum health above 0 is a target; 0, the initial value,
  * is not. Health is at most 65535. p2e_activate and p2e_spawn refill it, a
