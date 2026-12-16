@@ -154,3 +154,14 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   dependency).
 - Trade-off: opening an untrusted project can crash, or worse, the editor. Revisit before the
   editor is offered for projects from strangers.
+
+## D-021 Skinning limits are memory bounds, with a cooker warning (M-037, 2026-12-16)
+
+- C15's limits stay: 16 skinned instances and 12,288 skinned vertices a scene. In PCSX2 skinning
+  costs about 1 ms per 1,000 vertices, so a scene at the limit cannot also hold 60 Hz (R-061).
+- The cooker warns above 6,144 skinned vertices in a scene. It does not fail the cook: a scene
+  may keep most of them out of view, or run at 30 Hz by design.
+- Not chosen: lowering the limit (it would forbid those scenes) or VU skinning now (the CPU path
+  is the reference it will be compared with).
+- Also accepted from the worker: module bit 6, baked light refused on skinned instances, a cull
+  distance allowed.

@@ -9,7 +9,8 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 9 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data) | Passed desktop integration and the combined private PCSX2 suite (R-059) |
+| Shared runtime, cooked format 10 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins) | Passed desktop integration and the combined private PCSX2 suite (R-061) |
+| Skeletal animation (CPU skinning) | Tested on desktop; in PCSX2 the skinned positions match the host and the picture matches the editor. Cost measured in the emulator only; no artist-made character tried |
 | Health, damage and hitscan calls | Tested on desktop; scripted case in PCSX2 matches the desktop |
 | First-person navigation and path following | Tested on desktop; a scripted enemy in PCSX2 matches the desktop |
 | Arena shooter sample | A full match from scripted input matches between desktop and PCSX2; not played by a person |

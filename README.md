@@ -63,8 +63,9 @@ and real-time or turn-based combat.
 **Two players over a network** (desktop only so far, no PS2 client): the arena runs on a
 dedicated server with two clients. See [netplay](docs/MULTIPLAYER.md#first-person-arena).
 
-**3D**: OBJ and glTF/GLB models; a VU1 renderer with lighting and fog; baked light; levels of
-detail and distance culling; first-person collision, doors and triggers.
+**3D**: OBJ and glTF/GLB models; skinned glTF characters with animation clips and blending,
+skinned on the CPU; a VU1 renderer with lighting and fog; baked light; levels of detail and
+distance culling; first-person collision, doors and triggers.
 
 **Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables,
 save games, health, hit detection, first-person pathfinding, and dialogue, inventory and quests
@@ -227,7 +228,7 @@ mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
 ```
 
-For `p2cook export`, use PS2Build to build a PAK 9 runtime with the project's
+For `p2cook export`, use PS2Build to build a PAK 10 runtime with the project's
 features and scripts linked in. Keep the ELF's section
 table and `.p2e_pak` compatibility section. CLI export checks the PAK version and
 required content modules before writing a folder or ISO. You can recook existing

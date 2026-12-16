@@ -2,12 +2,17 @@
 
 ## Unreleased
 
+- Skeletal animation: a skinned glTF mesh gets a **Skin** component, scripts play and blend its
+  clips (`p2e_skin_play`), and the PS2 skins it on the CPU. Turn on the `skinning` feature; it
+  reserves 386 KiB on the console. Up to 32 joints, two weights a vertex, 16 characters and
+  12,288 vertices a scene. In PCSX2 it costs about 1 ms per 1,000 vertices, so the cooker warns
+  above 6,144.
 - TrueType fonts: import a `.ttf` you trust and pick it on a Text component, with word
   wrapping and left, center or right alignment. Text is UTF-8, up to 127 bytes. The built-in
   bitmap font is unchanged. Adds about 3.5 KB of EE code.
-- Cooked PAK 9 stores content fingerprints, required-module bits, stable entity IDs and font
-  atlases. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 9
-  export. CLI export checks the supplied ELF before creating a folder or ISO.
+- Cooked PAK 10 stores content fingerprints, required-module bits, stable entity IDs, font
+  atlases and skins. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a
+  PAK 10 export. CLI export checks the supplied ELF before creating a folder or ISO.
 - Combat calls for scripts: entity health, damage and death events, and a hitscan that stops at
   walls. No weapons or enemies are built in.
 - Navigation for first-person scenes: turn on the scene's navigation grid and scripts can ask

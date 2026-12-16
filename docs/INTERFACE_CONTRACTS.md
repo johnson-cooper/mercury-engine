@@ -646,7 +646,7 @@ hash. Input, timing lead, sessions, repeat and neutral rules are those of the tw
 **Client.** The desktop client draws the arena with the editor's renderer, from a keyboard or
 pad, and has the scripted-input mode of the 2D client.
 
-## Skeletal animation, CPU reference (C15, planned, M-037)
+## Skeletal animation, CPU reference (C15, implemented, M-037)
 
 The EE skins on the CPU into ordinary vertex streams, which the existing VU1 path draws. No VU
 skinning yet: this is the reference it will be compared with. Animation events, state machines,
@@ -708,3 +708,10 @@ changes follow "Project files and migration".
 source glTF. PCSX2: the console's skinned positions agree with the host's within a stated
 tolerance (the FPU is not IEEE), its picture agrees with the editor's, and skinning cost is
 measured at about 1,000, 4,000 and 12,288 vertices with 32 joints, blending, with the frame cost.
+
+**As built.** The module bit is 6 (4 and 5 are the save and MMCE capabilities). Baked light on a
+skinned instance is refused, since the baked colours would be of the bind pose; a cull distance is
+allowed. A uniform static joint scale is folded into the inverse bind matrix; a different scale per
+axis, or shear, is refused. A skin is cooked only where an entity has a Skin component. Disabled
+entities' clips do not advance, and a blend is at most 10 s. The cooker warns above 6,144 skinned
+vertices in a scene.

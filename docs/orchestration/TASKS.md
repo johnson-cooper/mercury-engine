@@ -351,12 +351,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-060. Merged `4bc0c98`. Played by injected input in PCSX2, not by a person.
 
 ### M-037 Skeletal animation, CPU reference
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker (Codex weekly limit). Contract C15, brief `tasks/M-037-brief.md`.
 - Depends on: M-007
 - Acceptance: skinned glTF import, bounded bones and influences, clips and blending, desktop and PCSX2
   pictures agree, cost measured before any VU work. Contract first.
+- Evidence: R-061. Merged `be93868`. Emulator only; tried with the generated test figure, not with
+  a character from a modelling tool.
 
 ### M-038 Audio mixing and voice priority
 - Status: planned

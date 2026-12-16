@@ -627,3 +627,28 @@ Claude workers: M-039 `cff65e9..b39eb4a`, M-036 `d26e921..8e29f74`; coordinator 
 - Not run: full suite (last pass R-059; no format or loader change), ASan on the combined tree,
   a person playing either game, a second computer, a gamepad with the arena clients, console,
   Linux, macOS.
+
+### R-061 M-037 skeletal animation, 2026-12-16
+
+Claude worker `f9e9154..f0a1cbf`; coordinator review; merged `be93868`; cooker warning `74d7aa1`;
+test fix `0088eb6`.
+
+- Here, on `74d7aa1`: MSVC Release 0 warnings, CTest 32/32 (new `core.skinning`); ASan 29/29
+  (no editor in that tree).
+- Full `tests/emulator/suite.ps1`, output `runtime/ps2/build/suite-m037`: 43 of 44 steps passed.
+  `skinning` itself printed PASS, but the suite fails a step that prints `warning:`, and the new
+  cooker advice printed it for the 12,096 and 12,288 vertex cost scenes. `0088eb6` makes the check
+  assert that advice itself; the step rerun passed. The other 43 steps were not repeated:
+  `0088eb6` changes only that test.
+- PCSX2 `skinning` (rerun): console against host positions within 0.000001 m, normals within
+  0.0000004; console picture against the editor's Play view 0.38 levels of 255 mean difference,
+  silhouettes 94% the same (55% for the bind pose); VU1 and EE pictures identical. Skinning 1.46,
+  4.11 and 12.05 ms a frame at 1,008, 4,032 and 12,288 vertices, no late frames; twelve
+  characters of 1,008 vertices 17.49 ms, all 60 frames late (30 Hz). Emulator figures.
+- Review: the skinned streams are written before the `FlushCache(0)` that precedes every VIF1
+  kick (`runtime/ps2/ee/vu.c`). PCSX2 does not model the data cache, so this rests on reading the
+  code until a console runs it.
+- Looked at the console, editor Play and bind pose screenshots. The test figure's gaps are in its
+  source mesh.
+- Not run: console, Linux, macOS, a character made in a modelling tool, adding the Skin component
+  by double-clicking an asset, a person watching the animation move.
