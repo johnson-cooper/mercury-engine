@@ -315,6 +315,9 @@ Project createProject(const std::filesystem::path& folder, const std::string& na
 // A playable two-level 2D platformer with generated art and sound.
 Project createPlatformerProject(const std::filesystem::path& folder, const std::string& name);
 // A playable first-person level with generated art and sound.
+// The authored ID of its second player, off in single player: a server and its
+// clients name it.
+inline constexpr Id kArenaGuestId = 0xa11e4a0000000002ull;
 Project createArenaProject(const std::filesystem::path& folder, const std::string& name);
 Project createFirstPersonProject(const std::filesystem::path& folder, const std::string& name);
 // Still scenes that each stress one part of the runtime, for measuring.

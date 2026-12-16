@@ -1,6 +1,7 @@
 # Mercury network protocol
 
-Version 1.0 wire contract for the bounded codec, handshake and two-actor game messages. This initial
+Version 1.0 wire contract for the bounded codec, the handshake, the two-actor game messages and the
+arena's world snapshot. This initial
 version is for a controlled LAN. Session identifiers and content fingerprints do not
 provide authentication or integrity.
 
@@ -48,6 +49,7 @@ the two-actor game profile derives it from the cooked data as specified below.
 | 5 | READY | Client → server | Nonzero | Zero bytes, ACK_VALID optional |
 | 6 | INPUT | Client → server | Nonzero | 48 bytes, ACK_VALID optional |
 | 7 | SNAPSHOT | Server → client | Nonzero | 44 bytes, ACK_VALID optional |
+| 8 | WORLD_SNAPSHOT | Server → client | Nonzero | 173 + 18 × count bytes, count 0–48, ACK_VALID optional |
 
 Nonces must be nonzero. WELCOME player slots are 0–15, with a lower cap enforced by the
 server's configured player capacity. Simulation Hz is 1–60, and snapshot Hz is 1 through
@@ -96,6 +98,42 @@ retry READY with a new sequence at bounded intervals until one is acknowledged. 
 WELCOME must preserve the existing sequence counters. Packets from unsupported versions get
 no response and the client times out. Rate and expiry policy belong to the session implementation.
 
+### Arena world snapshot
+
+The arena profile uses the handshake, INPUT and the input, timing, repeat and neutral rules above,
+and answers with WORLD_SNAPSHOT (kind 8) instead of SNAPSHOT, at 15 Hz. Its fingerprint is
+FNV-1a-64 over the ASCII bytes `MERCURY-FPS-1` followed by the PAK content hash in little-endian
+order, so a client of one profile cannot join a server of the other.
+
+| Body offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 4 | Next simulation tick, u32 |
+| 4 | 8 | Scene asset ID, u64, nonzero |
+| 12 | 16 | Actor 0 |
+| 28 | 16 | Actor 1 |
+| 44 | 128 | Game variables 0–31, i32 each |
+| 172 | 1 | Entry count, u8, at most 48 |
+| 173 | 18 × count | Entity entries |
+
+An actor is its position as three i32 in 1/256 world unit, then yaw and pitch as i16 fractions of
+pi (32767 is pi). -32768 is rejected in both angles. The actors are in player-slot order; a client
+knows their entities from the scene and the second actor's ID.
+
+| Entry offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 2 | Dense entity index, u16, below 2048, strictly increasing over the entries |
+| 2 | 1 | Flags. Bit 0 is enabled; the other bits are zero |
+| 3 | 1 | Zero |
+| 4 | 6 | Local position, three i16 in 1/64 world unit |
+| 10 | 8 | Local rotation quaternion, four i16 in 1/32767. -32768 is rejected, as is all zero |
+
+The server sends each entity whose enabled flag, position or rotation differs from the authored
+scene, leaving out the two actors and entities on the 2D canvas (sprites, text, tilemaps and 2D
+players). A client puts every other such entity back to its authored state, so any one snapshot is
+complete and a lost one costs nothing. If more than 48 differ, the server sends the lowest indices
+and counts the rest. A client rejects an entry that names an entity it does not replicate.
+Positions beyond ±511.98 units are clamped in an entity entry.
+
 ## Established sequence handling
 
 Each direction maintains a receive window of the newest accepted sequence and a 32-bit
@@ -136,4 +174,29 @@ Nonce `0x0123456789abcdef` and fingerprint `0x1122334455667788` encode as 44 byt
 4d 45 52 43 01 00 01 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 10 00 00 00 ef cd ab 89
 67 45 23 01 88 77 66 55 44 33 22 11
+```
+
+## Golden WORLD_SNAPSHOT
+
+Session `0x84030201`, sequence 5, acknowledging 4 and 3. Next tick `0x40302010`, scene
+`0x0123456789abcdef`; actor 0 at (1, 1.5, -2) with yaw pi and pitch -pi; actor 1 with the extreme
+positions `INT32_MAX`, `INT32_MIN` and 1; variable 0 is 7 and variable 31 is -2; one entry for
+entity 2047, enabled, at (1, -1, 511.98) with rotation (0, 1, 0, -1). The values exercise the
+encoding and are not a physical state. It is 219 bytes, checked in `tests/unit/net/test_net.c`.
+
+```text
+4d 45 52 43 01 00 08 01 01 02 03 84 05 00 00 00
+04 00 00 00 01 00 00 00 bf 00 00 00 10 20 30 40
+ef cd ab 89 67 45 23 01 00 01 00 00 80 01 00 00
+00 fe ff ff ff 7f 01 80 ff ff ff 7f 00 00 00 80
+01 00 00 00 02 80 00 40 07 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 fe ff ff ff 01 ff 07 01 00 40 00 c0
+ff ff 7f 00 00 ff 7f 00 00 01 80
 ```

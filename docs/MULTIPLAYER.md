@@ -1,5 +1,9 @@
 # Desktop two-player netplay
 
+There are two hosted games: the two-actor 2D game below, and the
+[first-person arena](#first-person-arena). Both are one dedicated server and two desktop clients.
+No PS2 client exists yet.
+
 `netplay_desktop` is a standalone SDL3 and OpenGL client built with
 `P2E_BUILD_EDITOR=ON`. Build the normal desktop configuration to get the
 client, server, and fixture generator. The fixture generator cooks the
@@ -80,3 +84,61 @@ use the visible-window command above.
 The scripted verification covers loopback on a single computer. Human
 play, physical gamepads, cross-machine sessions and console play remain
 unverified for this client.
+
+## First-person arena
+
+`netplay_arena_server` is the dedicated server built with the arena template's script. It alone
+runs the rules. `netplay_arena_desktop` draws the match with the editor's renderer. Two people take
+the first two sides and drones the other two; the first to five wins. Each person sees the other as
+a box with a visor.
+
+Cook the arena with `p2cook` and start the server, then one client per player, each in its own
+terminal. These are the paths of a Windows Release build.
+
+```powershell
+build/Release/p2cook.exe new build/arena/project "Foundry Circuit" arena
+build/Release/p2cook.exe cook build/arena/project/project.p2proj build/arena/GAME.PAK
+build/Release/netplay_arena_server.exe --pak build/arena/GAME.PAK --port 47800
+build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --port 47800
+build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --port 47800
+```
+
+The programs default to 127.0.0.1; use `--address` for another. The server waits 30 seconds for
+both players. The title shows the connection state and which player you are.
+
+| Action | Keyboard | Pad (`--pad N`) |
+|---|---|---|
+| Move | W A S D | D-pad or left stick |
+| Look | Arrow keys | Right stick |
+| Jump | Space | South |
+| Fire | J or left Ctrl | R1 |
+| Swap weapon | Q or Tab | L1 |
+| Restart after a result | Enter | Start |
+
+The keyboard is read only while the client's window has focus. There is no mouse look.
+
+**Server options.** `--players 1` starts with one person against three drones. `--ticks N` stops
+after N ticks, and `--result path` writes the final state and counters. `--loss percent` with
+`--seed` drops datagrams for testing.
+
+**Scripted clients.** `--pattern hunt` plays by itself, `walk` and `idle` are simpler, and
+`--script file` replays input as the 2D client does. `--ticks N` exits after the server's tick N,
+and `--screenshot file.bmp` saves that last picture.
+
+**Content.** Both clients need the server's PAK. The second player is the template's "Second
+player" entity; a project that renames or rebuilds it passes `--actor <hex id>` to all three.
+
+**Limits.**
+
+- The client has no audio. Its views ask for their shot sounds, and jump and movement sounds are
+  not replicated at all.
+- No prediction and no lag compensation: the camera follows the server, so it lags by the round
+  trip, and a shot is judged against the server's world.
+- Players pass through each other.
+- A client does not run keyframe animations or spins; it shows what snapshots carry.
+- Up to 48 changed entities fit a snapshot. The arena used 11 at most in the runs made.
+- A change to another scene stops the client. A restart of the match does not.
+
+The CTest `netarena` runs the server and two scripted clients over an impaired in-process link to
+the score limit and compares their final scores and entities with the server's. Human play, pads,
+and two computers have not been tried.

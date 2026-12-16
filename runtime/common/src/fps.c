@@ -3,6 +3,7 @@
 #include <float.h>
 #include <math.h>
 #include "internal.h"
+#include "p2e/actors.h"
 #include "p2e/query.h"
 
 #define PITCH_LIMIT 1.4f
@@ -12,78 +13,102 @@
  * smallest radius the loader accepts. */
 #define SKIN 0.001f
 
-static void look(P2eWorld *w, const P2eFpsPlayer *p)
+void p2e_look_rotation(float q[4], float yaw, float pitch)
 {
-    float *q = w->entities[p->entity].rotation;
-    const float cy = cosf(w->player.yaw * 0.5f), sy = sinf(w->player.yaw * 0.5f);
-    const float cp = cosf(w->player.pitch * 0.5f), sp = sinf(w->player.pitch * 0.5f);
+    const float cy = cosf(yaw * 0.5f), sy = sinf(yaw * 0.5f);
+    const float cp = cosf(pitch * 0.5f), sp = sinf(pitch * 0.5f);
     q[0] = cy * sp;
     q[1] = sy * cp;
     q[2] = -sy * sp;
     q[3] = cy * cp;
 }
 
-void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p)
+static void look(P2eWorld *w, const P2eFpsPlayer *p, const P2ePlayerState *s)
+{
+    p2e_look_rotation(w->entities[p->entity].rotation, s->yaw, s->pitch);
+}
+
+void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s)
 {
     const float *position = w->entities[p->entity].position;
     const float *m = w->matrices[p->entity].m;
     const float length = sqrtf(m[8] * m[8] + m[9] * m[9] + m[10] * m[10]);
     int k;
-    for (k = 0; k < 3; k++) w->player.spawn3[k] = position[k];
+    for (k = 0; k < 3; k++) s->spawn3[k] = position[k];
     if (length > 0.0f) {
-        w->player.yaw = atan2f(m[8], m[10]); /* forward is the negated third column */
-        w->player.pitch = asinf(p2e_clamp(-m[9] / length, -1.0f, 1.0f));
+        s->yaw = atan2f(m[8], m[10]); /* forward is the negated third column */
+        s->pitch = asinf(p2e_clamp(-m[9] / length, -1.0f, 1.0f));
     }
-    w->player.spawn_yaw = w->player.yaw;
+    s->spawn_yaw = s->yaw;
 }
 
-int p2e_aim(const P2eWorld *w, float origin[3], float direction[3])
+/* The slot's state and entity, or NULL: slot 0 is the authored player, slot 1
+ * needs a bound set. */
+static const P2ePlayerState *actor_state(const P2eWorld *w, uint32_t slot, uint32_t *entity)
 {
     const P2eFpsPlayer *p;
+    if (!w || !w->scene || !p2e_count(w->scene, P2E_SEC_FPS_PLAYER)) return NULL;
+    p = (const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER);
+    if (slot == 0) {
+        *entity = p->entity;
+        return &w->player;
+    }
+    if (slot >= P2E_ACTOR_SLOTS || !w->actors) return NULL;
+    *entity = w->actors->slots[slot].entity;
+    return &w->actors->secondary;
+}
+
+int p2e_actor_aim(const P2eWorld *w, uint32_t slot, float origin[3], float direction[3])
+{
+    const P2ePlayerState *s;
+    uint32_t entity = 0;
     float level;
     int k;
-    if (!w || !w->scene || !origin || !direction || !p2e_count(w->scene, P2E_SEC_FPS_PLAYER)) return 0;
-    p = (const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER);
-    for (k = 0; k < 3; k++) origin[k] = w->entities[p->entity].position[k];
-    level = cosf(w->player.pitch);
-    direction[0] = -sinf(w->player.yaw) * level;
-    direction[1] = sinf(w->player.pitch);
-    direction[2] = -cosf(w->player.yaw) * level;
+    if (!origin || !direction || !(s = actor_state(w, slot, &entity))) return 0;
+    for (k = 0; k < 3; k++) origin[k] = w->entities[entity].position[k];
+    level = cosf(s->pitch);
+    direction[0] = -sinf(s->yaw) * level;
+    direction[1] = sinf(s->pitch);
+    direction[2] = -cosf(s->yaw) * level;
     return 1;
 }
 
-int p2e_place_fps_player(P2eWorld *w, const float eye[3], float yaw)
+int p2e_aim(const P2eWorld *w, float origin[3], float direction[3]) { return p2e_actor_aim(w, 0, origin, direction); }
+
+int p2e_actor_place(P2eWorld *w, uint32_t slot, const float eye[3], float yaw)
 {
-    const P2eFpsPlayer *p;
+    P2ePlayerState *s;
+    uint32_t entity = 0;
     int k;
-    if (!w || !w->scene || !eye || !isfinite(yaw) || !p2e_count(w->scene, P2E_SEC_FPS_PLAYER)) return 0;
-    p = (const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER);
-    if (w->entities[p->entity].parent >= 0) return 0;
+    if (!eye || !isfinite(yaw) || !(s = (P2ePlayerState *)actor_state(w, slot, &entity))) return 0;
+    if (w->entities[entity].parent >= 0) return 0;
     for (k = 0; k < 3; k++) if (!isfinite(eye[k])) return 0;
-    for (k = 0; k < 3; k++) w->entities[p->entity].position[k] = eye[k];
-    w->player.yaw = fmodf(yaw, 6.283185307f);
-    w->player.pitch = 0.0f;
-    w->player.rise = 0.0f;
-    w->player.grounded = 0;
-    look(w, p);
+    for (k = 0; k < 3; k++) w->entities[entity].position[k] = eye[k];
+    s->yaw = fmodf(yaw, 6.283185307f);
+    s->pitch = 0.0f;
+    s->rise = 0.0f;
+    s->grounded = 0;
+    p2e_look_rotation(w->entities[entity].rotation, s->yaw, s->pitch);
     return 1;
 }
 
-void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p)
+int p2e_place_fps_player(P2eWorld *w, const float eye[3], float yaw) { return p2e_actor_place(w, 0, eye, yaw); }
+
+void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s)
 {
     float *position = w->entities[p->entity].position;
     int k;
-    for (k = 0; k < 3; k++) position[k] = w->player.spawn3[k];
-    w->player.yaw = w->player.spawn_yaw;
-    w->player.pitch = 0.0f;
-    w->player.rise = 0.0f;
-    w->player.grounded = 0;
-    look(w, p);
+    for (k = 0; k < 3; k++) position[k] = s->spawn3[k];
+    s->yaw = s->spawn_yaw;
+    s->pitch = 0.0f;
+    s->rise = 0.0f;
+    s->grounded = 0;
+    look(w, p, s);
     p2e_play_sound(w, p->hurt_sound);
 }
 
 /* Resolve existing penetration (e.g. a moving door) before sweeping. */
-static void separate(P2eWorld *w, const P2eFpsPlayer *p)
+static void separate(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s)
 {
     float *position = w->entities[p->entity].position;
     const float low = p->step_height + p->radius, high = p->height - p->radius;
@@ -102,7 +127,7 @@ static void separate(P2eWorld *w, const P2eFpsPlayer *p)
             position[2] += center[2] - before[2];
             if (sphere && center[1] < before[1]) { /* head against a ceiling */
                 position[1] += center[1] - before[1];
-                if (w->player.rise > 0.0f) w->player.rise = 0.0f;
+                if (s->rise > 0.0f) s->rise = 0.0f;
             }
         }
         if (!touched) break;
@@ -134,7 +159,7 @@ static float body_fraction(const P2eWorld *w, const P2eFpsPlayer *p, const float
 /* Sweep both existing body samples, leaving the step below the lower one
  * for ground(). Recast the remaining slide after each contact. If all three
  * passes are used, keep the last tested position and discard the remainder. */
-static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
+static void slide(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, float delta[3])
 {
     float *position = w->entities[p->entity].position;
     int pass, k;
@@ -154,8 +179,8 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
                 delta[0] -= into * n[0];
                 delta[2] -= into * n[2];
             }
-        } else if (n[1] < 0.0f && w->player.rise > 0.0f) {
-            w->player.rise = 0.0f;
+        } else if (n[1] < 0.0f && s->rise > 0.0f) {
+            s->rise = 0.0f;
         }
         /* Gravity still slides down a steep face. */
         into = delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2];
@@ -170,7 +195,7 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
  * the position alone, if the body does not fit up there. A walker already
  * squeezed under something rises only as far as it can, provided that is no
  * lower than from_y, its height before this substep. */
-static int ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded, int squeezed, float from_y)
+static int ground(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, int was_grounded, int squeezed, float from_y)
 {
     static const float down[3] = {0.0f, -1.0f, 0.0f};
     float *position = w->entities[p->entity].position;
@@ -183,8 +208,8 @@ static int ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded, int sque
     const P2eQueryFilter walkable = {P2E_QUERY_ALL, P2E_GROUND_NORMAL};
     P2eQueryHit hit;
     float origin[3], target;
-    w->player.grounded = 0;
-    if (w->player.rise > 0.0f) return 1;
+    s->grounded = 0;
+    if (s->rise > 0.0f) return 1;
     origin[0] = position[0];
     origin[1] = feet + p->step_height + margin;
     origin[2] = position[2];
@@ -200,16 +225,16 @@ static int ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded, int sque
         }
     }
     position[1] = target;
-    w->player.rise = 0.0f;
-    w->player.grounded = 1;
+    s->rise = 0.0f;
+    s->grounded = 1;
     return 1;
 }
 
-void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput *input)
+void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, float dt, const P2eInput *input,
+                    uint32_t pressed)
 {
-    P2ePlayerState *s = &w->player;
     float *position = w->entities[p->entity].position;
-    const uint32_t held = input->buttons, pressed = held & ~w->previous_buttons;
+    const uint32_t held = input->buttons;
     float side = input->left_x, ahead = -input->left_y, length, vx, vz, sine, cosine, travel;
     const float unit = p->radius * 0.5f;
     float mx, mz;
@@ -229,7 +254,7 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
     if (s->yaw > 3.14159265f) s->yaw -= 6.2831853f;
     if (s->yaw < -3.14159265f) s->yaw += 6.2831853f;
     s->pitch = p2e_clamp(s->pitch - p2e_clamp(input->right_y, -1.0f, 1.0f) * p->turn_speed * 0.7f * dt, -PITCH_LIMIT, PITCH_LIMIT);
-    look(w, p);
+    look(w, p, s);
     sine = sinf(s->yaw);
     cosine = cosf(s->yaw);
     vx = (side * cosine - ahead * sine) * p->move_speed;
@@ -247,7 +272,7 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
     travel = sqrtf(vx * vx + vz * vz) * dt;
     if (fabsf(s->rise * dt) > travel) travel = fabsf(s->rise * dt);
     steps = travel >= 32.0f * unit ? 32 : (int)(travel / unit) + 1;
-    separate(w, p);
+    separate(w, p, s);
     mx = vx;
     mz = vz;
     for (i = 0; i < steps; i++) {
@@ -256,8 +281,8 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
         float delta[3] = {mx * part, rise * part, mz * part};
         const float before[3] = {position[0], position[1], position[2]};
         int k, held_back;
-        slide(w, p, delta);
-        if (ground(w, p, was_grounded, squeezed, before[1])) continue;
+        slide(w, p, s, delta);
+        if (ground(w, p, s, was_grounded, squeezed, before[1])) continue;
 
         /* The step does not fit, so undo the substep. If standing still would
          * be refused too, a door or a lift has already squeezed the walker:
@@ -265,7 +290,7 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
          * wall: take it again one axis at a time to slide along it, with at
          * most two retries per tick. */
         for (k = 0; k < 3; k++) position[k] = before[k];
-        held_back = !squeezed && !ground(w, p, was_grounded, 0, before[1]);
+        held_back = !squeezed && !ground(w, p, s, was_grounded, 0, before[1]);
         for (k = 0; k < 3; k++) position[k] = before[k];
         s->grounded = was_grounded;
         s->rise = rise;
@@ -280,5 +305,5 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
         }
         i--;
     }
-    if (position[1] < s->spawn3[1] - FALL_LIMIT) p2e_fps_respawn(w, p);
+    if (position[1] < s->spawn3[1] - FALL_LIMIT) p2e_fps_respawn(w, p, s);
 }

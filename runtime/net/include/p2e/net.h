@@ -13,6 +13,8 @@ extern "C" {
 #define P2E_NET_MAX_BYTES 1200u
 #define P2E_NET_INPUT_HISTORY 4u
 #define P2E_NET_SNAPSHOT_ACTORS 2u
+#define P2E_NET_WORLD_VARS 32u
+#define P2E_NET_WORLD_ENTITIES 48u
 
 enum {
     P2E_NET_HELLO = 1,
@@ -21,7 +23,8 @@ enum {
     P2E_NET_ACK_ONLY = 4,
     P2E_NET_READY = 5,
     P2E_NET_INPUT = 6,
-    P2E_NET_SNAPSHOT = 7
+    P2E_NET_SNAPSHOT = 7,
+    P2E_NET_WORLD_SNAPSHOT = 8
 };
 
 enum { P2E_NET_CONTENT_MISMATCH = 1, P2E_NET_CAPACITY_UNAVAILABLE = 2 };
@@ -66,6 +69,27 @@ typedef struct P2eNetSnapshot {
     P2eNetActorPosition actors[P2E_NET_SNAPSHOT_ACTORS]; /* slot order */
 } P2eNetSnapshot;
 
+typedef struct P2eNetWorldActor {
+    int32_t position[3];  /* 1/256 world unit */
+    int16_t yaw, pitch;   /* fraction of pi: 32767 is pi */
+} P2eNetWorldActor;
+
+typedef struct P2eNetWorldEntity {
+    uint16_t index;       /* dense index in the scene */
+    uint8_t flags;        /* bit 0: enabled */
+    int16_t position[3];  /* 1/64 world unit */
+    int16_t rotation[4];  /* unit quaternion x,y,z,w in 1/32767 */
+} P2eNetWorldEntity;
+
+typedef struct P2eNetWorldSnapshot {
+    uint64_t scene_id;
+    uint32_t next_tick;
+    P2eNetWorldActor actors[P2E_NET_SNAPSHOT_ACTORS]; /* slot order */
+    int32_t var[P2E_NET_WORLD_VARS];
+    uint8_t count;        /* entries of `entities`, by rising index */
+    P2eNetWorldEntity entities[P2E_NET_WORLD_ENTITIES];
+} P2eNetWorldSnapshot;
+
 /* Zero-initialize before filling. Fields absent for this kind must stay zero. */
 typedef struct P2eNetPacket {
     uint64_t nonce, fingerprint;
@@ -76,6 +100,7 @@ typedef struct P2eNetPacket {
     union {
         P2eNetInput input;
         P2eNetSnapshot snapshot;
+        P2eNetWorldSnapshot world;
     } game;
 } P2eNetPacket;
 

@@ -2,6 +2,7 @@
 #include <math.h>
 #include <string.h>
 #include "internal.h"
+#include "p2e/actors.h"
 
 enum { SCRIPT_STARTED = 1u, SCRIPT_TOUCHING = 2u };
 
@@ -173,6 +174,7 @@ static int in_subtree(const P2eWorld *w, uint32_t entity, uint32_t root)
 }
 
 float *p2e_position(P2eWorld *w, uint32_t entity) { return entity < p2e_entity_count(w) ? w->entities[entity].position : NULL; }
+float *p2e_scale(P2eWorld *w, uint32_t entity) { return entity < p2e_entity_count(w) ? w->entities[entity].scale : NULL; }
 
 void p2e_world_position(const P2eWorld *w, uint32_t entity, float out[3])
 {
@@ -437,6 +439,33 @@ uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
     }
     return P2E_NONE;
 }
+
+/* --- Actors and views ------------------------------------------------------ */
+
+uint32_t p2e_actor_count(const P2eWorld *w) { return w->actors ? P2E_ACTOR_SLOTS : 1u; }
+
+uint32_t p2e_actor_entity(const P2eWorld *w, uint32_t slot)
+{
+    if (slot == 0) return p2e_player(w);
+    return slot < p2e_actor_count(w) ? w->actors->slots[slot].entity : P2E_NONE;
+}
+
+const P2eInput *p2e_actor_input(const P2eWorld *w, uint32_t slot)
+{
+    static const P2eInput neutral = {0, 0.0f, 0.0f, 0.0f, 0.0f};
+    if (slot == 0) return &w->input;
+    return slot < p2e_actor_count(w) ? &w->actors->slots[slot].input : &neutral;
+}
+
+uint32_t p2e_actor_pressed(const P2eWorld *w, uint32_t slot)
+{
+    if (slot == 0) return p2e_pressed(w);
+    return slot < p2e_actor_count(w) ? w->actors->slots[slot].pressed : 0u;
+}
+
+uint32_t p2e_view_slot(const P2eWorld *w) { return w->view_slot; }
+
+void p2e_set_camera(P2eWorld *w, uint32_t entity) { w->view_camera = entity; }
 
 int32_t p2e_var(const P2eWorld *w, uint32_t index) { return w->game && index < P2E_VARS ? w->game->var[index] : 0; }
 
@@ -908,13 +937,20 @@ void p2e_animate(P2eWorld *w, float dt)
 
 /* --- Scripts -------------------------------------------------------------- */
 
+/* Whether this world runs the behaviour: everything, only the rules or only
+ * the views. */
+static int in_role(const P2eWorld *w, const P2eBehaviour *b)
+{
+    return w->script_roles == P2E_SCRIPTS_ALL || (w->script_roles == P2E_SCRIPTS_VIEW) == (b->view != 0);
+}
+
 void p2e_scripts_start(P2eWorld *w)
 {
     uint32_t i;
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SCRIPT); i++) {
         P2eScript *s = &w->scripts[i];
         const P2eBehaviour *b = behaviour_of(w, s);
-        if (!b || (s->flags & SCRIPT_STARTED) || !p2e_enabled(w, s->entity)) continue;
+        if (!b || !in_role(w, b) || (s->flags & SCRIPT_STARTED) || !p2e_enabled(w, s->entity)) continue;
         s->flags |= SCRIPT_STARTED;
         if (b->start) b->start(w, s);
     }

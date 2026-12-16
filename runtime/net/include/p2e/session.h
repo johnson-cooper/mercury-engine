@@ -72,6 +72,10 @@ P2eNetAction p2e_net_client_receive(P2eNetClient *client, uint64_t now_ms,
 P2eNetAction p2e_net_client_receive_snapshot(P2eNetClient *client, uint64_t now_ms,
                                              const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                              P2eNetSnapshot *snapshot);
+/* As p2e_net_client_receive_snapshot, for WORLD_SNAPSHOT. */
+P2eNetAction p2e_net_client_receive_world(P2eNetClient *client, uint64_t now_ms,
+                                          const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
+                                          P2eNetWorldSnapshot *world);
 /* Send one INPUT once established: fills session, sequence and ACK. The
  * sequence advances only when the send is accepted. P2E_NET_IGNORED if the
  * session is not established or has idled out, or an argument is missing;
@@ -114,6 +118,9 @@ P2eNetAction p2e_net_server_receive_input(P2eNetServer *server, uint64_t now_ms,
 /* Send one SNAPSHOT to an established, live slot, as p2e_net_client_send. */
 P2eNetAction p2e_net_server_send(P2eNetServer *server, uint64_t now_ms, unsigned slot,
                                  const P2eNetSnapshot *snapshot, P2eNetSend send, void *context);
+/* The same for WORLD_SNAPSHOT. */
+P2eNetAction p2e_net_server_send_world(P2eNetServer *server, uint64_t now_ms, unsigned slot,
+                                       const P2eNetWorldSnapshot *world, P2eNetSend send, void *context);
 
 #ifdef __cplusplus
 }

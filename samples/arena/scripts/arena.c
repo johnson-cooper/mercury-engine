@@ -1,16 +1,24 @@
-/* Foundry Circuit. Match state lives in the world, including the launch
- * mailbox for each of the eight pre-authored projectile entities. */
+/* Foundry Circuit. The rules keep the match in the world and its variables,
+ * with the launch mailbox of each of the eight pre-authored projectiles; the
+ * view behaviours only show and sound it, so that one script plays alone, on a
+ * server and on a client. Side 0 and, in a two-player match, side 1 are
+ * people; the other sides are drones. */
 #include "p2e/game.h"
 #include <math.h>
 
 enum {
-    SIDES = 4, POOL = 8, POSTS = 5, LIMIT = 5, AMMO_MAX = 8, RESPAWN = 100,
-    HEALTH = 4, AMMO, WEAPON, WINNER, RIFLE_KILLS, BOLT_KILLS, PLAYER_DEATHS,
-    PLAYER_RESPAWNS, PROJECTILES, MAILBOX = 16
+    SIDES = 4, HUMANS = 2, POOL = 8, POSTS = 5, LIMIT = 5, AMMO_MAX = 8, RESPAWN = 100,
+    /* Variables 0 to 3 are the scores. A client is sent 0 to 31. */
+    WINNER = 7, PROJECTILES = 12, TWO_PLAYERS = 28, MAILBOX = 32
+};
+/* What each person has, and where: the shots and hits only ever rise, and the
+ * view tells a new one by that. */
+enum { HEALTH, AMMO, WEAPON, RIFLE_KILLS, BOLT_KILLS, DEATHS, RESPAWNS, ARC_SHOTS, PULSE_SHOTS, HITS, HURTS, FIELDS };
+static const uint8_t human_var[HUMANS][FIELDS] = {
+    {4, 5, 6, 8, 9, 10, 11, 13, 14, 15, 16},
+    {17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27},
 };
 enum { RIFLE, BOLT };
-enum { FIRE, HIT, HURT, FLASHES };
-static const char *const flashes[FLASHES] = {"arena-fire", "arena-hit", "arena-hurt"};
 
 static uint32_t tagged(P2eWorld *w, const char *tag)
 {
@@ -30,17 +38,16 @@ static void count(P2eWorld *w, uint32_t var, int delta)
     p2e_set_var(w, var, p2e_var(w, var) + delta);
 }
 
-static void flash(P2eWorld *w, int kind, int ticks)
+static int humans(P2eWorld *w)
 {
-    p2e_set_var(w, MAILBOX - FLASHES + kind, ticks);
-    show(w, flashes[kind], 1);
+    return p2e_actor_count(w) > 1 ? HUMANS : 1;
 }
 
 static uint32_t fighter(P2eWorld *w, int side)
 {
     uint32_t entity = P2E_NONE;
     const uint32_t tag = p2e_hash("arena-bot");
-    if (!side) return p2e_player(w);
+    if (side < humans(w)) return p2e_actor_entity(w, (uint32_t)side);
     while (side-- > 0) {
         entity = p2e_find(w, tag, entity);
         if (entity == P2E_NONE) break;
@@ -57,14 +64,18 @@ static float distance2(const float *a, const float *b)
 static void damage(P2eWorld *w, uint32_t victim, int side, int weapon)
 {
     const uint32_t health = p2e_health(w, victim);
-    const uint32_t amount = weapon == RIFLE ? (side ? 18 : 48) : (side ? 32 : 86);
+    const int person = side < humans(w);
+    const uint32_t amount = weapon == RIFLE ? (person ? 48 : 18) : (person ? 86 : 32);
+    int hurt = -1, other;
     if (!health || p2e_var(w, WINNER)) return;
     if (p2e_damage(w, victim, amount) == health) return;
-    if (!side) flash(w, HIT, 9);
-    if (victim == p2e_player(w)) flash(w, HURT, 12);
+    for (other = 0; other < humans(w); other++)
+        if (victim == fighter(w, other)) hurt = other;
+    if (person) count(w, human_var[side][HITS], 1);
+    if (hurt >= 0) count(w, human_var[hurt][HURTS], 1);
     if (p2e_health(w, victim)) return;
-    if (!side) count(w, weapon == RIFLE ? RIFLE_KILLS : BOLT_KILLS, 1);
-    if (victim == p2e_player(w)) count(w, PLAYER_DEATHS, 1);
+    if (person) count(w, human_var[side][weapon == RIFLE ? RIFLE_KILLS : BOLT_KILLS], 1);
+    if (hurt >= 0) count(w, human_var[hurt][DEATHS], 1);
     count(w, (uint32_t)side, 1);
     if (p2e_var(w, (uint32_t)side) >= LIMIT) p2e_set_var(w, WINNER, side + 1);
 }
@@ -108,7 +119,6 @@ static void bolt_start(P2eWorld *w, P2eScript *self)
     for (k = 0; k < 3; k++) self->state.f[k] = (float)p2e_var(w, base + (uint32_t)k) / 100000.0f;
     self->state.i[3] = p2e_var(w, base + 3u);
     self->state.i[4] = 100;
-    if (!self->state.i[3]) p2e_play_sound(w, self->ref);
 }
 
 static void bolt_step(P2eWorld *w, P2eScript *self, float dt)
@@ -152,10 +162,10 @@ static void respawn(P2eWorld *w, uint32_t entity, int side)
         }
     }
     p2e_activate(w, entity);
-    p2e_set_health(w, entity, side ? 80u : 100u);
+    p2e_set_health(w, entity, side < humans(w) ? 100u : 80u);
     if (best != P2E_NONE) {
         const float *at = p2e_position(w, best);
-        if (!side) p2e_place_fps_player(w, at, atan2f(at[0], at[2]));
+        if (side < humans(w)) p2e_actor_place(w, (uint32_t)side, at, atan2f(at[0], at[2]));
         else {
             float *to = p2e_position(w, entity);
             to[0] = at[0];
@@ -163,41 +173,97 @@ static void respawn(P2eWorld *w, uint32_t entity, int side)
             to[2] = at[2];
         }
     }
-    if (!side) {
-        count(w, PLAYER_RESPAWNS, 1);
-        p2e_set_var(w, AMMO, AMMO_MAX / 2);
+    if (side < humans(w)) {
+        count(w, human_var[side][RESPAWNS], 1);
+        p2e_set_var(w, human_var[side][AMMO], AMMO_MAX / 2);
     }
 }
 
 static void match_start(P2eWorld *w, P2eScript *self)
 {
     uint32_t i;
+    const int people = humans(w);
     (void)self;
     for (i = 0; i < 64; i++) p2e_set_var(w, i, 0);
-    p2e_set_var(w, AMMO, AMMO_MAX);
-    for (i = 0; i < SIDES; i++) p2e_set_health(w, fighter(w, (int)i), i ? 80u : 100u);
+    for (i = 0; i < (uint32_t)people; i++) p2e_set_var(w, human_var[i][AMMO], AMMO_MAX);
+    p2e_set_var(w, TWO_PLAYERS, people > 1);
+    /* The second person takes the first drone's side. */
+    if (people > 1) p2e_despawn(w, tagged(w, "arena-bot"));
+    for (i = 0; i < SIDES; i++) p2e_set_health(w, fighter(w, (int)i), (int)i < people ? 100u : 80u);
+}
+
+/* Each person has no mesh of their own to be seen by: in a two-player match a
+ * body follows them, turned as they look, gone while they are down. */
+static void bodies(P2eWorld *w, P2eScript *self)
+{
+    const uint32_t tag = p2e_hash("arena-body");
+    uint32_t body = P2E_NONE;
+    int side;
+    if (humans(w) < HUMANS) return;
+    for (side = 0; side < HUMANS; side++) {
+        float *turned = &self->state.f[SIDES + HUMANS + side];
+        float eye[3], dir[3], yaw, *at;
+        int k;
+        body = p2e_find(w, tag, body);
+        if (body == P2E_NONE) return;
+        if (!p2e_health(w, fighter(w, side)) || !p2e_actor_aim(w, (uint32_t)side, eye, dir)) {
+            p2e_despawn(w, body);
+            continue;
+        }
+        if (!p2e_enabled(w, body)) {
+            p2e_activate(w, body);
+            *turned = 0.0f;
+        }
+        yaw = atan2f(-dir[0], -dir[2]);
+        p2e_rotate(w, body, 1, yaw - *turned);
+        *turned = yaw;
+        at = p2e_position(w, body);
+        for (k = 0; k < 3; k++) at[k] = eye[k];
+    }
+}
+
+static void shoot(P2eWorld *w, P2eScript *self, int side)
+{
+    const uint8_t *var = human_var[side];
+    const uint32_t pressed = p2e_actor_pressed(w, (uint32_t)side);
+    int32_t *cooldown = &self->state.i[SIDES + side];
+    float eye[3], dir[3];
+    if (!p2e_health(w, fighter(w, side))) return;
+    if (pressed & (P2E_PAD_L1 | P2E_PAD_TRIANGLE)) p2e_set_var(w, var[WEAPON], 1 - p2e_var(w, var[WEAPON]));
+    if (*cooldown) {
+        --*cooldown;
+        return;
+    }
+    if (!(p2e_actor_input(w, (uint32_t)side)->buttons & P2E_PAD_R1) || !p2e_actor_aim(w, (uint32_t)side, eye, dir))
+        return;
+    if (p2e_var(w, var[WEAPON]) == RIFLE) {
+        ray(w, eye, dir, side);
+        *cooldown = 13;
+        count(w, var[ARC_SHOTS], 1);
+    } else {
+        if (!p2e_var(w, var[AMMO]) || !launch(w, eye, dir, side)) return;
+        count(w, var[AMMO], -1);
+        *cooldown = 35;
+        count(w, var[PULSE_SHOTS], 1);
+    }
+}
+
+static void healths(P2eWorld *w)
+{
+    int side;
+    for (side = 0; side < humans(w); side++)
+        p2e_set_var(w, human_var[side][HEALTH], (int32_t)p2e_health(w, fighter(w, side)));
 }
 
 static void match_step(P2eWorld *w, P2eScript *self, float dt)
 {
-    const uint32_t player = p2e_player(w), pressed = p2e_pressed(w);
-    const int winner = p2e_var(w, WINNER);
-    int32_t *cooldown = &self->state.i[SIDES];
-    int side, i;
+    int side;
     (void)dt;
-    for (i = 0; i < FLASHES; i++) {
-        const uint32_t var = MAILBOX - FLASHES + (uint32_t)i;
-        if (p2e_var(w, var) > 0 && p2e_var(w, var) <= 1) show(w, flashes[i], 0);
-        if (p2e_var(w, var)) count(w, var, -1);
-    }
-    p2e_set_var(w, HEALTH, (int32_t)p2e_health(w, player));
-    if (winner) {
-        show(w, "arena-result", 1);
-        show(w, winner == 1 ? "arena-win" : "arena-lose", 1);
-        show(w, "arena-result-help", 1);
-        show(w, "arena-down", 0);
-        show(w, "arena-reticle", 0);
-        if (pressed & P2E_PAD_START) p2e_load_scene(w, P2E_NONE);
+    healths(w);
+    if (p2e_var(w, WINNER)) {
+        bodies(w, self);
+        for (side = 0; side < humans(w); side++)
+            if (p2e_actor_pressed(w, (uint32_t)side) & P2E_PAD_START) p2e_load_scene(w, P2E_NONE);
         return;
     }
     for (side = 0; side < SIDES; side++) {
@@ -210,31 +276,12 @@ static void match_step(P2eWorld *w, P2eScript *self, float dt)
         } else if (--*timer == 0) {
             respawn(w, entity, side);
             /* A respawned actor has a fresh transform after this step. */
-            if (!side) *cooldown = 1;
+            if (side < humans(w)) self->state.i[SIDES + side] = 1;
         }
     }
-    show(w, "arena-down", !p2e_health(w, player));
-    show(w, "arena-reticle", p2e_health(w, player) != 0);
-    if (!p2e_health(w, player)) return;
-    if (pressed & (P2E_PAD_L1 | P2E_PAD_TRIANGLE)) p2e_set_var(w, WEAPON, 1 - p2e_var(w, WEAPON));
-    show(w, "arena-rifle", p2e_var(w, WEAPON) == RIFLE);
-    show(w, "arena-launcher", p2e_var(w, WEAPON) == BOLT);
-    if (*cooldown) {
-        --*cooldown;
-    } else if (p2e_input(w)->buttons & P2E_PAD_R1) {
-        float eye[3], dir[3];
-        if (!p2e_aim(w, eye, dir)) return;
-        if (p2e_var(w, WEAPON) == RIFLE) {
-            ray(w, eye, dir, 0);
-            p2e_play_sound(w, self->ref);
-            *cooldown = 13;
-        } else {
-            if (!p2e_var(w, AMMO) || !launch(w, eye, dir, 0)) return;
-            count(w, AMMO, -1);
-            *cooldown = 35;
-        }
-        flash(w, FIRE, 4);
-    }
+    for (side = 0; side < humans(w); side++) shoot(w, self, side);
+    bodies(w, self);
+    healths(w);
 }
 
 /* Scouts sample vision on staggered steps. A new target must remain in sight
@@ -316,23 +363,125 @@ static void bot_step(P2eWorld *w, P2eScript *self, float dt)
 
 static void ammo_step(P2eWorld *w, P2eScript *self, float dt)
 {
-    const uint32_t player = p2e_player(w);
-    const float *eye = p2e_position(w, player);
-    const int ammo = p2e_var(w, AMMO);
     int32_t *wait = &self->state.i[0];
+    int side;
     (void)dt;
     if (p2e_var(w, WINNER)) return;
     if (*wait > 0 && --*wait == 0) p2e_activate(w, self->ref);
-    if (*wait || !eye || !p2e_health(w, player) || ammo >= AMMO_MAX) return;
-    if (distance2(eye, p2e_position(w, self->entity)) >= 0.75f * 0.75f) return;
-    p2e_set_var(w, AMMO, ammo + 4 > AMMO_MAX ? AMMO_MAX : ammo + 4);
-    p2e_despawn(w, self->ref);
-    *wait = 300;
+    if (*wait) return;
+    for (side = 0; side < humans(w); side++) {
+        const uint32_t person = fighter(w, side), var = human_var[side][AMMO];
+        const float *eye = p2e_position(w, person);
+        const int ammo = p2e_var(w, var);
+        if (!eye || !p2e_health(w, person) || ammo >= AMMO_MAX) continue;
+        if (distance2(eye, p2e_position(w, self->entity)) >= 0.75f * 0.75f) continue;
+        p2e_set_var(w, var, ammo + 4 > AMMO_MAX ? AMMO_MAX : ammo + 4);
+        p2e_despawn(w, self->ref);
+        *wait = 300;
+        return;
+    }
+}
+
+/* --- Views: they read variables and change only the HUD, sound and camera. */
+
+static int my_side(P2eWorld *w)
+{
+    return p2e_view_slot(w) < HUMANS ? (int)p2e_view_slot(w) : 0;
+}
+
+/* The rise of a counter since this view last looked. A restart lowers it. */
+static int newly(P2eWorld *w, int field, int32_t *seen)
+{
+    const int32_t now = p2e_var(w, human_var[my_side(w)][field]);
+    const int rose = now > *seen;
+    *seen = now;
+    return rose;
+}
+
+enum { SEEN_ARC, SEEN_PULSE, SEEN_HITS, SEEN_HURTS, FIRING, HITTING, HURTING };
+
+static void view_start(P2eWorld *w, P2eScript *self)
+{
+    int i;
+    static const uint8_t field[4] = {ARC_SHOTS, PULSE_SHOTS, HITS, HURTS};
+    for (i = 0; i < 4; i++) (void)newly(w, field[i], &self->state.i[i]);
+}
+
+/* A person's own body would be drawn around their camera: this view shrinks it
+ * to nothing. Scale is not replicated, so the other client still draws it. */
+static void hide_own_body(P2eWorld *w)
+{
+    const uint32_t tag = p2e_hash("arena-body");
+    uint32_t body = p2e_find(w, tag, P2E_NONE);
+    int k;
+    if (my_side(w) && body != P2E_NONE) body = p2e_find(w, tag, body);
+    if (body != P2E_NONE)
+        for (k = 0; k < 3; k++) p2e_scale(w, body)[k] = 0.0f;
+}
+
+/* A HUD entity that shows for a few steps. */
+static void flash(P2eWorld *w, const char *tag, int32_t *left)
+{
+    show(w, tag, *left > 0);
+    if (*left > 0) --*left;
+}
+
+static void view_step(P2eWorld *w, P2eScript *self, float dt)
+{
+    int32_t *s = self->state.i;
+    const int side = my_side(w), two = p2e_var(w, TWO_PLAYERS) != 0, winner = p2e_var(w, WINNER);
+    const int alive = p2e_var(w, human_var[side][HEALTH]) > 0;
+    const int weapon = p2e_var(w, human_var[side][WEAPON]);
+    const int drone_won = winner > (two ? HUMANS : 1);
+    (void)dt;
+    if (two) hide_own_body(w);
+    if (newly(w, ARC_SHOTS, &s[SEEN_ARC])) {
+        p2e_play_sound(w, self->ref);
+        s[FIRING] = 4;
+    }
+    if (newly(w, PULSE_SHOTS, &s[SEEN_PULSE])) s[FIRING] = 4;
+    if (newly(w, HITS, &s[SEEN_HITS])) s[HITTING] = 9;
+    if (newly(w, HURTS, &s[SEEN_HURTS])) s[HURTING] = 12;
+    flash(w, "arena-fire", &s[FIRING]);
+    flash(w, "arena-hit", &s[HITTING]);
+    flash(w, "arena-hurt", &s[HURTING]);
+    p2e_set_camera(w, alive ? p2e_actor_entity(w, (uint32_t)side) : tagged(w, "arena-spectator"));
+
+    show(w, "arena-score", !two);
+    show(w, "arena-score-1", two && side == 0);
+    show(w, "arena-score-2", two && side == 1);
+    show(w, "arena-hp", side == 0);
+    show(w, "arena-hp-2", side == 1);
+    show(w, "arena-result", winner != 0);
+    show(w, "arena-win", winner == side + 1);
+    show(w, "arena-lose", drone_won);
+    show(w, "arena-rival", winner && !drone_won && winner != side + 1);
+    show(w, "arena-result-help", winner != 0);
+    show(w, "arena-down", !winner && !alive);
+    show(w, "arena-reticle", !winner && alive);
+    if (winner || !alive) return;
+    show(w, "arena-rifle", weapon == RIFLE);
+    show(w, "arena-launcher", weapon == BOLT && side == 0);
+    show(w, "arena-launcher-2", weapon == BOLT && side == 1);
+}
+
+/* A second view, for the launcher's sound: a script names one. */
+static void pulse_start(P2eWorld *w, P2eScript *self)
+{
+    (void)newly(w, PULSE_SHOTS, &self->state.i[0]);
+}
+
+static void pulse_step(P2eWorld *w, P2eScript *self, float dt)
+{
+    (void)dt;
+    if (newly(w, PULSE_SHOTS, &self->state.i[0])) p2e_play_sound(w, self->ref);
 }
 
 P2E_REGISTER(
     {.name = "arena_match", .start = match_start, .update = match_step},
     {.name = "arena_bot", .update = bot_step},
     {.name = "arena_bolt", .start = bolt_start, .update = bolt_step},
-    {.name = "arena_ammo", .update = ammo_step}
+    {.name = "arena_ammo", .update = ammo_step},
+    {.name = "arena_view", .start = view_start, .update = view_step, .view = 1},
+    {.name = "arena_view_pulse", .start = pulse_start, .update = pulse_step, .view = 1}
 );

@@ -41,6 +41,13 @@ typedef struct P2eBehaviour {
     void (*contact)(P2eWorld *w, P2eScript *self, int entered);
     void (*event)(P2eWorld *w, P2eScript *self, const P2eEvent *e);
     void (*destroy)(P2eWorld *w, P2eScript *self);
+    /* Nonzero marks a view behaviour; 0, the default, a rules behaviour. Rules
+     * run where the game is simulated. Views run there too in single player,
+     * and on a client after it has a snapshot. A view only reads the world and
+     * changes what is shown or heard: 2D entities, sounds and the camera. It
+     * takes what it needs to know from variables: a client has no health, no
+     * timers of the rules and no events from them. */
+    uint32_t view;
 } P2eBehaviour;
 
 #if defined(P2E_SCRIPT_LIBRARY) && defined(_WIN32)
@@ -66,6 +73,25 @@ uint32_t p2e_world_bind(P2eWorld *w, const P2eBehaviour *behaviours, uint32_t co
 const P2eInput *p2e_input(const P2eWorld *w);
 uint32_t p2e_pressed(const P2eWorld *w); /* buttons that went down this step */
 
+/* --- Actors and views ------------------------------------------------------ */
+/* A server drives up to two players (p2e/actors.h). Slot 0 is the player of
+ * the calls above and below, which keep meaning slot 0. */
+uint32_t p2e_actor_count(const P2eWorld *w); /* 1 without an actor set */
+/* A slot beyond the count has no entity (P2E_NONE), a neutral input and no
+ * presses; aim and place return 0 for it. */
+uint32_t p2e_actor_entity(const P2eWorld *w, uint32_t slot);
+const P2eInput *p2e_actor_input(const P2eWorld *w, uint32_t slot);
+uint32_t p2e_actor_pressed(const P2eWorld *w, uint32_t slot);
+/* As p2e_aim and p2e_place_fps_player, for one slot. */
+int p2e_actor_aim(const P2eWorld *w, uint32_t slot, float origin[3], float direction[3]);
+int p2e_actor_place(P2eWorld *w, uint32_t slot, const float eye[3], float yaw);
+
+/* For view behaviours: whose eyes to draw for (0 in single player), and the
+ * entity whose camera to look through. P2E_NONE, an entity without a camera
+ * or a disabled one falls back to the first enabled camera. */
+uint32_t p2e_view_slot(const P2eWorld *w);
+void p2e_set_camera(P2eWorld *w, uint32_t entity);
+
 /* --- Menu focus ------------------------------------------------------------ */
 #define P2E_MENU_ITEMS 32u
 #define P2E_EVENT_ACTIVATE p2e_hash("p2e.activate")
@@ -80,6 +106,8 @@ uint32_t p2e_entity_count(const P2eWorld *w);
 /* Local position (x,y,z); 2D entities use canvas pixels, +y down. NULL if out of range. */
 float *p2e_position(P2eWorld *w, uint32_t entity);
 void p2e_world_position(const P2eWorld *w, uint32_t entity, float out[3]); /* as of the last transform update */
+/* Local scale (x,y,z), which children inherit. NULL if out of range. */
+float *p2e_scale(P2eWorld *w, uint32_t entity);
 void p2e_rotate(P2eWorld *w, uint32_t entity, int axis, float radians);
 int p2e_enabled(const P2eWorld *w, uint32_t entity);
 int p2e_has_tag(const P2eWorld *w, uint32_t entity, uint32_t tag);

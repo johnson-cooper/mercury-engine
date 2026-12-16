@@ -405,6 +405,181 @@ static void fuzz(void)
     printf("fuzz seed 0x6d657263: %u accepted, %u rejected\n", accepted, 100000 - accepted);
 }
 
+/* WORLD_SNAPSHOT, written from the offsets of the wire document: two
+ * variables, one entity, everything else zero. */
+#define WORLD_SIZE 219u
+static const uint8_t world_bytes[WORLD_SIZE] = {
+    0x4d,0x45,0x52,0x43, 1,0,8,1, 1,2,3,0x84, 5,0,0,0, 4,0,0,0, 1,0,0,0, 191,0,0,0,
+    [28] = 0x10,0x20,0x30,0x40,
+    [32] = 0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01,
+    [40] = 0x00,0x01,0,0, 0x80,0x01,0,0, 0x00,0xfe,0xff,0xff, 0xff,0x7f, 0x01,0x80,
+    [56] = 0xff,0xff,0xff,0x7f, 0,0,0,0x80, 1,0,0,0, 0x02,0x80, 0x00,0x40,
+    [72] = 7,0,0,0,
+    [196] = 0xfe,0xff,0xff,0xff,
+    [200] = 1,
+    [201] = 0xff,0x07, 1, 0, 0x40,0x00, 0xc0,0xff, 0xff,0x7f, 0,0, 0xff,0x7f, 0,0, 0x01,0x80
+};
+
+static P2eNetPacket world_packet(void)
+{
+    P2eNetPacket p;
+    memset(&p, 0, sizeof p);
+    p.kind = P2E_NET_WORLD_SNAPSHOT;
+    p.session = SESSION;
+    p.sequence = 5;
+    p.ack.valid = 1;
+    p.ack.newest = 4;
+    p.ack.history = 1;
+    p.game.world.next_tick = 0x40302010;
+    p.game.world.scene_id = NONCE;
+    p.game.world.actors[0] = (P2eNetWorldActor){{256, 384, -512}, 32767, -32767};
+    p.game.world.actors[1] = (P2eNetWorldActor){{INT32_MAX, INT32_MIN, 1}, -32766, 16384};
+    p.game.world.var[0] = 7;
+    p.game.world.var[31] = -2;
+    p.game.world.count = 1;
+    p.game.world.entities[0] = (P2eNetWorldEntity){2047, 1, {64, -64, 32767}, {0, 32767, 0, -32767}};
+    return p;
+}
+
+static int same_world(const P2eNetWorldSnapshot *a, const P2eNetWorldSnapshot *b)
+{
+    unsigned i, k;
+    if (a->scene_id != b->scene_id || a->next_tick != b->next_tick || a->count != b->count) return 0;
+    for (i = 0; i < 2; ++i) {
+        for (k = 0; k < 3; ++k)
+            if (a->actors[i].position[k] != b->actors[i].position[k]) return 0;
+        if (a->actors[i].yaw != b->actors[i].yaw || a->actors[i].pitch != b->actors[i].pitch) return 0;
+    }
+    for (i = 0; i < P2E_NET_WORLD_VARS; ++i)
+        if (a->var[i] != b->var[i]) return 0;
+    for (i = 0; i < a->count; ++i) {
+        const P2eNetWorldEntity *x = &a->entities[i], *y = &b->entities[i];
+        if (x->index != y->index || x->flags != y->flags) return 0;
+        for (k = 0; k < 3; ++k)
+            if (x->position[k] != y->position[k]) return 0;
+        for (k = 0; k < 4; ++k)
+            if (x->rotation[k] != y->rotation[k]) return 0;
+    }
+    return 1;
+}
+
+static void world_snapshot(void)
+{
+    uint8_t data[P2E_NET_MAX_BYTES + 1], buffer[P2E_NET_MAX_BYTES];
+    P2eNetPacket p = world_packet(), result;
+    size_t n, size;
+    unsigned i;
+
+    CHECK(p2e_net_encode(&p, data, sizeof data) == WORLD_SIZE);
+    CHECK(!memcmp(data, world_bytes, WORLD_SIZE));
+    CHECK(p2e_net_decode(&result, world_bytes, WORLD_SIZE));
+    CHECK(result.kind == P2E_NET_WORLD_SNAPSHOT && result.session == SESSION && result.sequence == 5);
+    CHECK(result.ack.valid == 1 && result.ack.newest == 4 && result.ack.history == 1);
+    CHECK(same_world(&result.game.world, &p.game.world));
+
+    /* Every truncation, one byte too many, and too little room. */
+    for (n = 0; n < WORLD_SIZE; ++n) {
+        memcpy(buffer + sizeof buffer - n, world_bytes, n);
+        invalid_wire(buffer + sizeof buffer - n, n);
+        CHECK(!p2e_net_encode(&p, data, n));
+    }
+    memcpy(data, world_bytes, WORLD_SIZE);
+    data[WORLD_SIZE] = 0;
+    invalid_wire(data, WORLD_SIZE + 1u);
+    ++data[24];
+    invalid_wire(data, WORLD_SIZE + 1u);
+
+    /* One damaged field at a time. */
+    {
+        static const struct { unsigned offset, value; } cases[] = {
+            {8, 0},   /* session */
+            {24, 190}, /* body length */
+            {26, 1},  /* reserved */
+            {53, 0x80}, {55, 0x80}, /* actor 0 yaw and pitch of -32768 */
+            {200, 0}, {200, 2}, {200, 49}, {200, 255}, /* count and length disagree */
+            {202, 0x08}, /* entity index 2303, past any scene */
+            {203, 2}, {203, 0x80}, /* flags */
+            {204, 1}, /* reserved */
+        };
+        for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+            memcpy(data, world_bytes, WORLD_SIZE);
+            data[cases[i].offset] = (uint8_t)cases[i].value;
+            if (cases[i].offset == 8) memset(data + 8, 0, 4);
+            if (cases[i].offset == 53) data[52] = 0;
+            if (cases[i].offset == 55) data[54] = 0;
+            invalid_wire(data, WORLD_SIZE);
+        }
+        memcpy(data, world_bytes, WORLD_SIZE);
+        memset(data + 32, 0, 8); /* no scene */
+        invalid_wire(data, WORLD_SIZE);
+        memcpy(data, world_bytes, WORLD_SIZE);
+        memset(data + 211, 0, 8); /* a rotation of nothing */
+        invalid_wire(data, WORLD_SIZE);
+        memcpy(data, world_bytes, WORLD_SIZE);
+        data[211] = 0; data[212] = 0x80; /* a component of -32768 */
+        invalid_wire(data, WORLD_SIZE);
+    }
+
+    /* Bounds of the count and the order of the entries. */
+    p = world_packet();
+    p.game.world.count = 0;
+    size = p2e_net_encode(&p, data, sizeof data);
+    CHECK(size == 201 && p2e_net_decode(&result, data, size) && result.game.world.count == 0);
+    p.game.world.count = P2E_NET_WORLD_ENTITIES;
+    for (i = 0; i < P2E_NET_WORLD_ENTITIES; ++i) {
+        p.game.world.entities[i] = world_packet().game.world.entities[0];
+        p.game.world.entities[i].index = (uint16_t)(i * 2u);
+    }
+    size = p2e_net_encode(&p, data, sizeof data);
+    CHECK(size == 201u + 18u * P2E_NET_WORLD_ENTITIES && size <= P2E_NET_MAX_BYTES);
+    CHECK(p2e_net_decode(&result, data, size) && same_world(&result.game.world, &p.game.world));
+    data[201 + 18] = 0; /* the second entry's index no longer rises */
+    invalid_wire(data, size);
+    p.game.world.entities[1].index = 0;
+    invalid_packet(p);
+    p.game.world.entities[1].index = 2;
+    p.game.world.count = P2E_NET_WORLD_ENTITIES + 1;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.entities[0].index = 2048;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.entities[0].flags = 2;
+    invalid_packet(p);
+    p = world_packet();
+    memset(p.game.world.entities[0].rotation, 0, sizeof p.game.world.entities[0].rotation);
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.entities[0].rotation[3] = INT16_MIN;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.actors[1].yaw = INT16_MIN;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.scene_id = 0;
+    invalid_packet(p);
+    p = world_packet();
+    p.session = 0;
+    invalid_packet(p);
+
+    /* Random damage never gets through as anything but a canonical message. */
+    {
+        uint32_t seed = 0x776f726c;
+        unsigned accepted = 0;
+        for (i = 0; i < 20000; ++i) {
+            unsigned j;
+            memcpy(data, world_bytes, WORLD_SIZE);
+            for (j = 0; j < 1u + i % 4u; ++j) data[random_word(&seed) % WORLD_SIZE] ^= (uint8_t)(1u << (random_word(&seed) % 8));
+            if (p2e_net_decode(&result, data, WORLD_SIZE)) {
+                CHECK(p2e_net_encode(&result, buffer, sizeof buffer) == WORLD_SIZE);
+                CHECK(!memcmp(data, buffer, WORLD_SIZE));
+                ++accepted;
+            }
+        }
+        CHECK(accepted > 0 && accepted < 20000);
+    }
+}
+
 int main(void)
 {
     printf("bytes: packet %zu, window %zu, queue %zu, loopback %zu\n",
@@ -415,5 +590,6 @@ int main(void)
     queues();
     exchange();
     fuzz();
+    world_snapshot();
     return 0;
 }

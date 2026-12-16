@@ -50,8 +50,21 @@ static void write64(uint8_t *p, uint64_t value)
 }
 
 enum { INPUT_PREFIX = 8, SAMPLE_BYTES = 10, SNAPSHOT_PREFIX = 12, POSITION_BYTES = 16 };
+enum {
+    ACTOR_BYTES = 16, VARS_AT = SNAPSHOT_PREFIX + P2E_NET_SNAPSHOT_ACTORS * ACTOR_BYTES,
+    COUNT_AT = VARS_AT + P2E_NET_WORLD_VARS * 4, ENTITIES_AT = COUNT_AT + 1, ENTITY_BYTES = 18
+};
+/* The largest entity index a scene can have (P2E_MAX_ENTITIES), without
+ * pulling the cooked format into the codec. */
+#define ENTITY_LIMIT 2048u
 
-/* Check the exact size for the kind before any body access. */
+static size_t world_size(unsigned count)
+{
+    return P2E_NET_HEADER_BYTES + ENTITIES_AT + (size_t)count * ENTITY_BYTES;
+}
+
+/* Check the exact size for the kind before any body access. A world snapshot
+ * has one size per entity count and is checked apart. */
 static size_t packet_size(uint8_t kind)
 {
     switch (kind) {
@@ -88,10 +101,30 @@ static int valid_snapshot(const P2eNetSnapshot *snapshot)
     return snapshot->scene_id && first && second && first != second;
 }
 
+static int valid_world(const P2eNetWorldSnapshot *world)
+{
+    unsigned i, k;
+    if (!world->scene_id || world->count > P2E_NET_WORLD_ENTITIES) return 0;
+    for (i = 0; i < P2E_NET_SNAPSHOT_ACTORS; ++i)
+        if (world->actors[i].yaw == INT16_MIN || world->actors[i].pitch == INT16_MIN) return 0;
+    for (i = 0; i < world->count; ++i) {
+        const P2eNetWorldEntity *e = &world->entities[i];
+        int any = 0;
+        if (e->index >= ENTITY_LIMIT || (i && e->index <= world->entities[i - 1].index) || e->flags > 1) return 0;
+        for (k = 0; k < 4; ++k) {
+            if (e->rotation[k] == INT16_MIN) return 0;
+            any |= e->rotation[k];
+        }
+        if (!any) return 0;
+    }
+    return 1;
+}
+
 static int valid_fields(const P2eNetPacket *p)
 {
     int established = p->kind == P2E_NET_ACK_ONLY || p->kind == P2E_NET_READY ||
-                      p->kind == P2E_NET_INPUT || p->kind == P2E_NET_SNAPSHOT;
+                      p->kind == P2E_NET_INPUT || p->kind == P2E_NET_SNAPSHOT ||
+                      p->kind == P2E_NET_WORLD_SNAPSHOT;
     if ((p->session != 0) != (established || p->kind == P2E_NET_WELCOME)) return 0;
     if (p->ack.valid > 1 || (!p->ack.valid && (p->ack.newest || p->ack.history))) return 0;
     if (p->kind == P2E_NET_ACK_ONLY && !p->ack.valid) return 0;
@@ -107,6 +140,7 @@ static int valid_fields(const P2eNetPacket *p)
     if (p->server_tick || p->player_slot || p->simulation_hz || p->snapshot_hz) return 0;
     if (p->kind == P2E_NET_INPUT) return valid_input(&p->game.input);
     if (p->kind == P2E_NET_SNAPSHOT) return valid_snapshot(&p->game.snapshot);
+    if (p->kind == P2E_NET_WORLD_SNAPSHOT) return valid_world(&p->game.world);
     return 1;
 }
 
@@ -140,12 +174,65 @@ static void write_snapshot(uint8_t *body, const P2eNetSnapshot *snapshot)
     }
 }
 
+static void write_world(uint8_t *body, const P2eNetWorldSnapshot *world)
+{
+    unsigned i, k;
+    write32(body, world->next_tick);
+    write64(body + 4, world->scene_id);
+    for (i = 0; i < P2E_NET_SNAPSHOT_ACTORS; ++i) {
+        const P2eNetWorldActor *actor = &world->actors[i];
+        uint8_t *entry = body + SNAPSHOT_PREFIX + i * ACTOR_BYTES;
+        for (k = 0; k < 3; ++k) write32(entry + 4 * k, (uint32_t)actor->position[k]);
+        write16(entry + 12, (uint16_t)actor->yaw);
+        write16(entry + 14, (uint16_t)actor->pitch);
+    }
+    for (i = 0; i < P2E_NET_WORLD_VARS; ++i) write32(body + VARS_AT + 4 * i, (uint32_t)world->var[i]);
+    body[COUNT_AT] = world->count;
+    for (i = 0; i < world->count; ++i) {
+        const P2eNetWorldEntity *e = &world->entities[i];
+        uint8_t *entry = body + ENTITIES_AT + i * ENTITY_BYTES;
+        write16(entry, e->index);
+        entry[2] = e->flags;
+        entry[3] = 0;
+        for (k = 0; k < 3; ++k) write16(entry + 4 + 2 * k, (uint16_t)e->position[k]);
+        for (k = 0; k < 4; ++k) write16(entry + 10 + 2 * k, (uint16_t)e->rotation[k]);
+    }
+}
+
+/* The count and the zero bytes are checked by the caller. */
+static void read_world(P2eNetWorldSnapshot *world, const uint8_t *body)
+{
+    unsigned i, k;
+    world->next_tick = read32(body);
+    world->scene_id = read64(body + 4);
+    for (i = 0; i < P2E_NET_SNAPSHOT_ACTORS; ++i) {
+        P2eNetWorldActor *actor = &world->actors[i];
+        const uint8_t *entry = body + SNAPSHOT_PREFIX + i * ACTOR_BYTES;
+        for (k = 0; k < 3; ++k) actor->position[k] = signed32(entry + 4 * k);
+        actor->yaw = signed16(entry + 12);
+        actor->pitch = signed16(entry + 14);
+    }
+    for (i = 0; i < P2E_NET_WORLD_VARS; ++i) world->var[i] = signed32(body + VARS_AT + 4 * i);
+    world->count = body[COUNT_AT];
+    for (i = 0; i < world->count; ++i) {
+        P2eNetWorldEntity *e = &world->entities[i];
+        const uint8_t *entry = body + ENTITIES_AT + i * ENTITY_BYTES;
+        e->index = read16(entry);
+        e->flags = entry[2];
+        for (k = 0; k < 3; ++k) e->position[k] = signed16(entry + 4 + 2 * k);
+        for (k = 0; k < 4; ++k) e->rotation[k] = signed16(entry + 10 + 2 * k);
+    }
+}
+
 size_t p2e_net_encode(const P2eNetPacket *p, uint8_t *data, size_t capacity)
 {
     size_t length;
     uint8_t *body;
     if (!p || !data) return 0;
-    length = packet_size(p->kind);
+    if (p->kind == P2E_NET_WORLD_SNAPSHOT)
+        length = p->game.world.count <= P2E_NET_WORLD_ENTITIES ? world_size(p->game.world.count) : 0;
+    else
+        length = packet_size(p->kind);
     if (!length || length > capacity || !valid_fields(p)) return 0;
 
     memcpy(data, "MERC", 4);
@@ -178,6 +265,8 @@ size_t p2e_net_encode(const P2eNetPacket *p, uint8_t *data, size_t capacity)
         write_input(body, &p->game.input);
     } else if (p->kind == P2E_NET_SNAPSHOT) {
         write_snapshot(body, &p->game.snapshot);
+    } else if (p->kind == P2E_NET_WORLD_SNAPSHOT) {
+        write_world(body, &p->game.world);
     }
     return length;
 }
@@ -219,8 +308,13 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
     if (!packet || !data || length < P2E_NET_HEADER_BYTES || length > P2E_NET_MAX_BYTES) return 0;
     if (memcmp(data, "MERC", 4) || data[4] != 1 || data[5] != 0) return 0;
     p.kind = data[6];
-    if (length != packet_size(p.kind) || read32(data + 24) != length - P2E_NET_HEADER_BYTES)
+    if (p.kind == P2E_NET_WORLD_SNAPSHOT) {
+        const unsigned count = length >= world_size(0) ? data[P2E_NET_HEADER_BYTES + COUNT_AT] : 0;
+        if (count > P2E_NET_WORLD_ENTITIES || length != world_size(count)) return 0;
+    } else if (length != packet_size(p.kind)) {
         return 0;
+    }
+    if (read32(data + 24) != length - P2E_NET_HEADER_BYTES) return 0;
     p.ack.valid = data[7];
     p.session = read32(data + 8);
     p.sequence = read32(data + 12);
@@ -247,6 +341,11 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
         read_input(&p.game.input, body);
     } else if (p.kind == P2E_NET_SNAPSHOT) {
         read_snapshot(&p.game.snapshot, body);
+    } else if (p.kind == P2E_NET_WORLD_SNAPSHOT) {
+        unsigned i;
+        read_world(&p.game.world, body);
+        for (i = 0; i < p.game.world.count; ++i)
+            if (body[ENTITIES_AT + i * ENTITY_BYTES + 3]) return 0;
     }
     if (!valid_fields(&p)) return 0;
     *packet = p;
