@@ -217,3 +217,12 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - An atlas that alone would stop a build is left out with a warning. C19 asked both that atlases
   count in the budgets and that no project stops building; this keeps the second.
 - The worker's other choices are written under C19 "As built".
+
+## D-028 What world sectors stream (2026-12-16)
+
+- Only meshes and textures stream. Entities, scripts, sounds, static collision and navigation
+  stay with the scene (C20), so persistent IDs and saves do not change and the floor cannot be
+  missing while data is read.
+- Not chosen: additive scenes with their own worlds. It reaches larger levels, but needs
+  cross-world queries, IDs and saves. A level is bounded by the scene limits (2,048 entities,
+  16,384 collision triangles); if a game outgrows them, that is a later task.

@@ -398,9 +398,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-066. Merged `67afdf8`.
 
 ### M-044 World sectors: additive loading
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: unassigned. Contract to write first.
+- Agent: isolated Claude worker (Codex weekly limit). Contract C20, brief `tasks/M-044-brief.md`.
 - Depends on: M-043
 - Acceptance: parts of a level load and unload while the game runs, within fixed memory, without
   stopping the frame for storage, keeping stable entity IDs; checked on host and PCSX2.

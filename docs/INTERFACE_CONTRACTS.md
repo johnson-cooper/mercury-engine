@@ -902,3 +902,43 @@ mapped into the main model's atlas, or the instance is drawn without a texture. 
 model's asset ID in the PAK. In the editor, giving a renderer such a model replaces the built-in
 checker with None. Import copies the model's external images beside it, into a folder of its own
 on a name clash.
+
+## C20 World sectors (planned, M-044)
+
+Parts of a 3D scene whose meshes and textures are in memory only near the camera. A new feature,
+`sectors`: off, it is not linked and reserves nothing. PAK version 12; other projects cook as
+before.
+
+- **Authoring.** A **Sector** component on an entity: a box (half sizes, world axes) centred on
+  the entity and an unload margin in metres. The entity and everything below it is the sector's
+  content. At most 16 sectors a scene, none inside another, in 3D scenes. A scene setting gives
+  the number of resident sectors, 1 to 4, default 2.
+- **What streams.** Meshes and textures that only one sector uses form that sector's group in the
+  PAK, aligned as scene groups are. Anything the rest of the scene or a second sector uses stays
+  in the scene group. Entities, scripts, sounds, static collision and navigation belong to the
+  scene and are always present: a sector never takes the floor away.
+- **Memory.** Fixed at scene load: one slot per resident sector, each as large as the largest
+  sector group, and their textures' GS memory likewise. The cooker fails a scene whose resident
+  data, scene group and slots, or GS textures, do not fit, and the budget window shows each part.
+  Nothing is allocated later.
+- **Unloaded entities** behave as disabled: not drawn, scripts not updated, triggers and moving
+  colliders inactive. Their state, transforms and health stay and return with the sector. Stable
+  IDs and saves are unchanged.
+- **Policy.** A sector is wanted while the camera is in its box, and stays wanted until it is
+  outside the box grown by the margin. If more are wanted than there are slots, the nearest
+  centres win. A script can pin a sector to load it early. Sectors holding the start view load
+  with the scene, before its first frame.
+- **Loading.** Later loads never make a frame wait for storage: the console reads in bounded
+  parts while frames go on, sharing the device with streamed music. Unloading is immediate. A
+  failed read is retried a bounded number of times, then the sector stays unloaded, a line says
+  so, the game goes on, and it is tried again after it has stopped being wanted.
+- **Scripts.** The sector entity's scripts stay active while it is unloaded and get an event when
+  it has loaded and when it is released; calls report a sector's state and pin it. Pins are not
+  saved. The desktop loads in the following step, the console when the data has arrived: scripts
+  must follow the events, not count steps.
+- **Telemetry.** A line per load and release with sector, bytes, microseconds and frames taken.
+
+Proof: host tests of the policy, slot limits, budgets, loader checks and a save round trip; in
+PCSX2 a camera path through at least three sectors with two slots, with no late frame caused by
+loading, pictures that match the editor once loaded, unchanged memory figures, and a damaged
+sector that the game survives.

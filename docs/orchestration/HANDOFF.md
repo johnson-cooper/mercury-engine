@@ -66,9 +66,11 @@ heard: the user runs `samples/listening`.
 steps).
 **M-042 is done** (R-065: the Scene view gizmo can be dragged).
 **M-043 is done** (R-066: models with several textures).
-**Next:** M-044 (world sectors, additive loading): write its contract first, then delegate. M-045
-(particles, sky, decals) is planned. After P2, P3: vehicles and tracks, the racing slice,
-deathmatch and co-op, impairment tests.
+**Running now:** M-044 (world sectors, contract C20, PAK 12), one Claude worker. On its report:
+review, merge, build, CTest, ASan, emulator checks (a format change: take the worker's full suite
+into account and repeat what the review calls for), record. M-045 (particles, sky, decals) is
+planned. After P2, P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment
+tests.
 Disk on `E:` had 19 GB free on 2026-12-16 after finished worktrees' build outputs were removed.
 
 **M-012 is done** (R-049).
