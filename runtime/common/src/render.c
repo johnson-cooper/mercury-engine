@@ -164,6 +164,9 @@ static int number(char *out, uint32_t value)
     return n;
 }
 
+/* At most 31 four-byte tokens, each expanding to 127 bytes, a space and three digits. */
+#define EXPANDED_TEXT_BYTES ((P2E_TEXT_CAPACITY / 4) * (P2E_DATA_STRING + 4))
+
 static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
 {
     int n = 0;
@@ -174,7 +177,21 @@ static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
         end = p + P2E_BITMAP_TEXT_CAPACITY - 1;
     while (p != end) {
         unsigned var;
-        unsigned length = p2e_text_token(p, &var);
+        unsigned length = p2e_data_token(p);
+        if (length && length <= (unsigned)(end - p)) {
+            unsigned count;
+            const char *value = p2e_data_token_string(w, p[1], p[2], &count);
+            size_t bytes = strlen(value);
+            memcpy(line + n, value, bytes);
+            n += (int)bytes;
+            if (count) {
+                if (bytes) line[n++] = ' ';
+                n += number(line + n, count);
+            }
+            p += length;
+            continue;
+        }
+        length = p2e_text_token(p, &var);
         if (length > (unsigned)(end - p)) length = 0;
         if (length == 3) {
             n += number(line + n, p[1] == 'c' ? w->collected : w->collectibles);
@@ -287,7 +304,7 @@ static void layout_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, fl
 
 int p2e_text_ink_bounds(const P2eWorld *w, const P2eText *t, float bounds[4])
 {
-    char line[P2E_TEXT_CAPACITY * 4];
+    char line[EXPANDED_TEXT_BYTES];
     int n;
     if (!(t->flags & P2E_TEXT_FONT)) return 0;
     n = expand_text(w, t, line);
@@ -302,8 +319,7 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     const P2eTextureHeader *font;
     const uint8_t *color = t->entity == w->menu_focus ? w->menu_highlight : t->color;
     float x = w->matrices[t->entity].m[12], y = w->matrices[t->entity].m[13], inset_u, inset_v;
-    /* The largest substitution is ten digits for a three-byte token. */
-    char line[P2E_TEXT_CAPACITY * 4];
+    char line[EXPANDED_TEXT_BYTES];
     int n, i;
     if (!w->visible[t->entity]) return;
     n = expand_text(w, t, line);

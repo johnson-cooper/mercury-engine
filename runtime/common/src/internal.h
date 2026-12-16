@@ -46,4 +46,6 @@ void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p);
 void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput *input);
 void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p);
 
+const char *p2e_data_token_string(const P2eWorld *w, char kind, char key, unsigned *count);
+
 #endif

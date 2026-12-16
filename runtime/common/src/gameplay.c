@@ -969,3 +969,258 @@ void p2e_scripts_update(P2eWorld *w, float dt)
         }
     }
 }
+
+/* Game data is a resident view over the PAK. Only the counts, slots and stages
+ * survive a scene change. Dialogue operations already hold checked indices. */
+static uint32_t data_lookup(const void *table, size_t stride, uint32_t count, uint32_t name)
+{
+    const uint8_t *entry = (const uint8_t *)table;
+    uint32_t i;
+    for (i = 0; i < count; ++i, entry += stride)
+        if (((const P2eDataKey *)entry)->hash == name) return i;
+    return P2E_NONE;
+}
+
+uint32_t p2e_item_lookup(const P2eWorld *w, uint32_t name)
+{
+    const P2eData *d = &w->pak->game_data;
+    return d->header ? data_lookup(d->items, sizeof *d->items, d->header->items, name) : P2E_NONE;
+}
+
+uint32_t p2e_item_count(const P2eWorld *w, uint32_t name)
+{
+    uint32_t i = p2e_item_lookup(w, name);
+    return w->game && i != P2E_NONE ? w->game->inventory[i] : 0;
+}
+
+static uint32_t give_item(P2eWorld *w, uint32_t i, uint32_t count)
+{
+    uint8_t *held = &w->game->inventory[i];
+    uint32_t room = (uint32_t)w->pak->game_data.items[i].maximum - *held;
+    if (count > room) count = room;
+    *held = (uint8_t)(*held + count);
+    return count;
+}
+
+uint32_t p2e_item_give(P2eWorld *w, uint32_t name, uint32_t count)
+{
+    uint32_t i = p2e_item_lookup(w, name);
+    return w->game && i != P2E_NONE ? give_item(w, i, count) : 0;
+}
+
+static uint32_t take_item(P2eWorld *w, uint32_t i, uint32_t count)
+{
+    uint8_t *held = &w->game->inventory[i];
+    uint32_t slot = w->pak->game_data.items[i].slot;
+    if (count > *held) count = *held;
+    *held = (uint8_t)(*held - count);
+    if (!*held && slot && w->game->equipped[slot - 1] == i + 1)
+        w->game->equipped[slot - 1] = 0;
+    return count;
+}
+
+uint32_t p2e_item_take(P2eWorld *w, uint32_t name, uint32_t count)
+{
+    uint32_t i = p2e_item_lookup(w, name);
+    return w->game && i != P2E_NONE ? take_item(w, i, count) : 0;
+}
+
+int p2e_equip(P2eWorld *w, uint32_t name)
+{
+    uint32_t slot, i = p2e_item_lookup(w, name);
+    if (!w->game || i == P2E_NONE || !w->game->inventory[i]) return 0;
+    slot = w->pak->game_data.items[i].slot;
+    if (!slot) return 0;
+    w->game->equipped[slot - 1] = (uint8_t)(i + 1);
+    return 1;
+}
+
+int p2e_equipped(const P2eWorld *w, uint32_t slot, uint32_t *name)
+{
+    unsigned item;
+    if (!w->game || !w->pak->game_data.header || !name || !slot || slot > P2E_SLOT_ACCESSORY) return 0;
+    item = w->game->equipped[slot - 1];
+    if (!item) return 0;
+    *name = w->pak->game_data.items[item - 1].key.hash;
+    return 1;
+}
+
+static uint32_t quest_lookup(const P2eWorld *w, uint32_t name)
+{
+    const P2eData *d = &w->pak->game_data;
+    return d->header ? data_lookup(d->quests, sizeof *d->quests, d->header->quests, name) : P2E_NONE;
+}
+
+uint32_t p2e_quest_stage(const P2eWorld *w, uint32_t name)
+{
+    uint32_t i = quest_lookup(w, name);
+    return w->game && i != P2E_NONE ? w->game->stages[i] : P2E_NONE;
+}
+
+int p2e_set_quest_stage(P2eWorld *w, uint32_t name, uint32_t stage)
+{
+    uint32_t i = quest_lookup(w, name);
+    if (!w->game || i == P2E_NONE || (stage > w->pak->game_data.quests[i].stages && stage != 255)) return 0;
+    w->game->stages[i] = (uint8_t)stage;
+    return 1;
+}
+
+int p2e_dialogue_open(const P2eWorld *w)
+{
+    return w->dialogue != 0;
+}
+
+static const P2eDataNode *current_node(const P2eWorld *w)
+{
+    const P2eData *d = &w->pak->game_data;
+    return w->dialogue ? &d->nodes[d->dialogues[w->dialogue - 1].first_node + w->dialogue_node] : NULL;
+}
+
+static void apply_effects(P2eWorld *w, const P2eDataOperation *effects, unsigned count)
+{
+    unsigned i;
+    for (i = 0; i < count; ++i) {
+        const P2eDataOperation *op = &effects[i];
+        switch (op->kind) {
+        case P2E_GIVE_ITEM: give_item(w, op->target, (uint32_t)op->value); break;
+        case P2E_TAKE_ITEM: take_item(w, op->target, (uint32_t)op->value); break;
+        case P2E_SET_STAGE: w->game->stages[op->target] = (uint8_t)op->value; break;
+        case P2E_SET_VAR: p2e_set_var(w, op->target, op->value); break;
+        case P2E_ADD_VAR: {
+            int64_t sum = (int64_t)p2e_var(w, op->target) + op->value;
+            if (sum > INT32_MAX) sum = INT32_MAX;
+            if (sum < INT32_MIN) sum = INT32_MIN;
+            p2e_set_var(w, op->target, (int32_t)sum);
+            break;
+        }
+        }
+    }
+}
+
+int p2e_dialogue_close(P2eWorld *w)
+{
+    if (!w->dialogue) return 0;
+    w->dialogue = 0;
+    p2e_send(w, w->dialogue_owner, P2E_EVENT_DIALOGUE_END, 0);
+    return 1;
+}
+
+static void enter_node(P2eWorld *w, uint16_t next)
+{
+    const P2eDataNode *node;
+    if (next == P2E_DATA_END) {
+        p2e_dialogue_close(w);
+        return;
+    }
+    w->dialogue_node = next;
+    node = current_node(w);
+    apply_effects(w, node->effects, node->effect_count);
+}
+
+int p2e_dialogue_start(P2eWorld *w, uint32_t entity, uint32_t name)
+{
+    const P2eData *d = &w->pak->game_data;
+    uint32_t i;
+    if (!w->game || w->dialogue || !d->header || !p2e_enabled(w, entity)) return 0;
+    i = data_lookup(d->dialogues, sizeof *d->dialogues, d->header->dialogues, name);
+    if (i == P2E_NONE) return 0;
+    w->dialogue = (uint16_t)(i + 1);
+    w->dialogue_owner = entity;
+    enter_node(w, 0);
+    return 1;
+}
+
+static int choice_available(const P2eWorld *w, const P2eDataChoice *choice)
+{
+    unsigned i;
+    for (i = 0; i < choice->condition_count; ++i) {
+        const P2eDataOperation *op = &choice->conditions[i];
+        int32_t value;
+        if (op->kind == P2E_ITEM_AT_LEAST) value = w->game->inventory[op->target];
+        else if (op->kind <= P2E_STAGE_AT_LEAST) value = w->game->stages[op->target];
+        else value = p2e_var(w, op->target);
+        if (op->kind == P2E_STAGE_EQUAL || op->kind == P2E_VAR_EQUAL) {
+            if (value != op->value) return 0;
+        } else if (value < op->value) {
+            return 0;
+        }
+    }
+    return 1;
+}
+
+static const P2eDataChoice *available_choice(const P2eWorld *w, const P2eDataNode *node, unsigned index)
+{
+    unsigned i;
+    for (i = 0; i < node->choice_count; ++i) {
+        const P2eDataChoice *choice = &node->choices[i];
+        if (choice_available(w, choice) && index-- == 0) return choice;
+    }
+    return NULL;
+}
+
+uint32_t p2e_dialogue_choices(const P2eWorld *w)
+{
+    const P2eDataNode *node = current_node(w);
+    uint32_t i, count = 0;
+    if (node)
+        for (i = 0; i < node->choice_count; ++i)
+            count += (uint32_t)choice_available(w, &node->choices[i]);
+    return count;
+}
+
+int p2e_dialogue_choose(P2eWorld *w, uint32_t index)
+{
+    const P2eDataNode *node = current_node(w);
+    const P2eDataChoice *choice = node ? available_choice(w, node, index) : NULL;
+    if (!choice) return 0;
+    apply_effects(w, choice->effects, choice->effect_count);
+    enter_node(w, choice->next);
+    return 1;
+}
+
+int p2e_dialogue_advance(P2eWorld *w)
+{
+    const P2eDataNode *node = current_node(w);
+    if (!node || node->choice_count) return 0;
+    enter_node(w, node->next);
+    return 1;
+}
+
+/* Internal text expansion. The held item's count is returned separately so the
+ * renderer can use its existing decimal formatter. */
+const char *p2e_data_token_string(const P2eWorld *w, char kind, char key, unsigned *count)
+{
+    const P2eData *d = &w->pak->game_data;
+    const P2eDataNode *node;
+    unsigned i, index = (unsigned)(key - '1');
+    *count = 0;
+    if (!d->header || !w->game) return "";
+    switch (kind) {
+    case 'd':
+        node = current_node(w);
+        if (!node) return "";
+        if (key == 's') return d->strings + node->speaker;
+        if (key == 't') return d->strings + node->text;
+        {
+            const P2eDataChoice *choice = available_choice(w, node, index);
+            return choice ? d->strings + choice->text : "";
+        }
+    case 'j':
+        for (i = 0; i < d->header->quests; ++i) {
+            unsigned stage = w->game->stages[i];
+            if (stage && stage <= d->quests[i].stages && index-- == 0)
+                return d->strings + d->quests[i].journal[stage - 1];
+        }
+        break;
+    case 'n':
+        for (i = 0; i < d->header->items; ++i) {
+            unsigned held = w->game->inventory[i];
+            if (held && index-- == 0) {
+                *count = held;
+                return d->strings + d->items[i].title;
+            }
+        }
+        break;
+    }
+    return "";
+}

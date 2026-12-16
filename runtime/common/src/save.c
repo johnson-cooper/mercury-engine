@@ -6,7 +6,9 @@
 enum {
     HEADER_BYTES = 32, CRC_OFFSET = 28, RECORD_BYTES = 4,
     VARIABLES = 1, VARIABLE_BYTES = 4 * P2E_VARS,
-    SAVE_BYTES = HEADER_BYTES + RECORD_BYTES + VARIABLE_BYTES
+    ITEMS = 2, ITEM_BYTES = 10, QUESTS = 3, QUEST_BYTES = 9,
+    BASE_BYTES = HEADER_BYTES + RECORD_BYTES + VARIABLE_BYTES,
+    SAVE_BYTES = BASE_BYTES + 2 * RECORD_BYTES + ITEM_BYTES * P2E_DATA_ITEMS + QUEST_BYTES * P2E_DATA_QUESTS
 };
 P2E_STATIC_ASSERT(save_bound, SAVE_BYTES <= P2E_SAVE_MAX_BYTES);
 P2E_STATIC_ASSERT(save_checksum_offset, offsetof(P2eSaveFile, checksum) == CRC_OFFSET);
@@ -57,50 +59,150 @@ int p2e_save_valid(const P2eSaveFile *file, int size, uint32_t game_id)
            file->game_id == game_id && file->var_count == P2E_VARS && file->checksum == p2e_save_checksum(file);
 }
 
-static void encode(uint8_t data[SAVE_BYTES], const P2eWorld *w, uint32_t sequence)
+static uint64_t get64(const uint8_t *p)
 {
-    uint64_t scene = w->pak->entries[w->scene_entry].asset_id;
-    unsigned i;
+    return get32(p) | ((uint64_t)get32(p + 4) << 32);
+}
+
+static void put64(uint8_t *p, uint64_t value)
+{
+    put32(p, (uint32_t)value);
+    put32(p + 4, (uint32_t)(value >> 32));
+}
+
+static int encode(uint8_t data[SAVE_BYTES], const P2eWorld *w, uint32_t sequence)
+{
+    const P2eData *defs = &w->pak->game_data;
+    const P2eGame *game = w->game;
+    unsigned i, end = BASE_BYTES;
     put32(data, P2E_SAVE_MAGIC);
     put32(data + 4, P2E_SAVE_SCHEMA_VERSION);
     put32(data + 8, w->pak->header->game_id);
     put32(data + 12, sequence);
-    put32(data + 16, (uint32_t)scene);
-    put32(data + 20, (uint32_t)(scene >> 32));
-    put32(data + 24, SAVE_BYTES - HEADER_BYTES);
+    put64(data + 16, w->pak->entries[w->scene_entry].asset_id);
     put16(data + HEADER_BYTES, VARIABLES);
     put16(data + HEADER_BYTES + 2, VARIABLE_BYTES);
     for (i = 0; i < P2E_VARS; ++i)
-        put32(data + HEADER_BYTES + RECORD_BYTES + 4 * i, w->game ? (uint32_t)w->game->var[i] : 0);
-    put32(data + CRC_OFFSET, checksum(data, SAVE_BYTES));
+        put32(data + HEADER_BYTES + RECORD_BYTES + 4 * i, game ? (uint32_t)game->var[i] : 0);
+    if (game && defs->header) {
+        unsigned first = end;
+        end += RECORD_BYTES;
+        for (i = 0; i < defs->header->items; ++i) {
+            unsigned slot = defs->items[i].slot;
+            if (!game->inventory[i]) continue;
+            put64(data + end, defs->items[i].key.id);
+            data[end + 8] = game->inventory[i];
+            data[end + 9] = (uint8_t)(slot && game->equipped[slot - 1] == i + 1);
+            end += ITEM_BYTES;
+        }
+        put16(data + first, ITEMS);
+        put16(data + first + 2, end - first - RECORD_BYTES);
+        first = end;
+        end += RECORD_BYTES;
+        for (i = 0; i < defs->header->quests; ++i) {
+            if (!game->stages[i]) continue;
+            put64(data + end, defs->quests[i].key.id);
+            data[end + 8] = game->stages[i];
+            end += QUEST_BYTES;
+        }
+        put16(data + first, QUESTS);
+        put16(data + first + 2, end - first - RECORD_BYTES);
+    }
+    put32(data + 24, end - HEADER_BYTES);
+    put32(data + CRC_OFFSET, checksum(data, end));
+    return (int)end;
 }
 
-/* Return a view only after validating the entire file, including records
- * following the variables. Unknown record types are skippable by length. */
-static const uint8_t *variables(const uint8_t *data, int size, uint32_t game_id)
+typedef struct Records {
+    const uint8_t *vars, *items, *quests;
+    uint32_t item_bytes, quest_bytes;
+} Records;
+
+static int valid_state_record(const uint8_t *data, uint32_t bytes, uint32_t stride, uint32_t max)
 {
-    const uint8_t *vars = NULL;
+    uint32_t i, j;
+    if (bytes % stride || bytes / stride > max) return 0;
+    for (i = 0; i < bytes; i += stride) {
+        uint64_t id = get64(data + i);
+        uint8_t value = data[i + 8];
+        if (!id || !value ||
+            (stride == ITEM_BYTES ? data[i + 9] > 1 : value > P2E_DATA_STAGES && value != 255)) return 0;
+        for (j = 0; j < i; j += stride)
+            if (get64(data + j) == id) return 0;
+    }
+    return 1;
+}
+
+/* Validate every record before using a copy. Unknown types are skippable. */
+static int read_records(const uint8_t *data, int size, uint32_t game_id, Records *out)
+{
     uint32_t offset = HEADER_BYTES;
+    memset(out, 0, sizeof *out);
     if (size < HEADER_BYTES || size > P2E_SAVE_MAX_BYTES || get32(data) != P2E_SAVE_MAGIC ||
-        get32(data + 8) != game_id || get32(data + CRC_OFFSET) != checksum(data, size)) return NULL;
-    if (get32(data + 4) == P2E_SAVE_VERSION)
-        return size == HEADER_BYTES + VARIABLE_BYTES && get32(data + 24) == P2E_VARS ? data + HEADER_BYTES : NULL;
+        get32(data + 8) != game_id || get32(data + CRC_OFFSET) != checksum(data, size)) return 0;
+    if (get32(data + 4) == P2E_SAVE_VERSION) {
+        if (size != HEADER_BYTES + VARIABLE_BYTES || get32(data + 24) != P2E_VARS) return 0;
+        out->vars = data + HEADER_BYTES;
+        return 1;
+    }
     if (get32(data + 4) != P2E_SAVE_SCHEMA_VERSION || get32(data + 24) != (uint32_t)size - HEADER_BYTES)
-        return NULL;
+        return 0;
     while (offset < (uint32_t)size) {
         uint32_t type, bytes;
-        if ((uint32_t)size - offset < RECORD_BYTES) return NULL;
+        if ((uint32_t)size - offset < RECORD_BYTES) return 0;
         type = get16(data + offset);
         bytes = get16(data + offset + 2);
         offset += RECORD_BYTES;
-        if (bytes > (uint32_t)size - offset) return NULL;
+        if (bytes > (uint32_t)size - offset) return 0;
         if (type == VARIABLES) {
-            if (vars || bytes != VARIABLE_BYTES) return NULL;
-            vars = data + offset;
+            if (out->vars || bytes != VARIABLE_BYTES) return 0;
+            out->vars = data + offset;
+        } else if (type == ITEMS) {
+            if (out->items || !valid_state_record(data + offset, bytes, ITEM_BYTES, P2E_DATA_ITEMS)) return 0;
+            out->items = data + offset;
+            out->item_bytes = bytes;
+        } else if (type == QUESTS) {
+            if (out->quests || !valid_state_record(data + offset, bytes, QUEST_BYTES, P2E_DATA_QUESTS)) return 0;
+            out->quests = data + offset;
+            out->quest_bytes = bytes;
         }
         offset += bytes;
     }
-    return vars;
+    return out->vars != NULL;
+}
+
+static void restore(P2eGame *game, const P2eData *defs, const Records *records)
+{
+    unsigned i, j;
+    for (i = 0; i < P2E_VARS; ++i) {
+        uint32_t bits = get32(records->vars + 4 * i);
+        memcpy(game->var + i, &bits, sizeof bits);
+    }
+    memset(game->inventory, 0, sizeof game->inventory);
+    memset(game->equipped, 0, sizeof game->equipped);
+    memset(game->stages, 0, sizeof game->stages);
+    if (!defs->header) return;
+    for (i = 0; i < records->item_bytes; i += ITEM_BYTES) {
+        const uint8_t *record = records->items + i;
+        const uint64_t id = get64(record);
+        for (j = 0; j < defs->header->items; ++j) {
+            const P2eDataItem *item = &defs->items[j];
+            if (item->key.id != id) continue;
+            game->inventory[j] = record[8] < item->maximum ? record[8] : item->maximum;
+            if (record[9] && item->slot && !game->equipped[item->slot - 1])
+                game->equipped[item->slot - 1] = (uint8_t)(j + 1);
+            break;
+        }
+    }
+    for (i = 0; i < records->quest_bytes; i += QUEST_BYTES) {
+        const uint8_t *record = records->quests + i;
+        const uint64_t id = get64(record);
+        for (j = 0; j < defs->header->quests; ++j) {
+            if (defs->quests[j].key.id != id) continue;
+            if (record[8] == 255 || record[8] <= defs->quests[j].stages) game->stages[j] = record[8];
+            break;
+        }
+    }
 }
 
 /* "slot0a.sav" */
@@ -117,15 +219,15 @@ typedef struct Pair {
     int newest, present, future;
 } Pair;
 
-static void read_pair(const P2eStorage *storage, uint32_t game_id, uint32_t slot, Pair *pair,
-                      uint8_t data[P2E_SAVE_READ_BYTES], int32_t *values)
+static void read_pair(const P2eStorage *storage, const P2ePak *pak, uint32_t slot, Pair *pair,
+                      uint8_t data[P2E_SAVE_READ_BYTES], P2eGame *state)
 {
     char name[11];
     int copy;
     memset(pair, 0, sizeof *pair);
     pair->newest = -1;
     for (copy = 0; copy < 2; copy++) {
-        const uint8_t *vars;
+        Records records;
         uint32_t sequence, delta;
         int size;
         file_name(name, slot, copy);
@@ -141,21 +243,16 @@ static void read_pair(const P2eStorage *storage, uint32_t game_id, uint32_t slot
             pair->future = 1;
             continue;
         }
-        vars = variables(data, size, game_id);
-        if (!vars) continue;
+        if (!read_records(data, size, pak->header->game_id, &records)) continue;
         sequence = get32(data + 12);
         delta = sequence - pair->sequence;
         /* Equal or exactly half a range apart: keep A. */
         if (pair->newest >= 0 && (!delta || delta >= 0x80000000u)) continue;
         pair->newest = copy;
         pair->sequence = sequence;
-        if (values) {
-            unsigned i;
-            pair->scene_id = get32(data + 16) | ((uint64_t)get32(data + 20) << 32);
-            for (i = 0; i < P2E_VARS; ++i) {
-                uint32_t bits = get32(vars + 4 * i);
-                memcpy(values + i, &bits, sizeof bits);
-            }
+        if (state) {
+            pair->scene_id = get64(data + 16);
+            restore(state, &pak->game_data, &records);
         }
     }
 }
@@ -165,21 +262,21 @@ uint32_t p2e_save_slot(const P2eStorage *storage, const P2eWorld *w, uint32_t sl
     Pair pair;
     uint8_t file[SAVE_BYTES], data[P2E_SAVE_READ_BYTES];
     char name[11];
-    int result;
+    int result, size;
     if (!storage || !storage->read || !storage->write) return P2E_SAVE_NO_DEVICE;
     if (slot >= P2E_SAVE_SLOTS) return P2E_SAVE_IO_ERROR;
-    read_pair(storage, w->pak->header->game_id, slot, &pair, data, NULL);
+    read_pair(storage, w->pak, slot, &pair, data, NULL);
     /* An unreadable copy might be the newest. Never truncate it or a future save. */
     if (pair.error) return pair.error;
     if (pair.future) return P2E_SAVE_IO_ERROR;
     file_name(name, slot, pair.newest == 0 ? 1 : 0);
-    encode(file, w, pair.sequence + 1u);
-    result = storage->write(storage->ctx, name, file, SAVE_BYTES);
+    size = encode(file, w, pair.sequence + 1u);
+    result = storage->write(storage->ctx, name, file, size);
     if (result < 0) return 0u - (uint32_t)result;
     if (result != 0) return P2E_SAVE_IO_ERROR;
     result = storage->read(storage->ctx, name, data, P2E_SAVE_READ_BYTES);
     if (result < 0) return 0u - (uint32_t)result;
-    if (result != SAVE_BYTES || memcmp(data, file, SAVE_BYTES) != 0) return P2E_SAVE_IO_ERROR;
+    if (result != size || memcmp(data, file, (size_t)size) != 0) return P2E_SAVE_IO_ERROR;
     return P2E_SAVE_OK;
 }
 
@@ -187,17 +284,20 @@ uint32_t p2e_load_slot(const P2eStorage *storage, const P2ePak *pak, uint32_t sl
 {
     Pair pair;
     uint8_t data[P2E_SAVE_READ_BYTES];
-    int32_t values[P2E_VARS];
+    P2eGame state;
     uint32_t i;
     if (!storage || !storage->read) return P2E_SAVE_NO_DEVICE;
     if (slot >= P2E_SAVE_SLOTS) return P2E_SAVE_IO_ERROR;
-    read_pair(storage, pak->header->game_id, slot, &pair, data, values);
+    read_pair(storage, pak, slot, &pair, data, &state);
     if (pair.error == P2E_SAVE_NO_DEVICE) return pair.error;
     if (pair.newest < 0) {
         if (pair.error) return pair.error;
         return pair.present ? P2E_SAVE_CORRUPT : P2E_SAVE_EMPTY;
     }
-    memcpy(game->var, values, sizeof values);
+    memcpy(game->var, state.var, sizeof game->var);
+    memcpy(game->inventory, state.inventory, sizeof game->inventory);
+    memcpy(game->equipped, state.equipped, sizeof game->equipped);
+    memcpy(game->stages, state.stages, sizeof game->stages);
     /* A scene removed since the save: resume at the start, keeping the variables. */
     *scene_entry = pak->header->startup_scene;
     for (i = 0; i < pak->header->asset_count; i++)

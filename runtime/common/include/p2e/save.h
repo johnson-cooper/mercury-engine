@@ -17,7 +17,7 @@ extern "C" {
 #define P2E_SAVE_MAGIC P2E_FOURCC('P', '2', 'S', 'V')
 #define P2E_SAVE_VERSION 1u /* legacy P2eSaveFile and its helpers */
 #define P2E_SAVE_SCHEMA_VERSION 2u /* written by p2e_save_slot */
-#define P2E_SAVE_MAX_BYTES 512
+#define P2E_SAVE_MAX_BYTES 2048
 #define P2E_SAVE_READ_BYTES (P2E_SAVE_MAX_BYTES + 1) /* detect trailing data */
 
 enum { P2E_REQUEST_NONE, P2E_REQUEST_SAVE, P2E_REQUEST_LOAD };

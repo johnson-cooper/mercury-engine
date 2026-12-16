@@ -1,4 +1,4 @@
-/* Cooked data format, version 8. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 9. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -15,7 +15,7 @@
 #define P2E_SOUND_MAGIC P2E_FOURCC('P', '2', 'S', 'D')
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
-#define P2E_FORMAT_VERSION 8u
+#define P2E_FORMAT_VERSION 9u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -78,7 +78,8 @@ typedef enum P2eAssetType {
     P2E_ASSET_TILEMAP = 4,
     P2E_ASSET_SOUND = 5,
     P2E_ASSET_COLLISION = 6,
-    P2E_ASSET_FONT = 7
+    P2E_ASSET_FONT = 7,
+    P2E_ASSET_DATA = 8
 } P2eAssetType;
 
 /* The file has two parts. The resident part, [0, resident_size), holds the
