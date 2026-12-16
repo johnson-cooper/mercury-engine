@@ -5,10 +5,10 @@ As of 2026-12-15. Synced with code at: `5168320`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | Closing P1: full emulator suite and benchmarks, then the P2 breakdown. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-032 combat core, then M-033 navigation. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | none (Codex out of usage until about 06:46Z) |
+| Workers running | none |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

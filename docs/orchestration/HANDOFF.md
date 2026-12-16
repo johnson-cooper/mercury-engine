@@ -53,10 +53,10 @@ rendering, boot, streaming or memory; record a targeted run as such.
 **M-014 is done** (R-051): merged, full emulator suite passed, docs and website updated for the
 M-009 to M-014 batch.
 
-**Every planned P1 task is done** (M-026 last, R-054). The full suite and the benchmark gate are
-running to `runtime/ps2/build/suite-p1-close` and `build/p1-close-bench.json`. Then record them and
-break P2 into tasks (ROADMAP). Codex hit its limit again (B-006): no Codex worker before 06:46Z
-on 2026-12-16.
+**P1 is closed** (R-055: full suite and benchmark gate passed). P2 is broken into M-032 to M-039.
+
+**Next:** write contract C11, brief M-032 (combat core) and delegate it; then C12 and M-033
+(navigation). Codex was out of usage until 06:46Z on 2026-12-16 (B-006).
 
 **M-012 is done** (R-049).
 

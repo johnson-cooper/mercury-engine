@@ -530,3 +530,13 @@ its usage limit. Coordinator review, merged `5168320`. Windows, MSVC Release.
   actors moved, both clients and both screenshots agree with the server's final positions.
 - Worker's own runs, not repeated: WSL ASan/UBSan 5/5. Its Linux Xvfb CTest had not reported.
 - Not tried: a person playing, a physical gamepad, two computers, macOS, Linux windows.
+
+### R-055 Phase P1 closing run, 2026-12-16
+
+Code at `5168320`. Windows, private PCSX2 instance, no other build or emulator of ours running.
+
+- Full `tests/emulator/suite.ps1`, now with `compare-menu`: all 38 steps passed. Output
+  `runtime/ps2/build/suite-p1-close`.
+- `tools/benchmarks/run.mjs` and `check.mjs`: 11 scenes, 0 regressions, no late frames. Result
+  `build/p1-close-bench.json`.
+- Not run: console, macOS, Linux, two computers, anyone listening to the audio.
