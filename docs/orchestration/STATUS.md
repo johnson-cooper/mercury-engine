@@ -8,7 +8,7 @@ As of 2026-12-15. Synced with code at: `a349c89`
 | Active milestone | M-012 review and M-014 glyph atlas. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-028 review and M-014, both GPT-6.2 Sol (Codex) |
+| Workers running | M-012 fixes and the M-031 review, both GPT-6.2 Sol (Codex) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
