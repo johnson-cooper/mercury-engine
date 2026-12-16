@@ -394,6 +394,7 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         update_triggers(w, pressed);
         p2e_update_transforms(w); /* a trigger may have moved the player */
     }
+    p2e_nav_update(w); /* what scripts asked for in the last step */
     if (p2e_count(w->scene, P2E_SEC_SCRIPT)) {
         p2e_scripts_update(w, dt);
         p2e_update_transforms(w);

@@ -1,12 +1,14 @@
 // Collision fixtures: rays, sphere push-out, slopes, corners, fast movement
-// through thin walls, and the combat calls built on the rays. NOTE marks intentional legacy behaviour.
+// through thin walls, the combat calls built on the rays, and navigation grids. NOTE marks intentional legacy behaviour.
 #include <array>
 #include <cstring>
 #include <memory>
+#include <set>
 #include <string>
 
 #include "areas.hpp"
 #include "combat/scripts/combat.h"
+#include "enemy/scripts/enemy.h"
 #include "harness.hpp"
 #include "mesh.hpp"
 #include "p2e/query.h"
@@ -1078,6 +1080,709 @@ void scriptedCombat()
     CHECK(!std::memcmp(&run[0].w.player, &run[1].w.player, sizeof(P2ePlayerState)));
 }
 
+// --- Navigation (contract C12) ---------------------------------------------
+
+// A level with its navigation grid cooked. `agents` own path requests.
+struct NavLevel : Level {
+    using Level::Level;
+    p2e::CookResult cooked;
+    std::vector<int> agents;
+
+    void addAgents(int count)
+    {
+        for (int i = 0; i < count; i++) {
+            agents.push_back(static_cast<int>(scene.entities.size()));
+            add("agent", {0, 1, 0}, {1, 1, 1});
+        }
+    }
+    // Whether the cooker warned about the grid, saying `what`.
+    bool warned(const char* what = "navigation") const
+    {
+        for (const std::string& w_ : cooked.warnings)
+            if (w_.find(what) != std::string::npos) return true;
+        return false;
+    }
+    // Cooks with the setting on; returns false when the cooker refused it.
+    bool bake()
+    {
+        scene.navigation = true;
+        cooked = p2e::cook(project, scene);
+        data = aligned(cooked.pak);
+        CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+        if (!pak.header) return false;
+        start();
+        return cooked.blockers.empty();
+    }
+    void start()
+    {
+        arena.assign(p2e_pak_world_memory(&pak) / 16 + 1, Block{});
+        CHECK(p2e_world_init(&w, &pak, pak.header->startup_scene, arena.data(), arena.size() * 16) == P2E_OK);
+    }
+    const P2eSceneHeader* header() const
+    {
+        return static_cast<const P2eSceneHeader*>(p2e_pak_blob(&pak, pak.header->startup_scene));
+    }
+    P2eNavGrid* grid()
+    {
+        const P2eSceneHeader* s = header();
+        if (!s->section[P2E_SEC_NAV].count) return nullptr;
+        return reinterpret_cast<P2eNavGrid*>(const_cast<std::uint8_t*>(reinterpret_cast<const std::uint8_t*>(s)) +
+                                             s->section[P2E_SEC_NAV].offset);
+    }
+    std::int16_t* heights() { return reinterpret_cast<std::int16_t*>(grid() + 1); }
+    std::uint8_t* links() { return reinterpret_cast<std::uint8_t*>(heights() + grid()->width * grid()->height); }
+    // The cell of a world point, or -1 outside the grid.
+    int cellAt(float x, float z)
+    {
+        const P2eNavGrid* g = grid();
+        const int cx = static_cast<int>(std::floor((x - g->origin[0]) / g->cell_size));
+        const int cz = static_cast<int>(std::floor((z - g->origin[1]) / g->cell_size));
+        return cx < 0 || cz < 0 || cx >= g->width || cz >= g->height ? -1 : cz * g->width + cx;
+    }
+    V centre(int cell)
+    {
+        const P2eNavGrid* g = grid();
+        return {g->origin[0] + (static_cast<float>(cell % g->width) + 0.5f) * g->cell_size, 0,
+                g->origin[1] + (static_cast<float>(cell / g->width) + 0.5f) * g->cell_size};
+    }
+    bool walkable(float x, float z)
+    {
+        const int cell = cellAt(x, z);
+        return cell >= 0 && heights()[cell] != P2E_NAV_BLOCKED;
+    }
+    float height(float x, float z) { return walkable(x, z) ? heights()[cellAt(x, z)] * 0.01f : -1000.0f; }
+
+    void tick()
+    {
+        const P2eInput idle{0, 0, 0, 0, 0};
+        p2e_world_update(&w, 1.0f / 60.0f, &idle);
+        CHECK(w.nav_expanded <= P2E_NAV_EXPANSIONS);
+    }
+    // Asks and steps until the search ends.
+    P2ePathStatus find(int agent, V from, V to, int* steps = nullptr, std::uint32_t* expanded = nullptr)
+    {
+        const P2ePathStatus asked = p2e_path_request(&w, static_cast<std::uint32_t>(agent), from.data(), to.data());
+        if (asked != P2E_PATH_PENDING) return asked;
+        std::uint32_t total = 0;
+        int count = 0;
+        while (p2e_path_status(&w, static_cast<std::uint32_t>(agent)) == P2E_PATH_PENDING && count < 4000) {
+            tick();
+            total += w.nav_expanded;
+            count++;
+        }
+        if (steps) *steps = count;
+        if (expanded) *expanded = total;
+        return p2e_path_status(&w, static_cast<std::uint32_t>(agent));
+    }
+    std::vector<V> path(int agent)
+    {
+        std::vector<V> points(p2e_path_count(&w, static_cast<std::uint32_t>(agent)));
+        for (std::uint32_t i = 0; i < points.size(); i++)
+            CHECK(p2e_path_waypoint(&w, static_cast<std::uint32_t>(agent), i, points[i].data()) == 1);
+        return points;
+    }
+};
+
+const int kStep[8][2] = P2E_NAV_STEP;
+
+int octile(int dx, int dz)
+{
+    dx = std::abs(dx);
+    dz = std::abs(dz);
+    return 10 * std::max(dx, dz) + 4 * std::min(dx, dz);
+}
+
+// Cost of the path from `from`: every leg straight and along links, or -1.
+int walked(NavLevel& l, int from, const std::vector<V>& path)
+{
+    const int width = l.grid()->width;
+    int at = from, cost = 0;
+    for (const V& p : path) {
+        const int to = l.cellAt(p[0], p[2]);
+        const int dx = to % width - at % width, dz = to / width - at / width;
+        if (dx && dz && std::abs(dx) != std::abs(dz)) return -1;
+        const int sx = (dx > 0) - (dx < 0), sz = (dz > 0) - (dz < 0);
+        int d = 0;
+        while (d < 8 && (kStep[d][0] != sx || kStep[d][1] != sz)) d++;
+        while (at != to) {
+            if (!(l.links()[at] & (1 << d))) return -1;
+            at += sz * width + sx;
+        }
+        cost += octile(dx, dz);
+    }
+    return cost;
+}
+
+// Dijkstra over the cooked links: the reference the search must agree with.
+int shortest(NavLevel& l, int from, int to)
+{
+    const int width = l.grid()->width, cells = width * l.grid()->height;
+    std::vector<int> best(cells, INT32_MAX);
+    std::set<std::pair<int, int>> open{{0, from}};
+    best[from] = 0;
+    while (!open.empty()) {
+        const auto [cost, at] = *open.begin();
+        open.erase(open.begin());
+        if (at == to) return cost;
+        for (int d = 0; d < 8; d++) {
+            if (!(l.links()[at] & (1 << d))) continue;
+            const int next = at + kStep[d][1] * width + kStep[d][0], step = cost + (d & 1 ? 14 : 10);
+            if (step >= best[next]) continue;
+            open.erase({best[next], next});
+            best[next] = step;
+            open.insert({step, next});
+        }
+    }
+    return -1;
+}
+
+// Replaces the cooked grid with a drawn one: all floors at height 0, links
+// between walkable neighbours, diagonals only past two walkable cells.
+template <class Walkable> void paint(NavLevel& l, const Walkable& walkable)
+{
+    const int width = l.grid()->width, depth = l.grid()->height;
+    const auto open = [&](int x, int z) { return x >= 0 && z >= 0 && x < width && z < depth && walkable(x, z); };
+    for (int z = 0; z < depth; z++) {
+        for (int x = 0; x < width; x++) {
+            l.heights()[z * width + x] = open(x, z) ? 0 : P2E_NAV_BLOCKED;
+            std::uint8_t mask = 0;
+            for (int d = 0; open(x, z) && d < 8; d++) {
+                const int nx = x + kStep[d][0], nz = z + kStep[d][1];
+                if (open(nx, nz) && open(nx, z) && open(x, nz)) mask |= static_cast<std::uint8_t>(1 << d);
+            }
+            l.links()[z * width + x] = mask;
+        }
+    }
+}
+
+void navFlat(const fs::path& dir)
+{
+    NavLevel l(dir, "flat");
+    l.floor(10);
+    l.player({0, 0, 0});
+    l.addAgents(1);
+    CHECK(l.bake() && !l.warned());
+    const P2eNavGrid* g = l.grid();
+    CHECK(g && g->width == 20 && g->height == 20 && g->cell_size == 0.5f && g->origin[0] == -5 && g->origin[1] == -5);
+    for (int z = 0; z < 20; z++) {
+        for (int x = 0; x < 20; x++) {
+            CHECK(l.heights()[z * 20 + x] == 0);
+            std::uint8_t expected = 0;
+            for (int d = 0; d < 8; d++) {
+                const int nx = x + kStep[d][0], nz = z + kStep[d][1];
+                if (nx >= 0 && nz >= 0 && nx < 20 && nz < 20) expected |= static_cast<std::uint8_t>(1 << d);
+            }
+            CHECK(l.links()[z * 20 + x] == expected);
+        }
+    }
+    // The same input cooks to the same bytes.
+    CHECK(p2e::cook(l.project, l.scene).pak == l.cooked.pak);
+
+    // A straight and a diagonal way are one leg each; the end is the asked point.
+    CHECK(l.find(l.agents[0], {-4.75f, 0, -4.75f}, {4.6f, 3, -4.6f}) == P2E_PATH_READY);
+    std::vector<V> path = l.path(l.agents[0]);
+    CHECK(path.size() == 1 && near(path[0].data(), {4.6f, 0, -4.6f}));
+    CHECK(l.find(l.agents[0], {-4.75f, 0, -4.75f}, {4.75f, 0, 4.75f}) == P2E_PATH_READY);
+    CHECK(l.path(l.agents[0]).size() == 1);
+    // Start and end in one cell.
+    CHECK(l.find(l.agents[0], {1.1f, 0, 1.1f}, {1.3f, 0, 1.4f}) == P2E_PATH_READY);
+    path = l.path(l.agents[0]);
+    CHECK(path.size() == 1 && near(path[0].data(), {1.3f, 0, 1.4f}));
+    // Far outside the grid is no way; bad numbers are no request.
+    CHECK(l.find(l.agents[0], {0, 0, 0}, {20, 0, 0}) == P2E_PATH_NONE);
+    CHECK(p2e_path_count(&l.w, static_cast<std::uint32_t>(l.agents[0])) == 0);
+    const float bad = std::numeric_limits<float>::quiet_NaN();
+    CHECK(l.find(l.agents[0], {bad, 0, 0}, {0, 0, 0}) == P2E_PATH_UNAVAILABLE);
+    CHECK(l.find(l.agents[0], {0, 0, 0}, {0, 3.0e9f, 0}) == P2E_PATH_UNAVAILABLE);
+    CHECK(l.find(100000, {0, 0, 0}, {1, 0, 0}) == P2E_PATH_UNAVAILABLE);
+    float out[3];
+    CHECK(p2e_path_waypoint(&l.w, static_cast<std::uint32_t>(l.agents[0]), 0, out) == 0);
+}
+
+void navObstacles(const fs::path& dir)
+{
+    { // A wall with its way round at one end.
+        NavLevel l(dir, "wall");
+        l.floor(10);
+        l.solid({-1, 1, 0}, {8, 2, 0.2f}); // x -5..3
+        l.player({0, 0, 3});
+        l.addAgents(1);
+        CHECK(l.bake());
+        CHECK(!l.walkable(0, 0.1f) && !l.walkable(0, -0.1f) && l.walkable(0, 1) && l.walkable(0, -1) && l.walkable(4, 0));
+        CHECK(l.find(l.agents[0], {0, 0, 2}, {0, 0, -2}) == P2E_PATH_READY);
+        const int from = l.cellAt(0, 2), to = l.cellAt(0, -2);
+        const std::vector<V> path = l.path(l.agents[0]);
+        CHECK(path.size() >= 2 && walked(l, from, path) == shortest(l, from, to));
+        bool round = false;
+        for (const V& p : path) round |= p[0] > 3.25f;
+        CHECK(round);
+        // A point inside the wall's margin takes the nearest walkable cell on its side.
+        CHECK(l.find(l.agents[0], {0, 0, 0.3f}, {0, 0, 2}) == P2E_PATH_READY);
+    }
+    { // Two floors with a gap: nothing on the far side is reached.
+        NavLevel l(dir, "gap");
+        l.solid({0, -0.1f, 3}, {6, 0.2f, 4});    // z 1..5
+        l.solid({0, -0.1f, -2.5f}, {6, 0.2f, 5}); // z -5..0
+        l.player({0, 0, 3});
+        l.addAgents(1);
+        CHECK(l.bake());
+        CHECK(l.walkable(0, 1.25f) && !l.walkable(0, -0.25f) && !l.walkable(0, -3));
+        CHECK(l.find(l.agents[0], {0, 0, 3}, {0, 0, -3}) == P2E_PATH_NONE);
+    }
+    for (const float rise : {0.3f, 0.5f}) { // Stairs within and beyond the step height of 0.35.
+        NavLevel l(dir, rise < 0.4f ? "stairs" : "tall stairs");
+        l.solid({0, -0.1f, 2.5f}, {4, 0.2f, 5}); // z 0..5
+        for (int i = 0; i < 4; i++) {
+            const float top = rise * static_cast<float>(i + 1);
+            l.solid({0, top / 2, -0.5f - static_cast<float>(i)}, {4, top, 1});
+        }
+        l.player({0, 0, 3});
+        l.addAgents(1);
+        CHECK(l.bake() && !l.warned());
+        if (rise < 0.4f) {
+            CHECK(near(l.height(0, -3.25f), 1.2f, 0.011f) && near(l.height(0, -0.25f), 0.3f, 0.011f));
+            CHECK(l.find(l.agents[0], {0, 0, 3}, {0, 0, -3.25f}) == P2E_PATH_READY);
+            CHECK(near(l.path(l.agents[0]).back().data(), {0, 1.2f, -3.25f}, 0.011f));
+        } else {
+            CHECK(!l.walkable(0, -0.75f) && !l.walkable(0, -3.25f));
+            CHECK(l.find(l.agents[0], {0, 0, 3}, {0, 0, -3.25f}) == P2E_PATH_NONE);
+        }
+    }
+    for (const float degrees : {40.0f, 60.0f}) { // A ramp up to a ledge 2 units up.
+        NavLevel l(dir, degrees < 50 ? "ramp" : "cliff");
+        const float a = degrees * 3.14159265f / 180, run = 2 / std::tan(a), length = 2 / std::sin(a);
+        l.solid({0, -0.1f, 2.5f}, {4, 0.2f, 5});
+        // The top face runs from (z 0, y 0) to (z -run, y 2).
+        l.solid({0, 1 - 0.1f * std::cos(a), -run / 2 - 0.1f * std::sin(a)}, {4, 0.2f, length}, p2e::kBuiltinCube,
+                {degrees, 0, 0});
+        l.solid({0, 1.9f, -run - 1.5f}, {4, 0.2f, 3});
+        l.player({0, 0, 3});
+        l.addAgents(1);
+        CHECK(l.bake());
+        if (degrees < 50) {
+            CHECK(near(l.height(0, -run - 2), 2, 0.011f));
+            CHECK(l.find(l.agents[0], {0, 0, 3}, {0, 0, -run - 2}) == P2E_PATH_READY);
+        } else {
+            CHECK(!l.walkable(0, -run - 2) && l.height(0, -run / 2) < 0.4f);
+            CHECK(l.find(l.agents[0], {0, 0, 3}, {0, 0, -run - 2}) == P2E_PATH_NONE);
+        }
+    }
+    for (const float ceiling : {1.6f, 1.8f}) { // The walker is 1.7 tall.
+        NavLevel l(dir, ceiling < 1.7f ? "low" : "headroom");
+        l.floor(8);
+        l.solid({0, ceiling + 0.1f, -2}, {8, 0.2f, 4}); // over z -4..0
+        l.player({0, 0, 2});
+        CHECK(l.bake());
+        CHECK(l.walkable(0, -2) == (ceiling > 1.7f) && l.walkable(0, 1));
+    }
+    { // Moving boxes are not in the grid.
+        NavLevel l(dir, "moving");
+        l.floor(8);
+        l.box({0, 1, -2}, {8, 2, 0.5f});
+        l.player({0, 0, 2});
+        CHECK(l.bake() && l.walkable(0, -2) && l.walkable(0, -3.5f));
+    }
+    { // A deck over the floor, reached by stairs: one floor per cell, and a warning.
+        NavLevel l(dir, "stacked");
+        l.floor(12);
+        for (int i = 0; i < 8; i++) {
+            const float top = 0.3f * static_cast<float>(i + 1);
+            l.solid({-5, top / 2, 3.5f - static_cast<float>(i) * 0.6f}, {2, top, 0.6f});
+        }
+        l.solid({0, 2.3f, -2}, {8, 0.2f, 3}); // x -4..4, top at 2.4
+        l.player({0, 0, 3});
+        CHECK(l.bake());
+        CHECK(l.warned("stacked floors"));
+    }
+}
+
+void navLimitsOfCooking(const fs::path& dir)
+{
+    for (const float side : {100.0f, 200.0f, 512.0f, 600.0f}) { // the cell doubles until the level fits
+        NavLevel l(dir, ("big" + std::to_string(static_cast<int>(side))).c_str());
+        l.floor(side);
+        l.player({0, 0, 0});
+        const bool baked = l.bake();
+        CHECK(baked == (side < 550));
+        if (baked) {
+            const float cell = side < 101 ? 1.0f : side < 201 ? 2.0f : 4.0f;
+            CHECK(l.grid()->cell_size == cell && l.grid()->width == static_cast<int>(side / cell));
+        } else {
+            CHECK(!l.grid() && l.cooked.blockers.size() == 1 && l.cooked.blockers[0].find("too large") != std::string::npos);
+            CHECK(l.find(l.walker, {0, 0, 0}, {1, 0, 0}) == P2E_PATH_UNAVAILABLE);
+        }
+    }
+    const auto blocked = [](NavLevel& l, const char* because) {
+        CHECK(!l.bake() && !l.grid() && l.cooked.blockers.size() == 1 &&
+              l.cooked.blockers[0].find(because) != std::string::npos);
+    };
+    {
+        NavLevel l(dir, "nobody");
+        l.floor(8);
+        blocked(l, "first-person player");
+    }
+    {
+        NavLevel l(dir, "void");
+        l.player({0, 0, 0});
+        blocked(l, "no static collision");
+    }
+    {
+        NavLevel l(dir, "adrift");
+        l.floor(8);
+        l.player({20, 0, 0});
+        blocked(l, "walkable floor");
+    }
+    // Without the setting there is no grid and no memory for one.
+    NavLevel with(dir, "with"), without(dir, "without");
+    for (NavLevel* l : {&with, &without}) {
+        l->floor(10);
+        l->player({0, 0, 0});
+        l->addAgents(1);
+    }
+    CHECK(with.bake());
+    without.build();
+    CHECK(with.w.nav && !without.w.nav && !without.grid());
+    const std::size_t a = p2e_pak_world_memory(&with.pak), b = p2e_pak_world_memory(&without.pak);
+    CHECK(a > b + 400 * 5 + P2E_NAV_OPEN * 8 && a < b + 400 * 5 + P2E_NAV_OPEN * 8 + 4096);
+    CHECK(with.pak.entries[with.pak.header->startup_scene].size >=
+          without.pak.entries[without.pak.header->startup_scene].size + sizeof(P2eNavGrid) + 400 * 3);
+    CHECK(without.find(without.agents[0], {0, 0, 0}, {1, 0, 0}) == P2E_PATH_UNAVAILABLE);
+    CHECK(p2e_path_status(&without.w, static_cast<std::uint32_t>(without.agents[0])) == P2E_PATH_IDLE);
+    CHECK(p2e_path_follow(&without.w, static_cast<std::uint32_t>(without.agents[0]), 1, 1) == 0);
+    p2e_path_cancel(&without.w, static_cast<std::uint32_t>(without.agents[0]));
+}
+
+void navDamaged(const fs::path& dir)
+{
+    NavLevel l(dir, "damaged");
+    l.floor(8);
+    l.solid({0, 1, 0}, {2, 2, 2});
+    l.player({0, 0, 3});
+    CHECK(l.bake());
+    const std::vector<std::uint8_t> good = l.cooked.pak;
+    const auto bytes = reinterpret_cast<const std::uint8_t*>(l.data.data());
+    const auto at = [&](const void* p) { return static_cast<std::size_t>(static_cast<const std::uint8_t*>(p) - bytes); };
+    const std::size_t header = at(l.grid()), heights = at(l.heights()), links = at(l.links());
+    const std::size_t section = at(&l.header()->section[P2E_SEC_NAV]);
+    const std::size_t walkers = at(&l.header()->section[P2E_SEC_FPS_PLAYER]);
+    const P2eNavGrid was = *l.grid();
+    const P2eSection nav = l.header()->section[P2E_SEC_NAV];
+    CHECK(was.width == 16 && was.height == 16 && l.heights()[0] == 0 && l.links()[0] == 0x07);
+    const auto refused = [&](std::size_t offset, const auto& value) {
+        std::vector<std::uint8_t> copy = good;
+        std::memcpy(copy.data() + offset, &value, sizeof value);
+        const std::vector<Block> data = aligned(copy);
+        P2ePak bad{};
+        CHECK(p2e_pak_open(&bad, data.data(), copy.size()) != P2E_OK);
+    };
+    refused(section, P2eSection{2, nav.offset});
+    refused(section, P2eSection{1, nav.offset + 2});                       // misaligned
+    refused(section, P2eSection{1, static_cast<std::uint32_t>(good.size())}); // past the blob
+    refused(walkers, std::uint32_t{0});                                    // a grid without a walker
+    refused(header + offsetof(P2eNavGrid, width), std::uint16_t{0});
+    refused(header + offsetof(P2eNavGrid, width), std::uint16_t{129});
+    refused(header + offsetof(P2eNavGrid, height), std::uint16_t{0});
+    refused(header + offsetof(P2eNavGrid, height), std::uint16_t{128}); // more cells than bytes
+    refused(header + offsetof(P2eNavGrid, cell_size), 0.25f);
+    refused(header + offsetof(P2eNavGrid, cell_size), 8.0f);
+    refused(header + offsetof(P2eNavGrid, cell_size), std::numeric_limits<float>::quiet_NaN());
+    refused(header + offsetof(P2eNavGrid, origin), std::numeric_limits<float>::infinity());
+    refused(header + offsetof(P2eNavGrid, origin) + 4, 1.0e9f);
+    refused(links, std::uint8_t{0xFF});                             // out of the grid from a corner
+    refused(links + 15, std::uint8_t{0x01});                        // east off the end of a row
+    refused(heights, std::int16_t{P2E_NAV_BLOCKED});                // blocked, but still linked
+    refused(heights + 2, std::int16_t{P2E_NAV_BLOCKED});            // a neighbour links into it
+    // Random damage is refused or stays in bounds, searches included.
+    static const auto wander = [](P2eWorld* w, P2eScript* s, float dt) {
+        const float to[3] = {3, 0, -3};
+        const float* at = p2e_position(w, s->entity);
+        if (p2e_path_status(w, s->entity) != P2E_PATH_PENDING) p2e_path_request(w, s->entity, at, to);
+        p2e_path_follow(w, s->entity, 4, dt);
+    };
+    static const P2eBehaviour table[] = {{"wander", nullptr, wander, nullptr, nullptr, nullptr}};
+    l.add("agent", {-3, 1, 3}, {1, 1, 1}).script = p2e::Script{"wander"};
+    CHECK(l.bake());
+    fuzz(l.cooked.pak, 400, table, 1);
+    // Damage to the grid alone.
+    // (l.data was replaced by the second bake: `at` and `bytes` are of the first.)
+    const std::size_t first = static_cast<std::size_t>(reinterpret_cast<const std::uint8_t*>(l.grid()) -
+                                                       reinterpret_cast<const std::uint8_t*>(l.data.data()));
+    const std::size_t size = sizeof(P2eNavGrid) + 256 * 3;
+    CHECK(l.grid()->width == 16 && l.grid()->height == 16 && first + size <= l.cooked.pak.size());
+    std::mt19937 rng(33);
+    for (int i = 0; i < 400; i++) {
+        std::vector<std::uint8_t> copy = l.cooked.pak;
+        for (unsigned k = 0; k < 1 + rng() % 4; k++) copy[first + rng() % size] = static_cast<std::uint8_t>(rng());
+        std::unique_ptr<Block[]> block(new Block[copy.size() / 16]);
+        std::memcpy(block.get(), copy.data(), copy.size());
+        P2ePak p{};
+        if (p2e_pak_open(&p, block.get(), copy.size()) == P2E_OK) {
+            Recorder r;
+            runFrames(p, r, table, 1);
+        }
+    }
+}
+
+void navSearch(const fs::path& dir)
+{
+    NavLevel l(dir, "search");
+    l.floor(64);
+    l.player({0, 0, 0});
+    l.addAgents(10);
+    CHECK(l.bake() && l.grid()->width == 128 && l.grid()->height == 128);
+    const int a = l.agents[0];
+
+    // Random grids against the reference.
+    std::mt19937 rng(7);
+    int found = 0, none = 0;
+    for (const unsigned blocked : {10u, 25u, 38u}) {
+        std::vector<std::uint8_t> solid(128 * 128);
+        for (auto& c : solid) c = rng() % 100 < blocked;
+        paint(l, [&](int x, int z) { return !solid[z * 128 + x]; });
+        l.start();
+        for (int i = 0; i < 40; i++) {
+            int from = 0, to = 0;
+            do from = static_cast<int>(rng() % (128 * 128));
+            while (solid[from]);
+            do to = static_cast<int>(rng() % (128 * 128));
+            while (solid[to]);
+            const P2ePathStatus got = l.find(a, l.centre(from), l.centre(to));
+            const int expected = shortest(l, from, to);
+            if (expected < 0) {
+                CHECK(got == P2E_PATH_NONE);
+                none++;
+            } else if (got == P2E_PATH_LENGTH_LIMIT) {
+                // Long ways through random blocks turn often.
+            } else {
+                CHECK(got == P2E_PATH_READY && walked(l, from, l.path(a)) == expected);
+                found++;
+            }
+        }
+    }
+    CHECK(found > 20 && none > 5);
+
+    // The same search gives the same steps and the same way.
+    paint(l, [](int x, int z) { return !(z == 64 && x < 100) && !(z == 30 && x > 20); });
+    l.start();
+    int steps = 0, again = 0;
+    std::uint32_t expanded = 0, repeated = 0;
+    CHECK(l.find(a, l.centre(127 * 128), l.centre(0), &steps, &expanded) == P2E_PATH_READY);
+    const std::vector<V> first = l.path(a);
+    CHECK(walked(l, 127 * 128, first) == shortest(l, 127 * 128, 0));
+    CHECK(l.find(a, l.centre(127 * 128), l.centre(0), &again, &repeated) == P2E_PATH_READY);
+    CHECK(steps == again && expanded == repeated && l.path(a) == first);
+    CHECK(steps == static_cast<int>((expanded + P2E_NAV_EXPANSIONS - 1) / P2E_NAV_EXPANSIONS) && steps > 10);
+
+    // Nothing reaches an island: the whole grid is searched, a bounded part per step.
+    paint(l, [](int x, int z) { return !((x >= 60 && x <= 68 && (z == 60 || z == 68)) || (z >= 60 && z <= 68 && (x == 60 || x == 68))); });
+    l.start();
+    CHECK(l.find(a, l.centre(0), l.centre(64 * 128 + 64), &steps, &expanded) == P2E_PATH_NONE);
+    CHECK(expanded >= 128 * 128 - 81 && expanded < 2 * 128 * 128 && steps >= static_cast<int>(expanded / P2E_NAV_EXPANSIONS));
+
+    // The open list is bounded: a smaller bound than P2E_NAV_OPEN shows its failure.
+    paint(l, [](int x, int z) { return x % 4 != 2 || z % 4 != 2; });
+    l.start();
+    CHECK(l.w.nav_open_limit == P2E_NAV_OPEN);
+    CHECK(l.find(a, l.centre(0), l.centre(128 * 128 - 1)) == P2E_PATH_READY);
+    l.w.nav_open_limit = 64;
+    CHECK(l.find(a, l.centre(0), l.centre(128 * 128 - 1)) == P2E_PATH_OPEN_LIMIT);
+    CHECK(p2e_path_count(&l.w, static_cast<std::uint32_t>(a)) == 0);
+    l.w.nav_open_limit = P2E_NAV_OPEN;
+
+    // More than 64 turns: a zigzag corridor. Its first part fits.
+    paint(l, [](int x, int z) { return z % 2 == 0 || x == ((z / 2) % 2 ? 0 : 127); });
+    l.start();
+    CHECK(l.find(a, l.centre(0), l.centre(126 * 128)) == P2E_PATH_LENGTH_LIMIT);
+    CHECK(p2e_path_count(&l.w, static_cast<std::uint32_t>(a)) == 0);
+    CHECK(l.find(a, l.centre(0), l.centre(40 * 128)) == P2E_PATH_READY);
+    CHECK(walked(l, 0, l.path(a)) == shortest(l, 0, 40 * 128) && l.path(a).size() <= P2E_NAV_WAYPOINTS);
+}
+
+void navQueue(const fs::path& dir)
+{
+    NavLevel l(dir, "queue");
+    l.floor(64);
+    l.player({0, 0, 0});
+    l.addAgents(10);
+    CHECK(l.bake());
+    // A wall with its gap far from the goal, so that a search takes several steps.
+    paint(l, [](int x, int z) { return z != 64 || x < 8; });
+    l.start();
+    const auto agent = [&](int i) { return static_cast<std::uint32_t>(l.agents[i]); };
+    const V from{-31, 0, -31}, to{31, 0, 31}, near_{-30, 0, -31};
+    const auto ask = [&](int i, V end) { return p2e_path_request(&l.w, agent(i), from.data(), end.data()); };
+    const auto status = [&](int i) { return p2e_path_status(&l.w, agent(i)); };
+
+    // Eight are queued, a ninth is refused, and they end in the order asked.
+    for (int i = 7; i >= 0; i--) CHECK(ask(i, to) == P2E_PATH_PENDING);
+    CHECK(ask(8, to) == P2E_PATH_FULL && status(8) == P2E_PATH_IDLE);
+    CHECK(ask(3, near_) == P2E_PATH_BUSY);
+    int finished = 7;
+    for (int step = 0; step < 2000 && finished >= 0; step++) {
+        l.tick();
+        if (status(finished) != P2E_PATH_PENDING) {
+            CHECK(status(finished) == P2E_PATH_READY);
+            for (int i = 0; i < finished; i++) CHECK(status(i) == P2E_PATH_PENDING);
+            finished--;
+        }
+    }
+    CHECK(finished < 0);
+    // Finished paths still hold their places until cancelled.
+    CHECK(ask(8, to) == P2E_PATH_FULL);
+    p2e_path_cancel(&l.w, agent(0));
+    CHECK(status(0) == P2E_PATH_IDLE && p2e_path_count(&l.w, agent(0)) == 0);
+    CHECK(ask(8, to) == P2E_PATH_PENDING);
+    // A cancelled search, under way or queued, lets the next one start.
+    for (int i = 0; i < 8; i++) p2e_path_cancel(&l.w, agent(i));
+    CHECK(ask(1, near_) == P2E_PATH_PENDING);
+    l.tick(); // 8 is searched first
+    CHECK(status(8) == P2E_PATH_PENDING && status(1) == P2E_PATH_PENDING);
+    p2e_path_cancel(&l.w, agent(8));
+    l.tick();
+    CHECK(status(1) == P2E_PATH_READY);
+
+    // Despawning, disabling and activating drop an entity's request.
+    CHECK(ask(2, to) == P2E_PATH_PENDING && ask(3, near_) == P2E_PATH_PENDING);
+    l.tick();
+    p2e_despawn(&l.w, agent(2));
+    CHECK(status(2) == P2E_PATH_IDLE && ask(2, to) == P2E_PATH_UNAVAILABLE);
+    l.tick();
+    CHECK(status(3) == P2E_PATH_READY);
+    p2e_activate(&l.w, agent(3));
+    CHECK(status(3) == P2E_PATH_IDLE);
+    CHECK(ask(4, to) == P2E_PATH_PENDING);
+    l.w.entities[l.agents[4]].flags &= ~P2E_ENTITY_ENABLED;
+    l.tick();
+    CHECK(status(4) == P2E_PATH_IDLE);
+
+    // Asking again keeps the earlier path to follow until the new one is ready.
+    CHECK(l.find(l.agents[5], from, near_) == P2E_PATH_READY);
+    CHECK(ask(6, to) == P2E_PATH_PENDING && ask(5, to) == P2E_PATH_PENDING);
+    CHECK(status(5) == P2E_PATH_PENDING && p2e_path_count(&l.w, agent(5)) == 1);
+}
+
+void navFollow(const fs::path& dir)
+{
+    NavLevel l(dir, "follow");
+    l.solid({0, -0.1f, 2.5f}, {4, 0.2f, 5});
+    for (int i = 0; i < 4; i++) {
+        const float top = 0.3f * static_cast<float>(i + 1);
+        l.solid({0, top / 2, -0.5f - static_cast<float>(i)}, {4, top, 1});
+    }
+    l.player({1, 0, 3});
+    l.addAgents(1);
+    CHECK(l.bake());
+    const std::uint32_t a = static_cast<std::uint32_t>(l.agents[0]);
+    float* at = p2e_position(&l.w, a);
+    at[0] = -1;
+    at[1] = 0.8f; // 0.8 above its floor
+    at[2] = 4;
+    const V goal{-1, 0, -3.25f};
+    CHECK(p2e_path_follow(&l.w, a, 2, 1.0f / 60) == 0);
+    CHECK(p2e_path_request(&l.w, a, at, goal.data()) == P2E_PATH_PENDING);
+    l.tick();
+    CHECK(p2e_path_status(&l.w, a) == P2E_PATH_READY);
+    float previous = at[2], highest = at[1];
+    int steps = 0;
+    while (!p2e_path_follow(&l.w, a, 2, 1.0f / 60) && steps < 1000) {
+        CHECK(near(previous - at[2], 2.0f / 60, 1e-4f) && at[1] >= highest - 1e-4f);
+        previous = at[2];
+        highest = at[1];
+        steps++;
+    }
+    CHECK(near(at, {-1, 2.0f, -3.25f}, 0.011f) && steps >= 215 && steps <= 219); // 7.25 units at 2 per second
+    CHECK(p2e_path_follow(&l.w, a, 2, 1.0f / 60) == 1);
+    // One long step goes through every waypoint.
+    CHECK(l.find(l.agents[0], {at[0], 0, at[2]}, {1.5f, 0, 4}) == P2E_PATH_READY);
+    CHECK(p2e_path_follow(&l.w, a, 100, 1) == 1 && near(at, {1.5f, 0.8f, 4}, 0.011f));
+    // Not for an entity with a parent.
+    l.w.entities[a].parent = 0;
+    CHECK(p2e_path_follow(&l.w, a, 100, 1) == 0);
+
+    // A new search moves the entity on along the earlier path only in the step
+    // that asked: the new path starts where it was asked from.
+    NavLevel wide(dir, "wait");
+    wide.floor(20);
+    wide.player({0, 0, 0});
+    wide.addAgents(1);
+    CHECK(wide.bake());
+    paint(wide, [](int x, int z) { return z != 20 || x < 2; });
+    const std::uint32_t b = static_cast<std::uint32_t>(wide.agents[0]);
+    float* from = p2e_position(&wide.w, b);
+    from[0] = 5.25f;
+    from[1] = 1;
+    from[2] = -4.75f;
+    CHECK(wide.find(wide.agents[0], {5.25f, 0, -4.75f}, {5.25f, 0, -9}) == P2E_PATH_READY);
+    CHECK(p2e_path_request(&wide.w, b, from, V{5.25f, 0, 5}.data()) == P2E_PATH_PENDING);
+    float before = from[2];
+    CHECK(p2e_path_follow(&wide.w, b, 2, 1.0f / 60) == 0 && from[2] < before);
+    int held = 0;
+    for (wide.tick(); p2e_path_status(&wide.w, b) == P2E_PATH_PENDING && held < 1000; wide.tick(), held++) {
+        before = from[2];
+        CHECK(p2e_path_follow(&wide.w, b, 2, 1.0f / 60) == 0 && from[2] == before);
+    }
+    CHECK(held > 0 && p2e_path_status(&wide.w, b) == P2E_PATH_READY);
+    const float side = from[0];
+    CHECK(p2e_path_follow(&wide.w, b, 2, 1.0f / 60) == 0 && from[0] < side);
+}
+
+// The scripted scene that tests/emulator/enemy.mjs also plays on the PS2: the
+// enemy patrols, sees the player, loses them behind the wall and reaches them
+// round its end.
+void scriptedEnemy()
+{
+    static const P2eBehaviour table[] = {ENEMY_BEHAVIOURS};
+    const fs::path folder = fs::path(P2E_FIXTURE_DIR) / ".." / "unit" / "core" / "enemy";
+    const p2e::Project project = p2e::loadProject(folder / "project.p2proj");
+    const p2e::CookResult cooked = p2e::cook(project, p2e::loadScene(project));
+    CHECK(cooked.blockers.empty() && cooked.warnings.empty());
+    std::vector<Block> data = aligned(cooked.pak);
+    P2ePak pak{};
+    CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+
+    struct Result {
+        std::vector<Block> arena;
+        P2eWorld w{};
+        P2eGame game{};
+        EnemyRun seen{};
+        char line[512];
+    } run[2];
+    const size_t need = p2e_pak_world_memory(&pak);
+    for (Result& r : run) {
+        r.arena.assign(need / sizeof(Block), Block{});
+        CHECK(p2e_world_init(&r.w, &pak, pak.header->startup_scene, r.arena.data(), need) == P2E_OK);
+        CHECK(p2e_world_bind(&r.w, table, 1, &r.game) == 0);
+        for (uint32_t step = 0; step < ENEMY_STEPS; step++) {
+            const P2eInput input = enemy_input(step);
+            p2e_world_update(&r.w, 1.0f / 60.0f, &input);
+            enemy_watch(&r.w, step, &r.seen);
+        }
+        enemy_report(&r.w, &r.seen, r.line, sizeof r.line);
+        CHECK(r.w.dropped_events == 0);
+    }
+    std::string expected = p2e::readFile(folder / "expected.txt");
+    while (!expected.empty() && (expected.back() == '\n' || expected.back() == '\r')) expected.pop_back();
+    if (expected != run[0].line) std::printf("enemy: %s\n", run[0].line);
+    CHECK(expected == run[0].line);
+    CHECK(!std::strcmp(run[0].line, run[1].line));
+    // It saw the player, lost them, and caught them past an end of the wall.
+    CHECK(p2e_var(&run[0].w, ENEMY_SIGHTINGS) >= 2 && p2e_var(&run[0].w, ENEMY_LOSSES) >= 1);
+    CHECK(p2e_var(&run[0].w, ENEMY_CAUGHT) >= 1 && std::abs(p2e_var(&run[0].w, ENEMY_ROUND_CM)) > 300);
+    CHECK(p2e_var(&run[0].w, ENEMY_FAILURES) == 0);
+}
+
+void navigation(const fs::path& dir)
+{
+    navFlat(dir);
+    navObstacles(dir);
+    navLimitsOfCooking(dir);
+    navDamaged(dir);
+    navSearch(dir);
+    navQueue(dir);
+    navFollow(dir);
+    scriptedEnemy();
+}
+
 } // namespace
 
 void collisionTests(const fs::path& dir)
@@ -1099,4 +1804,5 @@ void collisionTests(const fs::path& dir)
     hitscan(dir);
     aim(dir);
     scriptedCombat();
+    navigation(dir);
 }

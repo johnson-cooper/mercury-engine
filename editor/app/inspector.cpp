@@ -473,6 +473,13 @@ void drawInspector(Editor& e)
         changed |= colorEdit("Clear color", e.doc.scene.clearColor);
         changed |= assetCombo(e, "Music", AssetType::Sound, e.doc.scene.music);
         changed |= ImGui::DragFloat("Fade (s)", &e.doc.scene.fade, 0.02f, 0.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        const bool walked = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
+                                        [](const Entity& each) { return each.fpsPlayer.has_value(); });
+        if (walked || e.doc.scene.navigation) {
+            changed |= ImGui::Checkbox("Navigation grid", &e.doc.scene.navigation);
+            ImGui::SetItemTooltip("Scripts can find paths. The grid is cooked from the static collision\n"
+                                  "around the player start; moving boxes are not in it.");
+        }
         const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
                                        [](const Entity& each) { return each.mesh.has_value(); });
         if (three) {

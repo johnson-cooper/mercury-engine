@@ -200,6 +200,8 @@ struct Scene {
     Id music = 0;
     std::vector<Entity> entities;
     float fade = 0; // seconds to fade in from and out to black
+    // Cook a navigation grid from the static collision (first-person scenes).
+    bool navigation = false;
 
     Entity* find(Id id);
     const Entity* find(Id id) const;

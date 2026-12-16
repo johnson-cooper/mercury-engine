@@ -1,0 +1,1 @@
+sightings=2 losses=1 caught=1 catch_step=506 catch_at=610,403 round=-377 paths=38 failures=0 enemy=-459,-500

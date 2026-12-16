@@ -121,6 +121,63 @@ In PCSX2, in a level of 2,700 collision triangles with 32 targets, a shot from t
 0.17 ms on average and one that crossed the whole level 0.27 ms; the worst was 0.42 ms. These are
 emulator figures without cache effects, not console ones.
 
+## Navigation
+
+Turn on **Navigation grid** in the scene's settings to let scripts find their way round a
+first-person level. The cooker samples the static collision in cells of 0.5 units, doubled until
+the level fits in 128 by 128, and floods them from the player start with the player's radius,
+height and step height and the movement's slope limit. What the player cannot walk from there is
+not in the grid, and there are no jumps or drops.
+
+- One floor at each place. Under a bridge or in a building with storeys, only the floor the flood
+  reaches first has paths, and the cook warns about it.
+- Static collision only. Doors, lifts and other moving boxes are not in the grid.
+- The level may be at most 512 units across, with floors within 327 units of height zero.
+
+```c
+#include "p2e/game.h"
+
+// param[0]: speed. Walks to the player, asking again twice a second.
+static void follower_update(P2eWorld *w, P2eScript *self, float dt)
+{
+    self->state.f[0] -= dt;
+    if (self->state.f[0] <= 0.0f && p2e_path_status(w, self->entity) != P2E_PATH_PENDING) {
+        p2e_path_request(w, self->entity, p2e_position(w, self->entity), p2e_position(w, p2e_player(w)));
+        self->state.f[0] = 0.5f;
+    }
+    p2e_path_follow(w, self->entity, self->param[0], dt);
+}
+
+P2E_REGISTER({.name = "follower", .update = follower_update});
+```
+
+**Asking.** A path belongs to an entity, one each. `p2e_path_request` returns
+`P2E_PATH_PENDING` if it takes the request. Otherwise nothing changes: `P2E_PATH_BUSY` (that
+entity's earlier request is unanswered), `P2E_PATH_FULL` (8 other entities hold a path) or
+`P2E_PATH_UNAVAILABLE` (no grid, a disabled entity or a point that is not a number).
+
+**The answer** comes from `p2e_path_status` in a later step: `P2E_PATH_READY`; `P2E_PATH_NONE`
+(an end is not near walkable floor, or nothing joins them); `P2E_PATH_OPEN_LIMIT` (the search
+needed more than 4096 open entries); or `P2E_PATH_LENGTH_LIMIT` (more than 64 turns). Requests
+are searched in order, one at a time, 128 expansions a step, so a long search takes several steps
+and holds up the ones behind it. Heights are ignored when asking.
+
+**Using it.** `p2e_path_follow` moves the entity one step along its path, keeping its height above
+the floor, and returns 1 at the end. It moves positions only, so the entity must have no parent,
+and nothing but the path keeps it out of walls. In the step a new path is asked for it goes on
+along the earlier one; if the search takes longer it waits for the answer, since the new path
+starts where it was asked from. `p2e_path_count` and `p2e_path_waypoint` read the turns for your
+own movement. A path holds one of the 8 places until `p2e_path_cancel`, or until its entity is
+despawned, disabled or activated again.
+
+For sight, test `p2e_query_segment` from the looker's eye to the target's. The scripted enemy in
+`tests/unit/core/enemy` patrols, chases what it sees and gives up after losing it.
+
+**Cost.** A grid takes 3 bytes a cell in the pack and 5 bytes a cell of the scene arena, plus
+34 KiB: about 42 KiB for a 20 by 20 level and 114 KiB for the largest grid. In PCSX2 the slowest
+step of a search took 0.66 ms, and finding that there is no way across the largest grid took 222
+steps (3.7 seconds). These are emulator figures without cache effects, not console ones.
+
 ## Menu focus
 
 Give menu items a common tag and call `p2e_menu_update(w, tag, highlight)`
@@ -153,6 +210,8 @@ button edges, so holding a direction produces one move.
 | Variables | 64 `int32_t` | Out-of-range calls do nothing |
 | Keyframe animations, keys | 128 and 2048 a scene | The cook fails |
 | Save slots | 3 | Out-of-range requests do nothing |
+| Entities holding a path | 8 | `P2E_PATH_FULL` |
+| Turns in a path, open search entries | 64 and 4096 | The path status says which |
 
 There is no heap. Scripts run on the EE with everything else, so a long loop costs frame rate;
 nothing interrupts it. Entity numbers are only meaningful inside the current scene.

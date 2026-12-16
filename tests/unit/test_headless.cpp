@@ -157,7 +157,8 @@ void play(Machine& m)
 
 int main()
 {
-    for (const char* path : {P2E_FIXTURE_DIR "/golden/GAME.PAK", P2E_FIXTURE_DIR "/golden/GAME6.PAK"}) {
+    for (const char* path : {P2E_FIXTURE_DIR "/golden/GAME.PAK", P2E_FIXTURE_DIR "/golden/GAME6.PAK",
+                             P2E_FIXTURE_DIR "/golden/GAME7.PAK"}) {
         const auto old = read(path);
         CHECK(old.size() >= 64);
         if (old.size() < 64) return checkResult();
@@ -168,7 +169,7 @@ int main()
         CHECK(p2e_pak_open(&pak, data.data(), 8) == P2E_ERR_VERSION);
         CHECK(p2e_pak_open(&pak, data.data(), 7) == P2E_ERR_FORMAT);
     }
-    const std::vector<std::uint8_t> bytes = read(P2E_FIXTURE_DIR "/golden/GAME7.PAK");
+    const std::vector<std::uint8_t> bytes = read(P2E_FIXTURE_DIR "/golden/GAME8.PAK");
     CHECK(!bytes.empty() && bytes.size() < 200 * 1024);
     if (bytes.empty()) return checkResult();
 
@@ -180,7 +181,7 @@ int main()
         const P2eResult opened = p2e_pak_open(&pak, data.data(), bytes.size());
         CHECK(opened == P2E_OK);
         if (opened != P2E_OK) return checkResult();
-        CHECK(pak.header->version == 7 && pak.header->content_hash == 0x16ba096bae050575ull);
+        CHECK(pak.header->version == 8 && pak.header->content_hash == 0x1213ef48215914a0ull);
         const auto yard = pak.header->startup_scene;
         CHECK(pak.entries[yard].asset_id == 0x8a9c32d2db8dd43dull);
         CHECK(p2e_pak_entity_index(&pak, yard, 0xe100000000000001ull) == 11);

@@ -7,7 +7,6 @@
 
 #define PITCH_LIMIT 1.4f
 #define FALL_LIMIT 30.0f /* units below the spawn point that count as fallen out */
-#define GROUND_NORMAL 0.6f
 /* Overlap the upward clearance check allows, so that a wall being touched
  * or a ceiling that just fits does not count as a blocker. Far below the
  * smallest radius the loader accepts. */
@@ -132,7 +131,7 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
 
         /* A steep face is a wall. Project horizontally so pressing into it
          * cannot convert forward motion into a climb. */
-        if (n[1] < GROUND_NORMAL && n[1] > -GROUND_NORMAL) {
+        if (n[1] < P2E_GROUND_NORMAL && n[1] > -P2E_GROUND_NORMAL) {
             into = (delta[0] * n[0] + delta[2] * n[2]) / (n[0] * n[0] + n[2] * n[2]);
             if (into < 0.0f) {
                 delta[0] -= into * n[0];
@@ -164,7 +163,7 @@ static int ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded, int sque
      * keeping the same lower endpoint. */
     const float margin = 2.0f * FLT_EPSILON * (fabsf(position[1]) + p->height);
     const float reach = margin + p->step_height + (was_grounded ? p->step_height : 0.02f);
-    const P2eQueryFilter walkable = {P2E_QUERY_ALL, GROUND_NORMAL};
+    const P2eQueryFilter walkable = {P2E_QUERY_ALL, P2E_GROUND_NORMAL};
     P2eQueryHit hit;
     float origin[3], target;
     w->player.grounded = 0;

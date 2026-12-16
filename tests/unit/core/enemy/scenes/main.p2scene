@@ -1,0 +1,207 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Yard",
+  "clearColor": [
+    40,
+    50,
+    70,
+    255
+  ],
+  "navigation": true,
+  "entities": [
+    {
+      "id": "c033000000000001",
+      "name": "Player",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            1.5,
+            4
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "camera": {
+          "fovY": 65,
+          "near": 0.1,
+          "far": 60
+        },
+        "fpsPlayer": {}
+      }
+    },
+    {
+      "id": "c033000000000002",
+      "name": "Floor",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            -0.1,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            20,
+            0.2,
+            20
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            170,
+            180,
+            190,
+            255
+          ],
+          "tiling": 2
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "c033000000000003",
+      "name": "Wall",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            1.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            6,
+            3,
+            0.4
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            220,
+            160,
+            110,
+            255
+          ],
+          "tiling": 2
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "c033000000000004",
+      "name": "Enemy",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            0.5,
+            -5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            0.6,
+            1,
+            0.6
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            90,
+            70,
+            255
+          ]
+        },
+        "script": {
+          "behaviour": "enemy",
+          "params": [
+            3,
+            14,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "c033000000000005",
+      "name": "Post west",
+      "tag": "post",
+      "components": {
+        "transform3d": {
+          "position": [
+            -8,
+            0,
+            -5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "c033000000000006",
+      "name": "Post east",
+      "tag": "post",
+      "components": {
+        "transform3d": {
+          "position": [
+            8,
+            0,
+            -5
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        }
+      }
+    }
+  ]
+}
