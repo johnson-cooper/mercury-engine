@@ -320,6 +320,32 @@ The default game ELF (`runtime/ps2/staged.yaml`, PS2Build GCC, `debug: true`), m
 
 With the feature off no skinning symbol is linked.
 
+## Audio mixing (M-038)
+
+No heap: the mixer and its buffers are static, and the request queue is part of the world.
+
+| What | Bytes | Where |
+|---|---:|---|
+| Mixer: 17 voices and two volumes | 352 | EE BSS |
+| Play command, pending and being sent | 224 each (were 144) | EE BSS |
+| Audio status reply, with every voice's volume registers | 128 (was 64) | EE BSS |
+| Request queue: 8 sounds, counted steps and volume changes | 104 (was 36) | `P2eWorld` |
+| `p2audio.irx` | 6,889 (was 6,745) | IOP module file |
+| Mixer and sound calls, all of `mixer.o` | 3,676 text | EE. A call no script makes is left out of the ELF |
+
+The default game ELF (`runtime/ps2/staged.yaml`, PS2Build GCC, `debug: true`), measured
+2026-12-16 at M-038's base commit (`d158d9e`) and its tree. **Stripped** is the same file
+without symbols and debug data:
+
+| Build | ELF file | stripped | text | data | bss |
+|---|---:|---:|---:|---:|---:|
+| Before | 2,201,864 | 595,952 | 326,460 | 268,316 | 10,791,652 |
+| After | 2,233,184 | 598,256 | 328,668 | 268,460 | 10,792,228 |
+| `audio` off, before | 2,153,068 | 568,612 | 321,908 | 245,724 | 10,774,116 |
+| `audio` off, after | 2,179,604 | 568,996 | 322,372 | 245,724 | 10,774,116 |
+
+With `audio` off the script calls still link and queue requests that nothing plays.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
