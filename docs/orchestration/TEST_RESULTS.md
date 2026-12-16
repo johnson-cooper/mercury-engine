@@ -540,3 +540,16 @@ Code at `5168320`. Windows, private PCSX2 instance, no other build or emulator o
 - `tools/benchmarks/run.mjs` and `check.mjs`: 11 scenes, 0 regressions, no late frames. Result
   `build/p1-close-bench.json`.
 - Not run: console, macOS, Linux, two computers, anyone listening to the audio.
+
+### R-056 M-032 combat core, targeted run, 2026-12-16
+
+Claude worker commits `15da8e8`, `33d7045`; coordinator review; merged `e388f3b`.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 28/28; PCSX2 `combat.mjs` (PS2 outcome
+  equals the host's) and `gameplay.mjs` passed.
+- `p2e_hitscan`, 32 targets and 2,700 static triangles, PCSX2 cycle counter (no cache model, not
+  hardware): around the player 166 us average, 424 us worst; across the level 275 / 377 us. The
+  static ray alone costs about as much, so the grid walk dominates.
+- Worker's own runs, not repeated: MSVC ASan 25/25, `walkthrough.mjs`. EE text +3.0 KB when all
+  calls are linked, 4 bytes per entity.
+- Not run: full suite (last pass R-055), console.

@@ -12,6 +12,7 @@
 | Picture | `node tests/emulator/compare.mjs <p2cook> <editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 14 viewpoints; VU1 against the EE path. The last one holds cooked text and also checks that the letters are in the same places. With `--menu` instead of a project it compares the highlighted title screen of the scripted sample |
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
 | Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
+| Combat | `node tests/emulator/combat.mjs <p2cook>` | A scripted first-person scene shot by injected input: same outcome as the host test, hitscan cost in PCSX2 cycles |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |
 | DMA fault injection | `node tests/emulator/dma_fault.mjs <p2cook>` | Fail a GIF flush before meshes and a VIF1 wait at the second segment boundary. The test drains real DMA first, then checks that the last sent buffer remains unchanged and no further submits occur. |
 | VU1 layout | `node tests/emulator/vu_layout.mjs` | Addresses shared by C and VCL |

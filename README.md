@@ -59,8 +59,8 @@ font or your own TrueType fonts, with wrapping and alignment.
 **3D**: OBJ and glTF/GLB models; a VU1 renderer with lighting and fog; baked light; levels of
 detail and distance culling; first-person collision, doors and triggers.
 
-**Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables
-and save games. No memory is allocated at run time.
+**Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables,
+save games, health and hit detection. No memory is allocated at run time.
 
 **Audio**: WAV to SPU2 ADPCM, sound effects and streamed music.
 

@@ -306,9 +306,10 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-051. Fixes `e2c0115`, merged `0a3c7e3`.
 
 ### M-032 Combat core: health, damage, hitscan and pickups
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Claude worker (Codex out of usage). Contract C11, brief `tasks/M-032-brief.md`.
+- Evidence: R-056. Ammunition and pickups are script patterns over game variables (C11).
 - Depends on: M-010
 - Acceptance: bounded per-entity health with damage and death events, a hitscan call over the C4 query that
   also hits entities, ammunition and pickups, same results on desktop and PCSX2. Contract C11 first.

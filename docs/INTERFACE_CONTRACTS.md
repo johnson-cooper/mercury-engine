@@ -498,7 +498,7 @@ Menus stay ordinary scenes and scripts. No PAK change. The runtime only adds foc
 - One focus per world. A scene change or restart clears it. It is not saved. Analog sticks and
   key repeat are not part of this contract.
 
-## Combat core (C11, planned, M-032)
+## Combat core (C11, implemented)
 
 Script-level combat for both slices. No PAK change. Desktop and PS2 share the code.
 
