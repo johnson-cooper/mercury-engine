@@ -560,9 +560,13 @@ static void drop_input(P2eNetServer *server, uint64_t now, P2eUdpEndpoint from, 
 static void take_snapshot(P2eNetClient *client, uint64_t now, Datagram d)
 {
     P2eNetSnapshot got = {0};
+    P2eNetPacket packet = decode(d);
     CHECK(p2e_net_client_receive_snapshot(client, now, &host, d.bytes, d.length, &got) == P2E_NET_DELIVERED);
     CHECK(got.scene_id == world.scene_id && got.next_tick == world.next_tick);
     CHECK(got.actors[1].entity_id == 12 && got.actors[1].y == -1024);
+    CHECK(client->snapshot_ack.valid == packet.ack.valid &&
+          client->snapshot_ack.newest == packet.ack.newest &&
+          client->snapshot_ack.history == packet.ack.history);
 }
 
 static void drop_snapshot(P2eNetClient *client, uint64_t now, P2eUdpEndpoint from, Datagram d)

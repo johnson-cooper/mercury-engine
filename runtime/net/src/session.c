@@ -131,6 +131,7 @@ static P2eNetAction client_receive(P2eNetClient *client, uint64_t now_ms, const 
         if (p2e_net_record(&client->received, packet.sequence) != P2E_NET_ACCEPTED)
             return P2E_NET_IGNORED;
         client->phase_ms = now_ms;
+        client->snapshot_ack = packet.ack;
         *snapshot = packet.game.snapshot;
         return P2E_NET_DELIVERED;
     }

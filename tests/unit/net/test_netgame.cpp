@@ -358,13 +358,13 @@ void clientRules(const Data& data)
             tick++;
         }
     };
-    offer(P2E_NETGAME_LEAD);
+    offer(P2E_NETGAME_LEAD_MIN);
     send(20);
-    offer(2 * P2E_NETGAME_LEAD + 4);
+    offer(2 * P2E_NETGAME_LEAD_MIN + 4);
     send(1);
     CHECK(g.resyncs == moved);
     // One tick short, too far ahead, or overtaken: retarget in either direction.
-    const std::uint32_t cases[3] = {P2E_NETGAME_LEAD - 1u, 2 * P2E_NETGAME_LEAD + 5, 0u - 40u};
+    const std::uint32_t cases[3] = {P2E_NETGAME_LEAD_MIN - 1u, 2 * P2E_NETGAME_LEAD_MIN + 5, 0u - 40u};
     for (unsigned i = 0; i < 3; i++) {
         send(17);
         const std::uint16_t prior[] = {P2E_PAD_LEFT, P2E_PAD_RIGHT, P2E_PAD_CROSS};
@@ -375,7 +375,7 @@ void clientRules(const Data& data)
         CHECK(in.count == 4 && in.samples[0].buttons == P2E_PAD_CROSS);
         offer(cases[i]);
         CHECK(g.resyncs == moved + i + 1u);
-        tick = shot.next_tick + P2E_NETGAME_LEAD;
+        tick = shot.next_tick + P2E_NETGAME_LEAD_MIN;
         held.buttons = 0; // release CROSS on the new timeline
         send(1);
         CHECK(in.count == 1 && !in.samples[0].buttons);
@@ -391,6 +391,7 @@ void clientRules(const Data& data)
 struct Impairment {
     std::uint64_t seed;
     unsigned loss, duplicate, jitter; // percent, percent, extra ticks of delay
+    unsigned delay = 1;              // fixed ticks each way
 };
 
 struct Random {
@@ -441,7 +442,7 @@ struct Net {
             int copies = 1;
             if (random.next() % 100 < with.duplicate) copies = 2, duplicated++;
             while (copies--)
-                path.air.push_back({frame + 1 + random.next() % (with.jitter + 1), {data, data + length}});
+                path.air.push_back({frame + with.delay + random.next() % (with.jitter + 1), {data, data + length}});
         }
     }
     template <class Take> void land(Path& path, Take take)
@@ -470,7 +471,7 @@ struct Match {
     P2eNetServer session{};
     Peer peers[2];
     std::uint64_t nonce = 1;
-    bool started = false, stepping = true;
+    bool started = false, stepping = true, adaptive = true;
     std::vector<std::int32_t> trace;
 
     Match(const Data& d, const Impairment& i, int fill = 0) : data(d), net(i), server(d, 2, fill)
@@ -540,19 +541,17 @@ struct Match {
                 if (p2e_net_client_receive_snapshot(&p.session, now(), &kServer, d.data(), d.size(), &shot) !=
                     P2E_NET_DELIVERED) return;
                 if (!p.game->game.have_snapshot && !shot.next_tick) return;
-                p2e_netgame_client_snapshot(&p.game->game, &shot);
+                p2e_netgame_client_snapshot_acked(&p.game->game, &shot, adaptive ? &p.session.snapshot_ack : nullptr);
             });
             if (!p.present) continue;
             p2e_net_client_poll(&p.session, now(), Net::send, &p.up);
             if (stepping && p.session.phase == P2E_NET_ESTABLISHED && p.game->game.have_snapshot) {
                 const P2eNetInputSample held = script(i, p.frames);
-                P2eNetInput in{};
-                if (p2e_netgame_client_input(&p.game->game, &held, &in)) {
-                    p2e_net_client_send(&p.session, now(), &in, Net::send, &p.up);
-                    p.frames++;
-                }
+                p2e_netgame_client_send(&p.game->game, &p.session, now(), &held, Net::send, &p.up);
+                ++p.frames;
             }
             net.launch(p.up);
+            if (!net.with.delay) net.land(p.up, [&](const auto& d) { serverTake(i, d); });
         }
         if (!started) started = session.slots[0].established && session.slots[1].established;
         if (started && stepping) {
@@ -575,6 +574,7 @@ struct Match {
         for (const auto& p : peers) {
             trace.push_back(static_cast<std::int32_t>(p.game->game.accepted));
             trace.push_back(static_cast<std::int32_t>(p.game->game.stale));
+            trace.push_back(p.game->game.rtt_ticks);
         }
         for (const auto& s : server.game.slots) {
             const auto& c = s.count;
@@ -599,8 +599,9 @@ struct Match {
 void play(const Data& data)
 {
     const Impairment rough = {1234, 10, 5, 3};
-    Match a(data, rough), b(data, rough, 0xa5), other(data, {99, 10, 5, 3});
-    for (Match* m : {&a, &b, &other}) {
+    Match a(data, rough), b(data, rough, 0xa5), other(data, {99, 10, 5, 3}), baseline(data, rough);
+    baseline.adaptive = false;
+    for (Match* m : {&a, &b, &other, &baseline}) {
         m->join(0);
         m->join(1);
         m->run(600);
@@ -610,10 +611,13 @@ void play(const Data& data)
     CHECK(a.trace != other.trace);
     const P2eNetSnapshot shot = a.server.snapshot();
     CHECK(shot.actors[0].x != 80 * 256 && shot.actors[1].x != 160 * 256);
-    for (const auto& s : a.server.game.slots) {
-        CHECK(s.count.applied > 500 && s.count.duplicate > 0);
-        std::printf("impaired: applied %u repeated %u neutral %u accepted %u duplicate %u old %u early %u\n",
-                    s.count.applied, s.count.repeated, s.count.neutral, s.count.accepted, s.count.duplicate,
+    for (unsigned i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+        const auto& s = a.server.game.slots[i];
+        const auto& fixed = baseline.server.game.slots[i].count;
+        CHECK(s.count.applied >= fixed.applied && s.count.duplicate > 0);
+        CHECK(s.count.repeated + s.count.neutral <= fixed.repeated + fixed.neutral);
+        std::printf("impaired: applied %u (fixed %u) repeated %u neutral %u accepted %u duplicate %u old %u early %u\n",
+                    s.count.applied, fixed.applied, s.count.repeated, s.count.neutral, s.count.accepted, s.count.duplicate,
                     s.count.old, s.count.early);
     }
     CHECK(a.net.lost > 0 && a.net.duplicated > 0 && a.peers[0].game->game.stale + a.peers[1].game->game.stale > 0);
@@ -633,6 +637,64 @@ void play(const Data& data)
                 heavy.server.game.slots[0].count.repeated, heavy.server.game.slots[1].count.repeated,
                 heavy.server.game.slots[0].count.neutral, heavy.server.game.slots[1].count.neutral,
                 heavy.net.lost);
+}
+
+void latency(const Data& data)
+{
+    constexpr unsigned settle = 120, measure = 200;
+    const auto advance = [](Match& m, unsigned ticks) {
+        for (unsigned i = 0; i < ticks; ++i) m.frame();
+    };
+    const auto check = [&](Match& m, const char* phase) {
+        for (unsigned i = 0; i < 360; ++i) {
+            if (m.peers[0].game->game.have_snapshot && m.peers[1].game->game.have_snapshot) break;
+            m.frame();
+        }
+        CHECK(m.peers[0].game->game.have_snapshot && m.peers[1].game->game.have_snapshot);
+        advance(m, settle);
+        CHECK(m.started);
+        const auto before0 = m.server.game.slots[0].count;
+        const auto before1 = m.server.game.slots[1].count;
+        advance(m, measure);
+        const auto& after0 = m.server.game.slots[0].count;
+        const auto& after1 = m.server.game.slots[1].count;
+        const unsigned applied0 = after0.applied - before0.applied;
+        const unsigned applied1 = after1.applied - before1.applied;
+        std::printf("%s %u+%u ticks: applied %u + %u of %u, RTT %u + %u\n",
+                    phase, m.net.with.delay, m.net.with.delay, applied0, applied1, measure,
+                    m.peers[0].game->game.rtt_ticks, m.peers[1].game->game.rtt_ticks);
+        CHECK(applied0 * 100u >= measure * 99u && applied1 * 100u >= measure * 99u);
+        CHECK(after0.early == before0.early && after1.early == before1.early);
+        const unsigned expected = m.net.with.delay ? m.net.with.delay * 2u : 1u;
+        for (const auto& p : m.peers) CHECK(p.game->game.rtt_ticks == expected);
+    };
+
+    for (unsigned delay = 0; delay <= P2E_NETGAME_RTT_MAX / 2u; ++delay) {
+        Match m(data, {1234, 0, 0, 0, delay});
+        m.join(0);
+        m.join(1);
+        check(m, "constant");
+    }
+
+    Match step(data, {1234, 0, 0, 0, 1});
+    step.join(0);
+    step.join(1);
+    check(step, "before step");
+    step.net.with.delay = P2E_NETGAME_RTT_MAX / 2u;
+    check(step, "step up");
+    step.net.with.delay = 1;
+    check(step, "step down");
+
+    Match over(data, {1234, 0, 0, 0, 30});
+    over.join(0);
+    over.join(1);
+    advance(over, 360);
+    for (unsigned i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+        const auto& g = over.peers[i].game->game;
+        const auto& count = over.server.game.slots[i].count;
+        CHECK(g.rtt_ticks == P2E_NETGAME_RTT_MAX && g.rtt_limited > 0);
+        CHECK(count.old > 0 && count.applied == 0 && count.early == 0);
+    }
 }
 
 // A player who disappears leaves a neutral slot that another can take.
@@ -676,6 +738,7 @@ int main(int argc, char** argv)
         sceneChange(data);
         clientRules(data);
         play(data);
+        latency(data);
         rejoin(data);
         std::printf("state bytes: slot %zu + %zu, server %zu + %zu, client %zu + %zu, arena %zu\n",
                     sizeof(P2eNetSlot), sizeof(P2eNetGameSlot), sizeof(P2eNetServer), sizeof(P2eNetGameServer),

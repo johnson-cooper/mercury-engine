@@ -50,6 +50,7 @@ typedef struct P2eNetClient {
     uint8_t player_slot, simulation_hz, snapshot_hz;
     uint8_t phase, reason, tries, hello_sent;
     uint8_t sequence_wrapped; /* has sent UINT32_MAX at least once */
+    P2eNetWindow snapshot_ack; /* ACK of the last delivered SNAPSHOT */
 } P2eNetClient;
 
 /* Begin a new attempt with a fresh nonzero nonce. Both initializers return
@@ -66,7 +67,8 @@ P2eNetAction p2e_net_client_receive(P2eNetClient *client, uint64_t now_ms,
 /* The same, and also accepts SNAPSHOT from an established server: after the
  * endpoint, session, phase, direction, ACK-head and receive-window checks it
  * refreshes the idle deadline, fills *snapshot and returns P2E_NET_DELIVERED.
- * *snapshot is written only then. The caller still judges its contents. */
+ * *snapshot and client->snapshot_ack are written only then. The caller still
+ * judges the snapshot's contents. */
 P2eNetAction p2e_net_client_receive_snapshot(P2eNetClient *client, uint64_t now_ms,
                                              const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                              P2eNetSnapshot *snapshot);

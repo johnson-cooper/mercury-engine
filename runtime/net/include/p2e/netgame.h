@@ -9,6 +9,7 @@
 #include "p2e/actors.h"
 #include "p2e/game.h"
 #include "p2e/net.h"
+#include "p2e/session.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -21,10 +22,14 @@ extern "C" {
  * tick's place in the queue survives the wrap of the tick counter. */
 #define P2E_NETGAME_WINDOW 32u
 #define P2E_NETGAME_REPEAT_TICKS 15u /* D-019 */
-/* How far ahead of the newest snapshot a client aims its commands. Fixed: the
- * client measures no round trip, so commands arrive in time only while it is
- * at most about LEAD ticks (100 ms). Above that they are all dropped as old. */
-#define P2E_NETGAME_LEAD 6u
+/* Target ahead of a fresh snapshot: six ticks on the low-delay path, or the
+ * measured RTT plus two scheduling ticks. Supports steady RTT through 48 ticks (800 ms)
+ * at 60 Hz. Above that the server may count commands as old. */
+#define P2E_NETGAME_LEAD_MIN 6u
+#define P2E_NETGAME_RTT_MAX 48u
+#define P2E_NETGAME_LEAD_MAX (P2E_NETGAME_RTT_MAX + 2u)
+#define P2E_NETGAME_SEND_HISTORY 64u /* power of two, indexed by sequence */
+#define P2E_NETGAME_RTT_SAMPLES 8u
 /* Authored IDs a session may name for the second actor, one per scene. */
 #define P2E_NETGAME_ACTOR_IDS 8u
 
@@ -123,6 +128,13 @@ typedef struct P2eNetGameClient {
     P2eNetInputSample history[P2E_NET_INPUT_HISTORY]; /* newest first */
     uint8_t history_count, have_snapshot, status;
     uint32_t accepted, stale, mismatched, resyncs;
+    uint32_t local_tick;                   /* next 60 Hz input call */
+    uint32_t sent_at[P2E_NETGAME_SEND_HISTORY];
+    uint32_t sent_next;                    /* one past the newest recorded sequence */
+    uint32_t rtt_limited;                  /* samples above P2E_NETGAME_RTT_MAX */
+    uint8_t sent_count;
+    uint8_t rtt_samples[P2E_NETGAME_RTT_SAMPLES], rtt_count, rtt_cursor;
+    uint8_t rtt_ticks;                     /* minimum of the recent samples, capped */
 } P2eNetGameClient;
 
 /* Use an aligned arena sized for the largest scene, with the whole PAK loaded.
@@ -135,10 +147,19 @@ P2eResult p2e_netgame_client_init(P2eNetGameClient *client, P2eWorld *world, con
 /* Take a delivered SNAPSHOT: only one newer than the last (serial comparison
  * modulo 2^32) that names this scene and these actors. Returns 1 if taken. */
 int p2e_netgame_client_snapshot(P2eNetGameClient *client, const P2eNetSnapshot *snapshot);
+/* As above, with the validated snapshot_ack from p2e_net_client_receive_snapshot.
+ * Reuses each ACK head at most once and only if it matches a recorded send. */
+int p2e_netgame_client_snapshot_acked(P2eNetGameClient *client, const P2eNetSnapshot *snapshot,
+                                     const P2eNetWindow *ack);
 /* Once per 60 Hz tick: record the held state and fill the INPUT to send, with
  * up to three earlier samples. Returns 0, leaving *input alone, before the
  * first snapshot and after a scene change. */
 int p2e_netgame_client_input(P2eNetGameClient *client, const P2eNetInputSample *held, P2eNetInput *input);
+/* Once per 60 Hz tick, builds and sends INPUT and records successful sends
+ * for RTT measurement. Initialize both client objects for each attempt. Use
+ * this in place of calling p2e_netgame_client_input and p2e_net_client_send. */
+P2eNetAction p2e_netgame_client_send(P2eNetGameClient *client, P2eNetClient *session, uint64_t now_ms,
+                                    const P2eNetInputSample *held, P2eNetSend send, void *context);
 /* Write the newest positions into a world holding the client's scene: each
  * actor's position and its own matrix translation, nothing derived from them.
  * Returns 0 and writes nothing without a snapshot or for another scene. */
