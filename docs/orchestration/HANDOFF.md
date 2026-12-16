@@ -49,11 +49,13 @@ rendering, boot, streaming or memory; record a targeted run as such.
 **M-011 is done** (R-044). **M-009 fixtures:** the M-025 reviewer is adding them as
 `ctx_f289098b93ef` in `mercury-actors-review`; merge when it reports.
 
-**Running:** M-012 (`ctx_5c7aa8acb367`, Claude, `mercury-headless-server`). When it reports:
-review, merge, CTest, and check that offline PS2 and editor targets link no network code.
-**Also running:** M-027 (`ctx_823a268f6977`, Codex, `mercury-fps-cost`), the first Codex worker
-since the reset. When it reports: review, merge, CTest, then rerun `walkthrough.mjs` and compare
-medians with R-046. If it stops on a usage limit, stop it and hand M-027 to Claude.
+**M-027 is done** (R-048).
+
+**M-012** is reported at `4784fda` (`mercury-headless-server`, 27/27 in the worker's tree) and
+held for review M-028 (`ctx_3eecf139273c`, Codex, `mercury-server-review`). When it reports: fix
+findings, merge, CTest, the offline symbol check, then update README, `DEVELOPMENT_STATUS.md`,
+`TESTING.md` and the website. Decide there whether to task round-trip estimation (commands stop
+applying at about 133 ms round trip, see the M-012 report).
 
 **M-024 is done** (R-043).
 
