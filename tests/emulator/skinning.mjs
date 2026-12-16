@@ -36,6 +36,12 @@ const built = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: st
 writeFileSync(join(root, 'build.log'), built);
 assert.doesNotMatch(built, /\bwarning:/i, 'The build has warnings');
 const elf = join(stage, 'build/bin/game.elf');
+// The reference draw path without VU1, for the picture.
+const plain = join(root, 'stage-ee');
+stageRuntime(plain);
+writeFileSync(join(plain, 'ps2.yaml'), yaml.replace('debug: true', 'debug: true\n    defines: [P2E_EE_ONLY]'));
+assert.doesNotMatch(execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: plain, encoding: 'utf8'}), /\bwarning:/i,
+  'The EE-only build has warnings');
 
 // A camera on the generated character, or on a grid of them.
 function project(name, {vertices = 1008, copies = 1, tag, clip = 'walk', speed = 1, animated = true}) {
@@ -146,17 +152,24 @@ const results = {};
   };
   const playing = shot('editor-play', '--play', '--frames', '40');
   const bind = shot('editor-bind');
-  await capture(p.run, join(p.folder, 'console.png'));
-  const captured = decodePng(join(p.folder, 'console.png'));
-  const seen = resample(captured, emulatorArea(captured));
-  const mean = seen.reduce((sum, q, i) => sum + q.reduce((s, v, k) => s + Math.abs(v - playing[i][k]), 0), 0) / (W * H * 3);
-  results.picture = {meanDifference: mean, silhouetteOverlap: overlap(shape(playing), shape(seen)),
+  const console_ = async name => {
+    await capture(p.run, join(p.folder, name + '.png'));
+    const captured = decodePng(join(p.folder, name + '.png'));
+    return resample(captured, emulatorArea(captured));
+  };
+  const difference = (a, b) => a.reduce((sum, q, i) => sum + q.reduce((s, v, k) => s + Math.abs(v - b[i][k]), 0), 0) / (W * H * 3);
+  const seen = await console_('console');
+  copyFileSync(join(plain, 'build/bin/game.elf'), p.elf);
+  const seenWithoutVu = await console_('console-ee');
+  const mean = difference(seen, playing);
+  results.picture = {meanDifference: mean, vuAgainstEe: difference(seen, seenWithoutVu), silhouetteOverlap: overlap(shape(playing), shape(seen)),
     overlapWithBindPose: overlap(shape(bind), shape(seen)), shapePixels: shape(seen).filter(Boolean).length,
     console: join(p.folder, 'console.png'), editor: join(p.folder, 'editor-play.png')};
   console.log(results.picture);
   assert(results.picture.shapePixels > 1500, 'The character is hardly visible');
   assert(mean < 6 && results.picture.silhouetteOverlap > 0.9, 'The console differs from the editor');
   assert(results.picture.overlapWithBindPose < 0.75, 'The picture would pass in the bind pose');
+  assert(results.picture.vuAgainstEe < 0.1, 'The VU1 and EE pictures differ');
 }
 
 // Cost. EE cycles run at 294.912 MHz; a 60 Hz frame is 16683 us.
