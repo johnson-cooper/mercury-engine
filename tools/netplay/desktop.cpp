@@ -146,7 +146,7 @@ int run(const Options& options, Display& display)
     for (;;) {
         SDL_Event event;
         while (SDL_PollEvent(&event))
-            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUEST) return 0;
+            if (event.type == SDL_EVENT_QUIT || event.type == SDL_EVENT_WINDOW_CLOSE_REQUESTED) return 0;
 
         const uint64_t now = host_us();
         if (game.status != P2E_NETGAME_SCENE_CHANGED) {
