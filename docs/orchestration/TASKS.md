@@ -361,9 +361,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   a character from a modelling tool.
 
 ### M-038 Audio mixing and voice priority
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Claude worker (Codex weekly limit). Contract C16, brief `tasks/M-038-brief.md`.
 - Depends on: 0.1.0
 - Acceptance: volume, pan and priority with voice stealing within SPU2 limits. Someone has to listen to it
   before it counts as working.
@@ -421,3 +421,11 @@ Kept as recorded at the time; not read by the check.
 | T-011 | Claude worker | `5727332` | PS2 scene-group loading, per-scene texture residency, music streaming; `runtime/ps2/`, `tests/emulator/` | format 5 | Two-scene streaming test with no underruns; existing cases pass | Done; reviewed, merged, mesh lists reset per scene (`cfff3b5`), rebuilt and retested by Claude |
 | T-012 | Claude worker | `580d523` | PS2 MMCE and disc boot, their tests, hardware package; `runtime/ps2/`, `tests/emulator/`, `tools/hardware/`, hardware docs | export (M9) | Disc boot and streaming pass; MMCE module stack passes; hardware package covers both | Done (Codex still over its usage limit); reviewed, merged `b940ccb`, full suite rerun by Claude |
 | T-013 | Codex worker | `ded38e9` | PS2 crash report, soak and recovery tests, benchmark gate, optional MMCE; `runtime/ps2/`, `tests/emulator/`, `tools/benchmarks/`, its docs | — | Faults reported on screen; resources steady over a long run; recovery cases pass | Done; reviewed, merged `179ae8e`, suite rerun by Claude |
+
+### M-041 Looping effects, sound handles and music transitions
+- Status: planned
+- Priority: 4
+- Agent: not assigned
+- Depends on: M-038
+- Acceptance: a script can loop, change and stop an effect, a moving source updates its level and
+  pan, and scene music can fade into the next. Bounded voices and IOP cost, contract first.

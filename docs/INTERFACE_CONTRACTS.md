@@ -715,3 +715,51 @@ allowed. A uniform static joint scale is folded into the inverse bind matrix; a 
 axis, or shear, is refused. A skin is cooked only where an entity has a Skin component. Disabled
 entities' clips do not advance, and a blend is at most 10 s. The cooker warns above 6,144 skinned
 vertices in a scene.
+
+## Audio mixing and voice priority (C16, planned, M-038)
+
+Which voice plays what, and how loud, is decided by shared code in `runtime/common` (no heap), so
+desktop Play and the PS2 agree. No PAK or save change. Part of the `audio` feature.
+
+**Voices.** One music voice, which effects never take, and 16 effect voices, on both platforms.
+
+**Calls** (`p2e/game.h`). A request has a volume (0 to 1), a pan (-1 left to 1 right) and a
+priority (0 to 255, higher matters more). Values outside a range are clamped; a value that is not a
+number drops the request.
+- `p2e_play_sound` stays: volume 1, pan 0, priority 128.
+- A call that also takes volume, pan and priority.
+- A call that plays at a position with a range and a priority. In 3D the listener is the camera the
+  game view is drawn from: volume falls linearly to 0 at the range and pan follows the camera's
+  right axis. In 2D the listener is the centre of the screen. Beyond the range nothing is queued.
+  Both are fixed when the sound starts; a playing sound does not follow its source.
+- Set the effects volume or the music volume. The platform keeps them across scene changes, and a
+  change applies to sounds already playing.
+
+A looping or streamed sound is not an effect: a request for one is ignored.
+
+**Queue.** At most `P2E_MAX_SOUND_EVENTS` (8) requests a frame. When full, a request replaces the
+queued one of lowest priority (the latest among equals) if its own priority is higher, and is
+dropped otherwise.
+
+**Allocation.** A free voice, the least recently started first. With none free, the busy voice of
+lowest priority, the oldest among equals; if its priority is higher than the request's, the request
+is dropped. A voice is busy for its sample's length, counted in the fixed steps the platform has
+run, so the choice does not depend on reading the hardware.
+
+**Levels.** Left is `min(1, 1 - pan)`, right `min(1, 1 + pan)`, times the request's volume and the
+bus volume, times the voice's base level as it is today (effects and music differ). A sound with
+default values is as loud as before.
+
+**PS2.** The command to the IOP carries each started voice's volumes, and the voices whose volumes
+change without restarting. The IOP sets volumes before key-on. Its status reply gives the volume
+registers it reads back from the SPU2.
+
+**Desktop.** Play uses the same allocator and levels, in stereo.
+
+**Not in this contract:** looping effects and handles to stop or change them, music crossfades,
+reverb and other effects, sources that move, more buses.
+
+**Proof.** Host tests of the queue, allocation, levels and position. PCSX2: a scripted sequence
+gives the host's voice choices, and the SPU2 volume registers read back match the host's levels;
+the EE cost of the audio step is measured. That it sounds right needs a person; until someone has
+listened, the record says it has not been heard.
