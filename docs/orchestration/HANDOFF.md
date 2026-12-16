@@ -64,9 +64,10 @@ heard: the user runs `samples/listening`.
 **M-041 is done** (R-063: loops, handles, music fades). It has not been heard either.
 **M-040 is done** (R-064: clip events, joint attachments, root motion, PAK 11, full suite 46
 steps).
-**Next:** M-042, the Scene view gizmo cannot be dragged (coordinator, `editor/viewport`). After
-it no task is planned: the roadmap's P2 notes materials and world streaming without a task, and
-P3 is vehicles and tracks, the racing slice, deathmatch and co-op, and impairment tests.
+**M-042 is done** (R-065: the Scene view gizmo can be dragged).
+**Next:** the roadmap's P2 still lists materials and world streaming without a task: read the
+specification for them, add tasks with acceptance criteria and a contract, then delegate. After
+that P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment tests.
 Disk on `E:` had 19 GB free on 2026-12-16 after finished worktrees' build outputs were removed.
 
 **M-012 is done** (R-049).

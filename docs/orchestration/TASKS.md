@@ -380,12 +380,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-064. Merged `8dfcbe9`. States and bone LOD are not built, by D-024.
 
 ### M-042 Scene view gizmo cannot be dragged
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: Claude (coordinator; the editor is coordinator-owned).
 - Acceptance: dragging the move, rotate and scale gizmo in the Scene view changes the selected
   entity and can be undone, shown by a scripted drag; clicking to select and camera control still
   work. Found by M-040 (its report).
+- Evidence: R-065.
 
 ### M-039 Arena replication
 - Status: done

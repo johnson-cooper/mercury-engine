@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fixed: the Scene view's move, rotate and scale gizmo could not be dragged. Editor panels now
+  move only by their title bar or tab.
 - Animation events, attachments and root motion on the **Skin** component. Name a time in a clip
   and the entity's scripts get that event. Give a child entity an **Attach to joint** and it
   follows the joint, up to 16 a scene. Turn on **Root motion** and scripts read the movement with

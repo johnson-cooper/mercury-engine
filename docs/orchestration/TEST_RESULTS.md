@@ -701,3 +701,17 @@ code is the code the worker tested (`git diff ff54845 8dfcbe9` differs only unde
   2.4e-7 m and attached matrices within 0.00011; 16 attached entities about 20 us each; default
   ELF stripped 602,608 to 607,856 bytes (skinning off: 595,952 to 596,336).
 - Not run: console, Linux, macOS. The new Inspector controls were not clicked by a script.
+
+### R-065 M-042 gizmo drag, 2026-12-16
+
+Commit `f56a19e`, coordinator. MSVC Release, no warnings outside `_deps`, CTest 33/33.
+
+- Before the fix, a scripted drag on the Pillar's X arrow (golden project, `hall`) left its saved
+  transform unchanged.
+- After it, scripted editor drags and the saved scene: move, rotate and scale change only their
+  part of the transform; one `--undo` restores it; two drags and one undo keep the first. A click
+  without movement changes nothing; a click selects; a drag across the view leaves the panels in
+  place. In `yard`, dragging a 2D entity and painting tiles work and each undoes in one step.
+- The first version of the fix split a paint stroke into two undo steps; the paint check caught it.
+- Not tested: right and middle drag (orbit, pan) and the wheel, which `--drag` cannot send; no
+  person used it. No automated test covers the viewport. Linux, macOS not run.

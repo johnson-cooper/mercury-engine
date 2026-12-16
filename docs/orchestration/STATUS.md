@@ -1,11 +1,11 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `8dfcbe9`
+As of 2026-12-16. Synced with code at: `f56a19e`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-042 Scene view gizmo fix, after P2 tasks M-032 to M-041. M-013 awaits console Ethernet validation |
+| Active milestone | P2: materials and world streaming still have no task. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
 | Workers running | none |
@@ -48,6 +48,7 @@ As of 2026-12-16. Synced with code at: `8dfcbe9`
 | M-038 | Audio mixing and voice priority, not yet heard | R-062 |
 | M-041 | Looping effects, sound handles, music fades, not yet heard | R-063 |
 | M-040 | Animation events, attachments, root motion (PAK 11) | R-064 |
+| M-042 | Scene view gizmo can be dragged | R-065 |
 
 ## Since the last release, in short
 
