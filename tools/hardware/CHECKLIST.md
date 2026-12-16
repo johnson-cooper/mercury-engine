@@ -131,11 +131,12 @@ Play
 
 Use a memory card you can afford to lose: the save code has never touched a real one.
 
-- [ ] Title screen: square with no save shows NO SAVE FOUND; cross starts the garden.
+- [ ] Title screen: the d-pad moves the highlight between NEW GAME and CONTINUE. Cross on
+  CONTINUE with no save shows NO SAVE FOUND; cross on NEW GAME starts the garden.
 - [ ] Fireflies rise, wisps patrol and send you back, lanterns light, the gate rises after
       the third, and the exit returns to the title.
 - [ ] Touch the well: GAME SAVED appears. Note how long the picture stalls: ____
-- [ ] Power off, start again, press square: the lanterns you had lit are still lit.
+- [ ] Power off, start again, choose CONTINUE: the lanterns you had lit are still lit.
 - [ ] The console's browser shows the save with its title and an icon, not as corrupted.
 - [ ] No card, or a full card: COULD NOT SAVE appears and the game carries on.
 - [ ] Pull the card during a save, then continue: the previous save still loads.

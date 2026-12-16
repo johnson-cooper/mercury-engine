@@ -479,7 +479,7 @@ PAK and blob version become 7. Existing projects are re-cooked; saves are unaffe
   the 16 by 4 bitmap font and its upper-casing behave as before.
 - Layout lives in shared runtime code, so desktop and PS2 agree. No kerning or shaping.
 
-## Menus (C10, planned, M-029)
+## Menus (C10, implemented)
 
 Menus stay ordinary scenes and scripts. No PAK change. The runtime only adds focus.
 

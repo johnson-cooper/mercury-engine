@@ -8,6 +8,9 @@
 - Cooked PAK 7 stores content fingerprints, required-module bits, stable entity IDs and font
   atlases. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 7
   export. CLI export checks the supplied ELF before creating a folder or ISO.
+- Menus: `p2e_menu_update` moves a highlight between tagged items with the d-pad and activates
+  the focused one with cross. The Lantern Keeper title screen uses it, so its controls changed
+  from cross / square to choosing New Game or Continue.
 - Fixed: a damaged PAK with an empty entry could pass a streamed scene load and crash the game.
 - Added optional host UDP, packet codec and bounded session-handshake components for
   multiplayer development. The standalone Ethernet probe passed in private PCSX2.

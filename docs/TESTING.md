@@ -9,7 +9,7 @@
 | Editor visual | `mercury-engine <proj> --screenshot out.png [--select <entity name>] [--game] [--play] [--tool paint --drag x0,y0,x1,y1] [--save]` | Manual inspection of views and painting; no pixel comparison yet |
 | Export | `mercury-engine <proj> --build` | Stage, PS2Build, launch |
 | Emulator | `tests/emulator/*.mjs` with the private instance | Proxy isolation, scene heartbeat, VU/EE/clipping/bad-PAK cases (`cases.mjs`), 2D transforms, dense batches and replayed level changes (`platformer.mjs`); see `docs/HARDWARE_VALIDATION.md` |
-| Picture | `node tests/emulator/compare.mjs <p2cook> <editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 14 viewpoints; VU1 against the EE path. The last one holds cooked text and also checks that the letters are in the same places |
+| Picture | `node tests/emulator/compare.mjs <p2cook> <editor> <demo> <game.elf> <EE-only game.elf>` | Desktop preview against PCSX2 from 14 viewpoints; VU1 against the EE path. The last one holds cooked text and also checks that the letters are in the same places. With `--menu` instead of a project it compares the highlighted title screen of the scripted sample |
 | 3D playthrough | `node tests/emulator/walkthrough.mjs <p2cook>` | Finishes the first-person demo in PCSX2 by injected input |
 | Scripted sample | `node tests/emulator/gameplay.mjs <p2cook>` | Plays Lantern Keeper on the PS2 build: scripts, pool, keyframes, fades, save and resume. The player is put on each goal, not walked there |
 | Native gameplay and saves | `node tests/emulator/saves.mjs <p2cook>` | Cold boots with disposable private cards, script timer, scene and variables, two save copies, recovery, browser files and storage errors |

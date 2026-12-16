@@ -29,7 +29,7 @@ static void hush(P2eWorld *w, P2eScript *self, const P2eEvent *e)
  * `ref` is the garden. */
 static void menu_update(P2eWorld *w, P2eScript *self, float dt)
 {
-    static const uint8_t highlight[4] = {255, 0, 255, 255};
+    static const uint8_t highlight[4] = {255, 140, 40, 255};
     const uint32_t tag = p2e_hash("title-item");
     const uint32_t selected = p2e_menu_update(w, tag, highlight);
     (void)dt;

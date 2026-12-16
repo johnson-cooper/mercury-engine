@@ -61,8 +61,14 @@ function addText(scene, out) {
 
 // Where the letters are. A mean over the whole picture would hardly notice text
 // that moved or lost a line.
-function inkOverlap(a, b) {
-  const ink = (image, i) => image[i] > 140 && image[i + 1] < 100 && image[i + 2] > 140;
+const magenta = (image, i) => image[i] > 140 && image[i + 1] < 100 && image[i + 2] > 140;
+// The sample's menu highlight. The gold title above it is greener.
+const orange = (image, i) => image[i] > 140 && image[i + 1] > 60 && image[i + 1] < 175 && image[i + 2] < 100;
+
+// The rows of the two menu items in the half-size picture, without the title.
+const itemRows = image => image.subarray(100 * W * 3, 145 * W * 3);
+
+function inkOverlap(a, b, ink = magenta) {
   let preview = 0, shown = 0, both = 0;
   for (let i = 0; i < a.length; i += 3) {
     const inA = ink(a, i), inB = ink(b, i);
@@ -252,15 +258,17 @@ for (const [name, view] of Object.entries(menu ? {menu: {ink: true}} : views)) {
     const shot = decodePng(png);
     images.push(resample(shot, emulatorArea(shot)));
     result[label] = difference(images[0], images.at(-1));
-    if (view.ink) result[label + 'Ink'] = inkOverlap(images[0], images.at(-1));
+    if (view.ink) result[label + 'Ink'] = menu ? inkOverlap(itemRows(images[0]), itemRows(images.at(-1)), orange)
+      : inkOverlap(images[0], images.at(-1));
     if (menu) {
       // New Game starts at y=230 on the 448-pixel canvas. The next item is at
-      // y=262. Both captures must show pink ink exclusively in the first row.
+      // y=262. Both captures must show the highlight in the first row and not the second.
       for (const image of [images[0], images.at(-1)]) {
         const blank = Buffer.alloc(image.length);
         const firstRow = image.subarray(113 * W * 3, 125 * W * 3);
-        const firstInk = inkOverlap(firstRow, blank.subarray(0, firstRow.length)).preview;
-        assert(firstInk > 45 && firstInk === inkOverlap(image, blank).preview,
+        const items = itemRows(image);
+        const firstInk = inkOverlap(firstRow, blank.subarray(0, firstRow.length), orange).preview;
+        assert(firstInk > 45 && firstInk === inkOverlap(items, blank.subarray(0, items.length), orange).preview,
           'Expected only New Game to be highlighted');
       }
     }

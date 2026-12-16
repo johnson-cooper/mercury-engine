@@ -111,6 +111,7 @@ function Invoke-EmulatorSuite {
     Test-SuiteScene "$r/plat" '--platformer' 'platformer'
     foreach ($m in 'roundtrip', 'restart', 'dense', 'transforms') { Test-SuiteScene "$replay/$m" "--$m" $m }
     Invoke-SuiteStep 'compare' { node tests/emulator/compare.mjs $app $editor "$r/fps" $vu $ee }
+    Invoke-SuiteStep 'compare-menu' { node tests/emulator/compare.mjs $app $editor --menu }
     Invoke-SuiteStep 'indexed' { node tests/emulator/indexed.mjs $app $vu $ee }
     Invoke-SuiteStep 'walkthrough' { node tests/emulator/walkthrough.mjs $app }
     Invoke-SuiteStep 'boot' { node tests/emulator/boot.mjs "$r/plat" $app }
