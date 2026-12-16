@@ -879,9 +879,7 @@ bool Editor::hasSeveralTextures(Id mesh)
     if (asset && asset->type == AssetType::Mesh && !asset->path.empty()) {
         try {
             const fs::path file = doc.project.root / asset->path;
-            std::string extension = file.extension().string();
-            std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-            at->second = (extension == ".gltf" || extension == ".glb") && gltfImageCount(file) >= 2;
+            at->second = isGltf(file) && gltfImageCount(file) >= 2;
         } catch (const std::exception&) { // the cook reports a model that cannot be read
         }
     }

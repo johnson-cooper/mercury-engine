@@ -163,8 +163,7 @@ bool buildAtlas(const Surfaces& surfaces, Atlas& out, std::string& note, std::st
             return false;
         }
     }
-    if (sizes[0].width != wanted[0].width || sizes[0].height != wanted[0].height ||
-        !std::equal(sizes.begin(), sizes.end(), wanted.begin(),
+    if (!std::equal(sizes.begin(), sizes.end(), wanted.begin(),
                     [](const Size& a, const Size& b) { return a.width == b.width && a.height == b.height; }))
         note = "its textures (" + named(wanted) + ") do not fit a " + std::to_string(kSide) + "x" + std::to_string(kSide) +
                " atlas; they are cooked at " + named(sizes) + ".";

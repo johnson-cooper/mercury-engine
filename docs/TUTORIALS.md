@@ -133,15 +133,34 @@ colour per vertex and clips large triangles badly. **Baked** instances are split
 
 1. Model in metres. Keep it low: a few hundred triangles for a prop, a few thousand for a
    large piece of a level. Apply scale and rotation (Ctrl+A).
-2. One material with one base-colour image per model. The importer merges all meshes of a file
-   and keeps one texture; other material maps are ignored.
+2. Give each material at most one base-colour image; other material maps are ignored. The
+   importer merges all meshes of a file. A model may use
+   [several textures](#a-model-with-several-textures): keep their UVs inside the image.
 3. **File > Export > glTF 2.0** (`.glb` is simplest: one file). Include normals, UVs and vertex
    colours. For a character, include its armature, skinning and animations (below).
-4. Drag the `.glb` onto the editor. The mesh and its texture appear in Assets.
+4. Drag the `.glb` onto the editor. The mesh appears in Assets, with its texture if it has one.
 
 A model may have at most 65535 vertices. Vertex colours are a cheap way to add shading without
 texture memory. For distant versions, model them yourself and set them under **Detail by
 distance**: the engine does not simplify meshes.
+
+### A model with several textures
+
+A model whose materials use more than one base-colour image is drawn from one atlas that the
+cooker builds. Nothing has to be prepared beyond the model:
+
+1. Keep every UV inside the image (0 to 1). A texture that repeats across a face cannot go into
+   an atlas.
+2. Import the model, add a mesh entity and choose the model, or double-click it in Assets with the
+   entity selected. **Texture** reads **None (the model's own)**. Choosing a texture instead draws
+   the whole model with that one.
+3. Right-click the model in Assets to choose the atlas's format, as for a texture. The atlas is at
+   most 512x512 (up to 1 MiB in full colour), so **Auto** or **Indexed 8-bit** is usually worth it.
+4. Four 256x256 images fill the atlas. More, or larger, ones are halved, and the cooker says so.
+
+The warnings say when a model is drawn without its textures and why: UVs outside 0..1, a
+**Baked** renderer with **Tiling (m)**, an image that cannot be read, or an atlas that does not fit
+in graphics memory beside the rest of the scene.
 
 ### An animated character
 

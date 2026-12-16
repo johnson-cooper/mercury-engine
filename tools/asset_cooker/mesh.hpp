@@ -41,6 +41,7 @@ struct Surfaces {
 // and left empty for others.
 std::vector<Vertex> loadMesh(const std::filesystem::path& file, const std::string& name, std::vector<std::string>& warnings,
                              Surfaces* surfaces = nullptr);
+bool isGltf(const std::filesystem::path& file); // .gltf or .glb, by its name
 // How many different base colour images the triangles of a glTF model use.
 // Reads only its JSON.
 std::size_t gltfImageCount(const std::filesystem::path& file);

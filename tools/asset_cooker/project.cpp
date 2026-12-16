@@ -752,8 +752,7 @@ void Project::setTextureFormat(Id id, TextureFormat format)
     for (auto& a : assets) {
         if (a.id != id) continue;
         // A glTF model's setting applies to the atlas of its textures.
-        const std::string extension = extensionOf(a.path);
-        const bool model = a.type == AssetType::Mesh && (extension == ".gltf" || extension == ".glb");
+        const bool model = a.type == AssetType::Mesh && isGltf(a.path);
         if (a.path.empty() || (a.type != AssetType::Texture && !model)) fail(a.name + " has no format to change.");
         const fs::path meta = (root / a.path).string() + ".meta";
         json sidecar = json::parse(readFile(meta));
@@ -786,12 +785,11 @@ Id Project::importAsset(const fs::path& source)
     if (!typeOf(source)) fail("Unsupported asset type: " + source.extension().string());
     if (!fs::is_regular_file(source)) fail("No such file: " + source.string());
     fs::path dir = root / "assets";
-    const std::string extension = extensionOf(source);
     // The images of a model with several textures stay files of their own.
     std::vector<fs::path> images;
-    if (extension == ".gltf" || extension == ".glb") {
+    if (isGltf(source) && gltfImageCount(source) >= 2) {
         for (const auto& image : gltfImageFiles(source))
-            if (gltfImageCount(source) >= 2 && fs::is_regular_file(source.parent_path() / image)) images.push_back(image);
+            if (fs::is_regular_file(source.parent_path() / image)) images.push_back(image);
         // Another model's image of the same name stays: this model then gets a
         // folder of its own, where its own names still hold.
         const auto taken = [&](const fs::path& image) {
@@ -812,7 +810,7 @@ Id Project::importAsset(const fs::path& source)
         writeFileAtomic(file.string() + ".meta", json{{"id", idToString(id)}}.dump(2) + "\n");
         return id;
     };
-    if (extension == ".gltf" || extension == ".glb") {
+    if (isGltf(source)) {
         // Buffers and images keep their names, so the model still finds them.
         std::vector<fs::path> beside = gltfBuffers(source);
         beside.insert(beside.end(), images.begin(), images.end());

@@ -7,7 +7,7 @@
 |---|---|
 | PNG, BMP, TGA, JPEG | PSMCT32, PSMT8 or PSMT4 (see below), power of two 8..512 (box resize, with a warning), GS alpha |
 | OBJ (`v`, `vt`, `vn`, `f`) | Non-indexed triangle list: position, UV and normal float4 streams. Materials ignored |
-| glTF 2.0 and GLB | Every triangle primitive merged, node transforms applied; vertex colours and base-colour factor become RGBA8; one base-colour texture extracted as `<name>_color`; external buffers copied with the model |
+| glTF 2.0 and GLB | Every triangle primitive merged, node transforms applied; vertex colours and base-colour factor become RGBA8; a model with one base-colour image gets it extracted as `<name>_color`, one with [several](#models-with-several-textures) is drawn from an atlas; external buffers copied with the model |
 | WAV (PCM 8/16, mono or stereo, 4000..48000 Hz) | Mono SPU2 ADPCM; a looping copy for scene music and for sounds with **Loops** on |
 | Scene | Entities ordered parents first, per-component sections, 2D items in one list sorted by layer |
 | Tilemap component | Cells and per-tile collision flags |
@@ -32,6 +32,48 @@ A texture takes whole 8 KiB GS pages, so indexing saves memory only when it need
 a 256x256 image goes from 256 KiB to 64 (T8) or 32 (T4). Built-in textures stay 32-bit.
 
 The cooker follows level-exit triggers and packs every scene they lead to.
+
+## Models with several textures
+
+A glTF or GLB model whose drawn triangles use at least two different base-colour images, on a mesh
+renderer with no texture chosen, is drawn from an atlas. A chosen texture keeps the model's UVs
+and that texture; models with one image or none cook as they did before. The PAK format and the
+runtime are unchanged: the atlas is an ordinary texture.
+
+**Atlas.** One cell per image, and one white 8x8 cell if a triangle has no image. A cell is the
+size the image would have as a texture (a power of two, 8..512). Its outermost texels repeat the
+edge of the image, so bilinear filtering does not reach a neighbour; the image is box filtered
+into the rest, 2 texels smaller each way. The atlas is the smallest power-of-two rectangle up to
+512x512 that holds the cells. If none does, every cell is halved (to no less than 8) until they fit,
+with a warning naming the sizes. The layout depends only on the model and its image files.
+
+**Mesh.** The instances that draw the atlas get a copy of the mesh with the UVs moved into the
+cells. The unchanged mesh is packed only if another instance draws it. `Baked` instances bake the
+copy. A level of detail is mapped into the same atlas if the atlas holds all its images, and a
+white cell where it has parts without one. Base-colour factors stay in the vertex colours.
+
+**Format.** The model has the `format` setting textures have, in its `.meta`, applied to its
+atlas (default `rgba32`). The GS tab of the budget window lists the atlas under the model's name.
+
+**Images.** Embedded (GLB or `data:` URI) images and image files beside the model both work. Import
+copies the files of a model with several images into `assets/` under their own names. If another
+model's image of the same name is already there with other content, the new model goes into a
+folder of its own. A model imported by an earlier version has no image files in `assets/`: import
+it again.
+
+**When it cannot.** The instance is cooked without a texture, as before, and a warning says why:
+
+- a textured triangle has UVs outside 0..1 (more than 1/1024, so rounding is allowed);
+- the renderer is `Baked` with **Tiling (m)**;
+- an image is missing, damaged, over 4096x4096 or only in a format the cooker does not read (such
+  as WebP without a fallback), or there are more than 4096 cells;
+- a level of detail uses an image the atlas does not hold, or has untextured parts and the atlas
+  has no white cell;
+- the scenes would exceed GS memory or the PAK limit with the atlas but not without it. An
+  indexed format usually brings it back.
+
+Materials that differ in alpha mode or double-sidedness share the renderer's one setting, with a
+warning. Texture transforms, wrap modes and other maps are not read.
 
 ## Sounds
 
@@ -102,6 +144,6 @@ p2cook budget <project.p2proj> [scene]      exit code 1 if something cannot fit
 
 ## Not implemented
 
-16-bit textures, swizzling, mipmaps, atlases, vertex quantisation,
+16-bit textures, swizzling, mipmaps, atlases across several assets, vertex quantisation,
 morph targets, automatic LOD generation, content hashing and incremental cooking on disk,
 duplicate detection, thumbnails, import settings other than the texture format and **Loops**.

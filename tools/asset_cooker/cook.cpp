@@ -992,13 +992,6 @@ struct Cooker {
             result.warnings.push_back(message);
     }
 
-    static bool isGltf(const Asset& a)
-    {
-        std::string extension = a.path.extension().string();
-        std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-        return extension == ".gltf" || extension == ".glb";
-    }
-
     const ModelSurfaces& surfacesOf(const Asset& a)
     {
         auto& slot = models->models[a.id];
@@ -1018,7 +1011,7 @@ struct Cooker {
         auto& slot = models->atlases[a.id];
         if (!slot) {
             auto out = std::make_shared<ModelAtlas>();
-            if (!a.path.empty() && isGltf(a) && gltfImageCount(project.root / a.path) >= 2) {
+            if (isGltf(a.path) && gltfImageCount(project.root / a.path) >= 2) {
                 out->several = true;
                 const ModelSurfaces& model = surfacesOf(a);
                 if (buildAtlas(model.surfaces, out->atlas, out->note, out->problem)) {

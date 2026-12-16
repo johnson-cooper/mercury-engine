@@ -475,6 +475,13 @@ std::vector<Vertex> loadMesh(const fs::path& file, const std::string& name, std:
     return extension == ".obj" ? objVertices(readFile(file)) : gltfVertices(file, name, warnings, surfaces);
 }
 
+bool isGltf(const fs::path& file)
+{
+    std::string extension = file.extension().string();
+    std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return extension == ".gltf" || extension == ".glb";
+}
+
 std::size_t gltfImageCount(const fs::path& file)
 {
     const std::string bytes = readFile(file);
