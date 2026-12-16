@@ -14,12 +14,14 @@
 - Cooker (Sector component, scene setting, `sectors` feature, grouping, budgets) and editor
   (component, setting, boxes, budget window). Full MSVC Release build without warnings.
 
+- PAK 12 fixtures (`golden/GAME12.PAK`, `dialogue/GAME12.PAK`, `inspect_pak12.py`).
+- `core.sectors` (`tests/unit/core/test_sectors.cpp`): grouping, budgets, cooker rules,
+  loader checks and fuzzing, policy, unloaded behaviour, platform calls, save. CTest 35/35
+  (MSVC Release).
+
 ## Next
-- PAK 12 fixtures and the five tests that expect PAK 11 (`core.gameplay`, `core.streaming`,
-  `core.golden`, `core.skinning`, `headless`).
-- Tests (`core.sectors`).
 - PS2 runtime: loader thread, slots, GS regions, telemetry.
-- PCSX2 check in `tests/emulator/suite.ps1`, docs, full suite.
+- PCSX2 check in `tests/emulator/suite.ps1`, ASan, docs, full suite.
 
 ## Uncommitted
 Nothing after each commit of this file.
