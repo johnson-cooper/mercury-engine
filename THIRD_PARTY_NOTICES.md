@@ -9,7 +9,7 @@ Fetched at configure time; not stored in this repository. License texts are in e
 | [ImGuizmo](https://github.com/CedricGuillemet/ImGuizmo) | `5b473bc3` | MIT | Editor |
 | Roboto Medium, by Christian Robertson (from Dear ImGui `misc/fonts`) | as Dear ImGui | Apache-2.0 | Editor interface font, copied beside the program |
 | [nlohmann/json](https://github.com/nlohmann/json) | 3.12.0 | MIT | Cooker, editor |
-| [stb](https://github.com/nothings/stb) (`stb_image`, `stb_image_write`) | `21866938` | Public domain or MIT | Cooker, editor |
+| [stb](https://github.com/nothings/stb) (`stb_image`, `stb_image_write`, `stb_truetype`) | `21866938` | Public domain or MIT | Cooker, editor |
 | [cgltf](https://github.com/jkuhlmann/cgltf) | v1.15, `360db1a9` | MIT | Cooker |
 
 The editor ships [TinyCC](https://repo.or.cz/tinycc.git) (commit `1ee24ceb4be6d75f8056ab3b23564a2250b824ca`
@@ -33,5 +33,10 @@ For booting from an MMCE device, exported ELFs embed PS2SDK's `sio2man.irx`, `pa
 `world/mmceman` ([ps2-mmce/mmceman](https://github.com/ps2-mmce/mmceman), MIT, Copyright (c)
 2024 MMCE Authors), all unmodified. The mmceman license text ships with exported games. For
 disc boots they link PS2SDK's `libcdvd` (AFL-2.0). Hashes are in `docs/LICENSING.md`.
+
+The font cooking fixture includes the unmodified Roboto Medium TTF from Dear ImGui
+commit `144727fa` (the target of the pinned tag object `d0c9a5b2`), at
+`tests/fixtures/fonts/Roboto-Medium.ttf`. Copyright 2011 Google Inc.
+The font is licensed under [Apache License 2.0](licenses/Apache-2.0.txt).
 
 No third-party source has been modified.

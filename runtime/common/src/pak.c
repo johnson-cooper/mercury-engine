@@ -571,6 +571,23 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         }
     }
     if (!is_asset(pak, h->startup_scene, P2E_ASSET_SCENE)) return P2E_ERR_FORMAT;
+    /* A full open also checks grouped fonts that nothing references. All scene
+     * group bounds have been validated above. */
+    for (i = 0; i < h->asset_count; ++i) {
+        const P2ePakEntry *e = &pak->entries[i];
+        const P2eFontHeader *font;
+        uint32_t j;
+        if (e->type != P2E_ASSET_FONT || e->offset < resident) continue;
+        font = (const P2eFontHeader *)p2e_pak_blob(pak, i);
+        if (!font) continue;
+        for (j = 0; j < h->asset_count; ++j) {
+            const P2eSceneHeader *s;
+            if (pak->entries[j].type != P2E_ASSET_SCENE) continue;
+            s = (const P2eSceneHeader *)p2e_pak_blob(pak, j);
+            if (available(pak, s, i) && available(pak, s, font->atlas)) break;
+        }
+        if (j == h->asset_count) return P2E_ERR_FORMAT;
+    }
     return P2E_OK;
 }
 

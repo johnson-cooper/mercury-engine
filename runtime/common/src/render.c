@@ -2,6 +2,7 @@
 #include <string.h>
 #include "internal.h"
 #include "p2e/utf8.h"
+#include "p2e/text_token.h"
 
 #define MAX_BLENDED 64 /* blended meshes sorted per frame; later ones are not sorted */
 
@@ -165,22 +166,22 @@ static int number(char *out, uint32_t value)
 
 static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
 {
-    int n = 0, i;
-    for (i = 0; t->text[i]; i++) {
-        if (t->text[i] == '{' && (t->text[i + 1] == 'c' || t->text[i + 1] == 't') && t->text[i + 2] == '}') {
-            n += number(line + n, t->text[i + 1] == 'c' ? w->collected : w->collectibles);
-            i += 2;
-        } else if (t->text[i] == '{' && t->text[i + 1] == 'v' && t->text[i + 2] >= '0' && t->text[i + 2] <= '9' &&
-                   (t->text[i + 3] == '}' || (t->text[i + 3] >= '0' && t->text[i + 3] <= '9' && t->text[i + 4] == '}'))) {
-            const int two = t->text[i + 3] != '}';
-            const int32_t value = p2e_var(w, (uint32_t)(two ? (t->text[i + 2] - '0') * 10 + t->text[i + 3] - '0'
-                                                            : t->text[i + 2] - '0'));
+    int n = 0;
+    const char *p = t->text;
+    while (*p) {
+        unsigned var;
+        const unsigned length = p2e_text_token(p, &var);
+        if (length == 3) {
+            n += number(line + n, p[1] == 'c' ? w->collected : w->collectibles);
+        } else if (length) {
+            const int32_t value = p2e_var(w, var);
             if (value < 0) line[n++] = '-';
             n += number(line + n, value < 0 ? 0u - (uint32_t)value : (uint32_t)value);
-            i += two ? 4 : 3;
         } else {
-            line[n++] = t->text[i];
+            line[n++] = *p++;
+            continue;
         }
+        p += length;
     }
     return n;
 }

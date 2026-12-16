@@ -69,6 +69,7 @@ std::optional<AssetType> typeOf(const fs::path& p)
     if (e == ".png" || e == ".bmp" || e == ".tga" || e == ".jpg" || e == ".jpeg") return AssetType::Texture;
     if (e == ".obj" || e == ".gltf" || e == ".glb") return AssetType::Mesh;
     if (e == ".wav") return AssetType::Sound;
+    if (e == ".ttf") return AssetType::Font;
     return std::nullopt;
 }
 
@@ -153,8 +154,12 @@ void componentsToJson(const Entity& e, json& c)
             c["collider"]["halfSize"] = v->half;
         }
     }
-    if (const auto& v = e.text)
+    if (const auto& v = e.text) {
         c["text"] = {{"text", v->text}, {"size", v->size}, {"color", v->color}, {"layer", v->layer}, {"world", v->world}};
+        if (v->font) c["text"]["font"] = idToString(v->font);
+        if (v->wrapWidth) c["text"]["wrapWidth"] = v->wrapWidth;
+        if (v->alignment) c["text"]["alignment"] = v->alignment;
+    }
     if (e.cameraFollow) c["cameraFollow"] = json::object();
     if (const auto& v = e.script) {
         c["script"] = {{"behaviour", v->behaviour}};
@@ -257,6 +262,9 @@ void componentsFromJson(const json& c, Entity& e)
         const json& v = c.at("text");
         Text x;
         x.text = v.value("text", x.text);
+        if (v.contains("font")) x.font = idFromString(v.at("font").get<std::string>());
+        x.wrapWidth = v.value("wrapWidth", x.wrapWidth);
+        x.alignment = v.value("alignment", x.alignment);
         x.size = v.value("size", x.size);
         x.color = v.value("color", x.color);
         x.layer = v.value("layer", x.layer);

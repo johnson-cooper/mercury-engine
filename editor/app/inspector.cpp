@@ -404,12 +404,17 @@ bool entityComponents(Editor& e, Entity& entity)
     }
     if (component(e, "Text", entity.text)) {
         Text& t = *entity.text;
-        if (ImGui::InputText("Text##value", &t.text)) {
-            if (t.text.size() >= P2E_TEXT_CAPACITY) t.text.resize(P2E_TEXT_CAPACITY - 1);
-            changed = true;
+        changed |= assetCombo(e, "Font", AssetType::Font, t.font);
+        changed |= ImGui::InputTextMultiline("Text##value", &t.text, ImVec2(0, 3 * ImGui::GetTextLineHeight()));
+        if (t.text.size() >= P2E_TEXT_CAPACITY)
+            ImGui::TextWrapped("%zu bytes. Text can use up to %u UTF-8 bytes.", t.text.size(), P2E_TEXT_CAPACITY - 1);
+        if (t.font) {
+            changed |= ImGui::DragFloat("Wrap width", &t.wrapWidth, 1.0f, 0.0f, 65536.0f, "%.0f",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            changed |= ImGui::Combo("Alignment", &t.alignment, "Left\0Center\0Right\0");
         }
         ImGui::TextDisabled("{c} collected, {t} total, {v0} variable 0");
-        changed |= ImGui::DragFloat("Glyph size", &t.size, 0.5f, 4.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat(t.font ? "Line height" : "Glyph size", &t.size, 0.5f, 1.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
         changed |= colorEdit("Color##text", t.color);
         changed |= ImGui::DragInt("Layer##text", &t.layer);
         changed |= ImGui::Checkbox("Moves with the world", &t.world);
@@ -426,10 +431,11 @@ bool entityComponents(Editor& e, Entity& entity)
 bool assetCombo(Editor& e, const char* label, AssetType type, Id& value, bool optional)
 {
     const Asset* current = e.doc.project.findAsset(value);
-    const std::string preview = current ? current->name : value ? "Missing: " + idToString(value) : "None";
+    const char* empty = type == AssetType::Font ? "Built-in bitmap" : "None";
+    const std::string preview = current ? current->name : value ? "Missing: " + idToString(value) : empty;
     bool changed = false;
     if (ImGui::BeginCombo(label, preview.c_str())) {
-        if ((optional || type != AssetType::Mesh) && ImGui::Selectable("None", value == 0)) {
+        if ((optional || type != AssetType::Mesh) && ImGui::Selectable(empty, value == 0)) {
             value = 0;
             changed = true;
         }
