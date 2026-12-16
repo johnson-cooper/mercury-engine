@@ -800,6 +800,14 @@ void audioTests(const std::filesystem::path& dir)
     CHECK(blocks.size() == (2000 + 27) / 28 * 16);
     CHECK(blocks[1] == 6 && blocks[17] == 2 && blocks[blocks.size() - 15] == 3); // loop start, loop, loop end
     CHECK(p2e::encodeAdpcm(wave.samples, false)[1] == 0);
+    // A loop that starts fresh decodes the same every time round, though the
+    // decoder keeps its history: here it is given the blocks twice over.
+    const std::vector<std::int16_t> tail(wave.samples.begin() + 500, wave.samples.begin() + 500 + 28 * 20);
+    auto fresh = p2e::encodeAdpcm(tail, true, true);
+    CHECK((fresh[0] >> 4) == 0);
+    fresh.insert(fresh.end(), fresh.begin(), fresh.end());
+    const auto twice = p2e::decodeAdpcm(fresh.data(), fresh.size());
+    CHECK(std::equal(twice.begin(), twice.begin() + 28 * 20, twice.begin() + 28 * 20));
     const auto decoded = p2e::decodeAdpcm(blocks.data(), blocks.size());
     double signal = 0, noise = 0;
     for (std::size_t i = 0; i < wave.samples.size(); i++) {

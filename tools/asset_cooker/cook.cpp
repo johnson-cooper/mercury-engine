@@ -431,10 +431,11 @@ void range(float value, float lo, float hi, const std::string& what)
     }
 }
 
-Bytes soundBlob(const std::string& file, bool loop)
+// `seamless`: a sound with its Loops setting on. Other looping music cooks as it did.
+Bytes soundBlob(const std::string& file, bool loop, bool seamless)
 {
     const Wave wave = parseWav(readFile(std::filesystem::path(file)));
-    const std::vector<std::uint8_t> data = encodeAdpcm(wave.samples, loop);
+    const std::vector<std::uint8_t> data = encodeAdpcm(wave.samples, loop, seamless);
     P2eSoundHeader h{};
     h.magic = P2E_SOUND_MAGIC;
     h.version = P2E_FORMAT_VERSION;
@@ -972,7 +973,7 @@ struct Cooker {
         Bytes blob;
         if (cache && cache->count(key)) blob = cache->at(key);
         else if (type == AssetType::Mesh) blob = meshBlob(id == kBuiltinCube ? cubeVertices() : loadMesh(file, a->name, result.warnings), false);
-        else if (type == AssetType::Sound) blob = soundBlob(file, loop);
+        else if (type == AssetType::Sound) blob = soundBlob(file, loop, a->loops);
         else if (id == kBuiltinChecker) blob = textureBlob(checkerImage());
         else if (id == kBuiltinBadge) blob = textureBlob(badgeImage());
         else if (id == kBuiltinFont) blob = textureBlob(fontImage());

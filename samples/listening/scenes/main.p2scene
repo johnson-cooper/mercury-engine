@@ -9,7 +9,7 @@
     255
   ],
   "music": "00000000000002b4",
-  "fade": 0,
+  "fade": 1.5,
   "entities": [
     {
       "id": "0000000000000001",
@@ -303,6 +303,128 @@
       },
       "enabled": false,
       "tag": "p10"
+    },
+    {
+      "id": "0000000000000007",
+      "name": "listening-engine",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening-engine",
+          "sound": "00000000000002b5"
+        }
+      }
+    },
+    {
+      "id": "0000000000000008",
+      "name": "listening-other",
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ]
+        },
+        "script": {
+          "behaviour": "listening-other",
+          "scene": "scenes/other.p2scene"
+        }
+      }
+    },
+    {
+      "id": "000000000000001b",
+      "name": "Part 12",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "12: a steady hum LOOPS",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p11"
+    },
+    {
+      "id": "000000000000001c",
+      "name": "Part 13",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "13: hum moves LEFT to RIGHT",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p12"
+    },
+    {
+      "id": "000000000000001d",
+      "name": "Part 14",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "14: the hum rises in PITCH",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p13"
+    },
+    {
+      "id": "000000000000001e",
+      "name": "Part 15",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "15: music FADES to a new tune",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p14"
+    },
+    {
+      "id": "000000000000001f",
+      "name": "Part 16",
+      "components": {
+        "transform2d": {
+          "position": [
+            40,
+            200
+          ]
+        },
+        "text": {
+          "text": "16: and FADES back",
+          "size": 20
+        }
+      },
+      "enabled": false,
+      "tag": "p15"
     }
   ]
 }
