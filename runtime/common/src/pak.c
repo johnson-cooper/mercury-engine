@@ -1,5 +1,6 @@
 #include <string.h>
 #include "internal.h"
+#include "p2e/utf8.h"
 
 const char *p2e_result_string(P2eResult r)
 {
@@ -19,7 +20,8 @@ const void *p2e_pak_blob(const P2ePak *pak, uint32_t entry)
 {
     const P2ePakEntry *e = &pak->entries[entry];
     if (e->offset <= pak->size && e->size <= pak->size - e->offset) return pak->data + e->offset;
-    if (e->offset >= pak->group_offset && e->offset - pak->group_offset < pak->group_size)
+    if (e->offset >= pak->group_offset && e->offset - pak->group_offset < pak->group_size &&
+        e->size <= pak->group_size - (e->offset - pak->group_offset))
         return pak->group + (e->offset - pak->group_offset);
     return NULL;
 }
@@ -240,6 +242,41 @@ static int optional_scene_asset(const P2ePak *pak, const P2eSceneHeader *s, uint
     return entry == P2E_NONE || scene_asset(pak, s, entry, type);
 }
 
+/* The font and atlas travel together. If the group is not loaded yet,
+ * its contents are checked by p2e_pak_load_group before world setup. */
+static P2eResult check_font(const P2ePak *pak, const P2ePakEntry *entry, const uint8_t *blob,
+                            const P2eSceneHeader *scene)
+{
+    const P2eFontHeader *font = (const P2eFontHeader *)blob;
+    const P2eTextureHeader *atlas;
+    const P2eGlyph *glyphs;
+    uint32_t i;
+    int replacement = 0;
+    if (entry->size < sizeof *font || font->magic != P2E_FONT_MAGIC || !font->glyph_count ||
+        font->glyph_count > P2E_MAX_GLYPHS || !font->line_height || font->reserved ||
+        entry->size != sizeof *font + font->glyph_count * sizeof(P2eGlyph) ||
+        !is_asset(pak, font->atlas, P2E_ASSET_TEXTURE))
+        return P2E_ERR_FORMAT;
+    if ((entry->offset < pak->header->resident_size) !=
+        (pak->entries[font->atlas].offset < pak->header->resident_size) ||
+        (scene && !available(pak, scene, font->atlas)))
+        return P2E_ERR_FORMAT;
+    atlas = (const P2eTextureHeader *)p2e_pak_blob(pak, font->atlas);
+    if (!atlas || check_texture((const uint8_t *)atlas, pak->entries[font->atlas].size) != P2E_OK ||
+        atlas->psm == P2E_PSMCT32 || atlas->width > P2E_MAX_ATLAS_SIDE || atlas->height > P2E_MAX_ATLAS_SIDE)
+        return P2E_ERR_FORMAT;
+    glyphs = (const P2eGlyph *)(font + 1);
+    for (i = 0; i < font->glyph_count; ++i) {
+        const P2eGlyph *g = &glyphs[i];
+        if (!p2e_unicode_scalar(g->codepoint) || (i && glyphs[i - 1].codepoint >= g->codepoint) ||
+            !g->advance || g->reserved[0] || g->reserved[1] || g->reserved[2] ||
+            g->x + (uint32_t)g->width > atlas->width || g->y + (uint32_t)g->height > atlas->height)
+            return P2E_ERR_FORMAT;
+        replacement |= g->codepoint == '?';
+    }
+    return replacement ? P2E_OK : P2E_ERR_FORMAT;
+}
+
 static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t size)
 {
     static const uint32_t stride[P2E_SEC_COUNT] = {
@@ -445,9 +482,17 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     }
     for (i = 0; i < n[P2E_SEC_TEXT]; i++) {
         const P2eText *t = (const P2eText *)at[P2E_SEC_TEXT] + i;
-        if (t->entity >= entities || !scene_asset(pak, s, t->texture, P2E_ASSET_TEXTURE) || !in_range(t->glyph_size, 1.0f, 128.0f) ||
+        const int cooked = (t->flags & P2E_TEXT_FONT) != 0;
+        if (t->entity >= entities || (t->flags & ~(P2E_SCREEN_SPACE | P2E_TEXT_FONT)) ||
+            !scene_asset(pak, s, t->texture, cooked ? P2E_ASSET_FONT : P2E_ASSET_TEXTURE) ||
+            !in_range(t->glyph_size, 1.0f, 128.0f) || !finite_floats(&t->wrap_width, 1) || t->wrap_width < 0 ||
+            t->alignment > 2u || t->reserved[0] || t->reserved[1] || t->reserved[2] ||
             !memchr(t->text, 0, sizeof t->text))
             return P2E_ERR_FORMAT;
+        if (cooked) {
+            const uint8_t *font = (const uint8_t *)p2e_pak_blob(pak, t->texture);
+            if (font && check_font(pak, &pak->entries[t->texture], font, s) != P2E_OK) return P2E_ERR_FORMAT;
+        }
     }
     for (i = 0; i < n[P2E_SEC_DRAW]; i++) {
         const uint32_t item = ((const uint32_t *)at[P2E_SEC_DRAW])[i];
@@ -460,6 +505,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
 
 static P2eResult check_asset(const P2ePak *pak, const P2ePakEntry *e, const uint8_t *blob)
 {
+    if (e->type == P2E_ASSET_FONT) return check_font(pak, e, blob, NULL);
     if (e->type == P2E_ASSET_MESH) return check_mesh(blob, e->size);
     if (e->type == P2E_ASSET_TEXTURE) return check_texture(blob, e->size);
     if (e->type == P2E_ASSET_TILEMAP) return check_tilemap(blob, e->size);
@@ -548,8 +594,13 @@ void p2e_pak_scene_textures(const P2ePak *pak, uint32_t scene_entry, uint8_t use
         mark(used, ((const P2eSprite *)(blob + s->section[P2E_SEC_SPRITE].offset) + i)->texture);
     for (i = 0; i < s->section[P2E_SEC_TILEMAP].count; i++)
         mark(used, ((const P2eTilemap *)(blob + s->section[P2E_SEC_TILEMAP].offset) + i)->texture);
-    for (i = 0; i < s->section[P2E_SEC_TEXT].count; i++)
-        mark(used, ((const P2eText *)(blob + s->section[P2E_SEC_TEXT].offset) + i)->texture);
+    for (i = 0; i < s->section[P2E_SEC_TEXT].count; i++) {
+        const P2eText *t = (const P2eText *)(blob + s->section[P2E_SEC_TEXT].offset) + i;
+        if (t->flags & P2E_TEXT_FONT) {
+            const P2eFontHeader *font = (const P2eFontHeader *)p2e_pak_blob(pak, t->texture);
+            if (font) mark(used, font->atlas);
+        } else mark(used, t->texture);
+    }
 }
 
 void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offset, uint32_t *size)
@@ -565,7 +616,9 @@ void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offs
 P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *bytes)
 {
     uint32_t i, offset, size;
+    const P2eSceneHeader *scene;
     if (scene_entry >= pak->header->asset_count || pak->entries[scene_entry].type != P2E_ASSET_SCENE) return P2E_ERR_FORMAT;
+    scene = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     p2e_pak_scene_group(pak, scene_entry, &offset, &size);
     pak->group = NULL;
     pak->group_offset = pak->group_size = 0;
@@ -578,7 +631,9 @@ P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *byte
         const P2ePakEntry *e = &pak->entries[i];
         P2eResult r;
         if (e->offset < offset || e->offset - offset >= size) continue;
-        r = e->size <= size - (e->offset - offset) ? check_asset(pak, e, pak->group + (e->offset - offset)) : P2E_ERR_FORMAT;
+        if (e->size > size - (e->offset - offset)) r = P2E_ERR_FORMAT;
+        else if (e->type == P2E_ASSET_FONT) r = check_font(pak, e, pak->group + (e->offset - offset), scene);
+        else r = check_asset(pak, e, pak->group + (e->offset - offset));
         if (r != P2E_OK) {
             pak->group = NULL;
             pak->group_offset = pak->group_size = 0;

@@ -1,6 +1,7 @@
 #include <math.h>
 #include <string.h>
 #include "internal.h"
+#include "p2e/utf8.h"
 
 #define MAX_BLENDED 64 /* blended meshes sorted per frame; later ones are not sorted */
 
@@ -162,15 +163,10 @@ static int number(char *out, uint32_t value)
     return n;
 }
 
-static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
+static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
 {
-    const P2eTextureHeader *font = (const P2eTextureHeader *)p2e_pak_blob(w->pak, t->texture);
-    float x = w->matrices[t->entity].m[12], y = w->matrices[t->entity].m[13];
-    char line[P2E_TEXT_CAPACITY * 4];
-    const float inset_u = 0.5f / (float)font->width, inset_v = 0.5f / (float)font->height;
     int n = 0, i;
-    if (!w->visible[t->entity]) return;
-    for (i = 0; t->text[i] && n + 11 < (int)sizeof line; i++) {
+    for (i = 0; t->text[i]; i++) {
         if (t->text[i] == '{' && (t->text[i + 1] == 'c' || t->text[i + 1] == 't') && t->text[i + 2] == '}') {
             n += number(line + n, t->text[i + 1] == 'c' ? w->collected : w->collectibles);
             i += 2;
@@ -186,6 +182,104 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
             line[n++] = t->text[i];
         }
     }
+    return n;
+}
+
+static const P2eGlyph *find_glyph(const P2eFontHeader *font, uint32_t code)
+{
+    const P2eGlyph *glyphs = (const P2eGlyph *)(font + 1);
+    uint32_t lo = 0, hi = font->glyph_count;
+    while (lo < hi) {
+        const uint32_t mid = lo + (hi - lo) / 2u;
+        if (glyphs[mid].codepoint == code) return &glyphs[mid];
+        if (glyphs[mid].codepoint < code) lo = mid + 1u;
+        else hi = mid;
+    }
+    return NULL;
+}
+
+static const P2eGlyph *glyph_for(const P2eFontHeader *font, const P2eGlyph *replacement, uint32_t code)
+{
+    const P2eGlyph *glyph = find_glyph(font, code);
+    return glyph ? glyph : replacement;
+}
+
+/* Break at the last space before overflow, or split an overlong word. */
+static const char *measure_line(const P2eText *t, const P2eFontHeader *font, const P2eGlyph *replacement,
+                                const char **cursor, const char *end, float *width)
+{
+    const char *start = *cursor, *p = start, *space = NULL;
+    float space_width = 0;
+    const float scale = t->glyph_size / (float)font->line_height;
+    *width = 0;
+    while (p != end) {
+        const char *before = p;
+        const uint32_t code = p2e_utf8_next(&p, end);
+        float advance;
+        if (code == '\n') {
+            *cursor = p;
+            return before;
+        }
+        if (code == ' ' && before != start && before[-1] != ' ') {
+            space = before;
+            space_width = *width;
+        }
+        advance = glyph_for(font, replacement, code)->advance * scale;
+        if (t->wrap_width > 0 && *width + advance > t->wrap_width && before != start) {
+            if (space) {
+                *width = space_width;
+                p = space;
+                while (p != end && *p == ' ') ++p;
+                if (p != end && *p == '\n') ++p;
+                *cursor = p;
+                return space;
+            }
+            *cursor = before;
+            return before;
+        }
+        *width += advance;
+    }
+    *cursor = end;
+    return end;
+}
+
+static void draw_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, float x, float y,
+                             const char *line, const char *end)
+{
+    const P2eFontHeader *font = (const P2eFontHeader *)p2e_pak_blob(w->pak, t->texture);
+    const P2eTextureHeader *atlas = (const P2eTextureHeader *)p2e_pak_blob(w->pak, font->atlas);
+    const P2eGlyph *replacement = find_glyph(font, '?');
+    const float scale = t->glyph_size / (float)font->line_height;
+    const float du = 1.0f / (float)atlas->width, dv = 1.0f / (float)atlas->height;
+    begin(b, font->atlas, t->color);
+    while (line != end) {
+        const char *p = line;
+        float width, pen;
+        const char *last = measure_line(t, font, replacement, &line, end, &width);
+        pen = x + (t->wrap_width - width) * ((float)t->alignment * 0.5f);
+        while (p != last) {
+            const P2eGlyph *g = glyph_for(font, replacement, p2e_utf8_next(&p, last));
+            if (g->width && g->height) {
+                const float left = pen + g->offset_x * scale, top = y + g->offset_y * scale;
+                quad(b, left, top, left + g->width * scale, top + g->height * scale,
+                     (g->x + 0.5f) * du, (g->y + 0.5f) * dv,
+                     (g->x + g->width - 0.5f) * du, (g->y + g->height - 0.5f) * dv);
+            }
+            pen += g->advance * scale;
+        }
+        y += t->glyph_size;
+    }
+}
+
+static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
+{
+    const P2eTextureHeader *font;
+    float x = w->matrices[t->entity].m[12], y = w->matrices[t->entity].m[13], inset_u, inset_v;
+    /* The largest substitution is ten digits for a three-byte token. */
+    char line[P2E_TEXT_CAPACITY * 4];
+    int n, i;
+    if (!w->visible[t->entity]) return;
+    n = expand_text(w, t, line);
     if (!(t->flags & P2E_SCREEN_SPACE)) {
         x -= w->camera[0];
         y -= w->camera[1];
@@ -195,6 +289,13 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     }
     x = floorf(x + 0.5f);
     y = floorf(y + 0.5f);
+    if (t->flags & P2E_TEXT_FONT) {
+        draw_cooked_text(w, b, t, x, y, line, line + n);
+        return;
+    }
+    font = (const P2eTextureHeader *)p2e_pak_blob(w->pak, t->texture);
+    inset_u = 0.5f / (float)font->width;
+    inset_v = 0.5f / (float)font->height;
     begin(b, t->texture, t->color);
     for (i = 0; i < n; i++, x += t->glyph_size) {
         int c = (unsigned char)line[i];
