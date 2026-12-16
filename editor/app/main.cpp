@@ -237,7 +237,9 @@ int main(int argc, char** argv)
                 editor.importAsset(fs::path(std::u8string(reinterpret_cast<const char8_t*>(event.drop.data))));
         }
         const Uint64 now = SDL_GetTicksNS();
-        const float dt = static_cast<float>(now - last) * 1e-9f;
+        // A capture steps one game tick a frame, so that "after N frames" shows the
+        // same moment whether or not the display paces the loop.
+        const float dt = screenshot ? 1.0f / 60.0f : static_cast<float>(now - last) * 1e-9f;
         last = now;
         sinceAutosave += dt;
         if (sinceAutosave > 30.0f && editor.open && !editor.askRecover && !screenshot) {
