@@ -42,7 +42,7 @@ with exact replay trace agreement (R-034). Independent review R-036 completed.
 M-008 merged as `bd8ae5d` and is done. Candidate private PCSX2 render and platformer
 checks passed R-038 and the integrated editor and all 24 host tests passed R-039.
 
-**M-009 and M-010 are done** (R-045, R-046). M-027 tracks the higher first-person update cost.
+**M-009 and M-010 are done** (R-045, R-046).
 The full emulator suite is deferred to the end of the phase, a release, or a change to
 rendering, boot, streaming or memory; record a targeted run as such.
 
