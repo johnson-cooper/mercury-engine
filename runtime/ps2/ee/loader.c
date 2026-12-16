@@ -29,6 +29,9 @@ static const uint32_t pak_build[] __attribute__((used, section(P2E_ELF_PAK_SECTI
 };
 P2E_STATIC_ASSERT(elf_pak_marker, sizeof pak_build == P2E_ELF_PAK_SIZE);
 
+// The main thread's use of the device: the music stream waits.
+static void music_lock(int lock) { audio_lock(lock); }
+
 // Opens GAME.PAK at `position` and reports its length. The stream stays off.
 static const char *open_at(int *fd, off_t *end, uint32_t position)
 {
@@ -108,7 +111,7 @@ const char *loader_open(P2ePak *pak)
     const P2ePakHeader *header = (const P2ePakHeader *)data;
     const volatile uint32_t *build = pak_build;
     uint32_t length = 0;
-    const char *error = read_part(0, data, sizeof *header, &length, audio_lock, NULL);
+    const char *error = read_part(0, data, sizeof *header, &length, music_lock, NULL);
     if (error) return error;
     if (length < 8u || header->magic != P2E_PAK_MAGIC) return "GAME.PAK is not a game PAK";
     if (header->version != build[1]) return "GAME.PAK has an unsupported format version";
@@ -124,7 +127,7 @@ const char *loader_open(P2ePak *pak)
     // The loader would call such a PAK damaged: say what it really is.
     if (header->required_modules & P2E_MODULE_SECTORS & ~build[2])
         return "GAME.PAK needs features missing from this build";
-    error = read_part(0, data, resident, NULL, audio_lock, NULL);
+    error = read_part(0, data, resident, NULL, music_lock, NULL);
     if (error) return error;
     FlushCache(0);
     P2eResult result = p2e_pak_open(pak, data, resident);
@@ -154,7 +157,7 @@ const char *loader_scene(P2ePak *pak, uint32_t scene_entry)
     FlushCache(0);
     u64 start = GetTimerSystemTime();
     if (size) {
-        const char *error = read_part(offset, data + group_base, size, NULL, audio_lock, NULL);
+        const char *error = read_part(offset, data + group_base, size, NULL, music_lock, NULL);
         if (error) return error;
         FlushCache(0);
     }
