@@ -22,7 +22,7 @@ const Area kAreas[] = {
     {"budgets", budgetTests},      {"telemetry", telemetryTests}, {"scale", scaleTests},
     {"streaming", streamingTests}, {"golden", goldenTests}, {"text", textTests},
     {"replay", replayTests}, {"roundtrip", roundTripTests},
-    {"collision", collisionTests}, {"actors", actorTests}, {"skinning", skinningTests},
+    {"collision", collisionTests}, {"actors", actorTests}, {"skinning", skinningTests}, {"animation", animationTests},
 };
 
 } // namespace

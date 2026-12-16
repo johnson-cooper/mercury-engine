@@ -23,3 +23,4 @@ void replayTests(const std::filesystem::path& dir);
 void roundTripTests(const std::filesystem::path& dir);
 void collisionTests(const std::filesystem::path& dir);
 void skinningTests(const std::filesystem::path& dir);
+void animationTests(const std::filesystem::path& dir);

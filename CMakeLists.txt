@@ -136,7 +136,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text skinning)
+    streaming golden replay roundtrip collision actors text skinning animation)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 
