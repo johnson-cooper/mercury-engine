@@ -170,7 +170,7 @@ static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
     const char *p = t->text;
     const char *end = p + strlen(p);
     /* Preserve the original bitmap field's visible byte limit. */
-    if (!(t->flags & P2E_TEXT_FONT) && end - p >= P2E_BITMAP_TEXT_CAPACITY)
+    if (!(t->flags & P2E_TEXT_FONT) && (size_t)(end - p) >= P2E_BITMAP_TEXT_CAPACITY)
         end = p + P2E_BITMAP_TEXT_CAPACITY - 1;
     while (p != end) {
         unsigned var;
