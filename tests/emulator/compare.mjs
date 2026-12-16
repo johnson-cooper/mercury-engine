@@ -9,9 +9,8 @@ import { execFileSync } from 'node:child_process';
 import { copyFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
-import zlib from 'node:zlib';
 import { EMU_DIR, RUN_FILE, readJson } from '../../tools/emulator/lib.mjs';
-import { capture, decodePng, emulatorArea } from './picture.mjs';
+import { H, W, capture, decodePng, difference, emulatorArea, encodePng, resample } from './picture.mjs';
 import { stageRuntime } from './stage.mjs';
 
 const [cook, editor, demo, elf, eeElf] = process.argv.slice(2);
@@ -116,66 +115,6 @@ function addMaterials(scene) {
     {mesh: cube, texture: '0000000000000000', color: [200, 80, 40, 160], blend: 'alpha'});
   add([0.7, 0.7, 1], [15, -30, 0], [0.6, 0.6, 0.6], {mesh: cube, texture: crate, color: white, fog: false});
   add([0.5, 2.0, -9], facing, [3, 1, 3], {mesh: panel, texture: crate, color: white, fog: false});
-}
-
-function encodePng(file, width, height, rgb) {
-  const table = Int32Array.from({length: 256}, (_, n) => {
-    for (let k = 0; k < 8; k++) n = n & 1 ? 0xedb88320 ^ (n >>> 1) : n >>> 1;
-    return n;
-  });
-  const chunk = (type, body) => {
-    const bytes = Buffer.concat([Buffer.from(type, 'latin1'), body]);
-    let crc = -1;
-    for (const b of bytes) crc = table[(crc ^ b) & 255] ^ (crc >>> 8);
-    const out = Buffer.alloc(bytes.length + 8);
-    out.writeUInt32BE(body.length, 0);
-    bytes.copy(out, 4);
-    out.writeUInt32BE((crc ^ -1) >>> 0, bytes.length + 4);
-    return out;
-  };
-  const header = Buffer.alloc(13);
-  header.writeUInt32BE(width, 0);
-  header.writeUInt32BE(height, 4);
-  header.set([8, 2, 0, 0, 0], 8);
-  const raw = Buffer.alloc((width * 3 + 1) * height);
-  for (let y = 0; y < height; y++) rgb.copy(raw, y * (width * 3 + 1) + 1, y * width * 3, (y + 1) * width * 3);
-  writeFileSync(file, Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
-    chunk('IHDR', header), chunk('IDAT', zlib.deflateSync(raw)), chunk('IEND', Buffer.alloc(0))]));
-}
-
-// Box-average an area down to half the 640x448 design canvas.
-const W = 320, H = 224;
-function resample(image, [left, top, width, height]) {
-  const out = Buffer.alloc(W * H * 3);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0; x < W; x++) {
-      const sum = [0, 0, 0];
-      let n = 0;
-      for (let v = Math.floor(y * height / H); v < Math.floor((y + 1) * height / H); v++) {
-        for (let u = Math.floor(x * width / W); u < Math.floor((x + 1) * width / W); u++) {
-          const p = image.pixel(left + u, top + v);
-          for (let k = 0; k < 3; k++) sum[k] += p[k];
-          n++;
-        }
-      }
-      for (let k = 0; k < 3; k++) out[(y * W + x) * 3 + k] = sum[k] / Math.max(n, 1);
-    }
-  }
-  return out;
-}
-
-function difference(a, b) {
-  let total = 0, far = 0;
-  for (let i = 0; i < a.length; i += 3) {
-    let worst = 0;
-    for (let k = 0; k < 3; k++) {
-      const d = Math.abs(a[i + k] - b[i + k]);
-      total += d;
-      worst = Math.max(worst, d);
-    }
-    if (worst > 24) far++;
-  }
-  return {mean: total / a.length, far: 100 * far / (a.length / 3)};
 }
 
 // The 2D menu emits draw telemetry and has no mesh render telemetry.

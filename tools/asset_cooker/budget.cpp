@@ -112,8 +112,11 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         switch (pak.entries[i].type) {
         case P2E_ASSET_TEXTURE: {
             const auto* t = static_cast<const P2eTextureHeader*>(blob);
-            const bool imported = source && source->type == AssetType::Texture && !source->path.empty();
-            TextureUse use{asset.id, imported ? name : asset.name, t->width, t->height, t->psm,
+            // A texture under a model's ID is that model's atlas, whose format
+            // is a setting like an imported texture's.
+            const bool atlas = source && source->type == AssetType::Mesh;
+            const bool imported = atlas || (source && source->type == AssetType::Texture && !source->path.empty());
+            TextureUse use{asset.id, imported && !atlas ? name : asset.name, t->width, t->height, t->psm,
                            std::size_t(P2E_TEXTURE_PAGES(t->psm, t->width, t->height)) * P2E_PAGE_BYTES,
                            P2E_CLUT_BLOCKS(t->psm), 0, imported};
             use.losslessBytes = use.gsBytes + (use.clutBlocks ? P2E_CLUT_BYTES(use.clutBlocks) : 0);

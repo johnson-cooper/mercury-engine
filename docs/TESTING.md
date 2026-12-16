@@ -30,6 +30,7 @@
 | Stability | `node tests/emulator/soak.mjs <p2cook> [cycles] [idle seconds]` | 60 cycles by default, each with five group changes and a restart, then 300 seconds of idle streaming |
 | Recovery | `node tests/emulator/recovery.mjs <p2cook>` | Short card write, unavailable audio service, transient and repeated scene-group read errors, invalid PAK magic |
 | Indexed textures | `node tests/emulator/indexed.mjs <p2cook> <game.elf> <EE-only game.elf>` | T4 and T8 imported images, CLUT page accounting, exact viewport RGB comparison with CT32 on both paths |
+| Models with several textures | `node tests/emulator/atlas.mjs <p2cook> <mercury-engine> [game.elf]` | A generated model of four textures and one untextured part, in full colour and indexed8: PCSX2 against the editor's Game view, per panel. Builds the runtime if no ELF is given. CTest `core.atlas` checks where every material's colour lands, each case that cannot use an atlas, and import |
 | Benchmarks | `node tools/benchmarks/run.mjs <p2cook>` | Eleven still scenes, one per cost; results in `docs/BENCHMARKS.md` |
 | Performance regression | `node tools/benchmarks/check.mjs <run.json>` | Compare the runner's `--out` file with [the PCSX2 baseline](BENCHMARKS.md#check-a-build) |
 | Benchmark checker | `node --test tools/benchmarks/check.test.mjs` | Pass, regression and invalid-input exit codes without launching PCSX2 |

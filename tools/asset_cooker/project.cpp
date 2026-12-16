@@ -751,7 +751,9 @@ void Project::setTextureFormat(Id id, TextureFormat format)
 {
     for (auto& a : assets) {
         if (a.id != id) continue;
-        if (a.type != AssetType::Texture || a.path.empty()) fail(a.name + " has no format to change.");
+        // A glTF model's setting applies to the atlas of its textures.
+        const bool model = a.type == AssetType::Mesh && isGltf(a.path);
+        if (a.path.empty() || (a.type != AssetType::Texture && !model)) fail(a.name + " has no format to change.");
         const fs::path meta = (root / a.path).string() + ".meta";
         json sidecar = json::parse(readFile(meta));
         sidecar["format"] = kTextureFormats[static_cast<int>(format)];
@@ -782,7 +784,23 @@ Id Project::importAsset(const fs::path& source)
 {
     if (!typeOf(source)) fail("Unsupported asset type: " + source.extension().string());
     if (!fs::is_regular_file(source)) fail("No such file: " + source.string());
-    const fs::path dir = root / "assets";
+    fs::path dir = root / "assets";
+    // The images of a model with several textures stay files of their own.
+    std::vector<fs::path> images;
+    if (isGltf(source) && gltfImageCount(source) >= 2) {
+        for (const auto& image : gltfImageFiles(source))
+            if (fs::is_regular_file(source.parent_path() / image)) images.push_back(image);
+        // Another model's image of the same name stays: this model then gets a
+        // folder of its own, where its own names still hold.
+        const auto taken = [&](const fs::path& image) {
+            return fs::exists(dir / image) && readFile(dir / image) != readFile(source.parent_path() / image);
+        };
+        if (std::any_of(images.begin(), images.end(), taken)) {
+            const fs::path base = dir;
+            dir = base / source.stem();
+            for (int n = 2; fs::exists(dir); n++) dir = base / (source.stem().string() + "_" + std::to_string(n));
+        }
+    }
     fs::create_directories(dir);
     fs::path target = dir / source.filename();
     for (int n = 2; fs::exists(target); n++)
@@ -792,10 +810,11 @@ Id Project::importAsset(const fs::path& source)
         writeFileAtomic(file.string() + ".meta", json{{"id", idToString(id)}}.dump(2) + "\n");
         return id;
     };
-    const std::string extension = extensionOf(source);
-    if (extension == ".gltf" || extension == ".glb") {
-        // Buffers keep their names, so the model still finds them.
-        for (const auto& buffer : gltfBuffers(source)) {
+    if (isGltf(source)) {
+        // Buffers and images keep their names, so the model still finds them.
+        std::vector<fs::path> beside = gltfBuffers(source);
+        beside.insert(beside.end(), images.begin(), images.end());
+        for (const auto& buffer : beside) {
             const fs::path from = source.parent_path() / buffer, to = dir / buffer;
             if (fs::exists(to)) {
                 if (readFile(to) != readFile(from)) fail("assets/ already holds a different " + buffer.generic_string());
