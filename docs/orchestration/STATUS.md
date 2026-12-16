@@ -8,7 +8,7 @@ As of 2026-12-15. Synced with code at: `49e2569`
 | Active milestone | M-012 headless server. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex at its usage limit (B-006) |
-| Workers running | M-009 test fixtures on Claude Sonnet 5.5, high effort |
+| Workers running | M-012 and the M-009 actor fixtures on Claude Sonnet 5.5, high effort |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

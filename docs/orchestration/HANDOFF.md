@@ -49,7 +49,10 @@ rendering, boot, streaming or memory; record a targeted run as such.
 **M-011 is done** (R-044). **M-009 fixtures:** the M-025 reviewer is adding them as
 `ctx_f289098b93ef` in `mercury-actors-review`; merge when it reports.
 
-**Next:** dispatch M-012 from `tasks/M-012-brief.md`, to Codex if it is available (D-018, B-006).
+**Running:** M-012 (`ctx_5c7aa8acb367`, Claude, `mercury-headless-server`). When it reports:
+review, merge, CTest, and check that offline PS2 and editor targets link no network code.
+**Next:** after 2026-12-16T01:44Z give M-027 (`tasks/M-027-brief.md`) to one Codex worker. If
+it reports a usage limit, stop it and leave M-027 planned or give it to Claude.
 
 **M-024 is done** (R-043).
 

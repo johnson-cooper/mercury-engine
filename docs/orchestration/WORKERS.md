@@ -4,7 +4,11 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
-**Running now:** Claude workers on M-010, M-011 and the M-025 review.
+**Running now:** Claude workers on M-012 and the M-009 fixture follow-up.
+
+M-012: Claude sonnet-5-5 (high), task `task_56451f9d5207`, dispatch `ctx_5c7aa8acb367`, branch
+`johnson-cooper/mercury-headless-server`. M-009 fixtures: dispatch `ctx_f289098b93ef`.
+M-009, M-010 and M-011 are merged.
 
 ## Takeover after Codex ran out (2026-12-15, UTC 2026-12-16 01:05)
 
@@ -31,7 +35,8 @@ Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da762
 | `E:/orca/workspaces/ps2game-engine/mercury-actors` | `johnson-cooper/mercury-actors` | M-009 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Original `fed192d` held; revision active in the same worktree |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Report `a01d33f` recorded |
-| `E:/orca/workspaces/ps2game-engine/mercury-actors-review` | `johnson-cooper/mercury-actors-review` | M-025 | Claude reviewer active |
+| `E:/orca/workspaces/ps2game-engine/mercury-actors-review` | `johnson-cooper/mercury-actors-review` | M-025 | Review `e33e6df`; adding actor fixtures |
+| `E:/orca/workspaces/ps2game-engine/mercury-headless-server` | `johnson-cooper/mercury-headless-server` | M-012 | Claude worker active |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
