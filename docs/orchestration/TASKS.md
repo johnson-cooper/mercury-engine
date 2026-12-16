@@ -366,9 +366,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   before it counts as working.
 
 ### M-039 Arena replication
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Claude worker. Contract C14, brief `tasks/M-039-brief.md`.
 - Depends on: M-030, M-034
 - Acceptance: two clients play the arena against the dedicated server with server-side hits.
 

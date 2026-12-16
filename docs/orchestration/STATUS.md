@@ -8,7 +8,7 @@ As of 2026-12-16. Synced with code at: `c282349`
 | Active milestone | P2: M-036 RPG vertical slice. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-036 (Claude) |
+| Workers running | M-036, M-039 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
