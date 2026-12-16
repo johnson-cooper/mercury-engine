@@ -372,6 +372,7 @@ static P2eResult check_skin(const uint8_t *blob, uint32_t size)
 }
 #endif
 
+#if P2E_FEATURE_SKINNING
 /* What ties a scene's skinned entities to their skins and meshes. A blob of a
  * group that is not loaded yet is checked when it is. */
 static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
@@ -399,6 +400,7 @@ static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
     }
     return P2E_OK;
 }
+#endif
 
 static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t size)
 {
@@ -633,10 +635,12 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         for (k = 0; k < i; k++) /* one skin per entity */
             if (((const P2eSkinInstance *)at[P2E_SEC_SKIN])[k].entity == r->entity) return P2E_ERR_FORMAT;
     }
+#if P2E_FEATURE_SKINNING
     if (n[P2E_SEC_SKIN]) {
         const P2eResult r = check_skinned(pak, blob);
         if (r != P2E_OK) return r;
     }
+#endif
     if (n[P2E_SEC_NAV]) {
         if (n[P2E_SEC_NAV] != 1u || n[P2E_SEC_FPS_PLAYER] != 1u) return P2E_ERR_FORMAT;
         return check_nav(blob, size, s->section[P2E_SEC_NAV].offset);
@@ -919,6 +923,7 @@ P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *byte
             return r;
         }
     }
+#if P2E_FEATURE_SKINNING
     {
         const P2eResult r = check_skinned(pak, (const uint8_t *)scene);
         if (r != P2E_OK) {
@@ -927,5 +932,6 @@ P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *byte
             return r;
         }
     }
+#endif
     return P2E_OK;
 }
