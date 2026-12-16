@@ -770,3 +770,49 @@ direction to the source, easing to the centre within one unit; 2D pan is the hor
 320 pixels. A source at exactly the range is silent. Fixed steps are counted in
 `P2eWorld.sound_steps`, and `P2eWorld.sounds` holds `P2eSoundRequest`, so script libraries are
 rebuilt.
+
+## Looping effects and music transitions (C17, planned, M-041)
+
+Extends C16: the same shared mixer, no heap, part of `audio`. No PAK or save change.
+
+**Looping sounds.** A sound asset has an import setting `Loops`, off by default, so existing
+projects cook as before. A use of such a sound as an effect cooks a looping copy that stays in sound
+memory. It may be at most `P2E_STREAM_SOUND_BYTES` cooked; a larger one fails the cook and names the
+asset. Scene music is unaffected by the setting. A Player or Trigger sound field given a looping
+sound draws a cooker warning: it will not play.
+
+**Calls** (`p2e/game.h`). A world has at most `P2E_MAX_LOOPS` (8) loops.
+- Start a loop with volume, pan and priority, or at a position with a range and priority. Each
+  returns a handle, or 0: not a looping sound, all loops in use, or a value that is not a number.
+- With a handle: set volume and pan, set the position of a positional loop, set the pitch (0.5 to
+  2 times the sound's rate), stop.
+- A handle that is 0, stopped or from an earlier scene does nothing. Handles are neither saved nor
+  replicated.
+
+A positional loop's levels follow its position and the listener in every frame, by C16's rules.
+Beyond its range it is silent and keeps its voice.
+
+**Voices.** Loops use the 16 effect voices. A loop holds its voice until it is stopped or the voice
+is taken. A one-shot request takes a loop's voice by C16's rule. A loop takes only a free voice or
+one of strictly lower priority, so loops of equal priority do not take turns. A loop without a
+voice keeps its handle and starts from the beginning when it can have one; waiting loops are served
+by priority, then by age. The effects volume applies to loops.
+
+**Scene changes.** Loading a scene, including a restart, stops every loop.
+
+**Music transitions.** While a scene switch is pending whose scene has different music, the music
+fades out over the current scene's **Fade (s)**; the new music fades in over the new scene's. Both
+are counted in fixed steps and multiply the music volume. A fade of 0 switches at once, and a scene
+with the same music leaves it alone. It is not a crossfade: there is one music voice and one
+stream.
+
+**PS2 and desktop.** One command a frame carries the started, stopped, level and pitch changes of at
+most 17 voices. Desktop Play makes the same decisions, repeats loops and changes their rate.
+
+**Not in this contract:** crossfades, scripts choosing the music within a scene, handles for
+one-shot effects, Doppler, reverb, loop points inside a sound.
+
+**Proof.** Host tests of the handle, voice and fade rules. PCSX2: a scripted sequence gives the
+host's voice choices, with the volume and pitch registers read back matching and a loop still
+sounding after several of its lengths; the EE cost of the audio step is measured. A person must
+listen before the sound counts as verified.
