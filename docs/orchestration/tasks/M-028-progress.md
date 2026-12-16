@@ -1,10 +1,145 @@
 # M-028 independent review of M-012
 
-Review pin `4784fda242a74d5a13f74143fd6292b32c048591`, parent
-`093018599df6267a00b601f3ee4054a3346c2765`. The review branch started clean.
+Reviewed `4784fda242a74d5a13f74143fd6292b32c048591` against parent
+`093018599df6267a00b601f3ee4054a3346c2765`, the M-012 brief and worker report in this
+directory, and `docs/NETWORK_PROTOCOL.md` with D-019. The review branch started clean.
 
-Reviewed the M-012 diff, brief, worker report and Mercury 1.0 protocol with D-019.
-The desktop baseline is building serially with MSVC in
-`%TEMP%/mercury-M028-4784fda/build` from a source archive of the pin.
-The next step is to run the baseline and mutation checks and finish the ranked report.
-Only this record is changed in the review worktree.
+## Disposition
+
+Return M-012 for the two client correctness fixes and directed regressions. The Windows
+loopback acceptance run passed. The fixed latency limit is within M-012's one-machine
+scope. No engine or test changes are included in this review.
+
+## Findings, highest severity first
+
+1. **Medium | Clock corrections change which ticks carry old input.**
+   [netgame.c:227](../../../runtime/net/src/netgame.c#L227) changes `input_tick` while keeping
+   the history. The next INPUT attributes each history sample to consecutive ticks before
+   the new tick. For example, start from snapshot 100, sample CROSS at tick 106, then
+   accept snapshot 106 and sample neutral. The next INPUT carries neutral at 112 and
+   the old CROSS at 111. The probe observed exactly those values. If the server has no
+   earlier command for 111, that input can cause a late press. A backward reset also
+   assigns history samples to different ticks. Clear history whenever a reset changes
+   the tick, or retain tick tags and send only the contiguous suffix that has the
+   advertised tick numbers. Test both reset directions with distinct samples, including
+   a held-to-released transition. The existing reset test requires a count of four
+   after each reset and checks no sample-to-tick correspondence.
+2. **Medium | Scene change can stop the client before actor validation.**
+   [netgame.c:248](../../../runtime/net/src/netgame.c#L248) accepts the presence of a
+   different scene asset ID as a reason to set terminal status before the actor checks.
+   Start with a valid snapshot, advance its tick, substitute the fixture's second scene
+   ID and keep the first scene's two actor IDs. The probe observed
+   `SCENE_CHANGED` with zero mismatches. The normal CLI turns that status into exit 3.
+   Validate both slot identities against the named destination scene before changing
+   status, and test that only a valid transition stops the client. The contract permits
+   stopping on a scene change and requires checking the snapshot actor identities. This
+   concerns a broken bound peer in the controlled LAN profile.
+3. **Low | Malformed host options and scripts can pass parsing.**
+   [client.c:32](../../../tools/netplay/client.c#L32) accepts an invalid final line when
+   the last read already set EOF. It also allows extra tokens and partial axis pairs
+   because it accepts any conversion count from two through six. For a Windows
+   reproduction, run the client with `--script` pointing to a file containing exactly
+   `junk` without a newline and pass a missing PAK. It reaches the missing-PAK error.
+   [host.h:170](../../../tools/netplay/host.h#L170) likewise lets
+   `--seed 18446744073709551616` reach PAK loading because it ignores conversion
+   overflow. `--address 127.0.0.-4294967295` also reaches PAK loading on MSVC.
+   Require complete range-checked tokens and distinguish parse failure from successful EOF.
+   Both programs also ignore write errors reported by `fclose(out)` on `--result`.
+4. **Low | The SNAPSHOT tests miss stale and ambiguous receive-window rejection.**
+   The directed session tests cover duplicates for both game kinds. The SNAPSHOT-only
+   duplicate filter mutant passed the entire session suite. Extend the delivery tests
+   for both game kinds to exercise 32-tick-old acceptance, 33-tick-old rejection,
+   half-range rejection, in-window reordering, wrap and unchanged state on rejection.
+   Existing window unit and handshake tests still provide shared helper coverage.
+
+## Session, queue and program checks
+
+- The established receive paths check endpoint, session, phase, direction and ACK head
+  before the sequence recorder and check its result before updating idle time or
+  publishing outputs. The game performs independent tick and identity checks after
+  session receipt. A session-valid packet with no usable game sample can refresh idle
+  time under this split. Legacy receive calls still process control only. The handshake
+  diff keeps the original deadline, retry, duplicate WELCOME and ACK_ONLY behavior.
+  The client and server share the wrap-aware ACK-head rule. A successful gameplay send
+  advances the appropriate counter, including wrap to zero. Failed sends leave it
+  available for reuse. The test suite exercises control flow around both send wraps.
+- For each of up to four samples, unsigned subtraction classifies the tick against the
+  inclusive 32-tick window. Modulo indexing stays collision-free inside that window,
+  including at wrap. The queue bit enforces first-command-wins, is consumed once, and
+  is cleared with the last held input and gap state on a slot ownership change. Slot
+  counters are cumulative by design. The gap test covers the 15 held ticks without new
+  edges, the next neutral tick, and a later fresh press. The expiry/rejoin test confirms
+  a different session can use the expired slot. The actor test checks the first press
+  after a neutral step on reuse.
+- Packet draining and tick catch-up are capped at 256 and five per pump. Both pumps sleep
+  between iterations. The server has a 30-second join deadline and a one-second final
+  snapshot linger. The client port-file wait is ten seconds and finite runs have a
+  wall-clock deadline as well as session expiry. Zero-tick operation is open-ended by
+  design. A persistent socket error is counted and retried within the drain budget.
+  PAK and arena storage, the script table, actor IDs and sessions are bounded.
+- The desktop CMake diff places UDP and netgame in separate targets with no new offline
+  dependency. The diff adds no PS2Build inputs. This review used a Windows host build
+  with the editor off. Editor and PS2 symbol checks in the implementation report were
+  not rerun here. Emulator, WSL and console testing were outside this review.
+
+## Fixed command lead
+
+The independent in-process probe kept the seed at 1234, used zero loss and duplication,
+and replaced the transport delay with a constant on both legs. Over 600 server ticks,
+three ticks one way applied 590 commands per slot. Four, six and ten ticks one way
+applied zero per slot. At four ticks, each slot counted 2360 old samples. Four ticks each
+way is about 133 ms RTT at 60 Hz. This is a result for the fixture's scheduling phase,
+not a universal RTT cliff. The server can move on between snapshot capture and command
+arrival, and startup and clock corrections target only six ticks beyond the captured tick.
+
+The smallest sound extension for a known imperfect link is a bounded configurable
+snapshot-relative lead, sized in ticks for the expected round trip plus scheduling and
+jitter margin. Use it consistently for startup and correction, preserve the server's
+0..31 arrival window, and correct history as in finding 1. Test both the upper queue
+bound on a fast path and successful input on the slower path. For automatic adaptation,
+a bounded sequence-to-send-time ring and validated recent ACKs can estimate RTT, with
+allowance for snapshot cadence and settling. No wire format change is needed. M-012
+requires real loopback UDP with loss and specifies no WAN latency target.
+
+## Reproduction and results
+
+From a separate directory, extract `git archive --format=zip 4784fda`. From that source
+directory with Windows CMake and MSVC 19.44, run:
+
+```powershell
+cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 -DP2E_BUILD_EDITOR=OFF
+cmake --build build --config Release --parallel 1
+ctest --test-dir build -C Release --output-on-failure
+```
+
+All 24 tests passed. The build produced MSB8029 because the review used a temp-directory
+build tree. It produced no compiler warnings. The real UDP run reached tick 360 and
+all three processes reported the same actor positions. Each slot applied 350 commands
+with zero repeats or neutrals. Simulated drops were 20, 35 and 52 for server, client 0
+and client 1. The directed in-process suite reported 225/241 repeats and 2/5 neutral
+ticks in its 60% loss phase.
+
+The focused game probes used the existing fixture from `test_netgame.cpp`. For
+findings 1 and 2, initialize its Server and Client, take a valid server snapshot as
+tick 100, sample CROSS, advance the snapshot to 106, and sample neutral. Then set the
+snapshot tick to 107 and its scene to `data.otherScene`, preserving the old actor IDs.
+For latency, use the existing Match with the fixed per-leg delays above in place of
+`Net::launch`'s jitter expression and print per-slot applied and old samples after
+`run(600)`.
+
+Each mutation was made independently in the source archive. Rebuild
+`p2e_session_tests` or `p2e_netgame_tests` with the same build command plus
+`--target <target>`, then run CTest with `-R '^session$'` or `-R '^netgame$'`.
+
+| Mutation | Result |
+| --- | --- |
+| Skip endpoint equality for INPUT only in `server_receive` | Session failed on wrong-endpoint delivery. |
+| In the SNAPSHOT branch of `client_receive`, reject only `P2E_NET_DUPLICATE` from the recorder | Session passed. |
+| Disable the duplicate queue-bit branch in `p2e_netgame_server_input` | Netgame failed on duplicate counts and held state. |
+| Change the D-019 repeat comparison from `<` to `<=` | Netgame failed on neutral state and counts. |
+| Disable same-scene actor-ID equality in `p2e_netgame_client_snapshot` | Netgame failed on actor mismatch and state. |
+
+After restoring the mutations, the targeted session and netgame tests passed 2/2.
+Logs and scratch probes are under `%TEMP%/mercury-M028-4784fda`. The startup
+orchestration check reported stale shared worker and code-sync records in this historical
+review checkout. Record reconciliation belongs to the integration coordinator.
