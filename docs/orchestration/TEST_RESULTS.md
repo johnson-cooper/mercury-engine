@@ -553,3 +553,19 @@ Claude worker commits `15da8e8`, `33d7045`; coordinator review; merged `e388f3b`
 - Worker's own runs, not repeated: MSVC ASan 25/25, `walkthrough.mjs`. EE text +3.0 KB when all
   calls are linked, 4 bytes per entity.
 - Not run: full suite (last pass R-055), console.
+
+### R-057 M-033 navigation, full suite, 2026-12-16
+
+Claude worker commits `4659c6b..2484d78`; coordinator review; merged `d61292c`.
+
+- Here, on the merge: MSVC Release 0 warnings, CTest 28/28.
+- Full `tests/emulator/suite.ps1`, output `runtime/ps2/build/suite-m033`: all 41 steps passed,
+  including `enemy` (the PS2 outcome equals the host's).
+- Path search, PCSX2 cycle counter (no cache model, not hardware): worst step 194,255 cycles
+  (0.66 ms, one step across an open 128x128 grid); no way across that grid takes 222 steps.
+- ELF text/data/bss 312,980 / 268,316 / 10,394,660 (text +3.6 KB since R-055, M-032 and M-033
+  together with the scripted calls not linked).
+- Walkthrough, run once more for timing: median of the one-second windows update 245 us, work
+  770 us; worst work 3,034 us before the closing restart; 0 late (R-051: 252, 783, 3,034).
+- Worker's own runs, not repeated: MSVC ASan 25/25, `inspect_pak8.py`.
+- Not run: console, editor checkbox clicked by hand, cooking time on a large uneven level.

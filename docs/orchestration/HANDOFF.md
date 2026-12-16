@@ -55,8 +55,8 @@ M-009 to M-014 batch.
 
 **P1 is closed** (R-055: full suite and benchmark gate passed). P2 is broken into M-032 to M-039.
 
-**M-032 is done** (R-056). **Running now:** M-033 (navigation and a simple enemy, contract C12,
-PAK 8). After its merge run the full suite: the format changes. **Then:** M-034 (FPS arena).
+**M-032 is done** (R-056). **M-033 is done** (R-057: PAK 8, full suite passed, 41 steps).
+**Next:** M-034 (FPS arena), brief `tasks/M-034-brief.md`: start one Codex worker.
 
 **M-012 is done** (R-049).
 

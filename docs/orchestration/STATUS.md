@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `e388f3b`
+As of 2026-12-16. Synced with code at: `d61292c`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-033 navigation and a simple enemy. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-034 FPS arena slice. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-033 |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -38,6 +38,8 @@ As of 2026-12-15. Synced with code at: `e388f3b`
 | M-029 | Pad-navigated menus | R-053 |
 | M-030 | Command lead follows the round trip | R-052 |
 | M-026 | Windowed two-player desktop client | R-054 |
+| M-032 | Health, damage and hitscan calls for scripts | R-056 |
+| M-033 | Navigation grid, path search, scripted enemy (PAK 8) | R-057 |
 | M-032 | Combat core: health, damage, hitscan | R-056 |
 
 ## Since the last release, in short
