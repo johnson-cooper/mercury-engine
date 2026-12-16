@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-030 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-031 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -219,6 +219,16 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Depends on: M-009, M-024
 - Acceptance: review the exact candidate for wire-level robustness, C3/D-019 behaviour and test
   strength. Report reviewed SHA, findings and actual checks.
+- Review of `4784fda` returned two medium and two low findings. The same Codex worker is fixing
+  them (`ctx_d31171c9d891`).
+
+### M-030 Command lead that follows the round trip
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-012
+- Acceptance: commands still apply at a simulated round trip well above 133 ms, with the server's
+  32-tick window and the wire format unchanged. See finding on lead in `tasks/M-028-progress.md`.
 
 ### M-018 Desktop UDP transport
 - Status: done
