@@ -268,6 +268,26 @@ void tieNormals()
     CHECK(g.segment(a, b) == P2E_QUERY_HIT && g.h.index == 1 && near(g.h.normal, {-1, 0, 0}));
 }
 
+void repeatedTriangles()
+{
+    Geometry g;
+    // Large overlapping triangles appear in all four cells at the centre.
+    // Indices 0 and 32 must still be tested independently, including ties
+    // after a closer hit shortens the cast.
+    const p2e::Triangle floor{-8, 0, -8, 8, 0, -8, 0, 0, 8};
+    const p2e::Triangle upper{-8, 1, -8, 8, 1, -8, 0, 1, 8};
+    std::vector<p2e::Triangle> faces(34, floor);
+    faces[32] = faces[33] = upper;
+    g.grid(faces);
+    CHECK(g.segment({0, 2, 0}, {0, -1, 0}) == P2E_QUERY_HIT);
+    CHECK(g.h.index == 32 && near(g.h.fraction, 1.0f / 3) && near(g.h.normal, {0, 1, 0}));
+    CHECK(g.h.cells == 4 && g.h.candidates == 4 * faces.size());
+    CHECK(g.sweep({0, 2, 0}, {0, -3, 0}, 0.25f) == P2E_QUERY_HIT);
+    CHECK(g.h.index == 32 && near(g.h.fraction, 0.25f));
+    CHECK(g.sweep({0, -1, 0}, {0, 3, 0}, 0.25f) == P2E_QUERY_HIT);
+    CHECK(g.h.index == 0 && near(g.h.fraction, 0.25f));
+}
+
 void casts(const fs::path& dir)
 {
     Level l(dir, "casts");
@@ -586,6 +606,24 @@ void clearance(const fs::path& dir)
         return l;
     };
     {
+        // Each rise is under a millimetre, but after repeated substeps the
+        // same ramp would put the head through the static ceiling.
+        Level l(dir, "shallow-ramp-ceiling");
+        const auto ramp = dir / "shallow-ramp.obj";
+        p2e::writeFileAtomic(ramp, "v 0 0 -3\nv 0 0 3\nv 6 0.048 3\nv 6 0.048 -3\nvt 0 0\nf 1/1 2/1 3/1 4/1\n");
+        l.floor();
+        l.solid({0, 0, 0}, {1, 1, 1}, l.project.importAsset(ramp));
+        const float ceiling = p.height + 0.022f;
+        l.solid({3, ceiling + 0.5f, 0}, {12, 1, 8});
+        l.player({-0.1f, 0, 0}, p);
+        l.build();
+        for (int i = 0; i < 120; i++) {
+            l.walk(1, 1, 0);
+            CHECK(l.feet(p) + p.height <= ceiling + 0.0011f);
+        }
+        CHECK(l.position()[0] > 2 && l.position()[0] < 3.1f && l.w.player.grounded);
+    }
+    {
         // A ceiling exactly as high as the walker.
         auto l = room("exact-fit", p.height);
         l->player({0, 0, 0}, p);
@@ -702,6 +740,7 @@ void collisionTests(const fs::path& dir)
     casts(dir);
     queryBoundaries();
     tieNormals();
+    repeatedTriangles();
     traversalCost(dir);
     sweeps(dir);
     spheres(dir);

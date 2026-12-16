@@ -260,6 +260,7 @@ typedef struct Cast {
     float best, min_y, radius;
     P2eQueryHit *hit;
     int legacy, invalid;
+    float bounds_at, lo[3], hi[3];
 } Cast;
 
 static void contact(Cast *c, float t, const float n[3], uint32_t type, uint32_t index)
@@ -359,17 +360,34 @@ static int over_face(const float p[3], const float *tri, const float n[3])
     return 1;
 }
 
+static void triangle_bounds(Cast *c)
+{
+    int k;
+    c->bounds_at = c->best;
+    for (k = 0; k < 3; k++) {
+        const float a = c->start[k], b = a + c->dir[k] * c->best;
+        c->lo[k] = (a < b ? a : b) - c->radius;
+        c->hi[k] = (a > b ? a : b) + c->radius;
+    }
+}
+
+static int outside_triangle_axis(const Cast *c, const float *tri, int axis)
+{
+    const float lo = c->lo[axis], hi = c->hi[axis];
+    return (lo > tri[axis] && lo > tri[axis + 3] && lo > tri[axis + 6]) ||
+           (hi < tri[axis] && hi < tri[axis + 3] && hi < tri[axis + 6]);
+}
+
 static void cast_triangle(Cast *c, const float *tri, uint32_t index)
 {
     const float r = c->radius;
     float n[3], offset[3], point[3], dist, speed, t;
     int k;
-    for (k = 0; k < 3; k++) {
-        const float a = c->start[k], b = a + c->dir[k] * c->best;
-        const float lo = (a < b ? a : b) - r, hi = (a > b ? a : b) + r;
-        if (lo > tri[k] && lo > tri[k + 3] && lo > tri[k + 6]) return;
-        if (hi < tri[k] && hi < tri[k + 3] && hi < tri[k + 6]) return;
-    }
+    if (c->bounds_at != c->best) triangle_bounds(c);
+    /* The grid already partitions X/Z. Try height first. */
+    if (outside_triangle_axis(c, tri, 1) ||
+        outside_triangle_axis(c, tri, 0) ||
+        outside_triangle_axis(c, tri, 2)) return;
     if (!face_normal(n, tri, c->dir)) return;
     sub(offset, c->start, tri);
     dist = dot(offset, n);
@@ -408,22 +426,25 @@ static void cast_triangle(Cast *c, const float *tri, uint32_t index)
 
 static void sweep_box(Cast *c, const float lo[3], const float hi[3], uint32_t entity)
 {
-    float away[3], n[3], t;
+    float n[3], t;
     int k, corner;
-    for (k = 0; k < 3; k++) {
-        away[k] = c->start[k] - p2e_clamp(c->start[k], lo[k], hi[k]);
-    }
     t = ray_box(c->start, c->dir, c->best, lo, hi, c->radius, 0, n);
     if (t < 0.0f) return;
-    if (t == 0.0f && dot(away, away) <= c->radius * c->radius) {
-        if (dot(away, away) == 0.0f) {
-            float center[3];
-            memcpy(center, c->start, sizeof center);
-            push_from_box(center, c->radius, lo, hi);
-            sub(away, center, c->start);
+    if (t == 0.0f) {
+        float away[3], distance2;
+        for (k = 0; k < 3; k++)
+            away[k] = c->start[k] - p2e_clamp(c->start[k], lo[k], hi[k]);
+        distance2 = dot(away, away);
+        if (distance2 <= c->radius * c->radius) {
+            if (distance2 == 0.0f) {
+                float center[3];
+                memcpy(center, c->start, sizeof center);
+                push_from_box(center, c->radius, lo, hi);
+                sub(away, center, c->start);
+            }
+            initial_contact(c, away, P2E_QUERY_BOX, entity);
+            return;
         }
-        initial_contact(c, away, P2E_QUERY_BOX, entity);
-        return;
     }
     /* Expanded AABB entry is exact only over the original face. */
     for (k = 0; k < 3; k++) {
@@ -451,9 +472,13 @@ static void sweep_box(Cast *c, const float lo[3], const float hi[3], uint32_t en
  * headroom for differences, squared lengths and dot products. */
 static int valid_scalar(float v)
 {
-    uint32_t bits;
+    const float limit = P2E_QUERY_MAX;
+    uint32_t bits, limit_bits;
     memcpy(&bits, &v, sizeof bits);
-    return (bits & 0x7f800000u) != 0x7f800000u && fabsf(v) <= P2E_QUERY_MAX;
+    memcpy(&limit_bits, &limit, sizeof limit_bits);
+    /* Positive binary32 bit patterns are ordered by magnitude, with all
+     * infinities and NaNs above the finite limit. */
+    return (bits & 0x7fffffffu) <= limit_bits;
 }
 
 static int valid_vector(const float v[3])
@@ -461,7 +486,11 @@ static int valid_vector(const float v[3])
     return v && valid_scalar(v[0]) && valid_scalar(v[1]) && valid_scalar(v[2]);
 }
 
-static void visit_cell(Cast *c, const Grid *g, uint32_t cell)
+/* Cover small grids in full with 128 bytes of scratch. Larger grids use the
+ * same traversal and can still avoid repeats among the covered indices. */
+enum { TRACKED_TRIANGLES = 1024, TRIANGLE_WORDS = TRACKED_TRIANGLES / 32 };
+
+static void visit_cell(Cast *c, const Grid *g, uint32_t cell, uint32_t tested[TRIANGLE_WORDS])
 {
     uint32_t i;
     c->hit->cells++;
@@ -470,11 +499,20 @@ static void visit_cell(Cast *c, const Grid *g, uint32_t cell)
         const float *tri = g->triangles + 9u * index;
         float n[3], t;
         c->hit->candidates++;
-        if (!c->legacy && (!valid_vector(tri) || !valid_vector(tri + 3) || !valid_vector(tri + 6))) {
-            c->invalid = 1;
-            return;
-        }
         if (!c->legacy) {
+            /* A repeat has the same geometry and filter. The best distance
+             * can only shrink, so it cannot reveal a previously pruned hit.
+             * Different indices still compete on exact ties. */
+            if (index < TRACKED_TRIANGLES) {
+                const uint32_t bit = 1u << (index % 32u);
+                uint32_t *word = &tested[index / 32u];
+                if (*word & bit) continue;
+                *word |= bit;
+            }
+            if (!valid_vector(tri) || !valid_vector(tri + 3) || !valid_vector(tri + 6)) {
+                c->invalid = 1;
+                return;
+            }
             cast_triangle(c, tri, index);
             continue;
         }
@@ -515,6 +553,7 @@ static void walk_grid(Cast *c, const Grid *g)
     const float dx = c->dir[0] * inv, dz = c->dir[2] * inv;
     const float pad = 0.0001f + c->radius * inv;
     float enter = 0.0f, leave = c->best;
+    uint32_t tested[TRIANGLE_WORDS] = {0};
     int row, last;
     if (!clip(x, dx, -pad, (float)h->columns + pad, &enter, &leave) ||
         !clip(z, dz, -pad, (float)h->rows + pad, &enter, &leave)) return;
@@ -527,7 +566,7 @@ static void walk_grid(Cast *c, const Grid *g)
         col = cell_at(x + dx * (dx < 0.0f ? b : a) - pad, h->columns);
         end = cell_at(x + dx * (dx < 0.0f ? a : b) + pad, h->columns);
         for (; col <= end; col++) {
-            visit_cell(c, g, (uint32_t)row * h->columns + (uint32_t)col);
+            visit_cell(c, g, (uint32_t)row * h->columns + (uint32_t)col, tested);
             if (c->invalid) return;
         }
     }
@@ -538,7 +577,7 @@ static P2eQueryResult cast(const P2eWorld *w, const float start[3], const float 
 {
     const int legacy = legacy_distance != NULL;
     const P2eCollider *boxes = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
-    Cast c = {start, dir, reach, filter.min_normal_y, radius, hit, legacy, 0};
+    Cast c = {start, dir, reach, filter.min_normal_y, radius, hit, legacy, 0, -1.0f, {0}, {0}};
     Grid g;
     uint32_t i;
     memset(hit, 0, sizeof *hit);
