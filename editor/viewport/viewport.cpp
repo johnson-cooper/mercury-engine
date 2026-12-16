@@ -634,10 +634,8 @@ void drawViewport(Editor& e, float dt)
     ImGui::SetCursorScreenPos(origin);
     ImGui::Image(static_cast<ImTextureID>(texture), size, ImVec2(0, 1), ImVec2(1, 0));
     e.viewRect[0] = origin.x, e.viewRect[1] = origin.y, e.viewRect[2] = size.x, e.viewRect[3] = size.y;
-    ImGui::SetCursorScreenPos(origin);
-    ImGui::SetNextItemAllowOverlap();
-    ImGui::InvisibleButton("canvas", size,
-                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight | ImGuiButtonFlags_MouseButtonMiddle);
+    // The image has no ID, so hovering it is not hovering an item: ImGuizmo
+    // starts a drag only when no item is hovered. Do not put a button over it.
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);

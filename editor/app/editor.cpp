@@ -1238,7 +1238,9 @@ void Editor::frame(float dt)
     // A panel closed with its own button is remembered.
     if (!std::equal(std::begin(shown), std::end(shown), ui.show)) saveUi();
 
-    if (!ImGui::IsAnyItemActive()) doc.commit();
+    // One undo step per edit: wait for a held button too, since a drag on a
+    // view makes nothing active until the frame it starts on has ended.
+    if (!ImGui::IsAnyItemActive() && !ImGui::IsMouseDown(ImGuiMouseButton_Left)) doc.commit();
 }
 
 } // namespace p2e

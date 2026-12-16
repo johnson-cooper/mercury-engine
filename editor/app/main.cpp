@@ -145,6 +145,8 @@ int main(int argc, char** argv)
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     io.ConfigFlags |= ImGuiConfigFlags_DockingEnable | ImGuiConfigFlags_NavEnableKeyboard;
+    // A drag that starts on a view or an empty part of a panel must not move the panel.
+    io.ConfigWindowsMoveFromTitleBarOnly = true;
     p2e::loadEditorFont();
     ImGui_ImplSDL3_InitForOpenGL(window, context);
     ImGui_ImplOpenGL3_Init("#version 330 core");
