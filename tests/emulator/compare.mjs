@@ -33,7 +33,40 @@ const views = {
   // turned also through the near plane behind the eye.
   guard: {at: [0, 1.5, 4], look: [-6, 4], edit: scene => addWall(scene, 0)},
   guardTurned: {at: [0, 1.5, 4], look: [-6, 4], edit: scene => addWall(scene, 28)},
+  // Cooked font text: wrap, both other alignments, a line break and UTF-8.
+  text: {at: [0, 1.5, 4], look: [0, 0], edit: addText, ink: true},
 };
+
+function addText(scene, out) {
+  const font = 'beef00000000f000';
+  copyFileSync('tests/fixtures/fonts/Roboto-Medium.ttf', join(out, 'assets/Roboto-Medium.ttf'));
+  writeFileSync(join(out, 'assets/Roboto-Medium.ttf.meta'), JSON.stringify({id: font}));
+  const add = (id, position, text) => scene.entities.push({
+    id, name: id,
+    components: {
+      transform2d: {position, rotation: 0, scale: [1, 1]},
+      // A colour nothing else in the scene has, so the letters can be found.
+      text: {font, color: [255, 0, 255, 255], layer: 101, world: false, ...text},
+    },
+  });
+  add('beef000000002000', [110, 80],
+    {text: 'Cooked text: Caf\u00e9 \u201cwraps\u201d and centres each line', size: 48, wrapWidth: 420, alignment: 1});
+  add('beef000000002001', [620, 280], {text: 'Right aligned\nWAVE Toy {c}/{t}', size: 44, alignment: 2});
+}
+
+// Where the letters are. A mean over the whole picture would hardly notice text
+// that moved or lost a line.
+function inkOverlap(a, b) {
+  const ink = (image, i) => image[i] > 140 && image[i + 1] < 100 && image[i + 2] > 140;
+  let preview = 0, shown = 0, both = 0;
+  for (let i = 0; i < a.length; i += 3) {
+    const inA = ink(a, i), inB = ink(b, i);
+    preview += inA;
+    shown += inB;
+    both += inA && inB;
+  }
+  return {preview, shown, overlap: both / Math.max(preview + shown - both, 1)};
+}
 
 function addWall(scene, turn) {
   const renderer = name => scene.entities.find(e => e.name === name).components.meshRenderer;
@@ -152,7 +185,7 @@ for (const [name, view] of Object.entries(views)) {
   player.position = view.at;
   player.rotation = [view.look[0], view.look[1], 0];
   Object.assign(test.entities.find(e => e.name === 'Player').components.camera, view.camera);
-  view.edit?.(test);
+  view.edit?.(test, out);
   writeFileSync(join(out, 'scenes/main.p2scene'), JSON.stringify(test));
   execFileSync(cook, ['cook', join(out, 'project.p2proj'), join(out, 'GAME.PAK')], {stdio: ['ignore', 'ignore', 2]});
   const printed = execFileSync(editor, [join(out, 'project.p2proj'), '--screenshot', join(out, 'ref.png'), '--game'],
@@ -170,6 +203,7 @@ for (const [name, view] of Object.entries(views)) {
     const shot = decodePng(png);
     images.push(resample(shot, emulatorArea(shot)));
     result[label] = difference(images[0], images.at(-1));
+    if (view.ink) result[label + 'Ink'] = inkOverlap(images[0], images.at(-1));
   }
   if (eeElf) result.vuVsEe = difference(images[1], images[2]);
   // Preview, console build(s), then the difference of the first build times 4.
@@ -183,6 +217,7 @@ for (const [name, view] of Object.entries(views)) {
   const show = d => `mean ${d.mean.toFixed(2)} over24 ${d.far.toFixed(2)}%`;
   console.log(name, 'preview/console', show(result.vu), eeElf ? `| preview/ee ${show(result.ee)} | console/ee ${show(result.vuVsEe)}` : '');
   console.log('  ', result.vuLog);
+  if (view.ink) console.log('   letters', JSON.stringify(result.vuInk), JSON.stringify(result.eeInk ?? ''));
   if (eeElf) console.log('  ', result.eeLog);
 }
 // Filtering, per-vertex interpolation and rounding differ; missing or wrong
@@ -190,5 +225,7 @@ for (const [name, view] of Object.entries(views)) {
 for (const r of results) {
   assert(r.vu.mean < 6 && r.vu.far < 5, `${r.name}: console differs from the preview`);
   if (r.vuVsEe) assert(r.vuVsEe.mean < 1 && r.vuVsEe.far < 0.5, `${r.name}: VU1 and EE pictures differ`);
+  for (const ink of [r.vuInk, r.eeInk])
+    if (ink) assert(ink.preview > 1000 && ink.overlap > 0.7, `${r.name}: the letters differ from the preview`);
 }
 console.log('PASS viewpoints match;', root);
