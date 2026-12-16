@@ -305,6 +305,68 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   `ctx_9a1f261df3ec`.
 - Evidence: R-051. Fixes `e2c0115`, merged `0a3c7e3`.
 
+### M-032 Combat core: health, damage, hitscan and pickups
+- Status: planned
+- Priority: 2
+- Agent: not assigned
+- Depends on: M-010
+- Acceptance: bounded per-entity health with damage and death events, a hitscan call over the C4 query that
+  also hits entities, ammunition and pickups, same results on desktop and PCSX2. Contract C11 first.
+
+### M-033 Navigation and a simple enemy
+- Status: planned
+- Priority: 2
+- Agent: not assigned
+- Depends on: M-010
+- Acceptance: a cooked walkability grid, incremental A* with fixed scratch space and a per-step quota, patrol
+  and chase, cost measured in PCSX2. Contract C12 first.
+
+### M-034 FPS arena slice
+- Status: planned
+- Priority: 2
+- Agent: not assigned
+- Depends on: M-032, M-033
+- Acceptance: the specification's arena: two weapons, hitscan and projectile, bots, respawn and score, played
+  on the PS2 build by injected input with frame cost recorded.
+
+### M-035 Dialogue, inventory and quest state
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-029
+- Acceptance: data-driven with stable IDs, bounded, saved and restored, edited in the editor. Contract first.
+
+### M-036 RPG vertical slice
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-032, M-033, M-035
+- Acceptance: town and dungeon with dialogue, a quest, equipment, loot, combat and save/load, played on the
+  PS2 build.
+
+### M-037 Skeletal animation, CPU reference
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-007
+- Acceptance: skinned glTF import, bounded bones and influences, clips and blending, desktop and PCSX2
+  pictures agree, cost measured before any VU work. Contract first.
+
+### M-038 Audio mixing and voice priority
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: 0.1.0
+- Acceptance: volume, pan and priority with voice stealing within SPU2 limits. Someone has to listen to it
+  before it counts as working.
+
+### M-039 Arena replication
+- Status: planned
+- Priority: 3
+- Agent: not assigned
+- Depends on: M-030, M-034
+- Acceptance: two clients play the arena against the dedicated server with server-side hits.
+
 ### M-029 UI: focus-navigated menus
 - Status: done
 - Priority: 3

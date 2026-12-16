@@ -79,10 +79,17 @@ working.
 |---|---|---|
 | P0 | Audits, baseline, instrumentation, diagnostics, fixtures, contracts, feature manifest | Done for M-001 to M-005; console measurements pending |
 | P1 | Input actions, stable entities, queries, UI, save schema, gameplay modules; transport, codec, server skeleton; early LAN | Planned (M-006 to M-014) |
-| P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | Planned |
+| P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | Broken into M-032 to M-039; materials and world streaming have no task yet |
 | P3 | Vehicles and tracks, racing slice; authoritative deathmatch and co-op; impairment tests | Planned |
 | P4 | Authoring tools, lobby and server export, streaming refinement, hardware matrix, network racing | Planned |
 | P5 | Remaining genre templates, split screen, advanced streaming, research | Planned |
+
+## P2 order
+
+M-032 combat and M-033 navigation first: both slices need them and they do not share files. Then
+the FPS arena (M-034), which gates arena replication (M-039). The RPG path (M-035, M-036) follows.
+Animation (M-037) and audio (M-038) are independent. Materials and world streaming get tasks when
+a slice needs them.
 
 ## Contracts still to settle
 
