@@ -202,9 +202,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   dedicated server.
 
 ### M-027 First-person controller update cost
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Codex worker. Brief: `tasks/M-027-brief.md`.
 - Depends on: M-010
 - Acceptance: the walkthrough's median update time in PCSX2 (285 us in R-046, 173 before M-010)
   is reduced, or a profile shows why it cannot be, with every collision fixture unchanged.

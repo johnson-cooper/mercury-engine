@@ -51,8 +51,9 @@ rendering, boot, streaming or memory; record a targeted run as such.
 
 **Running:** M-012 (`ctx_5c7aa8acb367`, Claude, `mercury-headless-server`). When it reports:
 review, merge, CTest, and check that offline PS2 and editor targets link no network code.
-**Next:** after 2026-12-16T01:44Z give M-027 (`tasks/M-027-brief.md`) to one Codex worker. If
-it reports a usage limit, stop it and leave M-027 planned or give it to Claude.
+**Also running:** M-027 (`ctx_823a268f6977`, Codex, `mercury-fps-cost`), the first Codex worker
+since the reset. When it reports: review, merge, CTest, then rerun `walkthrough.mjs` and compare
+medians with R-046. If it stops on a usage limit, stop it and hand M-027 to Claude.
 
 **M-024 is done** (R-043).
 

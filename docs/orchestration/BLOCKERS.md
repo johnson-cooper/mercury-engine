@@ -40,4 +40,4 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
   The announced reset moved from 20:43Z to 2026-12-16T01:44Z.
 - Orca reports the limit when a worker hits it. There is no way found to ask in advance.
 - Handled: stalled dispatches stopped, tasks moved to Claude workers (D-018).
-- Needs: nothing. Try one Codex worker after the reset.
+- Needs: nothing. One Codex worker (M-027) was started at 01:46Z after the reset.

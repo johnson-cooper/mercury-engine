@@ -7,8 +7,8 @@ As of 2026-12-15. Synced with code at: `7444d2e`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-012 headless server. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Providers | Claude coordinates (D-018). Codex at its usage limit (B-006) |
-| Workers running | M-012 on Claude Sonnet 5.5, high effort |
+| Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
+| Workers running | M-012 on Claude Sonnet 5.5 (high), M-027 on GPT-6.2 Sol (medium) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
