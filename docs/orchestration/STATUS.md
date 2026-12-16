@@ -5,10 +5,10 @@ As of 2026-12-15. Synced with code at: `ee2eea3`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-009 independent actor inputs, M-010 collision revisions and M-011 save migration. M-013 awaits console Ethernet validation |
+| Active milestone | M-009 and M-010 emulator check, then M-012. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex at its usage limit (B-006) |
-| Workers running | M-010, M-011 and the M-025 review on Claude Sonnet 5.5, high effort |
+| Workers running | M-009 test fixtures on Claude Sonnet 5.5, high effort |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
