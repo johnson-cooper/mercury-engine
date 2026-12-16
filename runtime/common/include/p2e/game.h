@@ -235,6 +235,10 @@ uint32_t p2e_item_give(P2eWorld *w, uint32_t name, uint32_t count);
 uint32_t p2e_item_take(P2eWorld *w, uint32_t name, uint32_t count);
 int p2e_equip(P2eWorld *w, uint32_t name);
 int p2e_equipped(const P2eWorld *w, uint32_t slot, uint32_t *name);
+/* The name hash of the index-th held item, from 0, in the order the {n1} to
+ * {n8} text tokens show them, so a menu row can act on what it shows. Returns
+ * zero, writing nothing, past the last held item. */
+int p2e_item_held(const P2eWorld *w, uint32_t index, uint32_t *name);
 /* Returns P2E_NONE for an unknown quest, otherwise 0, an authored stage,
  * or 255 (done). Set returns zero for an unknown quest or invalid stage. */
 uint32_t p2e_quest_stage(const P2eWorld *w, uint32_t name);

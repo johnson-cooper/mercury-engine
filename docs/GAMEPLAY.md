@@ -233,6 +233,8 @@ From a script:
 
 - Items: `p2e_item_count`, `p2e_item_give` and `p2e_item_take` (both return how many actually
   moved), `p2e_item_lookup`.
+- A bag menu: `p2e_item_held(w, n, &name)` gives the nth held item, in the order of the `{n1}` to
+  `{n8}` tokens below, so the row the player chose names its item. It returns 0 past the last one.
 - Equipment: `p2e_equip` puts a held item in its slot, replacing what was there;
   `p2e_equipped(w, P2E_SLOT_WEAPON, &name)` asks. Taking the last copy unequips it.
 - Quests: `p2e_quest_stage`, `p2e_set_quest_stage`.
@@ -354,3 +356,15 @@ pickup reappears after five seconds.
 for a respawn. The yaw is in radians, with zero looking down negative Z. The call levels the
 view and clears vertical motion. Like other script changes to a position, the new transform
 is available to collision queries after the next transform update.
+
+## The Quiet Bell
+
+The `rpg` template copies [rpg.c](../samples/rpg/scripts/rpg.c) and its
+[game data](../samples/rpg/data/game.p2data) into the new project. One `field` controller in each
+map moves between walking, talking, the bag and a turn-based fight, and shows the entities that
+belong to that state by tag. Both combat rules use the same items, numbers and `hit` events.
+Everything a save needs is in the variables, the held items, the equipment and the quest stage, so
+`start` behaviours rebuild opened chests and defeated foes from variable bits. A script freezes
+the player during a menu or conversation by putting it back where it was.
+
+See [Starting from the RPG template](TUTORIALS.md#starting-from-the-rpg-template).

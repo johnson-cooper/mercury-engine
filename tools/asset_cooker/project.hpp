@@ -319,6 +319,8 @@ Project createPlatformerProject(const std::filesystem::path& folder, const std::
 // clients name it.
 inline constexpr Id kArenaGuestId = 0xa11e4a0000000002ull;
 Project createArenaProject(const std::filesystem::path& folder, const std::string& name);
+// The Quiet Bell: a small role-playing game with a village, a dungeon and two sets of combat rules.
+Project createRpgProject(const std::filesystem::path& folder, const std::string& name);
 Project createFirstPersonProject(const std::filesystem::path& folder, const std::string& name);
 // Still scenes that each stress one part of the runtime, for measuring.
 Project createBenchmarkProject(const std::filesystem::path& folder, const std::string& name);

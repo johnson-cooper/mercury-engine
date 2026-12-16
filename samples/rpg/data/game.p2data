@@ -1,0 +1,123 @@
+{
+  "items": [
+    {"id": "0000000000000101", "name": "reed_knife", "title": "Reed knife", "description": "A blade for cutting reeds.", "max_count": 1, "slot": "weapon"},
+    {"id": "0000000000000102", "name": "tide_spear", "title": "Tide spear", "description": "Long, barbed and still sharp.", "max_count": 1, "slot": "weapon"},
+    {"id": "0000000000000103", "name": "padded_coat", "title": "Padded coat", "description": "Tobin's old forge coat.", "max_count": 1, "slot": "armor"},
+    {"id": "0000000000000104", "name": "shell_mail", "title": "Shell mail", "description": "Plates cut from a silt crab.", "max_count": 1, "slot": "armor"},
+    {"id": "0000000000000105", "name": "tonic", "title": "Salt tonic", "description": "Bitter. Closes wounds.", "max_count": 9, "slot": "none"},
+    {"id": "0000000000000106", "name": "clapper", "title": "Bell clapper", "description": "The voice of the Reedwater bell.", "max_count": 1, "slot": "none"}
+  ],
+  "quests": [
+    {
+      "id": "0000000000000201",
+      "name": "quiet_bell",
+      "title": "The Quiet Bell",
+      "stages": [
+        "Ask Tobin at the forge for gear.",
+        "Go north, into the Sunken Vault.",
+        "Defeat the Mire King.",
+        "Take the clapper back to Anwe."
+      ]
+    }
+  ],
+  "dialogues": [
+    {
+      "id": "0000000000000301",
+      "name": "anwe_offer",
+      "nodes": [
+        {"speaker": "Anwe", "text": "No bell has rung since the flood.", "next": 1},
+        {
+          "speaker": "Anwe",
+          "text": "Its clapper is in the Sunken Vault.",
+          "choices": [
+            {"text": "I will fetch it", "effects": [{"kind": "set_stage", "target": "0000000000000201", "value": 1}], "next": 2},
+            {"text": "Not yet", "next": null}
+          ]
+        },
+        {"speaker": "Anwe", "text": "See Tobin first. He has gear.", "next": null}
+      ]
+    },
+    {
+      "id": "0000000000000302",
+      "name": "anwe_wait",
+      "nodes": [
+        {"speaker": "Anwe", "text": "The vault lies north of the green.", "next": null}
+      ]
+    },
+    {
+      "id": "0000000000000303",
+      "name": "anwe_end",
+      "nodes": [
+        {
+          "speaker": "Anwe",
+          "text": "The clapper, and you in one piece!",
+          "choices": [
+            {
+              "text": "Hang it in the bell",
+              "conditions": [{"kind": "item_at_least", "target": "0000000000000106", "value": 1}],
+              "effects": [
+                {"kind": "take", "target": "0000000000000106", "value": 1},
+                {"kind": "set_stage", "target": "0000000000000201", "value": 255}
+              ],
+              "next": 1
+            },
+            {"text": "Not yet", "next": null}
+          ]
+        },
+        {"speaker": "Anwe", "text": "Listen. Reedwater can hear again.", "next": null}
+      ]
+    },
+    {
+      "id": "0000000000000304",
+      "name": "anwe_done",
+      "nodes": [
+        {"speaker": "Anwe", "text": "Every morning it rings for you.", "next": null}
+      ]
+    },
+    {
+      "id": "0000000000000305",
+      "name": "tobin_early",
+      "nodes": [
+        {"speaker": "Tobin", "text": "Anwe was asking for you, friend.", "next": null}
+      ]
+    },
+    {
+      "id": "0000000000000306",
+      "name": "tobin_offer",
+      "nodes": [
+        {"speaker": "Tobin", "text": "The vault? Not with only a knife.", "next": 1},
+        {
+          "speaker": "Tobin",
+          "text": "Take one thing. Choose well.",
+          "choices": [
+            {
+              "text": "The padded coat",
+              "effects": [
+                {"kind": "give", "target": "0000000000000103", "value": 1},
+                {"kind": "set_var", "target": 13, "value": 1}
+              ],
+              "next": 2
+            },
+            {
+              "text": "Three salt tonics",
+              "effects": [
+                {"kind": "give", "target": "0000000000000105", "value": 3},
+                {"kind": "set_var", "target": 13, "value": 2}
+              ],
+              "next": 3
+            }
+          ]
+        },
+        {"speaker": "Tobin", "text": "Put it on before you go down.", "next": null},
+        {"speaker": "Tobin", "text": "Drink one before the blows add up.", "next": null}
+      ]
+    },
+    {
+      "id": "0000000000000307",
+      "name": "tobin_after",
+      "nodes": [
+        {"speaker": "Tobin", "text": "Mind the crabs. Their claws bite.", "next": null}
+      ]
+    }
+  ]
+}
