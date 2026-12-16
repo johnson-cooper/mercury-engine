@@ -1,7 +1,8 @@
 // World sectors (M-044, contract C20) on the console: a camera path through three
 // sectors with two slots while music streams, with no late frame while a sector
 // loads, pictures that match the desktop's, unchanged memory figures, and a
-// damaged sector that the game survives.
+// damaged sector that the game survives. The path also runs from a disc image,
+// where a read takes long enough for anything waiting on it to show.
 //   node tests/emulator/sectors.mjs <p2cook> <mercury-engine> [game.elf]
 // Without an ELF it builds the runtime template first. Uses this worktree's
 // private instance, which must be set up and stopped. The level is made by this
@@ -139,9 +140,9 @@ assert(difference(desktop.start, desktop.end).mean > 6, 'The two views should sh
 const clean = text => text.split(/\r?\n/).map(line => line.replace(/^\[[^\]]*\]\s*/, ''));
 
 // Runs the game until `done(lines)`, calling `watch` on the way.
-async function run(name, seconds, done, watch) {
+async function run(name, seconds, done, watch, boot = ['--elf', join(project, 'game.elf')]) {
   rmSync(log, {force: true});
-  instance('launch', '--elf', join(project, 'game.elf'));
+  instance('launch', ...boot);
   let text = '';
   try {
     const deadline = Date.now() + seconds * 1000;
@@ -150,7 +151,7 @@ async function run(name, seconds, done, watch) {
       await delay(250);
       if (!existsSync(log)) continue;
       text = readFileSync(log, 'utf8');
-      assert.doesNotMatch(text, /P2E ERROR/);
+      assert.doesNotMatch(text, /P2E ERROR|TLB Miss/);
       const lines = clean(text);
       if (watch) watch(lines);
       finished = done(lines);
@@ -218,6 +219,20 @@ console.log(`PASS path: ${loads.length} loads, ${releases.length} releases, no l
   `${Math.round(set.slot_bytes / 1024)} KiB slots, loads in ${Math.min(...us)}..${Math.max(...us)} us ` +
   `over ${Math.min(...loads.slice(1).map(l => l.frames))}..${Math.max(...loads.slice(1).map(l => l.frames))} frames, ` +
   `start view in ${loads[0].us} us; ${memory[0]}`);
+
+// --- From a disc ----------------------------------------------------------------
+
+const iso = join(root, 'game.iso');
+execFileSync(cook, ['export', join(project, 'project.p2proj'), iso, '--elf', elf], {stdio: ['ignore', 'ignore', 2]});
+const disc = await run('disc', 90, l => rendered(l) >= END_FRAME, undefined, ['--iso', iso]);
+console.log(disc.filter(l => l.startsWith('P2E sector load ')).join('\n'));
+assert(disc.some(l => /^P2E boot cdrom0:\\?GAME\.ELF;1 device=disc$/.test(l)), 'Not booted as a disc');
+const read = disc.filter(l => l.startsWith('P2E sector load ')).map(fields);
+assert.deepEqual(read.map(l => l.sector), [0, 1, 2, 0, 2], 'Unexpected loads from the disc');
+for (const load of read.slice(1)) assert.equal(load.late, 0, 'A frame was late while a sector loaded from the disc');
+const played = disc.filter(l => l.startsWith('P2E audio ')).map(fields).at(-1);
+assert(played && played.underruns === 0 && played.read_errors === 0, 'The music was disturbed on the disc');
+console.log(`PASS disc: loads in ${Math.max(...read.slice(1).map(l => l.us))} us at most, no late frame`);
 
 // --- A damaged sector ---------------------------------------------------------
 

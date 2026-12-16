@@ -5,6 +5,9 @@
 // destinations for an upload. The payload is the ADPCM itself.
 enum {
     AUDIO_RPC = 0x50325344,
+    // Takes only AUDIO_LOCK, for the sector reader. A server holds one request at
+    // a time, whoever sent it: two threads must never share one.
+    AUDIO_LOCK_RPC = 0x50325345,
     AUDIO_PLAY = 1,   // Playback
     AUDIO_STATUS = 2, // nothing in, AudioStatus out
     AUDIO_STREAM = 3, // StreamRequest: replace or stop the streamed music

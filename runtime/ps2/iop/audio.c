@@ -101,6 +101,33 @@ static void serve(void *arg)
     sceSifRpcLoop(&queue);
 }
 
+#if P2E_FEATURE_MUSIC_STREAM && P2E_FEATURE_SECTORS
+// The sector reader's lock waits for the stream's read while the main thread goes
+// on sending sound commands, so it has a server and a thread of its own.
+static void *dispatch_lock(int command, void *data, int size)
+{
+    static int result[4] __attribute__((aligned(16)));
+    result[0] = -1;
+    if (command == AUDIO_LOCK && size == sizeof(LockRequest)) {
+        stream_lock(((const LockRequest *)data)->lock);
+        result[0] = 0;
+    }
+    return result;
+}
+
+static void serve_lock(void *arg)
+{
+    static SifRpcDataQueue_t queue;
+    static SifRpcServerData_t server;
+    static LockRequest message __attribute__((aligned(64)));
+    (void)arg;
+    sceSifInitRpc(0);
+    sceSifSetRpcQueue(&queue, GetThreadId());
+    sceSifRegisterRpc(&server, AUDIO_LOCK_RPC, dispatch_lock, &message, NULL, NULL, &queue);
+    sceSifRpcLoop(&queue);
+}
+#endif
+
 int _start(int argc, char **argv)
 {
     (void)argc;
@@ -127,6 +154,12 @@ int _start(int argc, char **argv)
     int ok = stream_init() && StartThread(id, NULL) >= 0;
     if (!ok) DeleteThread(id);
     stream_finish_init(ok);
+#if P2E_FEATURE_SECTORS
+    // Without it the sector reader reads unlocked; its retries cover a failure.
+    static iop_thread_t locker = {TH_C, 0, serve_lock, 2048, 24};
+    int lock_id = ok ? CreateThread(&locker) : 0;
+    if (lock_id > 0 && StartThread(lock_id, NULL) < 0) DeleteThread(lock_id);
+#endif
     // A worker may still be exiting. Keep its code resident even on failure.
     // Without an RPC server the EE's bounded bind loop selects silent mode.
 #else
