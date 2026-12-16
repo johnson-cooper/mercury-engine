@@ -182,6 +182,20 @@ static void saveSchema()
     a = legacy;
     CHECK(load() == P2E_SAVE_OK && game.var[0] == 37); // equal sequence prefers A
     CHECK(save() == P2E_SAVE_OK && a == legacy && b[12] == 2);
+    // Exactly half the range apart, neither is newer: A again.
+    b = current;
+    std::fill_n(b.begin() + 12, 4, std::uint8_t{0});
+    b[12] = 1;
+    b[15] = 0x80; // A holds sequence 1
+    seal(b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+
+    // An unknown record is stepped over wherever it is.
+    b = current;
+    b.insert(b.begin() + 32, {9, 0, 2, 0, 0xaa, 0xbb});
+    b[24] = static_cast<std::uint8_t>(b.size() - 32);
+    seal(b);
+    CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN && game.var[63] == INT32_MAX);
 
     // One well-formed extension up to the cap. Appending one byte must be observable.
     b = current;
