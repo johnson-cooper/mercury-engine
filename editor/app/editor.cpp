@@ -296,6 +296,7 @@ void projectManager(Editor& e)
     ImGui::RadioButton("2D platformer (sample game)", &kind, 1); // one per line: the window is narrow
     ImGui::RadioButton("3D first-person (sample game)", &kind, 2);
     ImGui::RadioButton("Scripted 2D game (sample)", &kind, 4);
+    ImGui::RadioButton("Arena shooter (sample)", &kind, 5);
     ImGui::RadioButton("Benchmark scenes (to measure)", &kind, 3);
     ImGui::RadioButton("Empty 3D scene", &kind, 0);
     ImGui::BeginDisabled(name.empty() || folder.empty());
@@ -727,6 +728,7 @@ void Editor::newProject(const fs::path& folder, const std::string& name, Project
         else if (kind == ProjectTemplate::FirstPerson) createFirstPersonProject(folder, name);
         else if (kind == ProjectTemplate::Benchmark) createBenchmarkProject(folder, name);
         else if (kind == ProjectTemplate::Gameplay) createGameplayProject(folder, name);
+        else if (kind == ProjectTemplate::Arena) createArenaProject(folder, name);
         else createProject(folder, name);
         openProject(folder / "project.p2proj");
     } catch (const std::exception& error) {

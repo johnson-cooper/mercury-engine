@@ -1,0 +1,1 @@
+score=5:0:1:1 winner=1 arc=3 pulse=2 deaths=1 respawns=1 around=1 dropped=0 input=bbcb9a4b

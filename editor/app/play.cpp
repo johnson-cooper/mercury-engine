@@ -40,6 +40,7 @@ P2eInput PlayDevices::input(bool keyboard, bool firstPerson)
         if (firstPerson) { // WASD walks; the arrows are the right stick
             in.buttons &= ~(P2E_PAD_UP | P2E_PAD_DOWN | P2E_PAD_LEFT | P2E_PAD_RIGHT);
             if (state[SDL_SCANCODE_E]) in.buttons |= P2E_PAD_SQUARE;
+            if (state[SDL_SCANCODE_F]) in.buttons |= P2E_PAD_R1;
             in.left_x = static_cast<float>(state[SDL_SCANCODE_D]) - static_cast<float>(state[SDL_SCANCODE_A]);
             in.left_y = static_cast<float>(state[SDL_SCANCODE_S]) - static_cast<float>(state[SDL_SCANCODE_W]);
             in.right_x = static_cast<float>(state[SDL_SCANCODE_RIGHT]) - static_cast<float>(state[SDL_SCANCODE_LEFT]);
@@ -66,6 +67,7 @@ P2eInput PlayDevices::input(bool keyboard, bool firstPerson)
             {SDL_GAMEPAD_BUTTON_SOUTH, P2E_PAD_CROSS},      {SDL_GAMEPAD_BUTTON_EAST, P2E_PAD_CIRCLE},
             {SDL_GAMEPAD_BUTTON_WEST, P2E_PAD_SQUARE},      {SDL_GAMEPAD_BUTTON_NORTH, P2E_PAD_TRIANGLE},
             {SDL_GAMEPAD_BUTTON_START, P2E_PAD_START},      {SDL_GAMEPAD_BUTTON_BACK, P2E_PAD_SELECT},
+            {SDL_GAMEPAD_BUTTON_LEFT_SHOULDER, P2E_PAD_L1},  {SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER, P2E_PAD_R1},
         };
         for (const auto& b : buttons)
             if (SDL_GetGamepadButton(pad_, b.from)) in.buttons |= b.to;
