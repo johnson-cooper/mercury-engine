@@ -546,12 +546,15 @@ static void drop_input(P2eNetServer *server, uint64_t now, P2eUdpEndpoint from, 
 {
     P2eNetServer before;
     Link link = {.destination = from};
-    P2eNetInput got = {0};
+    P2eNetInput got, original;
     unsigned slot = 99;
     memcpy(&before, server, sizeof before);
+    memset(&got, 0x5a, sizeof got);
+    memcpy(&original, &got, sizeof original);
     CHECK(p2e_net_server_receive_input(server, now, 0, &from, d.bytes, d.length, enqueue, &link,
                                        &slot, &got) == P2E_NET_IGNORED);
-    CHECK(!link.calls && slot == 99 && !got.count && !memcmp(&before, server, sizeof before));
+    CHECK(!link.calls && slot == 99 && !memcmp(&original, &got, sizeof original));
+    CHECK(!memcmp(&before, server, sizeof before));
 }
 
 static void take_snapshot(P2eNetClient *client, uint64_t now, Datagram d)
@@ -565,10 +568,53 @@ static void take_snapshot(P2eNetClient *client, uint64_t now, Datagram d)
 static void drop_snapshot(P2eNetClient *client, uint64_t now, P2eUdpEndpoint from, Datagram d)
 {
     P2eNetClient before;
-    P2eNetSnapshot got = {0};
+    P2eNetSnapshot got, original;
     memcpy(&before, client, sizeof before);
+    memset(&got, 0x5a, sizeof got);
+    memcpy(&original, &got, sizeof original);
     CHECK(p2e_net_client_receive_snapshot(client, now, &from, d.bytes, d.length, &got) == P2E_NET_IGNORED);
-    CHECK(!got.scene_id && !memcmp(&before, client, sizeof before));
+    CHECK(!memcmp(&original, &got, sizeof original) && !memcmp(&before, client, sizeof before));
+}
+
+static void test_game_receive_windows(void)
+{
+    static const struct {
+        uint32_t sequence, newest, history;
+        int delivered;
+    } cases[] = {
+        {0, 0, UINT32_C(2), 1},                         /* wrap, leaving UINT32_MAX unseen */
+        {UINT32_MAX, 0, UINT32_C(3), 1},                /* reordered across wrap */
+        {0u - 32u, 0, UINT32_C(0x80000003), 1},         /* oldest in the window */
+        {0u - 32u, 0, UINT32_C(0x80000003), 0},         /* duplicate at that boundary */
+        {0u - 33u, 0, UINT32_C(0x80000003), 0},         /* stale by one */
+        {UINT32_C(0x80000000), 0, UINT32_C(0x80000003), 0}, /* ambiguous */
+        {1, 1, UINT32_C(7), 1}                          /* rejection leaves next advance intact */
+    };
+    P2eNetClient client;
+    P2eNetServer server;
+    P2eNetPacket input, snapshot;
+    unsigned i;
+    establish(&client, &server);
+    input = decode(send_input(&client, 1));
+    snapshot = decode(send_snapshot(&server, 1));
+    /* Start both already-established windows just before rollover. The ACK
+     * head remains zero, the sequence of the corresponding handshake packet. */
+    client.received.newest = server.slots[0].received.newest = UINT32_MAX - 1u;
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        uint64_t now = 2u + i;
+        input.sequence = snapshot.sequence = cases[i].sequence;
+        if (cases[i].delivered) {
+            take_input(&server, now, encode(input));
+            take_snapshot(&client, now, encode(snapshot));
+            CHECK(server.slots[0].last_ms == now && client.phase_ms == now);
+        } else {
+            drop_input(&server, now, player, encode(input));
+            drop_snapshot(&client, now, host, encode(snapshot));
+        }
+        CHECK(server.slots[0].received.newest == cases[i].newest &&
+              server.slots[0].received.history == cases[i].history);
+        CHECK(client.received.newest == cases[i].newest && client.received.history == cases[i].history);
+    }
 }
 
 static void test_game_input(void)
@@ -737,6 +783,7 @@ static void test_client_receipts(void)
 
 int main(void)
 {
+    test_game_receive_windows();
     test_game_input();
     test_game_snapshot();
     test_client_receipts();

@@ -151,3 +151,12 @@ Starting from the clean review head `916659f` over `4784fda`. The follow-up
 addresses all four findings and keeps the existing protocol and command lead.
 The serial Windows build will use `%TEMP%/mercury-M028-fix-build`. Next, implement
 the client fixes, strict host parsing and directed delivery tests.
+
+Implemented the first pass in the follow-up worktree. Destination rosters are
+checked with the existing actor binder during client initialization and use
+the same caller arena as the startup world. The initializer now takes that
+arena and the PAK directly. Resets clear the redundant sample count, the host
+parser checks complete tokens and reports result output errors, and the
+delivery regression runs the same directed sequence cases in both directions.
+Next, finish the serial editor-enabled MSVC build, run full CTest and compile
+the networking C sources with strict GCC flags.

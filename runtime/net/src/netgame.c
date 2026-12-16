@@ -7,6 +7,7 @@
 P2E_STATIC_ASSERT(netgame_actors, P2E_NET_SNAPSHOT_ACTORS == P2E_ACTOR_SLOTS);
 P2E_STATIC_ASSERT(netgame_window, (P2E_NETGAME_WINDOW & (P2E_NETGAME_WINDOW - 1u)) == 0 &&
                                       P2E_NETGAME_WINDOW <= 32u);
+P2E_STATIC_ASSERT(netgame_scene_indices, P2E_MAX_ENTITIES <= UINT16_MAX);
 
 #define HALF UINT32_C(0x80000000)
 
@@ -28,17 +29,23 @@ uint64_t p2e_netgame_fingerprint(const P2ePak *pak)
 
 /* --- Server ---------------------------------------------------------------- */
 
+static P2eResult bind_actors(P2eActorSet *actors, P2eWorld *world,
+                             const uint64_t *actor_ids, uint32_t actor_id_count)
+{
+    uint32_t i;
+    P2eResult result = P2E_ERR_FORMAT;
+    for (i = 0; i < actor_id_count && result != P2E_OK; ++i)
+        result = p2e_actors_bind(actors, world, actor_ids[i]);
+    return result;
+}
+
 static P2eResult enter(P2eNetGameServer *server, uint32_t scene)
 {
     P2eResult result = p2e_world_init(&server->world, server->pak, scene, server->arena, server->arena_size);
-    uint32_t i;
     if (result != P2E_OK) return result;
     server->unbound_scripts =
         p2e_world_bind(&server->world, server->behaviours, server->behaviour_count, &server->game);
-    result = P2E_ERR_FORMAT;
-    for (i = 0; i < server->actor_id_count && result != P2E_OK; ++i)
-        result = p2e_actors_bind(&server->actors, &server->world, server->actor_ids[i]);
-    return result;
+    return bind_actors(&server->actors, &server->world, server->actor_ids, server->actor_id_count);
 }
 
 P2eResult p2e_netgame_server_init(P2eNetGameServer *server, const P2eNetGameConfig *config)
@@ -190,19 +197,30 @@ int p2e_netgame_server_snapshot(const P2eNetGameServer *server, P2eNetSnapshot *
 
 /* --- Client ---------------------------------------------------------------- */
 
-P2eResult p2e_netgame_client_init(P2eNetGameClient *client, P2eWorld *world,
+P2eResult p2e_netgame_client_init(P2eNetGameClient *client, P2eWorld *world, const P2ePak *pak,
+                                  void *arena, size_t arena_size,
                                   const uint64_t *actor_ids, uint32_t actor_id_count)
 {
     P2eNetGameClient fresh = {0};
     P2eActorSet actors = {0};
-    P2eResult result = P2E_ERR_FORMAT;
-    uint32_t i;
-    if (!client || !world || !world->pak || !actor_ids || !actor_id_count) return P2E_ERR_FORMAT;
+    P2eResult result;
+    uint32_t scene, i;
+    if (!client || !world || !pak || !actor_ids || !actor_id_count) return P2E_ERR_FORMAT;
     if (actor_id_count > P2E_NETGAME_ACTOR_IDS) return P2E_ERR_LIMIT;
-    for (i = 0; i < actor_id_count && result != P2E_OK; ++i)
-        result = p2e_actors_bind(&actors, world, actor_ids[i]);
+    fresh.pak = pak;
+    for (scene = 0; scene < pak->header->asset_count; ++scene) {
+        if (scene == pak->header->startup_scene || pak->entries[scene].type != P2E_ASSET_SCENE) continue;
+        for (i = 0; i < actor_id_count; ++i)
+            if (p2e_pak_entity_index(pak, scene, actor_ids[i]) != P2E_NONE) break;
+        if (i == actor_id_count || p2e_world_init(world, pak, scene, arena, arena_size) != P2E_OK ||
+            bind_actors(&actors, world, actor_ids, actor_id_count) != P2E_OK) continue;
+        for (i = 0; i < P2E_ACTOR_SLOTS; ++i)
+            fresh.scene_actors[scene][i] = (uint16_t)(actors.slots[i].entity + 1u);
+    }
+    result = p2e_world_init(world, pak, pak->header->startup_scene, arena, arena_size);
     if (result != P2E_OK) return result;
-    fresh.pak = world->pak;
+    result = bind_actors(&actors, world, actor_ids, actor_id_count);
+    if (result != P2E_OK) return result;
     fresh.scene_id = actors.scene_id;
     for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
         fresh.actor_ids[i] = actors.slots[i].entity_id;
@@ -212,24 +230,31 @@ P2eResult p2e_netgame_client_init(P2eNetGameClient *client, P2eWorld *world,
     return P2E_OK;
 }
 
-static int scene_in_pak(const P2ePak *pak, uint64_t id)
+static int known_transition(const P2eNetGameClient *client, const P2eNetSnapshot *snapshot)
 {
-    uint32_t i;
-    for (i = 0; i < pak->header->asset_count; ++i)
-        if (pak->entries[i].type == P2E_ASSET_SCENE && pak->entries[i].asset_id == id) return 1;
+    const P2ePak *pak = client->pak;
+    uint32_t scene, slot;
+    for (scene = 0; scene < pak->header->asset_count; ++scene) {
+        const uint16_t *entities = client->scene_actors[scene];
+        if (!entities[0] || pak->entries[scene].asset_id != snapshot->scene_id) continue;
+        for (slot = 0; slot < P2E_ACTOR_SLOTS; ++slot)
+            if (p2e_pak_entity_id(pak, scene, entities[slot] - 1u) != snapshot->actors[slot].entity_id)
+                return 0;
+        return 1;
+    }
     return 0;
 }
 
 /* Keep command ticks LEAD to 2 * LEAD + 4 ahead of the newest snapshot as it
  * arrives: that distance covers the snapshot's own delay as well as the
- * command's. The history stays when the clock moves, so ticks it skips are
- * filled by the earlier samples of the next INPUT. */
+ * command's. A reset breaks the run of consecutive samples. */
 static void follow(P2eNetGameClient *client, uint32_t next_tick)
 {
     uint32_t ahead = client->input_tick - next_tick;
     if (client->have_snapshot) {
         if (ahead - P2E_NETGAME_LEAD <= P2E_NETGAME_LEAD + 4u) return;
         ++client->resyncs;
+        client->history_count = 0;
     }
     client->input_tick = next_tick + P2E_NETGAME_LEAD;
 }
@@ -246,7 +271,7 @@ int p2e_netgame_client_snapshot(P2eNetGameClient *client, const P2eNetSnapshot *
         }
     }
     if (snapshot->scene_id != client->scene_id) {
-        if (scene_in_pak(client->pak, snapshot->scene_id)) client->status = P2E_NETGAME_SCENE_CHANGED;
+        if (known_transition(client, snapshot)) client->status = P2E_NETGAME_SCENE_CHANGED;
         else ++client->mismatched;
         return 0;
     }

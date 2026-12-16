@@ -8,6 +8,7 @@
 #define _POSIX_C_SOURCE 200809L
 #endif
 
+#include <errno.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -171,22 +172,30 @@ static int parse_number(const char *text, int base, uint64_t most, uint64_t *val
 {
     char *end;
     unsigned long long parsed;
-    if (!text || !*text || *text == '-') return 0;
+    if (!text || !*text || !strchr(base == 16 ? "0123456789abcdefABCDEF" : "0123456789", *text)) return 0;
+    errno = 0;
     parsed = strtoull(text, &end, base);
-    if (*end || parsed > most) return 0;
+    if (end == text || *end || errno == ERANGE || parsed > most) return 0;
     *value = parsed;
     return 1;
 }
 
 static int parse_address(const char *text, P2eUdpEndpoint *address)
 {
-    unsigned part[4], i;
-    char rest;
-    if (sscanf(text, "%u.%u.%u.%u%c", &part[0], &part[1], &part[2], &part[3], &rest) != 4) return 0;
+    uint8_t octets[4];
+    unsigned i;
     for (i = 0; i < 4; ++i) {
-        if (part[i] > 255) return 0;
-        address->address[i] = (uint8_t)part[i];
+        unsigned value = 0;
+        if (*text < '0' || *text > '9') return 0;
+        do {
+            value = value * 10u + (unsigned)(*text++ - '0');
+            if (value > 255u) return 0;
+        } while (*text >= '0' && *text <= '9');
+        octets[i] = (uint8_t)value;
+        if (*text != (i == 3 ? '\0' : '.')) return 0;
+        ++text;
     }
+    memcpy(address->address, octets, sizeof octets);
     return 1;
 }
 
@@ -265,6 +274,14 @@ static void write_wire(FILE *out, const Wire *wire, const Wire *from, const Wire
     fprintf(out, "payload bytes/s out %.0f in %.0f over %.1f s\n",
             (double)(to->sent_bytes - from->sent_bytes) / seconds,
             (double)(to->received_bytes - from->received_bytes) / seconds, seconds);
+}
+
+static int close_output(FILE *out, const char *path)
+{
+    int write_failed = ferror(out);
+    if (fclose(out) == 0 && !write_failed) return 1;
+    fprintf(stderr, "error: cannot finish writing %s\n", path);
+    return 0;
 }
 
 #endif

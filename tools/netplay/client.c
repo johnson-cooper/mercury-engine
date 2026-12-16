@@ -29,38 +29,70 @@ static P2eNetGameClient game;
 static P2eWorld world;
 static Wire wire, at_start; /* mark at the first tick played */
 
+/* 1 for a complete line, 0 for clean EOF, -1 for a malformed line or read error. */
+static int read_line(FILE *file, char *line, size_t capacity)
+{
+    size_t length = 0;
+    int ch;
+    while ((ch = fgetc(file)) != EOF && ch != '\n') {
+        if (!ch || length == capacity - 1u) return -1;
+        line[length++] = (char)ch;
+    }
+    if (ch == EOF && ferror(file)) return -1;
+    line[length] = '\0';
+    return ch != EOF || length != 0;
+}
+
+static int parse_axis(const char *text, int16_t *axis)
+{
+    int negative = *text == '-';
+    uint64_t magnitude;
+    if (negative || *text == '+') ++text;
+    if (!parse_number(text, 10, 32767, &magnitude)) return 0;
+    *axis = (int16_t)(negative ? -(int)magnitude : (int)magnitude);
+    return 1;
+}
+
+static int parse_step(char *line, Step *step)
+{
+    static const char whitespace[] = " \t\r\v\f";
+    char *comment = strchr(line, '#');
+    const char *token[6];
+    uint64_t ticks, buttons;
+    unsigned fields = 0;
+    if (comment) *comment = '\0';
+    line = strtok(line, whitespace);
+    while (line && fields < 6) {
+        token[fields++] = line;
+        line = strtok(NULL, whitespace);
+    }
+    if (!fields) return 0;
+    if (line || (fields != 2 && fields != 4 && fields != 6) ||
+        !parse_number(token[0], 10, UINT32_MAX, &ticks) || !ticks ||
+        !parse_number(token[1], 0, UINT16_MAX, &buttons) || (buttons & ~UINT64_C(0xfcf9))) return -1;
+    if (fields >= 4 && (!parse_axis(token[2], &step->held.left_x) ||
+                        !parse_axis(token[3], &step->held.left_y))) return -1;
+    if (fields == 6 && (!parse_axis(token[4], &step->held.right_x) ||
+                        !parse_axis(token[5], &step->held.right_y))) return -1;
+    step->ticks = (uint32_t)ticks;
+    step->held.buttons = (uint16_t)buttons;
+    return 1;
+}
+
 static int load_script(const char *path)
 {
     char line[256];
-    FILE *file = fopen(path, "r");
+    FILE *file = fopen(path, "rb");
+    int read;
     if (!file) return 0;
-    while (fgets(line, sizeof line, file)) {
-        long ticks, buttons, a[4] = {0, 0, 0, 0};
-        char *comment = strchr(line, '#');
-        int fields, i;
-        if (!strchr(line, '\n') && !feof(file)) break; /* too long a line */
-        if (comment) *comment = 0;
-        fields = sscanf(line, "%ld %li %ld %ld %ld %ld", &ticks, &buttons, &a[0], &a[1], &a[2], &a[3]);
-        if (fields == EOF) continue;
-        if (fields < 2 || ticks < 1 || buttons < 0 || (buttons & ~0xfcf9L) || script_length == SCRIPT_LINES)
-            break;
-        for (i = 0; i < 4; ++i)
-            if (a[i] < -32767 || a[i] > 32767) break;
-        if (i < 4) break;
-        script[script_length].ticks = (uint32_t)ticks;
-        script[script_length].held.buttons = (uint16_t)buttons;
-        script[script_length].held.left_x = (int16_t)a[0];
-        script[script_length].held.left_y = (int16_t)a[1];
-        script[script_length].held.right_x = (int16_t)a[2];
-        script[script_length].held.right_y = (int16_t)a[3];
-        ++script_length;
+    while ((read = read_line(file, line, sizeof line)) == 1) {
+        Step step = {0};
+        int parsed = parse_step(line, &step);
+        if (!parsed) continue;
+        if (parsed < 0 || script_length == SCRIPT_LINES) break;
+        script[script_length++] = step;
     }
-    if (!feof(file)) {
-        fclose(file);
-        return 0;
-    }
-    fclose(file);
-    return 1;
+    return fclose(file) == 0 && read == 0;
 }
 
 /* The held state on the `frame`th tick this client sends. */
@@ -120,11 +152,14 @@ static uint16_t read_port(const char *path)
     uint64_t start = host_us();
     do {
         FILE *file = fopen(path, "r");
-        unsigned port = 0;
         if (file) {
-            int got = fscanf(file, "%u", &port);
+            char line[32];
+            uint64_t port = 0;
+            int got = read_line(file, line, sizeof line) == 1 &&
+                      parse_number(line, 10, UINT16_MAX, &port) && port &&
+                      fgetc(file) == EOF && !ferror(file);
             fclose(file);
-            if (got == 1 && port && port <= 65535) return (uint16_t)port;
+            if (got) return (uint16_t)port;
         }
         host_sleep();
     } while (host_us() - start < 10u * 1000000u);
@@ -152,8 +187,7 @@ int main(int argc, char **argv)
         return 1;
     }
     if (!host_pak(&pak, o.pak)) return 1;
-    result = p2e_world_init(&world, &pak, pak.header->startup_scene, host_arena(), P2E_ARENA_BYTES);
-    if (result == P2E_OK) result = p2e_netgame_client_init(&game, &world, o.actors, o.actor_count);
+    result = p2e_netgame_client_init(&game, &world, &pak, host_arena(), P2E_ARENA_BYTES, o.actors, o.actor_count);
     if (result != P2E_OK) {
         fprintf(stderr, "error: cannot start the scene: %s\n", p2e_result_string(result));
         return 1;
@@ -226,7 +260,7 @@ int main(int argc, char **argv)
             return 1;
         }
         report(out, playing_from ? now - playing_from : 0, frames);
-        fclose(out);
+        if (!close_output(out, o.result)) return 1;
     }
     p2e_udp_close(&wire.socket);
     return 0;

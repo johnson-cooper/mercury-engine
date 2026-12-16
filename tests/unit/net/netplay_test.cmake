@@ -4,6 +4,30 @@
 file(REMOVE_RECURSE "${DIR}")
 file(MAKE_DIRECTORY "${DIR}")
 
+function(expect_error program code diagnostic)
+  execute_process(
+    COMMAND "${program}" --pak "${DIR}/missing.pak" --actor 12345678abcdef01 ${ARGN}
+    RESULT_VARIABLE result ERROR_VARIABLE error TIMEOUT 5)
+  if(NOT result STREQUAL "${code}" OR NOT error MATCHES "${diagnostic}")
+    message(FATAL_ERROR "unexpected result for ${ARGN}: ${result}\n${error}")
+  endif()
+endfunction()
+
+expect_error("${SERVER}" 2 "usage:" --seed 18446744073709551616)
+expect_error("${SERVER}" 2 "usage:" --actor 10000000000000000)
+expect_error("${CLIENT}" 2 "usage:" --address 127.0.0.-4294967295)
+expect_error("${CLIENT}" 2 "usage:" --port " -1")
+expect_error("${CLIENT}" 2 "usage:" --ticks 123junk)
+foreach(text IN ITEMS "junk" "1 0 2" "1 0 2 3 4" "1 0x0 1 2 3 4 extra"
+                      "1 0x0 32768 0" "4294967296 0" "1 0x10000" "1 0 junk")
+  file(WRITE "${DIR}/bad-script.txt" "${text}")
+  expect_error("${CLIENT}" 1 "cannot read the script" --script "${DIR}/bad-script.txt")
+endforeach()
+# A valid final line without a newline reaches PAK loading.
+file(WRITE "${DIR}/valid-script.txt" "# comment\n1 0x4000\n3 0 -32767 32767\n4294967295 0 +1 0 -1 0")
+expect_error("${CLIENT}" 1 "cannot read .*missing[.]pak" --seed 18446744073709551615
+  --script "${DIR}/valid-script.txt")
+
 execute_process(COMMAND "${FIXTURE}" --pak "${DIR}/GAME.PAK" RESULT_VARIABLE result)
 if(NOT result STREQUAL "0")
   message(FATAL_ERROR "cannot cook the test PAK: ${result}")
@@ -48,4 +72,18 @@ file(STRINGS "${DIR}/server.txt" slots REGEX "^slot [01] accepted [1-9][0-9]* .*
 list(LENGTH slots lines)
 if(NOT lines EQUAL 2)
   message(FATAL_ERROR "a slot applied no command")
+endif()
+
+if(EXISTS "/dev/full")
+  execute_process(
+    COMMAND "${SERVER}" --pak "${DIR}/GAME.PAK" --actor 12345678abcdef01 --port 0
+      --port-file "${DIR}/close-port" --wait 1 --ticks 30 --result /dev/full
+    COMMAND "${CLIENT}" --pak "${DIR}/GAME.PAK" --actor 12345678abcdef01
+      --port-file "${DIR}/close-port" --ticks 30 --result /dev/full
+    RESULTS_VARIABLE results ERROR_VARIABLE errors OUTPUT_VARIABLE output TIMEOUT 10)
+  string(REGEX MATCHALL "cannot finish writing /dev/full" failures "${errors}")
+  list(LENGTH failures failure_count)
+  if(NOT results STREQUAL "1;1" OR NOT failure_count EQUAL 2)
+    message(FATAL_ERROR "expected both result writes to fail: ${results}\n${errors}\n${output}")
+  endif()
 endif()

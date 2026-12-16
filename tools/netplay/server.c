@@ -97,7 +97,7 @@ static int write_port(const char *path, uint16_t port)
     int length = snprintf(temporary, sizeof temporary, "%s.tmp", path);
     if (length < 0 || (size_t)length >= sizeof temporary || !(file = fopen(temporary, "w"))) return 0;
     fprintf(file, "%u\n", (unsigned)port);
-    if (fclose(file)) return 0;
+    if (!close_output(file, temporary)) return 0;
     remove(path);
     return rename(temporary, path) == 0;
 }
@@ -211,7 +211,7 @@ int main(int argc, char **argv)
             return 1;
         }
         report(out, finish - LINGER_US - stepped_from);
-        fclose(out);
+        if (!close_output(out, o.result)) return 1;
     }
     p2e_udp_close(&wire.socket);
     return 0;

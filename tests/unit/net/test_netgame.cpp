@@ -106,9 +106,8 @@ struct Client {
 
     explicit Client(const Data& data) : arena(data.arena())
     {
-        CHECK(p2e_world_init(&world, &data.pak, data.pak.header->startup_scene, arena.data(),
-                             arena.size() * sizeof(Block)) == P2E_OK);
-        CHECK(p2e_netgame_client_init(&game, &world, kSecond, 2) == P2E_OK);
+        CHECK(p2e_netgame_client_init(&game, &world, &data.pak, arena.data(),
+                                     arena.size() * sizeof(Block), kSecond, 2) == P2E_OK);
     }
 };
 
@@ -261,6 +260,25 @@ void sceneChange(const Data& data)
     const P2eNetSnapshot after = s.snapshot();
     CHECK(after.scene_id == data.pak.entries[data.otherScene].asset_id && after.next_tick == s.game.tick);
     CHECK(after.next_tick > before.next_tick && after.actors[1].entity_id == kSecond[1]);
+    P2eNetSnapshot wrong = after;
+    wrong.actors[1].entity_id = before.actors[1].entity_id;
+    CHECK(!p2e_netgame_client_snapshot(&c.game, &wrong));
+    CHECK(c.game.status == P2E_NETGAME_RUNNING && c.game.mismatched == 1);
+    wrong = after;
+    for (std::uint32_t entity = 0; entity < p2e_entity_count(&s.game.world); ++entity) {
+        const auto id = p2e_pak_entity_id(&data.pak, data.otherScene, entity);
+        if (id == after.actors[0].entity_id || id == after.actors[1].entity_id) continue;
+        wrong.actors[0].entity_id = id;
+        break;
+    }
+    CHECK(wrong.actors[0].entity_id != after.actors[0].entity_id);
+    CHECK(!p2e_netgame_client_snapshot(&c.game, &wrong));
+    CHECK(c.game.status == P2E_NETGAME_RUNNING && c.game.mismatched == 2);
+    wrong = after;
+    std::swap(wrong.actors[0].entity_id, wrong.actors[1].entity_id);
+    CHECK(!p2e_netgame_client_snapshot(&c.game, &wrong));
+    CHECK(c.game.status == P2E_NETGAME_RUNNING && c.game.mismatched == 3);
+    CHECK(c.game.next_tick == before.next_tick && c.game.accepted == 1);
     CHECK(!p2e_netgame_client_snapshot(&c.game, &after));
     CHECK(c.game.status == P2E_NETGAME_SCENE_CHANGED);
     P2eNetInputSample held{};
@@ -345,16 +363,26 @@ void clientRules(const Data& data)
     offer(2 * P2E_NETGAME_LEAD + 4);
     send(1);
     CHECK(g.resyncs == moved);
-    // One tick short, too far ahead, or overtaken: it aims LEAD ahead again,
-    // keeping its history.
+    // One tick short, too far ahead, or overtaken: retarget in either direction.
     const std::uint32_t cases[3] = {P2E_NETGAME_LEAD - 1u, 2 * P2E_NETGAME_LEAD + 5, 0u - 40u};
     for (unsigned i = 0; i < 3; i++) {
-        send(20);
+        send(17);
+        const std::uint16_t prior[] = {P2E_PAD_LEFT, P2E_PAD_RIGHT, P2E_PAD_CROSS};
+        for (const auto buttons : prior) {
+            held.buttons = buttons;
+            send(1);
+        }
+        CHECK(in.count == 4 && in.samples[0].buttons == P2E_PAD_CROSS);
         offer(cases[i]);
         CHECK(g.resyncs == moved + i + 1u);
         tick = shot.next_tick + P2E_NETGAME_LEAD;
+        held.buttons = 0; // release CROSS on the new timeline
         send(1);
-        CHECK(in.count == 4);
+        CHECK(in.count == 1 && !in.samples[0].buttons);
+        for (unsigned k = 1; k < 4; ++k) CHECK(!in.samples[k].buttons);
+        held.buttons = P2E_PAD_UP;
+        send(1);
+        CHECK(in.count == 2 && in.samples[0].buttons == P2E_PAD_UP && !in.samples[1].buttons);
     }
 }
 

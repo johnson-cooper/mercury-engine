@@ -115,6 +115,8 @@ typedef struct P2eNetGameClient {
     const P2ePak *pak;
     uint64_t scene_id, actor_ids[P2E_ACTOR_SLOTS];
     uint32_t entities[P2E_ACTOR_SLOTS];
+    /* Dense indices plus one, using zero for scenes without a bound pair. */
+    uint16_t scene_actors[P2E_MAX_ASSETS][P2E_ACTOR_SLOTS];
     int32_t position[P2E_ACTOR_SLOTS][2]; /* 1/256 world unit */
     uint32_t next_tick;                   /* of the newest accepted snapshot */
     uint32_t input_tick;                  /* of the next command */
@@ -123,9 +125,12 @@ typedef struct P2eNetGameClient {
     uint32_t accepted, stale, mismatched, resyncs;
 } P2eNetGameClient;
 
-/* `world` is freshly initialized for the startup scene; it supplies the scene
- * and actor IDs the server must name, by the same rule as the server's. */
-P2eResult p2e_netgame_client_init(P2eNetGameClient *client, P2eWorld *world,
+/* Use an aligned arena sized for the largest scene, with the whole PAK loaded.
+ * Check candidate scene rosters, then initialize world for the startup scene
+ * in the same arena. Only scenes with a bound pair can be accepted as
+ * transitions. No scripts are bound. */
+P2eResult p2e_netgame_client_init(P2eNetGameClient *client, P2eWorld *world, const P2ePak *pak,
+                                  void *arena, size_t arena_size,
                                   const uint64_t *actor_ids, uint32_t actor_id_count);
 /* Take a delivered SNAPSHOT: only one newer than the last (serial comparison
  * modulo 2^32) that names this scene and these actors. Returns 1 if taken. */
