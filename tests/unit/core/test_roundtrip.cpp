@@ -33,6 +33,7 @@ SAME(MeshRenderer, a, b, c, d, e, f, g, h, i, j)
 SAME(PointLight, a, b, c)
 SAME(FpsPlayer, a, b, c, d, e, f, g, h, i, j, k)
 SAME(Collider, a, b, c)
+SAME(Skin, a, b, c, d)
 SAME(SpriteRenderer, a, b, c, d, e)
 SAME(Spin, a)
 SAME(SpriteAnimation, a, b, c, d)
@@ -71,7 +72,7 @@ using json = nlohmann::ordered_json;
 void compare(const p2e::Entity& was, const p2e::Entity& now)
 {
     const auto& [id, parent, name, enabled, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
-                 player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, tag, prefab,
+                 player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, skin, tag, prefab,
                  prefabPart] = was;
     CHECK(id == now.id);
     CHECK(parent == now.parent);
@@ -95,6 +96,7 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
     CHECK(collider == now.collider);
     CHECK(script == now.script);
     CHECK(keyframes == now.keyframes);
+    CHECK(skin == now.skin);
     CHECK(tag == now.tag);
     CHECK(prefab == now.prefab);
     CHECK(prefabPart == now.prefabPart);
@@ -153,6 +155,7 @@ p2e::Scene full()
     a.mover = p2e::Mover{{1, 2, 3}, 4, true};
     a.script = p2e::Script{"behave", {1, 2, 3, 4}, 0x2002, "scenes/s.p2scene", 0x3008};
     a.keyframes = p2e::KeyframeAnimation{false, false, {{0, {1, 2, 3}, {4, 5, 6}, {2, 3, 4}}, {1.5f, {3, 2, 1}}}};
+    a.skin = p2e::Skin{"wave", false, false, 2.5f};
 
     p2e::Entity b; // 2D, a child
     b.id = 0x2002;
@@ -209,7 +212,7 @@ void components()
     std::set<std::string> types;
     for (const auto& e : j.at("entities"))
         for (const auto& [key, value] : e.at("components").items()) written++, types.insert(key);
-    CHECK(written == 11 + 9 && types.size() == 18); // the two entities above
+    CHECK(written == 12 + 9 && types.size() == 19); // the two entities above
     for (const auto trigger : {p2e::TriggerKind::Collect, p2e::TriggerKind::Hazard, p2e::TriggerKind::Goal,
                                p2e::TriggerKind::Switch, p2e::TriggerKind::Script}) {
         p2e::Scene t = s;

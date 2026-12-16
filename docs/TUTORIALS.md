@@ -136,12 +136,38 @@ colour per vertex and clips large triangles badly. **Baked** instances are split
 2. One material with one base-colour image per model. The importer merges all meshes of a file
    and keeps one texture; other material maps are ignored.
 3. **File > Export > glTF 2.0** (`.glb` is simplest: one file). Include normals, UVs and vertex
-   colours. Skins and animation are not supported.
+   colours. For a character, include its armature, skinning and animations (below).
 4. Drag the `.glb` onto the editor. The mesh and its texture appear in Assets.
 
 A model may have at most 65535 vertices. Vertex colours are a cheap way to add shading without
 texture memory. For distant versions, model them yourself and set them under **Detail by
 distance**: the engine does not simplify meshes.
+
+### An animated character
+
+1. Use one armature with at most 32 bones, and keep the mesh near 1000 vertices. Give each vertex
+   at most two bone weights (**Weights > Limit Total** with 2), or cooking does it for you.
+2. Name each action after what it is, such as `idle` and `walk`, and export the actions as
+   separate animations. Animate rotation and location only, not scale.
+3. Import the `.glb`, add a mesh entity and choose the character as its mesh. It gains a **Skin**
+   component; pick the first clip there.
+4. Press **Play** to see it move. The scene view shows the bind pose.
+5. Change clips from a behaviour:
+
+```c
+#include "p2e/game.h"
+
+static void walker(P2eWorld *w, P2eScript *self, float dt)
+{
+    const int moving = (p2e_input(w)->buttons & P2E_PAD_UP) != 0;
+    (void)dt;
+    p2e_skin_play(w, self->entity, p2e_hash(moving ? "walk" : "idle"), 0.2f, 1);
+}
+
+P2E_REGISTER({.name = "walker", .update = walker});
+```
+
+The limits and what is refused are in [GAMEPLAY.md](GAMEPLAY.md#skeletal-animation).
 
 ## PS2-friendly textures
 
@@ -273,6 +299,7 @@ Open **PS2 Budget > Memory** first: it shows what is used and by what.
 | Collision | | 16384 static triangles, 64 moving boxes per scene |
 | Tilemaps | | 8 per scene, 256x256 cells each |
 | Levels of detail | | 2 per mesh, made by you |
+| Skinned characters | | 16 and 12288 vertices per scene, 32 joints, 16 clips each |
 | Game file | | 256 MiB |
 
 Speed has no fixed limit; measure it. See [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_TIPS.md).

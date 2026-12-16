@@ -14,10 +14,10 @@ assert.equal(JSON.parse(status).running, false);
 mkdirSync('runtime/ps2/build', {recursive: true});
 const root = resolve(mkdtempSync('runtime/ps2/build/features-'));
 console.log(root);
-const all = ['2d', '3d', 'audio', 'music-stream', 'save', 'mmce'];
+const all = ['2d', '3d', 'audio', 'music-stream', 'save', 'mmce', 'skinning'];
 const without = (...off) => all.filter(f => !off.includes(f));
 const cases = {
-  default: all, full: all, no2d: without('2d'), no3d: without('3d'),
+  default: all, full: all, no2d: without('2d'), no3d: without('3d', 'skinning'), noskin: without('skinning'),
   silent: without('audio', 'music-stream'), resident: without('music-stream'),
   nosave: without('save'), nommce: without('mmce'), only2d: ['2d'], only3d: ['3d']
 };
@@ -54,6 +54,7 @@ function inspect(stage, elf, features) {
   check(ee, has('3d'), 'vu_init', 'draw_CodeStart', 'mesh_draw', 'chain', 'lists', 'built');
   check(ee, has('audio'), 'audio_init', 'samples');
   check(ee, has('music-stream'), 'audio_lock', 'streams', 'boot_pak_full_path');
+  check(ee, has('skinning'), 'p2e_skin_palette', 'p2e_skin_vertices', 'mesh_skin_streams', 'skin_pool');
   check(ee, has('save'), 'card_init', 'boot_load_card_modules', 'mcInit', 'g_libmc_internal_data');
   assert.equal(commands.some(c => c.file.endsWith('.vcl')), has('3d'));
   assert.equal(existsSync(join(out, 'bin/p2audio.irx')), has('audio'));
@@ -132,6 +133,7 @@ assert(rows.full.bss - rows.no3d.bss >= 204800);
 assert(rows.full.bss - rows.silent.bss >= 16384);
 assert(rows.full.bss - rows.resident.bss >= 8192);
 assert(rows.full.bss > rows.nosave.bss);
+assert(rows.full.bss - rows.noskin.bss >= 384 * 1024);
 assert(rows.resident.free > rows.full.free);
 writeFileSync(join(root, 'sizes.json'), JSON.stringify(rows, null, 2));
 

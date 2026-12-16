@@ -10,6 +10,18 @@ static const P2eFpsPlayer *fps_of(const P2eWorld *w)
     return p2e_count(w->scene, P2E_SEC_FPS_PLAYER) ? (const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER) : NULL;
 }
 
+/* The arena the scene's skinned instances take. */
+static size_t skin_memory(const P2eSceneHeader *s)
+{
+#if P2E_FEATURE_SKINNING
+    const size_t n = s->section[P2E_SEC_SKIN].count;
+    return n ? P2E_ROUND_UP(n * sizeof(P2eSkinState)) + P2E_ROUND_UP(s->section[P2E_SEC_MESH].count) : 0;
+#else
+    (void)s;
+    return 0;
+#endif
+}
+
 static size_t cache_memory(const P2eSceneHeader *s)
 {
     const size_t n = s->section[P2E_SEC_ENTITY].count, m = s->section[P2E_SEC_MESH].count,
@@ -24,7 +36,7 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
     const P2eSceneHeader *s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     const size_t n = s->section[P2E_SEC_ENTITY].count;
     return P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) + P2E_ROUND_UP(n * sizeof(float)) +
-           P2E_ROUND_UP(n) + cache_memory(s) + p2e_gameplay_memory(s);
+           P2E_ROUND_UP(n) + cache_memory(s) + skin_memory(s) + p2e_gameplay_memory(s);
 }
 
 size_t p2e_pak_world_memory(const P2ePak *pak)
@@ -101,6 +113,29 @@ void p2e_update_transforms(P2eWorld *w)
         if (place) place_bounds(w, w->instance_of[i], i);
     }
 }
+
+#if P2E_FEATURE_SKINNING
+/* After the instances are indexed: a skinned one is bounded by every pose of
+ * its skin. */
+static void init_skins(P2eWorld *w, uint8_t *at)
+{
+    const P2eSkinInstance *records = (const P2eSkinInstance *)p2e_section(w->scene, P2E_SEC_SKIN);
+    const uint32_t n = p2e_count(w->scene, P2E_SEC_SKIN);
+    uint32_t i;
+    if (!n) return;
+    w->skins = (struct P2eSkinState *)at;
+    w->skin_of = at + P2E_ROUND_UP(n * sizeof(P2eSkinState));
+    memset(w->skin_of, 0, p2e_count(w->scene, P2E_SEC_MESH));
+    for (i = 0; i < n; i++) {
+        const P2eSkinHeader *h = (const P2eSkinHeader *)p2e_pak_blob(w->pak, records[i].skin);
+        const uint32_t m = w->instance_of[records[i].entity];
+        p2e_skin_start(&w->skins[i], &records[i]);
+        w->skin_of[m] = (uint8_t)(i + 1u);
+        memcpy(w->local_spheres + 4u * m, h->center, 3 * sizeof(float));
+        w->local_spheres[4u * m + 3u] = h->radius;
+    }
+}
+#endif
 
 /* A sphere that holds the instance's mesh and every coarser level of it. */
 static void local_bounds(const P2eWorld *w, const P2eMeshInstance *mesh, float out[4])
@@ -210,9 +245,12 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_MESH) * sizeof(uint16_t));
     w->cluster_boxes = (float *)at;
     at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_CLUSTER) * 6u * sizeof(float));
-    p2e_gameplay_init(w, at);
+    p2e_gameplay_init(w, at + skin_memory(s));
     memset(w->posed, 0xFF, n * sizeof(P2eEntity)); /* everything is computed once */
     init_bounds(w);
+#if P2E_FEATURE_SKINNING
+    init_skins(w, at);
+#endif
     for (i = 0; i < n; i++) w->activated[i] = -1.0f;
     w->view_size[0] = P2E_CANVAS_WIDTH;
     w->view_size[1] = P2E_CANVAS_HEIGHT;
@@ -376,6 +414,9 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         for (axis = 0; axis < 3; axis++) w->entities[e].position[axis] = authored[e].position[axis] + movers[i].offset[axis] * k;
     }
     p2e_animate(w, dt);
+#if P2E_FEATURE_SKINNING
+    p2e_skins_advance(w, dt); /* before the scripts, which may start a clip */
+#endif
     p2e_update_transforms(w); /* tile, collider and trigger tests read world positions */
     p2e_scripts_start(w);
     active = (player && w->visible[player->entity]) || (fps && w->visible[fps->entity]);
@@ -421,6 +462,9 @@ void p2e_world_transforms(P2eWorld *w) { p2e_update_transforms(w); }
 void p2e_view_update(P2eWorld *w, float dt)
 {
     w->time += dt;
+#if P2E_FEATURE_SKINNING
+    p2e_skins_advance(w, dt); /* clips are presentation: no snapshot carries them */
+#endif
     p2e_update_transforms(w);
     if (p2e_count(w->scene, P2E_SEC_SCRIPT)) {
         p2e_scripts_update(w, dt);

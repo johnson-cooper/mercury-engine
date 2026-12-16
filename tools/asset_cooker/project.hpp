@@ -148,6 +148,12 @@ struct Keyframe {
     std::array<float, 3> rotation{0, 0, 0};
     std::array<float, 3> scale{1, 1, 1};
 };
+// Plays the clips of a skinned glTF mesh (the entity's mesh renderer).
+struct Skin {
+    std::string clip; // by its name in the file; empty is the first
+    bool autoplay = true, loop = true;
+    float speed = 1;
+};
 struct KeyframeAnimation {
     bool loop = true, autoplay = true;
     std::vector<Keyframe> keys;
@@ -176,6 +182,7 @@ struct Entity {
     std::optional<Collider> collider;
     std::optional<Script> script;
     std::optional<KeyframeAnimation> keyframes;
+    std::optional<Skin> skin;
     std::string tag;    // scripts find and spawn entities by tag
     std::string prefab; // on the root of a prefab instance: its file
     bool prefabPart = false; // below such a root, and replaced when it is updated
@@ -250,6 +257,7 @@ enum Feature : unsigned {
     kFeatureMusicStream = 1 << 3,
     kFeatureSave = 1 << 4,
     kFeatureMmce = 1 << 5,
+    kFeatureSkinning = 1 << 6, // the bit of P2E_MODULE_SKINNING
 };
 struct FeatureInfo {
     Feature bit;
@@ -265,8 +273,10 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureMusicStream, "music-stream", "Streamed music", "Long music read from storage while playing", kFeatureAudio},
     {kFeatureSave, "save", "Saving", "Memory card saves", 0},
     {kFeatureMmce, "mmce", "MMCE boot", "Starting the game from an MMCE device", 0},
+    {kFeatureSkinning, "skinning", "Skeletal animation", "Skinned glTF characters and their clips, skinned on the CPU", kFeature3D},
 };
-inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce;
+inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
+                                         kFeatureSkinning;
 // The set with everything its members need added.
 unsigned resolveFeatures(unsigned features);
 // The set after turning one feature on or off, keeping it consistent.

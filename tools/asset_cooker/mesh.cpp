@@ -7,8 +7,7 @@
 #include <sstream>
 #include <stdexcept>
 
-#include <cgltf.h>
-
+#include "gltf.hpp"
 #include "project.hpp"
 
 namespace fs = std::filesystem;
@@ -120,21 +119,6 @@ std::vector<Vertex> objVertices(const std::string& text)
     return out;
 }
 
-struct GltfFree {
-    void operator()(cgltf_data* d) const { cgltf_free(d); }
-};
-using Gltf = std::unique_ptr<cgltf_data, GltfFree>;
-
-// `bytes` must outlive the result: a .glb is read in place.
-Gltf parseGltf(const fs::path& file, const std::string& bytes)
-{
-    const cgltf_options options{};
-    cgltf_data* data = nullptr;
-    if (cgltf_parse(&options, bytes.data(), bytes.size(), &data) != cgltf_result_success)
-        fail(file.filename().string() + ": not a valid glTF file.");
-    return Gltf(data);
-}
-
 // A URI that names a file beside the model: nothing absolute, nothing upward.
 fs::path localUri(const char* uri)
 {
@@ -148,18 +132,58 @@ fs::path localUri(const char* uri)
 
 bool isData(const char* uri) { return uri && std::string(uri).rfind("data:", 0) == 0; }
 
-bool loadBuffers(const fs::path& file, cgltf_data* data)
-{
-    for (std::size_t i = 0; i < data->buffers_count; i++)
-        if (data->buffers[i].uri && !isData(data->buffers[i].uri)) localUri(data->buffers[i].uri);
-    const cgltf_options options{};
-    return cgltf_load_buffers(&options, data, file.string().c_str()) == cgltf_result_success &&
-           cgltf_validate(data) == cgltf_result_success;
-}
-
 std::uint8_t srgb(float linear)
 {
     return static_cast<std::uint8_t>(std::lround(std::pow(std::clamp(linear, 0.0f, 1.0f), 1.0f / 2.2f) * 255.0f));
+}
+
+struct Dropped {
+    std::size_t count = 0;
+    float most = 0;
+};
+
+// The two largest influences of a corner, renormalized to bytes that sum to
+// 255. The joint numbers are the skin's own.
+void skinWeights(const cgltf_primitive& primitive, const cgltf_skin& skin, std::size_t index, Vertex& v, const std::string& name,
+                 Dropped& dropped)
+{
+    std::vector<std::pair<unsigned, float>> found; // joint, weight
+    float total = 0;
+    for (std::size_t a = 0; a < primitive.attributes_count; a++) {
+        const cgltf_attribute& at = primitive.attributes[a];
+        if (at.type != cgltf_attribute_type_joints) continue;
+        const cgltf_accessor* weights = nullptr;
+        for (std::size_t b = 0; b < primitive.attributes_count; b++)
+            if (primitive.attributes[b].type == cgltf_attribute_type_weights && primitive.attributes[b].index == at.index)
+                weights = primitive.attributes[b].data;
+        cgltf_uint joints[4] = {};
+        float values[4] = {};
+        if (!weights || !cgltf_accessor_read_uint(at.data, index, joints, 4) || !cgltf_accessor_read_float(weights, index, values, 4))
+            fail(name + ": the glTF joints and weights do not match.");
+        for (int k = 0; k < 4; k++) {
+            if (!(values[k] >= 0 && values[k] <= 1.001f)) fail(name + ": a glTF skin weight is out of range.");
+            if (values[k] == 0) continue;
+            if (joints[k] >= skin.joints_count) fail(name + ": a glTF joint index is out of range.");
+            total += values[k];
+            const auto same = std::find_if(found.begin(), found.end(), [&](const auto& f) { return f.first == joints[k]; });
+            if (same != found.end()) same->second += values[k];
+            else found.emplace_back(joints[k], values[k]);
+        }
+    }
+    if (!(total > 0)) fail(name + ": a vertex of the skinned mesh has no joint weights.");
+    std::stable_sort(found.begin(), found.end(),
+                     [](const auto& a, const auto& b) { return a.second != b.second ? a.second > b.second : a.first < b.first; });
+    const float first = found[0].second, second = found.size() > 1 ? found[1].second : 0.0f;
+    const float lost = 1.0f - (first + second) / total;
+    if (lost > 0.05f) {
+        dropped.count++;
+        dropped.most = std::max(dropped.most, lost);
+    }
+    const auto share = static_cast<std::uint8_t>(std::lround(second / (first + second) * 255.0f));
+    // Joint numbers above 255 cannot be cooked; a skin that large is refused.
+    v.joints = {static_cast<std::uint8_t>(std::min(found[0].first, 255u)),
+                static_cast<std::uint8_t>(std::min(share ? found[1].first : found[0].first, 255u))};
+    v.weights = {static_cast<std::uint8_t>(255 - share), share};
 }
 
 std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, std::vector<std::string>& warnings)
@@ -170,11 +194,19 @@ std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, 
 
     std::vector<Vertex> out;
     bool skipped = false;
+    Dropped dropped;
     for (std::size_t n = 0; n < data->nodes_count; n++) {
         const cgltf_node& node = data->nodes[n];
         if (!node.mesh) continue;
         float m[16];
         cgltf_node_transform_world(&node, m);
+        // As glTF says, a skinned node's own transform is ignored: its vertices
+        // are in the skin's bind space. (Files with several skins stay as they
+        // were imported before: the engine cannot animate them.)
+        if (node.skin && data->skins_count == 1) {
+            static const float identity[16] = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+            std::copy_n(identity, 16, m);
+        }
         const bool mirrored = dot({m[0], m[1], m[2]}, cross({m[4], m[5], m[6]}, {m[8], m[9], m[10]})) < 0;
         for (std::size_t p = 0; p < node.mesh->primitives_count; p++) {
             const cgltf_primitive& primitive = node.mesh->primitives[p];
@@ -212,6 +244,7 @@ std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, 
                     if (color) cgltf_accessor_read_float(color, index, tint, cgltf_num_components(color->type));
                     for (int c = 0; c < 3; c++) v.color[c] = srgb(tint[c] * factor[c]);
                     v.color[3] = static_cast<std::uint8_t>(std::lround(std::clamp(tint[3] * factor[3], 0.0f, 1.0f) * 255.0f));
+                    if (node.skin && data->skins_count == 1) skinWeights(primitive, *node.skin, index, v, name, dropped);
                     out.push_back(v);
                 }
             }
@@ -219,6 +252,12 @@ std::vector<Vertex> gltfVertices(const fs::path& file, const std::string& name, 
         }
     }
     if (skipped) warnings.push_back(name + ": only triangle primitives are imported; others were skipped.");
+    if (dropped.count) {
+        char most[16];
+        std::snprintf(most, sizeof most, "%.2f", static_cast<double>(dropped.most));
+        warnings.push_back(name + ": " + std::to_string(dropped.count) + " vertex corners lose more than 0.05 of their weight (up to " +
+                           most + "): only the two largest influences are kept.");
+    }
     return out;
 }
 
@@ -286,6 +325,24 @@ void split(const std::array<Vertex, 3>& t, const float* world, float maxEdge, st
 
 } // namespace
 
+Gltf parseGltf(const fs::path& file, const std::string& bytes)
+{
+    const cgltf_options options{};
+    cgltf_data* data = nullptr;
+    if (cgltf_parse(&options, bytes.data(), bytes.size(), &data) != cgltf_result_success)
+        fail(file.filename().string() + ": not a valid glTF file.");
+    return Gltf(data);
+}
+
+bool loadBuffers(const fs::path& file, cgltf_data* data)
+{
+    for (std::size_t i = 0; i < data->buffers_count; i++)
+        if (data->buffers[i].uri && !isData(data->buffers[i].uri)) localUri(data->buffers[i].uri);
+    const cgltf_options options{};
+    return cgltf_load_buffers(&options, data, file.string().c_str()) == cgltf_result_success &&
+           cgltf_validate(data) == cgltf_result_success;
+}
+
 std::vector<Vertex> cubeVertices()
 {
     // Per face: normal, then the right and up axes of that face.
@@ -316,7 +373,7 @@ std::vector<Vertex> loadMesh(const fs::path& file, const std::string& name, std:
     return extension == ".obj" ? objVertices(readFile(file)) : gltfVertices(file, name, warnings);
 }
 
-Bytes meshBlob(std::vector<Vertex> vertices, bool colors)
+Bytes meshBlob(std::vector<Vertex> vertices, bool colors, std::vector<Vertex>* order)
 {
     if (vertices.empty()) fail("Mesh has no triangles.");
     checkCount(vertices.size());
@@ -377,6 +434,7 @@ Bytes meshBlob(std::vector<Vertex> vertices, bool colors)
     h.batch_bounds_offset = append(b, bounds.data(), bounds.size());
     align(b);
     put(b, 0, h);
+    if (order) *order = std::move(vertices);
     return b;
 }
 

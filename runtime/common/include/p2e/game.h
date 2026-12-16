@@ -289,6 +289,23 @@ int p2e_playing(const P2eWorld *w, uint32_t entity);
 /* Forces a sprite sheet clip (P2E_CLIP_*) on an animated sprite; P2E_NONE releases it. */
 void p2e_set_clip(P2eWorld *w, uint32_t entity, uint32_t clip);
 
+/* --- Skeletal animation (the `skinning` feature) --------------------------- */
+/* For an entity with a Skin component. A clip is named by p2e_hash of its name
+ * in the glTF file. Clips are not saved; p2e_activate starts them over. */
+/* Plays a clip from its start, blending over from the current one for
+ * `blend_seconds` (0: at once, at most 10). Asking for the clip that is already
+ * playing and not finished only changes whether it loops, so a script may ask
+ * in every step. Returns 0, doing nothing, for an entity without a skin or a
+ * clip its skin does not have. */
+int p2e_skin_play(P2eWorld *w, uint32_t entity, uint32_t clip, float blend_seconds, int loop);
+/* The hash of the current clip's name; 0 without a skin or clips. */
+uint32_t p2e_skin_clip(const P2eWorld *w, uint32_t entity);
+/* Nonzero once a clip that does not loop holds its last frame. */
+int p2e_skin_finished(const P2eWorld *w, uint32_t entity);
+/* 1 is the authored rate, 0 holds the pose, at most 16. Returns 0 without a
+ * skin or for a speed outside that range. */
+int p2e_skin_set_speed(P2eWorld *w, uint32_t entity, float speed);
+
 #ifdef __cplusplus
 }
 #endif

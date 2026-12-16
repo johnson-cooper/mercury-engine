@@ -19,6 +19,8 @@ struct Vertex {
     std::array<float, 2> uv{0, 0};
     std::array<float, 3> normal{0, 0, 0};
     std::array<std::uint8_t, 4> color{255, 255, 255, 255};
+    // Of a skinned glTF mesh: the two joints and their shares of 255.
+    std::array<std::uint8_t, 2> joints{0, 0}, weights{255, 0};
 };
 using Triangle = std::array<float, 9>; // corners a, b, c
 
@@ -27,8 +29,9 @@ std::vector<Vertex> cubeVertices();
 std::vector<Vertex> loadMesh(const std::filesystem::path& file, const std::string& name, std::vector<std::string>& warnings);
 
 // Triangles are sorted so that each batch is spatially compact. `colors` keeps
-// the colour stream even when every vertex is white.
-Bytes meshBlob(std::vector<Vertex> vertices, bool colors);
+// the colour stream even when every vertex is white. `order` receives the
+// vertices as the streams hold them.
+Bytes meshBlob(std::vector<Vertex> vertices, bool colors, std::vector<Vertex>* order = nullptr);
 std::vector<Vertex> meshVertices(const Bytes& blob);
 
 struct BakeLight {

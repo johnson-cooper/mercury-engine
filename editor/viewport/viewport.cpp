@@ -614,6 +614,7 @@ void drawViewport(Editor& e, float dt)
         world->screen_origin[1] = frame.hud[1] - frame.view[1];
     }
     e.renderer.prepare(*e.preview.pak());
+    e.renderer.animate(e.playing);
     const unsigned texture = e.renderer.render(world, w, h, orbiting ? &view : nullptr);
     world->camera[0] = camera[0];
     world->camera[1] = camera[1];

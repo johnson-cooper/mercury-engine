@@ -22,3 +22,4 @@ void goldenTests(const std::filesystem::path& dir);
 void replayTests(const std::filesystem::path& dir);
 void roundTripTests(const std::filesystem::path& dir);
 void collisionTests(const std::filesystem::path& dir);
+void skinningTests(const std::filesystem::path& dir);

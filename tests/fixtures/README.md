@@ -10,7 +10,9 @@
 | `golden/GAME7.PAK` | The same project cooked to PAK format 7, with module mask 7 and content hash `16ba096bae050575`. |
 | `golden/GAME8.PAK` | The same project cooked to PAK format 8, with module mask 7 and content hash `1213ef48215914a0`. |
 | `golden/GAME9.PAK` | The same project cooked to PAK format 9, with module mask 7 and content hash `e66d7754d735a814`. |
-| `dialogue/` | The C13 test project, its replay, the expected result line and its format-9 PAK (`core.gameplay` compares a fresh cook byte for byte). |
+| `golden/GAME10.PAK` | The same project cooked to PAK format 10, with module mask 7 and content hash `e2b4d9a6446079e8`. |
+| `dialogue/` | The C13 test project, its replay, the expected result line and its format-10 PAK (`core.gameplay` compares a fresh cook byte for byte). |
+| `skin/` | `generate.mjs` writes the skinned test character (32 joints; idle, walk and wave clips); `character.gltf` is its 1008-vertex output. |
 
 All art, sound and models are original: `make_golden.py` draws and synthesises them (Python
 standard library only). The rest is built-in assets. Nothing third-party or from a game.
@@ -33,10 +35,12 @@ PAK 7 header and legacy draw entries; `python tests/fixtures/inspect_pak8.py` ch
 that PAK 8 holds what PAK 7 did, apart from the version and an empty navigation
 section (the project does not ask for a grid). PAK 9 was cooked for M-035;
 `python tests/fixtures/inspect_pak9.py` checks that it differs from PAK 8 only in the
-version, since the project has no game data. `core.golden` checks that the project
-loads, loses nothing on save and cooks to the PAK 9 asset table and scene sections.
-`headless` checks that the runtime refuses PAKs 5 to 8 with `P2E_ERR_VERSION`,
-loads PAK 9 and plays both scenes.
+version, since the project has no game data. PAK 10 was cooked for M-037;
+`python tests/fixtures/inspect_pak10.py` checks that it differs from PAK 9 only in the
+version and an empty skin section. `core.golden` checks that the project loads, loses
+nothing on save and cooks to the PAK 10 asset table and scene sections. `headless`
+checks that the runtime refuses PAKs 5 to 9 with `P2E_ERR_VERSION`, loads PAK 10 and
+plays both scenes.
 
 `fonts/Roboto-Medium.ttf` is used by `core.text` to cook a proportional atlas.
 See [third-party notices](../../THIRD_PARTY_NOTICES.md) for attribution.

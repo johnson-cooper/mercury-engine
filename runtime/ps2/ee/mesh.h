@@ -25,5 +25,10 @@ void mesh_view(const P2eView *view);
 void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw);
 // Closes and waits for the chain, if one is open, and fills `stats`.
 const char *mesh_end(MeshStats *stats);
+#if P2E_FEATURE_SKINNING
+// Room for a skinned mesh's streams until mesh_end, or NULL when the frame's
+// vertices are used up.
+float *mesh_skin_streams(uint32_t vertices);
+#endif
 
 #endif

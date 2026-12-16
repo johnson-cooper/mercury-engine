@@ -419,6 +419,32 @@ typedef struct MeshPass {
     float far_first[MAX_BLENDED];
 } MeshPass;
 
+#if P2E_FEATURE_SKINNING
+/* Poses and skins an instance that is about to be drawn. */
+static void skin_instance(const MeshPass *p, const P2eMeshInstance *m, P2eMeshDraw *draw)
+{
+    const P2eWorld *w = p->w;
+    const uint32_t at = w->skin_of[m - (const P2eMeshInstance *)p2e_section(w->scene, P2E_SEC_MESH)];
+    const P2eSkinInstance *record;
+    const P2eSkinHeader *skin;
+    const P2eMeshHeader *mesh;
+    float palette[P2E_MAX_JOINTS][12], *out;
+    if (!at) return;
+    record = (const P2eSkinInstance *)p2e_section(w->scene, P2E_SEC_SKIN) + at - 1u;
+    skin = (const P2eSkinHeader *)p2e_pak_blob(w->pak, record->skin);
+    if (!skin->clip_count) return; /* the bind pose is the mesh itself */
+    out = p->r->skin_streams(p->r->ctx, skin->vertex_count);
+    if (!out) return;
+    mesh = (const P2eMeshHeader *)p2e_pak_blob(w->pak, draw->mesh);
+    p2e_skin_palette(skin, &w->skins[at - 1u], palette);
+    p2e_skin_vertices(skin, (const float(*)[12])palette, (const float *)((const uint8_t *)mesh + mesh->position_offset),
+                      (const float *)((const uint8_t *)mesh + mesh->normal_offset), out, out + 4u * skin->vertex_count);
+    draw->positions = out;
+    draw->normals = out + 4u * skin->vertex_count;
+    draw->bounds = skin->center; /* the radius follows */
+}
+#endif
+
 static void draw_instance(const MeshPass *p, const P2eMeshInstance *m, uint32_t mesh)
 {
     P2eMeshDraw draw;
@@ -427,6 +453,10 @@ static void draw_instance(const MeshPass *p, const P2eMeshInstance *m, uint32_t 
     draw.flags = m->flags;
     draw.world = &p->w->matrices[m->entity];
     draw.color = m->color;
+    draw.positions = draw.normals = draw.bounds = NULL;
+#if P2E_FEATURE_SKINNING
+    if (p->w->skin_of && p->r->skin_streams) skin_instance(p, m, &draw);
+#endif
     p->r->draw_mesh(p->r->ctx, &draw);
 }
 

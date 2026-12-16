@@ -56,6 +56,23 @@ static struct { uint16_t at, qwc; } built[P2E_MAX_ASSETS][2]; // unlit, lit
 static unsigned lists_used;
 #endif
 
+#if P2E_FEATURE_SKINNING
+// The skinned streams of one frame. mesh_end waits for VU1 and the GIF, so the
+// next frame may fill it from the start; within a frame an instance never
+// writes over another's. Each takes whole cache lines, hence the slack.
+enum { SKIN_POOL_VERTICES = P2E_MAX_SKINNED_VERTICES + 4 * P2E_MAX_SKINNED };
+static float skin_pool[SKIN_POOL_VERTICES * 8] __attribute__((aligned(64)));
+static unsigned skin_used;
+
+float *mesh_skin_streams(uint32_t vertices)
+{
+    if (vertices > SKIN_POOL_VERTICES - skin_used) return NULL;
+    float *at = skin_pool + 8u * skin_used;
+    skin_used += (vertices + 3u) & ~3u;
+    return at;
+}
+#endif
+
 // The batch spheres decide what is culled or clipped, so they must be true.
 const char *mesh_init(const P2ePak *data)
 {
@@ -479,12 +496,13 @@ static void triangle(const float *position, const float *uv, const float *normal
     }
 }
 
-static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
+static void batch(const P2eMeshHeader *h, const float *position, const float *normal,
+                  unsigned first, unsigned count, int full)
 {
     const uint8_t *base = (const uint8_t *)h;
-    const float *position = (const float *)(base + h->position_offset) + 4*first;
+    position += 4*first;
     const float *uv = (const float *)(base + h->uv_offset) + 4*first;
-    const float *normal = (const float *)(base + h->normal_offset) + 4*first;
+    normal += 4*first;
     const uint8_t *color = h->color_offset ? base + h->color_offset + 4*first : NULL;
     for (unsigned i = 0; i < count; i += 3)
         triangle(position + 4*i, uv + 4*i, normal + 4*i, color ? color + 4*i : NULL, full);
@@ -495,16 +513,17 @@ static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int fu
 
 // The tags that unpack one batch and run it. `last` is the tag that carries the
 // header: CNT to continue, RET to end a list.
-static qword_t *batch_tags(qword_t *q, const P2eMeshHeader *h, unsigned first, unsigned count,
+static qword_t *batch_tags(qword_t *q, const P2eMeshHeader *h, const float *position,
+                           const float *normal, unsigned first, unsigned count,
                            int full, int lit, unsigned last)
 {
     const uint8_t *base = (const uint8_t *)h;
-    vu_tag(q++, count, VU_TAG_REF, base + h->position_offset + 16*first, VIF_NOP,
+    vu_tag(q++, count, VU_TAG_REF, position + 4*first, VIF_NOP,
            VIF_UNPACK_V4_32(VU_IN_POSITION, count, VIF_TOPS));
     vu_tag(q++, count, VU_TAG_REF, base + h->uv_offset + 16*first, VIF_NOP,
            VIF_UNPACK_V4_32(VU_IN_UV, count, VIF_TOPS));
     if (lit)
-        vu_tag(q++, count, VU_TAG_REF, base + h->normal_offset + 16*first, VIF_NOP,
+        vu_tag(q++, count, VU_TAG_REF, normal + 4*first, VIF_NOP,
                VIF_UNPACK_V4_32(VU_IN_NORMAL, count, VIF_TOPS));
     if (h->color_offset) {
         // Whole quadwords: up to three unused colours may follow the last one.
@@ -519,10 +538,12 @@ static qword_t *batch_tags(qword_t *q, const P2eMeshHeader *h, unsigned first, u
     return q + HEADER_QW;
 }
 
-static void batch(const P2eMeshHeader *h, unsigned first, unsigned count, int full)
+static void batch(const P2eMeshHeader *h, const float *position, const float *normal,
+                  unsigned first, unsigned count, int full)
 {
     qword_t *q = vu_space(BATCH_QW);
-    if (q) vu_commit(batch_tags(q, h, first, count, full, constants[VU_FLAGS].i[1], VU_TAG_CNT));
+    if (q) vu_commit(batch_tags(q, h, position, normal, first, count, full,
+                                constants[VU_FLAGS].i[1], VU_TAG_CNT));
 }
 
 // Draws every batch of a mesh unclipped with one CALL. Returns 0 if the mesh
@@ -536,7 +557,9 @@ static int call_list(uint32_t asset, const P2eMeshHeader *h, unsigned batches)
         for (unsigned b = 0, first = 0; b < batches; ++b, first += h->batch_vertex_count) {
             unsigned count = h->vertex_count - first;
             if (count > h->batch_vertex_count) count = h->batch_vertex_count;
-            q = batch_tags(q, h, first, count, 0, lit,
+            const uint8_t *base = (const uint8_t *)h;
+            q = batch_tags(q, h, (const float *)(base + h->position_offset),
+                           (const float *)(base + h->normal_offset), first, count, 0, lit,
                            b + 1 == batches ? VU_TAG_RET : VU_TAG_CNT);
         }
         built[asset][lit].at = lists_used;
@@ -568,7 +591,15 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
     if (!open) begin();
     uint64_t waited = vu_waited();
     const P2eMeshHeader *h = p2e_pak_blob(pak, draw->mesh);
-    const float *spheres = (const float *)((const uint8_t *)h + h->batch_bounds_offset);
+    const uint8_t *base = (const uint8_t *)h;
+    const float *spheres = (const float *)(base + h->batch_bounds_offset);
+    // A skinned draw brings its own streams. The cooked batch spheres and the
+    // prebuilt list describe the asset's, so neither is used for it.
+    const int skinned = draw->positions != NULL;
+    const float *position = skinned ? draw->positions : (const float *)(base + h->position_offset);
+    const float *normal = skinned ? draw->normals : (const float *)(base + h->normal_offset);
+    const float *center = skinned ? draw->bounds : h->bounds_center;
+    const float radius = skinned ? draw->bounds[3] : h->bounds_radius;
     P2eMat4 mvp __attribute__((aligned(16)));
     multiply(&mvp, &view_projection, draw->world);
     unsigned batches = (h->vertex_count + h->batch_vertex_count - 1) / h->batch_vertex_count;
@@ -577,15 +608,22 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
 
     // The mesh as a whole first: a single batch has nothing left to cull, more
     // need the whole mesh in view to skip their own tests.
-    int inside = all_inside(&mvp, h->bounds_center, h->bounds_radius, batches > 1);
+    int inside = all_inside(&mvp, center, radius, batches > 1);
     Plane object[10];
-    if (!inside) object_planes(object, &mvp);
+    int whole = CLIPPING; // of a skinned mesh that is not all inside
+    if (!inside) {
+        object_planes(object, &mvp);
+        if (skinned) {
+            const float sphere[4] = {center[0], center[1], center[2], radius};
+            whole = classify(object, sphere);
+        }
+    }
     int ready = 0;
 #ifndef P2E_EE_ONLY
     if (inside && batches) {
         prepare(targets, draw, &mvp);
         ready = 1;
-        if (call_list(draw->mesh, h, batches)) {
+        if (!skinned && call_list(draw->mesh, h, batches)) {
             frame.inside += batches;
             frame.input_triangles += h->vertex_count / 3;
             batches = 0;
@@ -595,7 +633,7 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
     for (unsigned first = 0, b = 0; b < batches; first += h->batch_vertex_count, ++b) {
         unsigned count = h->vertex_count - first;
         if (count > h->batch_vertex_count) count = h->batch_vertex_count;
-        int kind = inside ? INSIDE : classify(object, spheres + 4*b);
+        int kind = inside ? INSIDE : skinned ? whole : classify(object, spheres + 4*b);
         if (kind == CULLED) {
             ++frame.culled;
             continue;
@@ -607,13 +645,16 @@ void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw)
             ready = 1;
         }
         frame.input_triangles += count / 3;
-        batch(h, first, count, kind == CLIPPING);
+        batch(h, position, normal, first, count, kind == CLIPPING);
     }
     frame.build_ticks += GetTimerSystemTime() - start - (vu_waited() - waited);
 }
 
 const char *mesh_end(MeshStats *stats)
 {
+#if P2E_FEATURE_SKINNING
+    skin_used = 0; // read by nothing once the chain below has finished
+#endif
     if (!open) {
         *stats = (MeshStats){0};
         return NULL;

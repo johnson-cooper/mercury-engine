@@ -148,12 +148,49 @@ bool GlRenderer::init()
     return true;
 }
 
+void GlRenderer::release(Mesh& m)
+{
+    gl::DeleteVertexArrays(1, &m.vao);
+    gl::DeleteBuffers(1, &m.vbo);
+    if (m.posed) gl::DeleteVertexArrays(1, &m.posed);
+}
+
+float* GlRenderer::skinStreams(void* ctx, std::uint32_t vertices)
+{
+    auto* self = static_cast<GlRenderer*>(ctx);
+    self->skinned_.resize(std::size_t(vertices) * 8);
+    return self->skinned_.data();
+}
+
+// Uploads the streams skinStreams returned and binds them over the mesh's own.
+void GlRenderer::bindPosed(Mesh& m, const float* streams)
+{
+    if (!skinVbo_) gl::GenBuffers(1, &skinVbo_);
+    const auto offset = [](std::size_t bytes) { return reinterpret_cast<void*>(static_cast<std::uintptr_t>(bytes)); };
+    if (!m.posed) {
+        gl::GenVertexArrays(1, &m.posed);
+        gl::BindVertexArray(m.posed);
+        gl::BindBuffer(GL_ARRAY_BUFFER, skinVbo_);
+        gl::VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 16, offset(0));
+        gl::VertexAttribPointer(2, 4, GL_FLOAT, GL_FALSE, 16, offset(std::size_t(m.count) * 16));
+        gl::BindBuffer(GL_ARRAY_BUFFER, m.vbo);
+        gl::VertexAttribPointer(1, 4, GL_FLOAT, GL_FALSE, 16, offset(m.uvs));
+        gl::EnableVertexAttribArray(0);
+        gl::EnableVertexAttribArray(1);
+        gl::EnableVertexAttribArray(2);
+        if (m.colors) {
+            gl::VertexAttribPointer(3, 4, GL_UNSIGNED_BYTE, GL_TRUE, 4, offset(m.colors));
+            gl::EnableVertexAttribArray(3);
+        }
+    }
+    gl::BindVertexArray(m.posed);
+    gl::BindBuffer(GL_ARRAY_BUFFER, skinVbo_);
+    gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(std::size_t(m.count) * 32), streams, GL_STREAM_DRAW);
+}
+
 void GlRenderer::clearCache()
 {
-    for (auto& [id, m] : meshes_) {
-        gl::DeleteVertexArrays(1, &m.vao);
-        gl::DeleteBuffers(1, &m.vbo);
-    }
+    for (auto& [id, m] : meshes_) release(m);
     for (auto& slot : textures_.slots) if (slot.handle) glDeleteTextures(1, &slot.handle);
     meshes_.clear();
     textures_.slots.clear();
@@ -171,6 +208,8 @@ void GlRenderer::shutdown()
     gl::DeleteVertexArrays(1, &gridVao_);
     gl::DeleteBuffers(1, &spriteVbo_);
     gl::DeleteBuffers(1, &gridVbo_);
+    if (skinVbo_) gl::DeleteBuffers(1, &skinVbo_);
+    skinVbo_ = 0;
     gl::DeleteProgram(program_);
     program_ = 0;
 }
@@ -213,14 +252,15 @@ void GlRenderer::prepare(const P2ePak& pak)
             for (std::uint32_t b = 0; b < e.size; b++) hash = (hash ^ blob[b]) * 1099511628211ull;
             if (const auto it = meshes_.find(e.asset_id); it != meshes_.end()) {
                 if (it->second.hash == hash) continue;
-                gl::DeleteVertexArrays(1, &it->second.vao);
-                gl::DeleteBuffers(1, &it->second.vbo);
+                release(it->second);
                 meshes_.erase(it);
             }
             const auto* h = reinterpret_cast<const P2eMeshHeader*>(blob);
             Mesh m;
             m.hash = hash;
             m.count = static_cast<int>(h->vertex_count);
+            m.uvs = h->uv_offset;
+            m.colors = h->color_offset;
             makeBuffer(m.vao, m.vbo);
             gl::BufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(e.size), blob, GL_STATIC_DRAW);
             gl::VertexAttribPointer(0, 4, GL_FLOAT, GL_FALSE, 16, reinterpret_cast<void*>(static_cast<std::uintptr_t>(h->position_offset)));
@@ -297,7 +337,9 @@ void GlRenderer::drawMesh(void* ctx, const P2eMeshDraw* mesh)
     glDepthMask(flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE) ? GL_FALSE : GL_TRUE);
     glEnable(GL_DEPTH_TEST);
     glBindTexture(GL_TEXTURE_2D, self->textureFor(mesh->texture));
-    gl::BindVertexArray(it->second.vao);
+    // Both replaced streams are in the one buffer skinStreams handed out.
+    if (mesh->positions) self->bindPosed(it->second, mesh->positions);
+    else gl::BindVertexArray(it->second.vao);
     gl::VertexAttrib4f(3, 1.0f, 1.0f, 1.0f, 1.0f); // used where the mesh has no colour stream
     glDrawArrays(GL_TRIANGLES, 0, it->second.count);
 }
@@ -430,7 +472,8 @@ unsigned GlRenderer::render(const P2eWorld* world, int width, int height, const 
         viewSize_[0] = world->view_size[0];
         viewSize_[1] = world->view_size[1];
         environment_ = *p2e_scene_environment(world->scene);
-        P2eRenderer table{this, &GlRenderer::setView, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite};
+        P2eRenderer table{this, &GlRenderer::setView, &GlRenderer::drawMesh, &GlRenderer::drawQuads, &GlRenderer::drawSprite,
+                          animate_ ? &GlRenderer::skinStreams : nullptr};
         if (viewOverride) { // the HUD belongs to the game camera, not the editor's
             table.draw_quads = [](void*, std::uint32_t, const P2eQuad*, std::uint32_t, const std::uint8_t*) {};
             table.draw_sprite = [](void*, const P2eSpriteDraw*) {};

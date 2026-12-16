@@ -4,6 +4,7 @@
 
 #include "p2e/game.h"
 #include "p2e/save.h"
+#include "p2e/skin.h"
 
 #define P2E_ROUND_UP(n) (((size_t)(n) + (size_t)(P2E_ALIGN - 1u)) & ~(size_t)(P2E_ALIGN - 1u))
 /* Top bit of a `clips` byte: the entity has a script. */
@@ -36,6 +37,10 @@ void p2e_scripts_start(P2eWorld *w);
 void p2e_scripts_contact(P2eWorld *w, uint32_t entity, int inside);
 void p2e_scripts_update(P2eWorld *w, float dt); /* timers, update, events */
 void p2e_nav_update(P2eWorld *w);               /* a bounded part of one path search */
+
+/* Skeletal animation (skin.c), only with P2E_FEATURE_SKINNING. */
+void p2e_skins_advance(P2eWorld *w, float dt);
+void p2e_skins_reset(P2eWorld *w, uint32_t entity);
 
 /* 2D player (player2d.c). */
 void p2e_player2d_update(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s, float dt, const P2eInput *input, uint32_t pressed);

@@ -119,3 +119,29 @@ What the table says, in PCSX2:
 Two scenes swapped back and forth with streamed music and saves: the longest scene group load
 was 33 ms from `host:`, 305 ms from the memory card and 1,063 ms from the emulated USB stick;
 no stream underruns. PCSX2 does not reproduce a real stick's or card's seek and read times.
+
+## Skeletal animation (PCSX2, `tests/emulator/skinning.mjs`)
+
+2026-12-16, NTSC, retail memory, software GS, VU1 path, `-O2`. The character has 32 joints and
+two weights a vertex, is lit, in view and blending between two clips in every measured frame.
+**Palette** and **vertices** are EE cycle counts of the two skinning calls at 294.912 MHz; the
+frame columns come from the profiler's 60-frame window. These are emulator figures. PCSX2 does
+not model the EE's caches or stalls faithfully, so a console may differ considerably; none of
+this was measured on one.
+
+| Characters x vertices | Palette, us each | Vertices, us each | Cycles a vertex | Skinning, us a frame | Work, us a frame | p99 | Late of 60 |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| 1 x 1,008 | 206 | 1,251 | 366 | 1,457 | 1,598 | 3,274 | 0 |
+| 1 x 4,032 | 206 | 3,904 | 286 | 4,110 | 4,354 | 5,852 | 0 |
+| 1 x 12,288 | 206 | 11,846 | 284 | 12,052 | 12,575 | 14,097 | 0 |
+| 12 x 1,008 | 206 | 1,251 | 366 | 17,488 | 18,129 | 19,807 | 60 |
+| 1 x 12,288, not skinned | | | | 0 | 801 | 2,449 | 0 |
+
+- A 60 Hz frame is 16,683 us. Twelve characters of 1,008 vertices miss it on skinning alone
+  and run at 30 Hz, so the scene limit of 12,288 vertices is a ceiling, not a 60 Hz budget.
+- The same 12,288 vertices cost about 16 times as much skinned as static (12.6 ms of work against
+  0.8), since a skinned draw cannot use its prebuilt VIF1 list and the EE computes every vertex.
+- Skinned positions from the console and the host, from the same mid-blend state, differ by at
+  most 0.000001 m, and normals by 0.0000004. The console picture and the editor's Play view differ
+  by 0.38 levels of 255 on average; the VU1 and EE-only paths draw it identically.
+- Skinning on VU0 or VU1 has not been tried. This CPU path is the reference for it.

@@ -28,6 +28,9 @@ public:
         P2eMat4 projection;
     };
     unsigned render(const P2eWorld* world, int width, int height, const View* viewOverride);
+    // Skinned meshes are posed and drawn from replaced streams; otherwise they
+    // show their bind pose. Set while the scene is playing.
+    void animate(bool on) { animate_ = on; }
     // Meshes skipped as out of view in the last render.
     std::uint32_t culled() const { return culled_; }
 
@@ -41,7 +44,16 @@ public:
     static P2eMat4 perspective(float fovY, float aspect, float nearZ, float farZ);
 
 private:
-    struct Mesh { unsigned vao = 0, vbo = 0; int count = 0; std::uint64_t hash = 0; };
+    struct Mesh {
+        unsigned vao = 0, vbo = 0;
+        int count = 0;
+        std::uint64_t hash = 0;
+        std::uint32_t uvs = 0, colors = 0; // offsets in vbo
+        unsigned posed = 0;                // VAO that takes positions and normals from skinVbo_
+    };
+    static float* skinStreams(void* ctx, std::uint32_t vertices);
+    void bindPosed(Mesh& mesh, const float* streams);
+    static void release(Mesh& mesh);
     static void setView(void* ctx, const P2eView* view);
     static void drawMesh(void* ctx, const P2eMeshDraw* mesh);
     static void drawQuads(void* ctx, std::uint32_t texture, const P2eQuad* quads, std::uint32_t count, const std::uint8_t color[4]);
@@ -56,6 +68,9 @@ private:
     TextureSlots textures_;
     const P2ePak* pak_ = nullptr;
     std::vector<float> vertices_; // 2D triangles being built, x,y,z,u,v
+    std::vector<float> skinned_;  // one skinned mesh's positions, then its normals
+    unsigned skinVbo_ = 0;
+    bool animate_ = false;
     float viewSize_[2] = {P2E_CANVAS_WIDTH, P2E_CANVAS_HEIGHT};
     View last_{};
     P2eEnvironment environment_{};
