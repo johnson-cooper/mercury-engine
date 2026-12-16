@@ -6,6 +6,7 @@
 void documentTests(const std::filesystem::path& dir);
 void audioTests(const std::filesystem::path& dir);
 void platformerTests(const std::filesystem::path& dir);
+void actorTests(const std::filesystem::path& dir);
 void firstPersonTests(const std::filesystem::path& dir);
 void gltfTests(const std::filesystem::path& dir);
 void textureTests(const std::filesystem::path& dir);
