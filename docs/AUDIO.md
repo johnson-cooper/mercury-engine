@@ -62,6 +62,8 @@ fatal, with a message on screen.
 
 - A scripted sequence gave the same voice choices on the console as on the host, and the volume
   registers read back from the SPU2 matched. This compares decisions and registers, not sound.
+- With loops and music fades (M-041): voice choices, volume and pitch registers, envelopes and
+  faded music levels matched the host's. A loop was still sounding after several of its lengths.
 
 ## Not verified
 
