@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `afd3f70`
+As of 2026-12-16. Synced with code at: `4755e40`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-044 world sectors (C20). M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-045 particles, sky and decals, next. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-044 (Claude) |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -50,6 +50,7 @@ As of 2026-12-16. Synced with code at: `afd3f70`
 | M-040 | Animation events, attachments, root motion (PAK 11) | R-064 |
 | M-042 | Scene view gizmo can be dragged | R-065 |
 | M-043 | Models with several textures, cooked atlas | R-066 |
+| M-044 | World sectors loaded near the camera (PAK 12) | R-067 |
 
 ## Since the last release, in short
 

@@ -79,7 +79,7 @@ working.
 |---|---|---|
 | P0 | Audits, baseline, instrumentation, diagnostics, fixtures, contracts, feature manifest | Done for M-001 to M-005; console measurements pending |
 | P1 | Input actions, stable entities, queries, UI, save schema, gameplay modules; transport, codec, server skeleton; early LAN | Done on desktop and PCSX2 (R-055). Open: console tests, PS2 networking in the runtime (M-013), prefabs beyond 0.1.0 |
-| P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | M-032 to M-043 done; M-044 (world sectors) running, M-045 (particles, sky, decals) planned |
+| P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | M-032 to M-044 done; M-045 (particles, sky, decals) planned |
 | P3 | Vehicles and tracks, racing slice; authoritative deathmatch and co-op; impairment tests | Planned |
 | P4 | Authoring tools, lobby and server export, streaming refinement, hardware matrix, network racing | Planned |
 | P5 | Remaining genre templates, split screen, advanced streaming, research | Planned |

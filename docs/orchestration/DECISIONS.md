@@ -226,3 +226,14 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - Not chosen: additive scenes with their own worlds. It reaches larger levels, but needs
   cross-world queries, IDs and saves. A level is bounded by the scene limits (2,048 entities,
   16,384 collision triangles); if a game outgrows them, that is a later task.
+
+## D-029 M-044 accepted choices, two fixes, and checking from a disc (2026-12-16)
+
+- The worker's choices where C20 was silent are accepted and written under C20 "As built".
+- A SIF server holds one pending request whoever sends it. A second EE thread needs a server of
+  its own on the IOP, not only a client of its own.
+- A change to how the console reads while frames go on is checked from a disc image too. From
+  `host:` a read is too short for anything that waits on it to show: the full suite passed with
+  both defects in place. `sectors.mjs` now runs the disc path.
+- Not chosen: the reader asking the main thread to take the lock. It would avoid the second
+  server, but a long frame would then stall the read.

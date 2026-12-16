@@ -731,3 +731,27 @@ Claude worker `f3b3c44..1cd66e1` from `3c2ed03`; coordinator review; merged `67a
   `compare --menu`, `indexed`; ASan with the editor, 34/34.
 - Not run: the full suite, `skinning` and `anim` in PCSX2, console, Linux, macOS. A skinned model
   drawn from an atlas is tested on the host only.
+
+### R-067 M-044 world sectors, 2026-12-16
+
+Claude worker `185f1d2..1582f81` from `9a6d496`; coordinator review; merged `020d6a9`; two
+coordinator fixes, `3b15afc` and `4755e40`.
+
+- Worker, on `0dc594a`: full suite 48/48 (only tests and documents changed up to `1582f81`). Its
+  49 logs, read here as UTF-16, show no failure. Not repeated here as a whole.
+- Here, on the merge: MSVC Release, no warnings, CTest 35/35; ASan 32/32 (no editor in that
+  tree). `sectors` exit 0 with the worker's figures (51-68 ms, no late frame, damaged sector
+  survived); console and editor pictures viewed side by side and match.
+- Here, the same level **from a disc image** on the merge: loads about 0.72 s, one late frame in
+  3 of 4 loads; `disc walk platformer` passed. Cause: the `present` and `perf` report lines
+  waited for the read in flight.
+- After holding those lines, the disc run **crashed** at the fifth load, 4 runs of 4 (TLB miss in
+  `_request_end`, then silence). A log of every RPC call showed the reader's lock call waiting in
+  the sound module's server while the main thread sent a command to the same server. The
+  defect is in the merged code, not in the report fix, which only moved the timing.
+- After both fixes: `sectors` exit 0, now with a disc run: 5 loads of 0.59-0.75 s, no late frame,
+  no underrun. Targeted, all exit 0: `features`, `streaming` (host, USB, card, damaged), `mixer`,
+  `memory`, `profile`, `disc` (5 cases). MSVC, no warnings, CTest 35/35. Instance stopped.
+- Not run: the full suite on the two fixes; sectors from USB or a memory card; injected read
+  errors during a sector load; console; Linux; macOS. The check that sectors and music coexist
+  is one camera path without sound effects.

@@ -66,14 +66,12 @@ heard: the user runs `samples/listening`.
 steps).
 **M-042 is done** (R-065: the Scene view gizmo can be dragged).
 **M-043 is done** (R-066: models with several textures).
-**M-044 is merged** (`020d6a9`) with two fixes of the coordinator's (`3b15afc` a crash with
-streamed music, `4755e40` late frames from a disc). **Running:** targeted PCSX2 checks, log
-`build/tmp/targeted.log` (script `build/tmp/targeted.sh`). When they pass: TEST_RESULTS R-067,
-D-029, TASKS done, sync marker, `orchestration task-update` for `task_0b1a95076df7`.
-M-045 (particles, sky, decals) is
-planned. After P2, P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment
+**M-044 is done** (R-067: world sectors, PAK 12). Read D-029: what reads while frames go on
+is checked from a disc image too.
+**Next: M-045** (particles, sky, decals): write the contract, then start a worker. After P2, P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment
 tests.
-Disk on `E:` had 19 GB free on 2026-12-16 after finished worktrees' build outputs were removed.
+Disk on `E:` had 13 GB free on 2026-12-16. The user's permission to delete build outputs was
+for the worktrees finished then; ask again for later ones.
 
 **M-012 is done** (R-049).
 
