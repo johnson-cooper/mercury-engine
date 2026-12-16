@@ -171,6 +171,7 @@ typedef struct P2eWorld {
     struct P2eScript *scripts;
     P2eAnimationState *animations;
     uint8_t *clips;        /* per entity: 1 + forced sprite clip, or 0 */
+    uint16_t *health;      /* per entity: current, maximum */
     P2eInput input;        /* of the current step */
     P2eEvent events[P2E_MAX_EVENTS];
     uint32_t event_count, dropped_events; /* dropped: the queue or timer table was full */

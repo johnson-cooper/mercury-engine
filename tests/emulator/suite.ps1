@@ -121,6 +121,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'dma' { node tests/emulator/dma_fault.mjs $app }
     Invoke-SuiteStep 'saves' { node tests/emulator/saves.mjs $app }
     Invoke-SuiteStep 'gameplay' { node tests/emulator/gameplay.mjs $app }
+    Invoke-SuiteStep 'combat' { node tests/emulator/combat.mjs $app }
     Invoke-SuiteStep 'streaming' { node tests/emulator/streaming.mjs $app }
     Invoke-SuiteStep 'disc' { node tests/emulator/disc.mjs $app }
     Invoke-SuiteStep 'mmce' { node tests/emulator/mmce.mjs $app }

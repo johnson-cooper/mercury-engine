@@ -1,0 +1,1 @@
+shots=6 hits=4 walls=2 dry=2 ammo=0 pickups=1 removed=140 kills=1 spawns=1 hp=100,60,100 enabled=111 log=4:550,4:550,4:550,-1:990,5:744,-1:388

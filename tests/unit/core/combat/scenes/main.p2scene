@@ -1,0 +1,357 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Range",
+  "clearColor": [
+    24,
+    28,
+    48,
+    255
+  ],
+  "entities": [
+    {
+      "id": "c032000000000001",
+      "name": "Player",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            1.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "camera": {
+          "fovY": 65,
+          "near": 0.1,
+          "far": 60
+        },
+        "fpsPlayer": {},
+        "script": {
+          "behaviour": "gun",
+          "params": [
+            2,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "c032000000000002",
+      "name": "Floor",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            -0.1,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            24,
+            0.2,
+            24
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "c032000000000003",
+      "name": "Back wall",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            2,
+            -10
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            24,
+            4,
+            0.2
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "c032000000000004",
+      "name": "Screen",
+      "components": {
+        "transform3d": {
+          "position": [
+            -2.35,
+            1.5,
+            -3.3
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            2.3,
+            3,
+            0.2
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "mesh"
+        }
+      }
+    },
+    {
+      "id": "c032000000000005",
+      "name": "Near target",
+      "tag": "target",
+      "components": {
+        "transform3d": {
+          "position": [
+            0,
+            1.5,
+            -6
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "trigger": {
+          "kind": "script",
+          "halfSize": [
+            0.5,
+            0.5
+          ],
+          "halfDepth": 0.5
+        },
+        "script": {
+          "behaviour": "target",
+          "params": [
+            100,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "c032000000000006",
+      "name": "Box target",
+      "tag": "target",
+      "components": {
+        "transform3d": {
+          "position": [
+            4.517,
+            0.6,
+            -6.603
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "collider": {
+          "shape": "box",
+          "center": [
+            0,
+            0,
+            0
+          ],
+          "halfSize": [
+            0.5,
+            0.5,
+            0.5
+          ]
+        },
+        "script": {
+          "behaviour": "target",
+          "params": [
+            100,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "c032000000000007",
+      "name": "Hidden target",
+      "tag": "target",
+      "components": {
+        "transform3d": {
+          "position": [
+            -4.517,
+            1.5,
+            -6.603
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "meshRenderer": {
+          "mesh": "0000000000000001",
+          "texture": "0000000000000002",
+          "color": [
+            255,
+            255,
+            255,
+            255
+          ]
+        },
+        "trigger": {
+          "kind": "script",
+          "halfSize": [
+            0.5,
+            0.5
+          ],
+          "halfDepth": 0.5
+        },
+        "script": {
+          "behaviour": "target",
+          "params": [
+            100,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    },
+    {
+      "id": "c032000000000008",
+      "name": "Ammunition",
+      "components": {
+        "transform3d": {
+          "position": [
+            2.2,
+            0.5,
+            0
+          ],
+          "rotation": [
+            0,
+            0,
+            0
+          ],
+          "scale": [
+            1,
+            1,
+            1
+          ]
+        },
+        "trigger": {
+          "kind": "script",
+          "halfSize": [
+            0.5,
+            1
+          ],
+          "halfDepth": 0.5
+        },
+        "script": {
+          "behaviour": "ammo",
+          "params": [
+            4,
+            0,
+            0,
+            0
+          ]
+        }
+      }
+    }
+  ]
+}
