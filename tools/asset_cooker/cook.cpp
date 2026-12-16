@@ -925,7 +925,6 @@ struct Cooker {
     std::uint32_t requiredModules = 0;
     CookCache* models = nullptr;                // never null while cooking
     const std::set<Id>* withoutAtlas = nullptr; // models whose atlas does not fit
-    std::set<Id> unreported;                    // atlas problems already in the warnings
 
     std::uint32_t add(std::uint32_t type, Id id, const std::string& name, Bytes blob)
     {
