@@ -7,6 +7,7 @@
 | `golden/project/` | A format-2 project with format-1 scenes and a prefab: a 2D yard that leads to a first-person hall and back. Every component type appears. |
 | `golden/GAME.PAK` | That project cooked to PAK format 5. |
 | `golden/GAME6.PAK` | The same project cooked to PAK format 6, with module mask 7 and content hash `aefe3635c2aae441`. |
+| `golden/GAME7.PAK` | The same project cooked to PAK format 7, with module mask 7 and content hash `16ba096bae050575`. |
 
 All art, sound and models are original: `make_golden.py` draws and synthesises them (Python
 standard library only). The rest is built-in assets. Nothing third-party or from a game.
@@ -23,9 +24,13 @@ source entity IDs. The two scene blobs grew by 154 and 196 bytes. The new header
 and scene data fit within the previous sector padding, so both files are 69,632
 bytes with 34,816 resident.
 
-`core.golden` checks the project loads, loses nothing on save and cooks to the
-PAK 6 asset table and scene sections. `headless` checks that the runtime alone
-refuses PAK 5 with `P2E_ERR_VERSION`, loads PAK 6 and plays both scenes.
+PAK 7 was cooked with MSVC Release `p2cook` for M-014 using the same project.
+`core.golden` checks that the project loads, loses nothing on save and cooks to the
+PAK 7 asset table and scene sections. An independent check of the header and\nlegacy draw entries is available in `python tests/fixtures/inspect_pak7.py`. `headless` checks that the runtime refuses
+PAKs 5 and 6 with `P2E_ERR_VERSION`, loads PAK 7 and plays both scenes.
+
+`fonts/Roboto-Medium.ttf` is used by `core.text` to cook a proportional atlas.
+See [third-party notices](../../THIRD_PARTY_NOTICES.md) for attribution.
 
 For the CLI export check, build the golden project's ELF with PS2Build and run
 `python tests/fixtures/check_export_elf.py <p2cook> <game.elf>` from the repository

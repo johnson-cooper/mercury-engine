@@ -168,9 +168,13 @@ static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
 {
     int n = 0;
     const char *p = t->text;
-    while (*p) {
+    const char *end = p + strlen(p);
+    /* Preserve the original bitmap field's visible byte limit. */
+    if (!(t->flags & P2E_TEXT_FONT) && end - p > 31) end = p + 31;
+    while (p != end) {
         unsigned var;
-        const unsigned length = p2e_text_token(p, &var);
+        unsigned length = p2e_text_token(p, &var);
+        if (length > (unsigned)(end - p)) length = 0;
         if (length == 3) {
             n += number(line + n, p[1] == 'c' ? w->collected : w->collectibles);
         } else if (length) {

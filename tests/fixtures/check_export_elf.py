@@ -25,7 +25,7 @@ def main(cook, elf):
     marker, length = unpack_from("<II", binary, section + 16)
     assert length == 12
     magic, version, modules = unpack_from("<4sII", binary, marker)
-    assert magic == b"P2EL" and version == 6 and modules & 7 == 7
+    assert magic == b"P2EL" and version == 7 and modules & 7 == 7
 
     def export(out, image):
         return run([cook, "export", project, out, "--elf", image], capture_output=True, text=True)
@@ -42,7 +42,7 @@ def main(cook, elf):
             assert result.returncode == 0, result.stderr
         assert (output / "GAME.ELF").read_bytes() == binary
         pak = (output / "GAME.PAK").read_bytes()
-        assert pak[:8] == b"P2PK\x06\0\0\0"
+        assert pak[:8] == b"P2PK\x07\0\0\0"
         disc = iso.read_bytes()
         assert disc[16 * 2048 + 1:16 * 2048 + 6] == b"CD001"
 
