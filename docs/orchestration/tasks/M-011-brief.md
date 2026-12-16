@@ -1,5 +1,18 @@
 # M-011 versioned save schema and legacy migration
 
+## Takeover by a Claude worker (D-018, 2026-12-15)
+
+The Codex worker stopped at its usage limit part way through. Continue in this worktree; do not
+restart or discard anything.
+
+- Read `M-011-progress.md` (baseline and commands), then `git diff c5e4483 HEAD`.
+- `abbf217` is a WIP commit of six uncommitted files. Nothing in it was built or tested: check
+  it against C6 in `docs/INTERFACE_CONTRACTS.md` before relying on it.
+- A genuine version 1 save written by the old runtime is in
+  `../ps2game-engine/build/m011-integration/` (read only, record R-042).
+- The coordinator runs the PCSX2 memory card cases. Do not edit the shared records; a
+  `check.mjs` complaint about them is expected on this branch.
+
 Read AGENTS.md, both Mercury specifications, C6, and the current storage tests. Implement
 the C6 save envelope, version-1 import and mixed-copy recovery. Preserve the card
 directory, file names, scene fallback, public legacy file helpers and existing save APIs.
