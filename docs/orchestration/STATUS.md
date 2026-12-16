@@ -5,10 +5,10 @@ As of 2026-12-15. Synced with code at: `a349c89`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-012 review and M-014 glyph atlas. M-013 awaits console Ethernet validation |
+| Active milestone | M-014 glyph atlas under review. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | M-012 fixes and the M-031 review, both GPT-6.2 Sol (Codex) |
+| Workers running | M-031 review of M-014 on Claude Sonnet 5.5 |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -32,6 +32,8 @@ As of 2026-12-15. Synced with code at: `a349c89`
 | M-011 | Save schema 2 with version 1 import | R-044 |
 | M-009 | Two actors with independent tick commands | R-045, R-046 |
 | M-010 | Collision queries and first-person fixes | R-046 |
+| M-027 | Cheaper collision casts | R-048 |
+| M-012 | Headless two-player server | R-049 |
 
 ## Since the last release, in short
 

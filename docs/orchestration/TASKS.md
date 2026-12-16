@@ -186,12 +186,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-043. Integrated as `ee2eea3`.
 
 ### M-012 Headless server
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Claude worker (Codex at its limit). Brief: `tasks/M-012-brief.md`.
 - Depends on: M-006, M-009, M-018, M-020, M-024
 - Acceptance: a dedicated server and two desktop client processes play on one machine over UDP
   with simulated loss and finish in agreement. Full criteria: `tasks/M-012-brief.md`.
+- Evidence: R-049.
 
 ### M-026 Interactive desktop client
 - Status: planned
@@ -213,14 +214,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-048. 285 to 252 us; the clearance sweeps remain, which is most of the gap to 173.
 
 ### M-028 Independent review of M-012
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: separate Codex reviewer. Brief: `tasks/M-028-brief.md`.
 - Depends on: M-009, M-024
 - Acceptance: review the exact candidate for wire-level robustness, C3/D-019 behaviour and test
   strength. Report reviewed SHA, findings and actual checks.
-- Review of `4784fda` returned two medium and two low findings. The same Codex worker is fixing
-  them (`ctx_d31171c9d891`).
+- Evidence: R-049. Two medium and two low findings, fixed in `54b99e7`.
 
 ### M-030 Command lead that follows the round trip
 - Status: planned
@@ -233,7 +233,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-031 Independent review of M-014
 - Status: in-progress
 - Priority: 3
-- Agent: separate Codex reviewer. Brief: `tasks/M-031-brief.md`.
+- Agent: separate reviewer. Brief: `tasks/M-031-brief.md`. Codex stopped on a provider safety
+  check after pinning the candidate; a Claude worker has it.
 - Depends on: M-007
 - Acceptance: review the exact candidate for loader safety, layout behaviour, legacy
   preservation and test strength. Report reviewed SHA, findings and actual checks.

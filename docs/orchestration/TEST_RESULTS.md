@@ -447,3 +447,14 @@ twice in the private PCSX2 instance (1,711 updates) with identical telemetry. Me
 27 windows of R-040: update 252 us (285 before this change, 173 before M-010), frame work 783 us
 (831, 713), largest 3,154 us, no late frames or dropped ticks. Logs:
 `runtime/ps2/build/m027-a349c89/`. No check in `fps.c` was removed. Console not run.
+
+### R-049 M-012 headless server and review M-028, 2026-12-15
+
+Claude implemented `4784fda`; its report has the loopback, loss, sanitizer and offline symbol
+results ([M-012](tasks/M-012-progress.md)). The Codex review found two client bugs and two
+smaller gaps ([M-028](tasks/M-028-progress.md)); its fixes `54b99e7` were reviewed by the
+Claude coordinator. After the merge: MSVC editor build without warnings, CTest 27/27
+(including `netgame` and the loopback `netplay` run), no Winsock import in
+`mercury-engine.exe` or `p2cook.exe`. Sanitizer and PS2 symbol checks were not repeated on the
+fixes, which touch no PS2 input. Not run: two machines, macOS, long soak, hardware. Commands
+stop applying at about 133 ms round trip (M-030).

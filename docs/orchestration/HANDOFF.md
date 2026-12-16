@@ -55,13 +55,8 @@ rendering, boot, streaming or memory; record a targeted run as such.
 `johnson-cooper/mercury-glyph-atlas`, contract C9). When it is accepted: review against C9, merge, CTest, targeted PCSX2 text checks plus `compare.mjs` (the
 renderer's inputs change).
 
-**M-012 fixes:** the reviewer is fixing its four findings in `mercury-server-review`
-(`ctx_d31171c9d891`); merge that branch, which contains M-012.
-**M-012** was reported at `4784fda` (`mercury-headless-server`, 27/27 in the worker's tree) and
-held for review M-028 (`ctx_3eecf139273c`, Codex, `mercury-server-review`). When it reports: fix
-findings, merge, CTest, the offline symbol check, then update README, `DEVELOPMENT_STATUS.md`,
-`TESTING.md` and the website. Decide there whether to task round-trip estimation (commands stop
-applying at about 133 ms round trip, see the M-012 report).
+**M-012 is done** (R-049). Still to do for this batch: README, `DEVELOPMENT_STATUS.md`,
+`docs/TESTING.md` and the website, after M-014 is merged.
 
 **M-024 is done** (R-043).
 
