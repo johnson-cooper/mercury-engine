@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `f56a19e`
+As of 2026-12-16. Synced with code at: `afd3f70`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-043 models with several textures; M-044 world sectors next. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-044 world sectors. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-043 (Claude) |
+| Workers running | none |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -49,6 +49,7 @@ As of 2026-12-16. Synced with code at: `f56a19e`
 | M-041 | Looping effects, sound handles, music fades, not yet heard | R-063 |
 | M-040 | Animation events, attachments, root motion (PAK 11) | R-064 |
 | M-042 | Scene view gizmo can be dragged | R-065 |
+| M-043 | Models with several textures, cooked atlas | R-066 |
 
 ## Since the last release, in short
 

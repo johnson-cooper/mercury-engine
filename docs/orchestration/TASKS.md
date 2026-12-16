@@ -389,12 +389,13 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-065.
 
 ### M-043 Models with several textures
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Contract C19, brief `tasks/M-043-brief.md`.
 - Depends on: M-040
 - Acceptance: a glTF model with several textured materials is drawn textured in the editor and on
   PCSX2 from a cooker-built atlas; other projects cook unchanged.
+- Evidence: R-066. Merged `67afdf8`.
 
 ### M-044 World sectors: additive loading
 - Status: planned

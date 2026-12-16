@@ -210,3 +210,10 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   material on the console. It remains possible if a game needs those.
 - The atlas is built from the model file at each cook, not saved as an asset at import, so it
   cannot fall behind the model.
+
+## D-027 M-043 accepted choices (2026-12-16)
+
+- The border is inside the cell, so that two 256x256 images still fit 512x512.
+- An atlas that alone would stop a build is left out with a warning. C19 asked both that atlases
+  count in the budgets and that no project stops building; this keeps the second.
+- The worker's other choices are written under C19 "As built".

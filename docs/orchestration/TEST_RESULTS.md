@@ -715,3 +715,19 @@ Commit `f56a19e`, coordinator. MSVC Release, no warnings outside `_deps`, CTest 
 - The first version of the fix split a paint stroke into two undo steps; the paint check caught it.
 - Not tested: right and middle drag (orbit, pan) and the wheel, which `--drag` cannot send; no
   person used it. No automated test covers the viewport. Linux, macOS not run.
+
+### R-066 M-043 models with several textures, 2026-12-16
+
+Claude worker `f3b3c44..1cd66e1` from `3c2ed03`; coordinator review; merged `67afdf8`, then
+`afd3f70` removed one unused member.
+
+- Here: MSVC Release, no warnings outside `_deps`, CTest 34/34; ASan 31/31 (no editor in that
+  tree).
+- The seven project templates cooked with the pre-merge and the merged `p2cook` are identical.
+- Private PCSX2: `atlas` (new) exit 0, no `warning:` or `error:` line; editor and console mean
+  difference 1.37 of 255, 1.80% of pixels over 24, in full colour and 8-bit indexed. Instance
+  stopped.
+- Worker's runs, not repeated here: `compare` (14 viewpoints, VU1 and EE identical),
+  `compare --menu`, `indexed`; ASan with the editor, 34/34.
+- Not run: the full suite, `skinning` and `anim` in PCSX2, console, Linux, macOS. A skinned model
+  drawn from an atlas is tested on the host only.

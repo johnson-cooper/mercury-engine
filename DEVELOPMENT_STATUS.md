@@ -10,6 +10,7 @@ real pad.** Emulator results are not hardware results.
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
 | Shared runtime, cooked format 11 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins, clip events, attachments) | Passed desktop integration and the combined private PCSX2 suite, 46 steps (R-064) |
+| Models with several textures (cooked atlas) | Tested on desktop; in PCSX2 the picture matches the editor in full colour and 8-bit indexed (R-066). No artist-made model tried |
 | Skeletal animation (CPU skinning) | Tested on desktop; in PCSX2 the skinned positions match the host and the picture matches the editor. Cost measured in the emulator only; no artist-made character tried. Clip events, attached entities and root motion match the host in PCSX2 (R-064) |
 | Health, damage and hitscan calls | Tested on desktop; scripted case in PCSX2 matches the desktop |
 | First-person navigation and path following | Tested on desktop; a scripted enemy in PCSX2 matches the desktop |

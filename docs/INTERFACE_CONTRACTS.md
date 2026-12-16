@@ -869,7 +869,7 @@ with a zero vector without the option. Entities below an attached one cannot hav
 either. More than 16 attached entities blocks the cook, as the other scene limits do. Editor still
 views put attached entities on the bind pose.
 
-## C19 Models with several textures (planned, M-043)
+## C19 Models with several textures (implemented, M-043)
 
 A glTF model whose materials use more than one base colour image is drawn textured from one
 atlas the cooker builds. Cooker, editor and project files only: the runtime, the PS2 code and the
@@ -894,3 +894,11 @@ PAK version do not change.
 
 Proof: host tests that cook a model with several textured materials and find each material's
 colour at its triangles' UVs; the editor view and PCSX2 show the same picture.
+
+As built (M-043): the 1-texel border is inside each power-of-two cell, so an image is resampled 2
+texels smaller each way. If leaving atlases out, largest first, is what lets a project build, that
+is done with a warning naming the model; a project blocked anyway keeps them. Levels of detail are
+mapped into the main model's atlas, or the instance is drawn without a texture. The atlas has the
+model's asset ID in the PAK. In the editor, giving a renderer such a model replaces the built-in
+checker with None. Import copies the model's external images beside it, into a folder of its own
+on a name clash.

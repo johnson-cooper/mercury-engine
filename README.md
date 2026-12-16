@@ -63,7 +63,7 @@ and real-time or turn-based combat.
 **Two players over a network** (desktop only so far, no PS2 client): the arena runs on a
 dedicated server with two clients. See [netplay](docs/MULTIPLAYER.md#first-person-arena).
 
-**3D**: OBJ and glTF/GLB models; skinned glTF characters with animation clips, blending, clip
+**3D**: OBJ and glTF/GLB models, including ones with several textures; skinned glTF characters with animation clips, blending, clip
 events, joint attachments and root motion, skinned on the CPU; a VU1 renderer with lighting and fog; baked light; levels of detail and
 distance culling; first-person collision, doors and triggers.
 

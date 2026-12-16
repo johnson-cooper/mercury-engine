@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- glTF models with several textures: with no texture chosen on the mesh renderer, the cooker
+  combines the model's images into one atlas of at most 512x512, in the format set on the model
+  asset. Tiled UVs are not supported this way and are drawn untextured, with a warning. Import
+  such a model again if its images were separate files.
 - Fixed: the Scene view's move, rotate and scale gizmo could not be dragged. Editor panels now
   move only by their title bar or tab.
 - Animation events, attachments and root motion on the **Skin** component. Name a time in a clip
