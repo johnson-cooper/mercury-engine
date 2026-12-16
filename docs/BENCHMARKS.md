@@ -120,6 +120,20 @@ Two scenes swapped back and forth with streamed music and saves: the longest sce
 was 33 ms from `host:`, 305 ms from the memory card and 1,063 ms from the emulated USB stick;
 no stream underruns. PCSX2 does not reproduce a real stick's or card's seek and read times.
 
+## Audio mixing (PCSX2, `tests/emulator/mixer.mjs`)
+
+2026-12-16, NTSC, retail memory, about 730 frames of the check's sequence with streamed music.
+EE cycles at 294.912 MHz and EE timer microseconds. **Emulator figures**: PCSX2 does not model
+the EE's caches or the SIF faithfully, and none of this was measured on a console.
+
+| Cost | Average | Worst |
+|---|---:|---:|
+| Mixer update with nothing to do | 104 cycles (all updates) | |
+| Mixer update that starts voices or changes volumes (11 of them) | 2,144 cycles | 5,357 cycles (18 us) |
+| The whole audio step of a frame: mixing, levels, the call to the IOP | 2 us | 24 us |
+
+The audio step excludes the check's own printing. A 60 Hz frame is 16,683 us.
+
 ## Skeletal animation (PCSX2, `tests/emulator/skinning.mjs`)
 
 2026-12-16, NTSC, retail memory, software GS, VU1 path, `-O2`. The character has 32 joints and

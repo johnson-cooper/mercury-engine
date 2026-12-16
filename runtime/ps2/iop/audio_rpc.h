@@ -11,6 +11,8 @@ enum {
     AUDIO_LOCK = 4,   // LockRequest: keep the stream's file reads off the device
     SAMPLE_BASE = 0x10000, SAMPLE_END = 0x1b8000, UPLOAD_BYTES = 16384,
     EFFECT_VOICES = 16,
+    // Volume registers at full gain; a voice's level is scaled from these.
+    MUSIC_LEVEL = 0x1800, EFFECT_LEVEL = 0x2800,
 
     // Streamed music: the SPU2 loops over a ring of two halves, fed from a
     // ring of slots in IOP memory that the file is read into.
@@ -25,8 +27,17 @@ typedef struct {
 } Sample;
 
 typedef struct {
+    unsigned short left, right; // SPU2 voice volume registers
+} Volume;
+
+// One bit per voice in each mask; voice 0 is reserved for music.
+typedef struct {
     unsigned key_on, key_off;
-    Sample voice[1 + EFFECT_VOICES]; // voice 0 is reserved for music
+    unsigned set_volume; // applied before key_on, without restarting a voice
+    unsigned reserved;
+    Sample voice[1 + EFFECT_VOICES];
+    Volume volume[1 + EFFECT_VOICES];
+    unsigned short padding[2];
 } Playback;
 
 typedef struct {
@@ -41,9 +52,12 @@ typedef struct {
 
 // Counters since boot. `played` counts bytes the voice has finished, `loops`
 // the loop ends among them, `underruns` halves it had to replace with silence.
+// `volume` is every voice's volume registers, read back from the SPU2.
 typedef struct {
     unsigned iop_free, starts, played, loops;
     unsigned underruns, read_errors, opens, closes;
+    Volume volume[1 + EFFECT_VOICES];
+    unsigned short padding[6];
 } AudioStatus;
 
 #endif

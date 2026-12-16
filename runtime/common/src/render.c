@@ -542,18 +542,31 @@ static int camera_view(const P2eWorld *w, const P2eCamera *c, P2eView *view)
     return 1;
 }
 
-static uint32_t draw_meshes(const P2eWorld *w, const P2eRenderer *r)
+/* The camera a script chose if it can be looked through, else the first that
+ * can; `view` is filled for it. */
+static const P2eCamera *active_camera(const P2eWorld *w, P2eView *view)
 {
     const P2eSceneHeader *s = w->scene;
     const P2eCamera *cameras = (const P2eCamera *)p2e_section(s, P2E_SEC_CAMERA);
-    P2eView view;
     uint32_t i;
-    if (w->view_override) return draw_view(w, r, w->view_override);
-    for (i = 0; i < p2e_count(s, P2E_SEC_CAMERA); i++) /* the one a script chose */
-        if (cameras[i].entity == w->view_camera && camera_view(w, &cameras[i], &view)) return draw_view(w, r, &view);
     for (i = 0; i < p2e_count(s, P2E_SEC_CAMERA); i++)
-        if (camera_view(w, &cameras[i], &view)) return draw_view(w, r, &view);
-    return 0;
+        if (cameras[i].entity == w->view_camera && camera_view(w, &cameras[i], view)) return &cameras[i];
+    for (i = 0; i < p2e_count(s, P2E_SEC_CAMERA); i++)
+        if (camera_view(w, &cameras[i], view)) return &cameras[i];
+    return NULL;
+}
+
+const P2eCamera *p2e_active_camera(const P2eWorld *w)
+{
+    P2eView view;
+    return active_camera(w, &view);
+}
+
+static uint32_t draw_meshes(const P2eWorld *w, const P2eRenderer *r)
+{
+    P2eView view;
+    if (w->view_override) return draw_view(w, r, w->view_override);
+    return active_camera(w, &view) ? draw_view(w, r, &view) : 0;
 }
 
 uint32_t p2e_world_draw(const P2eWorld *w, const P2eRenderer *r)

@@ -1,0 +1,22 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Mixer",
+  "clearColor": [20, 20, 30, 255],
+  "music": "00000000000001a4",
+  "fade": 0,
+  "entities": [
+    {"id": "0000000000000001", "name": "Short", "components": {
+      "transform2d": {"position": [0, 0]},
+      "trigger": {"kind": "collect", "halfSize": [1, 1], "sound": "00000000000001a1"}}},
+    {"id": "0000000000000002", "name": "Mid", "components": {
+      "transform2d": {"position": [0, 8]},
+      "trigger": {"kind": "collect", "halfSize": [1, 1], "sound": "00000000000001a2"}}},
+    {"id": "0000000000000003", "name": "Long", "components": {
+      "transform2d": {"position": [0, 16]},
+      "trigger": {"kind": "collect", "halfSize": [1, 1], "sound": "00000000000001a3"}}},
+    {"id": "0000000000000004", "name": "Eye", "enabled": false, "tag": "eye", "components": {
+      "transform3d": {"position": [0, 0, 0]},
+      "camera": {"fovY": 60, "near": 0.1, "far": 100}}}
+  ]
+}

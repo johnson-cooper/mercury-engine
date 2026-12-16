@@ -25,6 +25,8 @@ static inline const P2ePlayer *player_of(const P2eWorld *w)
 }
 
 void p2e_update_transforms(P2eWorld *w);
+/* The camera the meshes are drawn through, or NULL (render.c). */
+const P2eCamera *p2e_active_camera(const P2eWorld *w);
 /* Rotates a quaternion about one of its local axes. */
 void p2e_rotate_quat(float q[4], int axis, float radians);
 void p2e_quat_mul(float out[4], const float a[4], const float b[4]); /* out = a*b; out may alias */

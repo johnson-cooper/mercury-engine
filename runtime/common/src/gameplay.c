@@ -855,13 +855,6 @@ int p2e_path_follow(P2eWorld *w, uint32_t owner, float speed, float dt)
 
 /* --- Presentation --------------------------------------------------------- */
 
-void p2e_play_sound(P2eWorld *w, uint32_t sound)
-{
-    if (sound < w->pak->header->asset_count && w->pak->entries[sound].type == P2E_ASSET_SOUND &&
-        w->sound_count < P2E_MAX_SOUND_EVENTS)
-        w->sounds[w->sound_count++] = sound;
-}
-
 static void set_playing(P2eWorld *w, uint32_t entity, int playing)
 {
     const P2eAnimation *a = (const P2eAnimation *)p2e_section(w->scene, P2E_SEC_ANIMATION);

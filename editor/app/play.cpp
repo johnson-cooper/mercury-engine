@@ -98,30 +98,88 @@ const std::vector<std::int16_t>& PlayDevices::samples(const P2ePak& pak, std::ui
     Sound& s = cache_[h->loop ? ~id : id];
     if (s.data.empty()) {
         s.rate = static_cast<int>(h->sample_rate);
-        s.data = decodeAdpcm(blob + h->data_offset, h->data_size);
+        // Streamed music is elsewhere in the file; the preview's PAK is whole.
+        const std::uint8_t* data = h->stream_offset ? pak.data + h->stream_offset : blob + h->data_offset;
+        if (!h->stream_offset || h->stream_offset + static_cast<std::size_t>(h->data_size) <= pak.size)
+            s.data = decodeAdpcm(data, h->data_size);
     }
     rate = s.rate;
     return s.data;
 }
 
-bool PlayDevices::start(Voice& voice, const std::vector<std::int16_t>& data, int rate)
+// The audio thread, with the stream locked: the next part of the sound, in stereo.
+void SDLCALL PlayDevices::feed(void* userdata, SDL_AudioStream* stream, int needed, int)
 {
-    const SDL_AudioSpec spec{SDL_AUDIO_S16, 1, rate};
+    Voice& voice = *static_cast<Voice*>(userdata);
+    std::int16_t out[2 * 512];
+    while (needed > 0 && voice.data) {
+        const std::size_t size = voice.data->size();
+        const std::size_t frames = std::min({std::size_t{512}, size - voice.at, static_cast<std::size_t>(needed + 3) / 4});
+        for (std::size_t i = 0; i < frames; i++) {
+            const std::int32_t sample = (*voice.data)[voice.at + i];
+            out[2 * i] = static_cast<std::int16_t>(sample * static_cast<std::int32_t>(voice.left) / static_cast<std::int32_t>(P2E_GAIN_ONE));
+            out[2 * i + 1] = static_cast<std::int16_t>(sample * static_cast<std::int32_t>(voice.right) / static_cast<std::int32_t>(P2E_GAIN_ONE));
+        }
+        const int bytes = static_cast<int>(frames * 4);
+        SDL_PutAudioStreamData(stream, out, bytes);
+        needed -= bytes;
+        voice.at += frames;
+        if (voice.at == size) {
+            voice.at = 0;
+            if (!voice.loop) {
+                voice.data = nullptr;
+                SDL_FlushAudioStream(stream);
+            }
+        }
+    }
+}
+
+void PlayDevices::halt(Voice& voice)
+{
+    if (!voice.stream) return;
+    SDL_LockAudioStream(voice.stream);
+    voice.data = nullptr;
+    SDL_ClearAudioStream(voice.stream);
+    SDL_UnlockAudioStream(voice.stream);
+}
+
+void PlayDevices::level(std::uint32_t index)
+{
+    Voice& voice = voices_[index];
+    if (!voice.stream) return;
+    SDL_LockAudioStream(voice.stream);
+    p2e_mixer_gain(&mixer_, index, &voice.left, &voice.right);
+    SDL_UnlockAudioStream(voice.stream);
+}
+
+void PlayDevices::start(Voice& voice, const std::vector<std::int16_t>& data, int rate, bool loop)
+{
+    const SDL_AudioSpec spec{SDL_AUDIO_S16, 2, rate};
     if (!voice.stream) {
         voice.stream = SDL_CreateAudioStream(&spec, &spec);
-        if (!voice.stream) return false;
-        if (!SDL_BindAudioStream(device_, voice.stream)) return false;
+        if (!voice.stream) return;
+        SDL_SetAudioStreamGetCallback(voice.stream, feed, &voice);
+        if (!SDL_BindAudioStream(device_, voice.stream)) {
+            SDL_DestroyAudioStream(voice.stream);
+            voice.stream = nullptr;
+            return;
+        }
     }
+    SDL_LockAudioStream(voice.stream);
     SDL_ClearAudioStream(voice.stream);
     SDL_SetAudioStreamFormat(voice.stream, &spec, nullptr);
-    return SDL_PutAudioStreamData(voice.stream, data.data(), static_cast<int>(data.size() * sizeof(std::int16_t)));
+    voice.data = data.empty() ? nullptr : &data;
+    voice.at = 0;
+    voice.loop = loop;
+    p2e_mixer_gain(&mixer_, static_cast<std::uint32_t>(&voice - voices_.data()), &voice.left, &voice.right);
+    SDL_UnlockAudioStream(voice.stream);
 }
 
 void PlayDevices::scene(const P2eWorld& world)
 {
     const std::uint32_t music = world.scene->music;
     if (music == P2E_NONE || !open()) {
-        if (music_.stream) SDL_ClearAudioStream(music_.stream);
+        halt(voices_[0]);
         musicId_ = 0;
         return;
     }
@@ -130,38 +188,40 @@ void PlayDevices::scene(const P2eWorld& world)
     const auto& data = samples(*world.pak, music, rate, id);
     if (id == musicId_) return;
     musicId_ = id;
-    musicSamples_ = data;
-    start(music_, musicSamples_, rate);
+    start(voices_[0], data, rate, true);
 }
 
 void PlayDevices::update(P2eWorld& world)
 {
-    for (std::uint32_t i = 0; i < world.sound_count && open(); i++) {
-        int rate = 0;
-        std::uint64_t id = 0;
-        const auto& data = samples(*world.pak, world.sounds[i], rate, id);
-        Voice& voice = voices_[next_++ % voices_.size()]; // oldest is replaced
-        if (start(voice, data, rate)) SDL_FlushAudioStream(voice.stream);
+    const P2eMix mix = p2e_mixer_update(&mixer_, &world);
+    for (std::uint32_t v = 0; v < P2E_VOICES; v++) {
+        if ((mix.started & (1u << v)) && open()) {
+            int rate = 0;
+            std::uint64_t id = 0;
+            const auto& data = samples(*world.pak, mixer_.voice[v].sound, rate, id);
+            start(voices_[v], data, rate, false);
+        } else if (mix.levels & (1u << v)) {
+            level(v);
+        }
     }
-    world.sound_count = 0;
-    // Queue another pass before the music runs out.
-    if (musicId_ && music_.stream) {
-        const int bytes = static_cast<int>(musicSamples_.size() * sizeof(std::int16_t));
-        if (SDL_GetAudioStreamQueued(music_.stream) < bytes / 2) SDL_PutAudioStreamData(music_.stream, musicSamples_.data(), bytes);
-    }
+}
+
+void PlayDevices::silence()
+{
+    for (auto& v : voices_) halt(v);
+    p2e_mixer_silence(&mixer_);
+    musicId_ = 0;
 }
 
 void PlayDevices::stop()
 {
-    for (auto& v : voices_)
-        if (v.stream) SDL_ClearAudioStream(v.stream);
-    if (music_.stream) SDL_ClearAudioStream(music_.stream);
-    musicId_ = 0;
+    silence();
+    p2e_mixer_init(&mixer_);
 }
 
 void PlayDevices::reset()
 {
-    stop();
+    silence(); // no voice may still read the cache
     cache_.clear();
 }
 
@@ -169,10 +229,8 @@ void PlayDevices::shutdown()
 {
     for (auto& v : voices_) {
         SDL_DestroyAudioStream(v.stream);
-        v.stream = nullptr;
+        v = {};
     }
-    SDL_DestroyAudioStream(music_.stream);
-    music_.stream = nullptr;
     if (device_) SDL_CloseAudioDevice(device_);
     device_ = 0;
     if (pad_) SDL_CloseGamepad(pad_);

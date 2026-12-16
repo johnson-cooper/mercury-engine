@@ -1,0 +1,102 @@
+update started=0000e levels=0000e
+voice 1 mid priority=128 left=2800 right=2800
+voice 2 long priority=200 left=1400 right=0000
+voice 3 long priority=50 left=1400 right=2800
+update started=00070 levels=00070
+voice 4 long priority=100 left=0a00 right=1400
+voice 5 long priority=100 left=1400 right=0140
+voice 6 long priority=100 left=2800 right=2800
+update started=07f80 levels=07f80
+voice 7 long priority=60 left=0280 right=0280
+voice 8 long priority=40 left=0500 right=0500
+voice 9 long priority=70 left=0780 right=0780
+voice 10 long priority=41 left=1900 right=1900
+voice 11 long priority=80 left=0c80 right=0c80
+voice 12 long priority=90 left=0f00 right=0f00
+voice 13 long priority=65 left=1180 right=1180
+voice 14 long priority=75 left=1400 right=1400
+update started=1a788 levels=1a788
+voice 3 long priority=100 left=1900 right=1900
+voice 7 long priority=100 left=1e00 right=1e00
+voice 8 long priority=100 left=0f00 right=0f00
+voice 9 long priority=100 left=2800 right=2800
+voice 10 long priority=100 left=1400 right=1400
+voice 13 long priority=100 left=2300 right=2300
+voice 15 long priority=100 left=0500 right=0500
+voice 16 long priority=100 left=0a00 right=0a00
+update started=0d872 levels=0d872
+voice 1 long priority=100 left=0500 right=0500
+voice 4 long priority=100 left=1900 right=1900
+voice 5 long priority=100 left=1e00 right=1e00
+voice 6 long priority=100 left=2300 right=2300
+voice 11 long priority=100 left=0f00 right=0f00
+voice 12 long priority=100 left=1400 right=1400
+voice 14 long priority=100 left=0a00 right=0a00
+voice 15 long priority=100 left=2800 right=2800
+update started=10100 levels=10100
+voice 8 short priority=255 left=2800 right=2800
+voice 16 mid priority=100 left=2800 right=2800
+registers 290 0=1800/1800 1=0500/0500 2=1400/0000 3=1900/1900
+registers 290 4=1900/1900 5=1e00/1e00 6=2300/2300 7=1e00/1e00
+registers 290 8=2800/2800 9=2800/2800 10=1400/1400 11=0f00/0f00
+registers 290 12=1400/1400 13=2300/2300 14=0a00/0a00 15=2800/2800
+registers 290 16=2800/2800
+update started=00000 levels=1ffff
+voice 0 music priority=0 left=0600 right=0600
+voice 1 long priority=100 left=0280 right=0280
+voice 2 long priority=200 left=0a00 right=0000
+voice 3 long priority=100 left=0c80 right=0c80
+voice 4 long priority=100 left=0c80 right=0c80
+voice 5 long priority=100 left=0f00 right=0f00
+voice 6 long priority=100 left=1180 right=1180
+voice 7 long priority=100 left=0f00 right=0f00
+voice 8 short priority=255 left=1400 right=1400
+voice 9 long priority=100 left=1400 right=1400
+voice 10 long priority=100 left=0a00 right=0a00
+voice 11 long priority=100 left=0780 right=0780
+voice 12 long priority=100 left=0a00 right=0a00
+voice 13 long priority=100 left=1180 right=1180
+voice 14 long priority=100 left=0500 right=0500
+voice 15 long priority=100 left=1400 right=1400
+voice 16 mid priority=100 left=1400 right=1400
+registers 390 0=0600/0600 1=0280/0280 2=0a00/0000 3=0c80/0c80
+registers 390 4=0c80/0c80 5=0f00/0f00 6=1180/1180 7=0f00/0f00
+registers 390 8=1400/1400 9=1400/1400 10=0a00/0a00 11=0780/0780
+registers 390 12=0a00/0a00 13=1180/1180 14=0500/0500 15=1400/1400
+registers 390 16=1400/1400
+update started=10000 levels=10000
+voice 16 short priority=128 left=1400 right=1400
+update started=00100 levels=00100
+voice 8 mid priority=128 left=1400 right=1400
+update started=10408 levels=10408
+voice 3 long priority=220 left=0981 right=1301
+voice 10 long priority=220 left=0a00 right=0401
+voice 16 long priority=220 left=0401 right=0a00
+registers 600 0=0600/0600 1=0280/0280 2=0a00/0000 3=0981/1301
+registers 600 4=0c80/0c80 5=0f00/0f00 6=1180/1180 7=0f00/0f00
+registers 600 8=1400/1400 9=1400/1400 10=0a00/0401 11=0780/0780
+registers 600 12=0a00/0a00 13=1180/1180 14=0500/0500 15=1400/1400
+registers 600 16=0401/0a00
+update started=00000 levels=1ffff
+voice 0 music priority=0 left=1800 right=1800
+voice 1 long priority=100 left=0000 right=0000
+voice 2 long priority=200 left=0000 right=0000
+voice 3 long priority=220 left=0000 right=0000
+voice 4 long priority=100 left=0000 right=0000
+voice 5 long priority=100 left=0000 right=0000
+voice 6 long priority=100 left=0000 right=0000
+voice 7 long priority=100 left=0000 right=0000
+voice 8 mid priority=128 left=0000 right=0000
+voice 9 long priority=100 left=0000 right=0000
+voice 10 long priority=220 left=0000 right=0000
+voice 11 long priority=100 left=0000 right=0000
+voice 12 long priority=100 left=0000 right=0000
+voice 13 long priority=100 left=0000 right=0000
+voice 14 long priority=100 left=0000 right=0000
+voice 15 long priority=100 left=0000 right=0000
+voice 16 long priority=220 left=0000 right=0000
+registers 720 0=1800/1800 1=0000/0000 2=0000/0000 3=0000/0000
+registers 720 4=0000/0000 5=0000/0000 6=0000/0000 7=0000/0000
+registers 720 8=0000/0000 9=0000/0000 10=0000/0000 11=0000/0000
+registers 720 12=0000/0000 13=0000/0000 14=0000/0000 15=0000/0000
+registers 720 16=0000/0000

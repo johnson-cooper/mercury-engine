@@ -1,6 +1,7 @@
 DECLARE_IMPORT_TABLE(libsd, 1, 4)
 I_sceSdInit
 I_sceSdSetParam
+I_sceSdGetParam
 I_sceSdSetAddr
 #if P2E_FEATURE_MUSIC_STREAM
 I_sceSdGetAddr

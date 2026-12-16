@@ -17,7 +17,8 @@ const char *audio_init(const P2ePak *pak, const char *path);
 const char *audio_silent_reason(void);
 // After a world is loaded: start the scene's music, or keep it if unchanged.
 void audio_scene(const P2eWorld *world);
-// After the update steps of a frame: start world->sounds and set sound_count to 0.
+// After the update steps of a frame: apply the world's volume changes, give
+// world->sounds their voices (p2e/mixer.h) and reset what was taken.
 void audio_update(P2eWorld *world);
 // Send queued commands now, before the main loop stops to load.
 void audio_flush(void);
