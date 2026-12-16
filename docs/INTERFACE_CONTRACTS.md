@@ -599,3 +599,48 @@ choice Text entities; there is no built-in dialogue box.
 and choices, with the cooker's complaints shown beside the record, and undo like other edits.
 
 Same results on desktop and PS2 for the same inputs.
+
+## Arena replication (C14, planned, M-039)
+
+Two desktop clients play the arena against the dedicated server. The server alone simulates.
+No PAK or save change. The two-actor 2D game and its messages stay as they are. No PS2 client
+(M-013), no client prediction and no lag compensation: the camera follows the server's position
+and angles, and a shot is judged against the server's world.
+
+**Actors.** `p2e_actors_bind` also accepts a first-person scene. The second actor is an authored
+root entity named by ID, with a trigger box; binding enables it, and it moves with the primary's
+first-person settings and its own state. `p2e_actors_step` drives both from their own inputs.
+
+**Script calls** (`p2e/game.h`): `p2e_actor_count` (1 without an actor set), and per slot the
+entity, input, newly pressed buttons, aim and first-person placement. The existing calls keep
+meaning slot 0.
+
+**Rules and view.** A behaviour may be marked as a view. Rules behaviours run where the game is
+simulated. View behaviours run in single player and on a client, after a snapshot, and may only
+read the world and change what is shown or heard: 2D entities, sounds and the camera. `p2e_view_slot`
+tells a view behaviour whose eyes it draws for. State a view needs (health, ammunition, weapon,
+scores, shot and hit counters) is in variables. The arena is split this way, and its
+single-player result line stays the same.
+
+**Server.** `netplay_arena_server` is the dedicated server built with the arena's script, host
+only. It runs the rules with up to two humans in slots 0 and 1; bots fill the other sides.
+
+**Wire.** A new message kind 8, WORLD_SNAPSHOT, at 15 Hz, at most `P2E_NET_MAX_BYTES`. All
+little-endian, reserved bytes zero, validated like the other kinds:
+
+- next tick u32, scene asset ID u64;
+- two actor entries: position 3 x i32 in 1/256 unit, yaw and pitch i16 as fractions of pi;
+- variables 0..31 as i32;
+- a u8 count, at most 48, then per entity: u16 dense index, u8 flags (bit 0 enabled), a zero
+  byte, position 3 x i16 in 1/64 unit, rotation quaternion 4 x i16 in 1/32767.
+
+The server sends each non-actor 3D entity whose enabled flag, position or rotation differs from
+the authored scene. A client puts every other 3D entity back to its authored state, so any
+single snapshot is complete and a lost one costs nothing. More than 48 differing entities is
+counted and reported, and the lowest indices are sent. Each client is told its slot by WELCOME.
+
+The content fingerprint of this profile is FNV-1a-64 over `MERCURY-FPS-1` and the PAK content
+hash. Input, timing lead, sessions, repeat and neutral rules are those of the two-actor game.
+
+**Client.** The desktop client draws the arena with the editor's renderer, from a keyboard or
+pad, and has the scripted-input mode of the 2D client.
