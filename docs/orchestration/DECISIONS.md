@@ -130,6 +130,15 @@ decision by adding a new entry that names the old one.
 - Trade-off: reassigning a task part way costs the new worker a re-read of the brief and diff.
   It avoids waiting on a reset time that has already moved once (M-009).
 
+## D-019 Server fills short input gaps (M-012, 2026-12-15)
+
+- For a tick with no command the server repeats the slot's last applied state for up to 15
+  ticks (250 ms), then applies neutral.
+- Neutral at once, the earlier draft, turns one lost packet into a release and a new press of
+  every held button (M-025 finding 5). Never timing out would keep a lost player running.
+- `p2e_actors_step` is unchanged: a missing command there stays neutral. The server supplies
+  the repeated command.
+
 ## Not yet decided
 
 C3 (simulation boundary), C5 (input actions), C6 (save schema);

@@ -27,7 +27,8 @@ allocation, caller-owned fixed storage:
 
 - Server: per slot, a bounded queue of commands for ticks from the next tick up to 31 ahead.
   The first valid command for a slot and tick wins. Older, duplicate or farther commands are
-  dropped and counted. A missing command is neutral. Fixed 60 Hz step through
+  dropped and counted. A missing command repeats the slot's last applied state for up to 15
+  ticks, then is neutral (D-019); a held button must not re-press across a gap. Fixed 60 Hz step through
   `p2e_actors_step`; a snapshot every fourth tick. Serial comparison modulo 2^32.
 - Client: an input history of four samples sent each tick; accept a snapshot only if its
   `next_tick` is newer than the last and its scene and actor IDs match the cooked scene.

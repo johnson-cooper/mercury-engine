@@ -76,7 +76,9 @@ after its previous tick. A client validates the IDs against its cooked scene.
 Gameplay packets use the established per-direction sequence space. Receive paths check
 phase, endpoint, session and direction before recording packet receipt. Game logic checks
 tick windows independently of packet receipt and accepts at most one command per slot
-per tick. The first valid command for that tick wins and a missing command is neutral.
+per tick. The first valid command for that tick wins. For a tick with no command the server
+repeats the slot's last applied state, for at most 15 consecutive ticks, then applies neutral.
+A neutral step between two held states would read as a new button press.
 The dedicated-server slice advances at the runtime's fixed 60 Hz. The first snapshot
 schedule uses 15 Hz. Use a gameplay fingerprint made with FNV-1a-64 over the ASCII bytes
 `MERCURY-2D-1` followed by the PAK 6 content hash in little-endian order. This separates
