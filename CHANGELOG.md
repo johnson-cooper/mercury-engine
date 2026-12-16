@@ -10,7 +10,7 @@
   Physical Ethernet validation is pending.
 - Fixed: first-person walkers no longer sink at the foot of a steep slope, pass through thin
   walls or step up into low ceilings. New collision queries: rays, segments and swept spheres.
-  The controller costs more: the sample walkthrough's update rose from 173 to 285 us in PCSX2.
+  The controller costs more: the sample walkthrough's update rose from 173 to 252 us in PCSX2.
 - Added a fixed-step call that drives two 2D characters with separate inputs.
 - Saves use a new versioned layout. Saves written by 0.1.0 load and are upgraded at the next
   save. A game built with 0.1.0 sees the new files as damaged and can overwrite them.

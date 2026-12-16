@@ -439,3 +439,11 @@ nothing; they were rerun. The full emulator suite and any console were not run.
 mutations (7 before) and 4 added ones; no engine source changed. On the merged tree
 `core.actors`, `collision`, `replay`, `platformer` and `firstperson` passed (5/5).
 
+### R-048 M-027 cheaper collision casts, 2026-12-15
+
+Codex candidate `9e1b893` (code `4b180d8`), reviewed by the Claude coordinator and merged as
+`a349c89`. MSVC Release editor build without warnings, CTest 25/25. `walkthrough.mjs` passed
+twice in the private PCSX2 instance (1,711 updates) with identical telemetry. Medians over the
+27 windows of R-040: update 252 us (285 before this change, 173 before M-010), frame work 783 us
+(831, 713), largest 3,154 us, no late frames or dropped ticks. Logs:
+`runtime/ps2/build/m027-a349c89/`. No check in `fps.c` was removed. Console not run.

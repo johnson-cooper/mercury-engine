@@ -202,7 +202,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   dedicated server.
 
 ### M-027 First-person controller update cost
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Codex worker. Brief: `tasks/M-027-brief.md`.
 - Depends on: M-010
@@ -210,6 +210,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   is reduced, or a profile shows why it cannot be, with every collision fixture unchanged.
   Likely place to look, not measured: `ground()` in `fps.c` runs two clearance sweeps on most
   grounded substeps.
+- Evidence: R-048. 285 to 252 us; the clearance sweeps remain, which is most of the gap to 173.
 
 ### M-018 Desktop UDP transport
 - Status: done
