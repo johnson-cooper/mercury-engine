@@ -5,8 +5,8 @@
 - TrueType fonts: import a `.ttf` you trust and pick it on a Text component, with word
   wrapping and left, center or right alignment. Text is UTF-8, up to 127 bytes. The built-in
   bitmap font is unchanged. Adds about 3.5 KB of EE code.
-- Cooked PAK 7 stores content fingerprints, required-module bits, stable entity IDs and font
-  atlases. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 7
+- Cooked PAK 8 stores content fingerprints, required-module bits, stable entity IDs and font
+  atlases. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a PAK 8
   export. CLI export checks the supplied ELF before creating a folder or ISO.
 - Combat calls for scripts: entity health, damage and death events, and a hitscan that stops at
   walls. No weapons or enemies are built in.

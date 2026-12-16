@@ -163,8 +163,8 @@ typedef enum P2ePathStatus {
 } P2ePathStatus;
 
 /* Asks for a way from `from` to `to` for `owner`: P2E_PATH_PENDING if it is
- * accepted. Heights are ignored: the grid has one floor at each place. The
- * entity's earlier path can still be followed until this search ends. */
+ * accepted. Heights are ignored: the grid has one floor at each place. `from`
+ * should be where the entity is. */
 P2ePathStatus p2e_path_request(P2eWorld *w, uint32_t owner, const float from[3], const float to[3]);
 P2ePathStatus p2e_path_status(const P2eWorld *w, uint32_t owner);
 /* The waypoints of the last path found, 0 if there is none. A waypoint is a
@@ -175,6 +175,8 @@ void p2e_path_cancel(P2eWorld *w, uint32_t owner);
 /* One step of `owner` along its path at `speed` units per second, keeping its
  * height above the floor of the cell it is in. The entity must have no parent.
  * Returns 1 once it is at the end of the path, 0 on the way or without one.
+ * In the step a new path was asked for it goes on along the earlier one; if
+ * that search takes longer, it holds still until the answer.
  * Nothing else stops it: the grid keeps a path clear of static geometry to
  * about half a cell, not of moving boxes or other entities. */
 int p2e_path_follow(P2eWorld *w, uint32_t owner, float speed, float dt);

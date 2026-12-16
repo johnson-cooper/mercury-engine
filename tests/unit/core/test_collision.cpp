@@ -1504,7 +1504,11 @@ void navDamaged(const fs::path& dir)
     CHECK(l.bake());
     fuzz(l.cooked.pak, 400, table, 1);
     // Damage to the grid alone.
-    const std::size_t first = at(l.grid()) , size = sizeof(P2eNavGrid) + 256 * 3;
+    // (l.data was replaced by the second bake: `at` and `bytes` are of the first.)
+    const std::size_t first = static_cast<std::size_t>(reinterpret_cast<const std::uint8_t*>(l.grid()) -
+                                                       reinterpret_cast<const std::uint8_t*>(l.data.data()));
+    const std::size_t size = sizeof(P2eNavGrid) + 256 * 3;
+    CHECK(l.grid()->width == 16 && l.grid()->height == 16 && first + size <= l.cooked.pak.size());
     std::mt19937 rng(33);
     for (int i = 0; i < 400; i++) {
         std::vector<std::uint8_t> copy = l.cooked.pak;
@@ -1694,6 +1698,32 @@ void navFollow(const fs::path& dir)
     // Not for an entity with a parent.
     l.w.entities[a].parent = 0;
     CHECK(p2e_path_follow(&l.w, a, 100, 1) == 0);
+
+    // A new search moves the entity on along the earlier path only in the step
+    // that asked: the new path starts where it was asked from.
+    NavLevel wide(dir, "wait");
+    wide.floor(20);
+    wide.player({0, 0, 0});
+    wide.addAgents(1);
+    CHECK(wide.bake());
+    paint(wide, [](int x, int z) { return z != 20 || x < 2; });
+    const std::uint32_t b = static_cast<std::uint32_t>(wide.agents[0]);
+    float* from = p2e_position(&wide.w, b);
+    from[0] = 5.25f;
+    from[1] = 1;
+    from[2] = -4.75f;
+    CHECK(wide.find(wide.agents[0], {5.25f, 0, -4.75f}, {5.25f, 0, -9}) == P2E_PATH_READY);
+    CHECK(p2e_path_request(&wide.w, b, from, V{5.25f, 0, 5}.data()) == P2E_PATH_PENDING);
+    float before = from[2];
+    CHECK(p2e_path_follow(&wide.w, b, 2, 1.0f / 60) == 0 && from[2] < before);
+    int held = 0;
+    for (wide.tick(); p2e_path_status(&wide.w, b) == P2E_PATH_PENDING && held < 1000; wide.tick(), held++) {
+        before = from[2];
+        CHECK(p2e_path_follow(&wide.w, b, 2, 1.0f / 60) == 0 && from[2] == before);
+    }
+    CHECK(held > 0 && p2e_path_status(&wide.w, b) == P2E_PATH_READY);
+    const float side = from[0];
+    CHECK(p2e_path_follow(&wide.w, b, 2, 1.0f / 60) == 0 && from[0] < side);
 }
 
 // The scripted scene that tests/emulator/enemy.mjs also plays on the PS2: the

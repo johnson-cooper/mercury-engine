@@ -23,6 +23,7 @@ typedef struct NavSlot {
     float end[2];         /* x/z of the path's last waypoint */
     float lift;           /* the owner's height above the floor, once followed */
     uint8_t cursor, count, lifted;
+    uint8_t waited; /* the pending request has been through a step */
     uint16_t cell[P2E_NAV_WAYPOINTS];
 } NavSlot;
 
@@ -651,6 +652,7 @@ void p2e_nav_update(P2eWorld *w)
     if (!nav) return;
     for (i = 0; i < P2E_NAV_REQUESTS; i++)
         if (nav->slot[i].owner != P2E_NONE && !p2e_enabled(w, nav->slot[i].owner)) nav_free(nav, i);
+    for (i = 0; i < P2E_NAV_REQUESTS; i++) nav->slot[i].waited = 1;
     if (nav->searching == P2E_NONE) {
         for (i = 0; i < P2E_NAV_REQUESTS; i++) {
             const NavSlot *s = &nav->slot[i];
@@ -740,6 +742,7 @@ P2ePathStatus p2e_path_request(P2eWorld *w, uint32_t owner, const float from[3],
     }
     if (!s) return P2E_PATH_FULL;
     s->status = P2E_PATH_PENDING;
+    s->waited = 0;
     s->order = w->nav->next_order++;
     memcpy(s->from, from, sizeof s->from);
     memcpy(s->to, to, sizeof s->to);
@@ -787,6 +790,8 @@ int p2e_path_follow(P2eWorld *w, uint32_t owner, float speed, float dt)
     float *position, travel = speed * dt, at[3];
     uint32_t cell;
     if (!s || !s->count || !p2e_enabled(w, owner) || w->entities[owner].parent >= 0) return 0;
+    /* A new path starts where it was asked from: do not stray from there. */
+    if (s->status == P2E_PATH_PENDING && s->waited) return 0;
     position = w->entities[owner].position;
     if (!s->lifted) {
         cell = nav_cell_at(w->nav, position, 1);
