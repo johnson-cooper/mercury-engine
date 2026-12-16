@@ -44,16 +44,16 @@ typedef struct RpgStep {
 
 static const RpgStep kRpgSteps[] = {
     {R_PLACE, 0, RP_TITLE, 0, 0},
-    {R_DWELL, 1, 120, 0, "title"},
+    {R_DWELL, 1, 240, 0, "title"},
     {R_PICK, 0, 0, 0, "title"}, /* New Game */
     {R_PICK, 1, 0, 0, "rules"},
     {R_PICK, 2, 1, 0, "rules"},
     {R_PLACE, 0, RP_TOWN, 0, 0},
-    {R_DWELL, 1, 120, 0, "village"},
+    {R_DWELL, 1, 240, 0, "village"},
     {R_GO, 0, 208, 236, 0}, /* Anwe */
     {R_KEY, 0, P2E_PAD_CROSS, RM_TALK, 0},
     {R_KEY, 1, P2E_PAD_CROSS, RM_TALK, 0},
-    {R_DWELL, 1, 120, 0, "talk"},
+    {R_DWELL, 1, 240, 0, "talk"},
     {R_TALK, 0, 0, 0, 0},
     {R_GO, 0, 400, 236, 0},
     {R_GO, 0, 400, 40, 0},
@@ -70,12 +70,12 @@ static const RpgStep kRpgSteps[] = {
     {R_FLEE, 2, CRAB_WEST, 0, 0},
     {R_NEAR, 0, CRAB_WEST, 0, 0},
     {R_DWELL, 1, 90, 0, "combat"},
-    {R_DWELL, 2, 120, 0, "battle"},
+    {R_DWELL, 2, 240, 0, "battle"},
     {R_KILL, 0, CRAB_WEST, 0, 0}, /* drops the shell mail */
     {R_KEY, 0, P2E_PAD_TRIANGLE, RM_BAG, 0},
     {R_ROW, 0, 0, 0, "shell_mail"},
     {R_SAVE, 0, 0, 0, 0},
-    {R_DWELL, 1, 150, 0, "bag"},
+    {R_DWELL, 1, 240, 0, "bag"},
     {R_MARK, 0, 0, 0, 0},
     {R_KEY, 0, P2E_PAD_CIRCLE, RM_WALK, 0},
     {R_KILL, 0, MOTH_WEST, 0, 0}, /* something to lose by loading */
@@ -101,7 +101,7 @@ static const RpgStep kRpgSteps[] = {
     {R_GO, 0, 208, 236, 0},
     {R_TALK, 0, 0, 0, 0}, /* hang the clapper */
     {R_PLACE, 0, RP_ENDING, 0, 0},
-    {R_DWELL, 2, 120, 0, "ending"},
+    {R_DWELL, 2, 240, 0, "ending"},
     {R_DONE, 0, 0, 0, 0},
 };
 
@@ -208,7 +208,7 @@ static inline uint32_t rpg_buttons(RpgReplay *r, P2eWorld *w)
 {
     const RpgStep *s = &kRpgSteps[r->at];
     const int mode = p2e_var(w, RV_MODE), place = p2e_var(w, RV_PLACE);
-    const int settled = w->next_scene == P2E_NONE && w->pending_scene == P2E_NONE && w->time > 0.21f;
+    const int settled = w->time > 0.21f; /* the scene's scripts have started */
     const int tonic = rpg_row(w, "tonic");
     const int heal = s->op != R_FALL && tonic >= 0 && p2e_var(w, RV_HP) <= 12;
     const int in_field = place == RP_TOWN || place == RP_VAULT;
@@ -371,7 +371,9 @@ static inline P2eInput rpg_input(RpgReplay *r, P2eWorld *w)
 {
     P2eInput input = {0, 0.0f, 0.0f, 0.0f, 0.0f};
     r->shot = 0;
-    if (r->finished || r->failed) return input;
+    /* Nothing listens while the screen fades out or before the next scene is in, and
+     * how many such steps there are depends on float rounding, so none is counted. */
+    if (r->finished || r->failed || w->next_scene != P2E_NONE || w->pending_scene != P2E_NONE) return input;
     if (kRpgSteps[r->at].op == R_DONE) {
         if (r->phase == 0) {
             rpg_report(r, w, r->result[r->rules - 1], sizeof r->result[0]);
@@ -381,7 +383,7 @@ static inline P2eInput rpg_input(RpgReplay *r, P2eWorld *w)
             }
             r->phase = 1;
         }
-        if (p2e_var(w, RV_PLACE) == RP_TITLE && w->next_scene == P2E_NONE) {
+        if (p2e_var(w, RV_PLACE) == RP_TITLE) {
             /* The second run, from New Game. */
             r->rules = 2;
             r->at = r->spent = r->phase = r->steps = r->input_hash = 0;

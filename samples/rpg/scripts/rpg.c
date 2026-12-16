@@ -89,6 +89,18 @@ static void say(P2eWorld *w, const char *tag)
     if (e != P2E_NONE) p2e_activate(w, e);
 }
 
+/* The bag panel covers the middle of the screen: take down what would be drawn
+ * across it. The messages the bag itself raises sit clear of its rows. */
+static void open_bag(P2eWorld *w, int mode)
+{
+    static const char *const kCovering[] = {"say-dealt", "say-taken", "say-mail", "say-tonic", "say-tonics",
+                                            "say-spear", "say-clapper", "say-full", "say-empty", "say-sealed",
+                                            "say-fled", "say-fell"};
+    uint32_t i;
+    for (i = 0; i < sizeof kCovering / sizeof kCovering[0]; i++) show(w, kCovering[i], 0);
+    set(w, V_MODE, mode);
+}
+
 /* Which of the tagged entities this is, counting from 0 in entity order. */
 static uint32_t place_in(const P2eWorld *w, const char *tag, uint32_t entity)
 {
@@ -257,7 +269,7 @@ static void walk(P2eWorld *w, P2eScript *self)
     if (var(w, V_GRACE) > 0) set(w, V_GRACE, var(w, V_GRACE) - 1);
     if (self->state.i[S_FOE_STEPS] > 0 && --self->state.i[S_FOE_STEPS] == 0) set(w, V_FOE, 0);
     if (pressed & P2E_PAD_TRIANGLE) {
-        set(w, V_MODE, MODE_BAG);
+        open_bag(w, MODE_BAG);
         return;
     }
     if (!(pressed & P2E_PAD_CROSS)) return;
@@ -371,7 +383,7 @@ static void command(P2eWorld *w)
         p2e_send(w, foe, p2e_hash("hit"), var(w, V_ATTACK));
         set(w, V_MODE, MODE_REPLY);
         break;
-    case 1: set(w, V_MODE, MODE_BATTLE_BAG); break;
+    case 1: open_bag(w, MODE_BATTLE_BAG); break;
     default:
         set(w, V_MODE, MODE_WALK);
         set(w, V_GRACE, GRACE_STEPS);

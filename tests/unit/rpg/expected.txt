@@ -1,2 +1,2 @@
-rules=1 stage=255 hp=15 atk=7 def=3 items=111150 weapon=2 armor=4 chests=3 beaten=1f choice=1 falls=1 saved=1 restored=1 fled=0 steps=2869 input=3cd12540
-rules=2 stage=255 hp=17 atk=7 def=3 items=110120 weapon=2 armor=4 chests=3 beaten=1f choice=2 falls=1 saved=1 restored=1 fled=1 steps=3220 input=46551b00
+rules=1 stage=255 hp=15 atk=7 def=3 items=111150 weapon=2 armor=4 chests=3 beaten=1f choice=1 falls=1 saved=1 restored=1 fled=0 steps=3191 input=97e99a60
+rules=2 stage=255 hp=17 atk=7 def=3 items=110120 weapon=2 armor=4 chests=3 beaten=1f choice=2 falls=1 saved=1 restored=1 fled=1 steps=3333 input=97cbe320

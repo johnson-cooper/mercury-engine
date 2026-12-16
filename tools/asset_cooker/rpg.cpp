@@ -420,6 +420,8 @@ void addChest(Stage& s, const Art& art, const std::string& name, float x, float 
     e.script->params = {static_cast<float>(bit), static_cast<float>(contents), 0, 0};
 }
 
+// Give y a half pixel: a walk of whole steps then never ends on the edge of the
+// trigger, where float rounding would decide it.
 void addDoor(Stage& s, const std::string& name, float x, float y, const std::string& to, bool sealed)
 {
     Entity& e = s.script(name, x, y, "door");
@@ -542,7 +544,7 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         addChest(s, art, "Village chest", 144, 336, 0, 0);
         s.sprite("Bell tower", 208, 144, 64, 64, art.bell, 7);
         s.sprite("Vault gate", 400, 16, 32, 32, art.door, 2);
-        addDoor(s, "Vault door", 400, 40, vault, true);
+        addDoor(s, "Vault door", 400, 40.5f, vault, true);
         addInterface(s, art, sounds, title);
         saveScene(project, s.scene, town);
     }
@@ -582,7 +584,7 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         addFoe(s, "Mire King", 400, 80, art.king, 2, 4, 48, 3);
         addChest(s, art, "Vault chest", 688, 304, 1, 1);
         s.sprite("Way out", 400, 496, 32, 32, art.door, 2);
-        addDoor(s, "Village door", 400, 484, town, false);
+        addDoor(s, "Village door", 400, 484.5f, town, false);
         addInterface(s, art, sounds, title);
         saveScene(project, s.scene, vault);
     }
