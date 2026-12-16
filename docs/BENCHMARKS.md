@@ -143,5 +143,5 @@ this was measured on one.
   0.8), since a skinned draw cannot use its prebuilt VIF1 list and the EE computes every vertex.
 - Skinned positions from the console and the host, from the same mid-blend state, differ by at
   most 0.000001 m, and normals by 0.0000004. The console picture and the editor's Play view differ
-  by 0.38 levels of 255 on average.
+  by 0.38 levels of 255 on average; the VU1 and EE-only paths draw it identically.
 - Skinning on VU0 or VU1 has not been tried. This CPU path is the reference for it.
