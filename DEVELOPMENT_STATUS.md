@@ -12,6 +12,7 @@ real pad.** Emulator results are not hardware results.
 | Shared runtime, cooked format 8 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid) | Passed desktop integration and the combined private PCSX2 suite (R-057) |
 | Health, damage and hitscan calls | Tested on desktop; scripted case in PCSX2 matches the desktop |
 | First-person navigation and path following | Tested on desktop; a scripted enemy in PCSX2 matches the desktop |
+| Arena shooter sample | A full match from scripted input matches between desktop and PCSX2; not played by a person |
 | Menus: d-pad focus and activation | Tested on desktop; driven by injected input in PCSX2 (R-053) |
 | TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
 | Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. Windowed desktop client checked by scripted input, not played by a person (R-054). No PS2 networking in the runtime. Retail Ethernet pending |

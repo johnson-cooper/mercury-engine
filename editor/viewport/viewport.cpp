@@ -429,7 +429,7 @@ void toolbar(Editor& e)
             ImGui::SameLine();
             const P2eWorld* world = e.preview.world();
             ImGui::TextDisabled(world && world->scene->section[P2E_SEC_FPS_PLAYER].count
-                                    ? "WASD move, arrows look, Space jumps, E uses, Esc stops"
+                                    ? "WASD move, arrows look, Space jumps, E uses, F is R1, Esc stops"
                                     : "Arrows/WASD move, Space jumps, Esc stops");
         }
         return;

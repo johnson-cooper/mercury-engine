@@ -56,6 +56,9 @@
 players; moving platforms; collectibles, hazards, exits, switches; HUD text in the built-in
 font or your own TrueType fonts, with wrapping and alignment.
 
+**Sample games** to start from: a 2D platformer, a first-person level, a scripted 2D game and an
+arena shooter with two weapons and bots.
+
 **3D**: OBJ and glTF/GLB models; a VU1 renderer with lighting and fog; baked light; levels of
 detail and distance culling; first-person collision, doors and triggers.
 
@@ -74,6 +77,7 @@ save games, health, hit detection and first-person pathfinding. No memory is all
 | ![Scripted game](website/img/lantern-play.png) Lantern Keeper, the scripted sample | ![Budget](website/img/budget.png) PS2 budget: main memory |
 | ![Light theme](website/img/light.png) Light theme | ![Extensions](website/img/extensions.png) Extensions |
 | ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | ![TrueType text](website/img/fonts.png) TrueType text with wrapping and alignment |
+| ![Arena shooter](website/img/arena.png) Foundry Circuit, the arena shooter sample | |
 
 ## Install
 
@@ -208,7 +212,7 @@ ps2build build --toolchain gcc -o build/gcc
 ## Command line
 
 ```text
-p2cook new <folder> <name> [platformer|firstperson|gameplay|benchmark]
+p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|benchmark]
 p2cook cook <project.p2proj> <GAME.PAK> [scene]
 p2cook budget <project.p2proj> [scene]
 p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>

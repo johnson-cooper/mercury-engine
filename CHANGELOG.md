@@ -13,6 +13,9 @@
 - Navigation for first-person scenes: turn on the scene's navigation grid and scripts can ask
   for paths round static walls and walk entities along them, a bounded part of one search in
   each step. Adds about 3.6 KB of EE code, and about 2.2 KB more for scripts that use it.
+- Arena shooter template (`p2cook new <folder> <name> arena`): two weapons, three bots, pickups,
+  respawn and score. New call `p2e_place_fps_player` for scripts. In desktop Play, F is R1 in
+  first-person scenes, and a gamepad's shoulder buttons now work as L1 and R1.
 - Menus: `p2e_menu_update` moves a highlight between tagged items with the d-pad and activates
   the focused one with cross. The Lantern Keeper title screen uses it, so its controls changed
   from cross / square to choosing New Game or Continue.
