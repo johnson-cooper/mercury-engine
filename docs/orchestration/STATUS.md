@@ -1,11 +1,11 @@
 # Status
 
-As of 2026-12-15. Synced with code at: `0a3c7e3`
+As of 2026-12-15. Synced with code at: `11720d0`
 
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | M-014 merged, emulator suite running. M-013 awaits console Ethernet validation |
+| Active milestone | P1 remainder: M-029 menus, M-030, M-026. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
 | Workers running | none |
@@ -34,6 +34,7 @@ As of 2026-12-15. Synced with code at: `0a3c7e3`
 | M-010 | Collision queries and first-person fixes | R-046 |
 | M-027 | Cheaper collision casts | R-048 |
 | M-012 | Headless two-player server | R-049 |
+| M-014 | TrueType glyph atlas, wrap and alignment | R-050, R-051 |
 
 ## Since the last release, in short
 

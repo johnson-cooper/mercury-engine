@@ -293,7 +293,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   remains blocked by B-001.
 
 ### M-014 UI: cooked glyph atlas and text layout
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Codex worker. Brief: `tasks/M-014-brief.md`, contract C9.
 - Depends on: M-007
@@ -301,6 +301,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   PCSX2; legacy bitmap text unchanged. Menus moved to M-029.
 - Review: changes requested on `835c3e8` (R-050). Returned to the Codex worker as
   `ctx_9a1f261df3ec`.
+- Evidence: R-051. Fixes `e2c0115`, merged `0a3c7e3`.
 
 ### M-029 UI: focus-navigated menus
 - Status: planned

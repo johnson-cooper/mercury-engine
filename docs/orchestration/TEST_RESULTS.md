@@ -471,3 +471,22 @@ Claude reviewer, candidate `835c3e8`, report `19a6a71`. Disposition: changes req
   passes a streamed load and is dereferenced (older than M-014).
 - Medium-low: bitmap text over 31 bytes is cut with no warning; 28 of 41 one-line removals
   survive `core.text`. Two low editor findings.
+
+### R-051 M-014 merged, full emulator suite, 2026-12-15
+
+Merge `0a3c7e3` (candidate `e2c0115`), then `tests/emulator/compare.mjs` with a new cooked-text
+view. Windows, MSVC Release, PS2Build GCC, private PCSX2 instance.
+
+- Host: 0 warnings, CTest 28/28.
+- Full `tests/emulator/suite.ps1`, output `runtime/ps2/build/suite-m014`: all 38 steps passed.
+- Picture: 14 viewpoints; VU1 and EE pictures identical. In the text view the letters overlap the
+  editor's Game view by 0.87 (3,968 preview pixels, 3,894 on PS2); mean difference 4.23.
+- ELF text/data/bss 309,324 / 268,316 / 10,394,660 (text +3.4 KB over the merge base).
+- Walkthrough, run once more for timing: update 252 us, work 784 us median, max 3,034, 0 late or
+  dropped (R-048: 252, 783, 3,154).
+- Editor, by screenshot: the M-031 two-scene project draws both fonts correctly.
+- The reviewer's removal mutations, adapted: 38 of 47 caught. The survivors are three UTF-8 ones
+  (the test keeps its own copy of the header; its asserts cover those inputs) and six that
+  duplicate another check or enforce a layout rule without a memory hazard.
+- The new TrueType checks, mirrored in a script, refuse none of 331 installed Windows fonts.
+- Not run: website build (Python `markdown` not installed), console, macOS, Linux.

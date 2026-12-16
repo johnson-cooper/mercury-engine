@@ -50,13 +50,13 @@ rendering, boot, streaming or memory; record a targeted run as such.
 
 **M-027 is done** (R-048).
 
-**M-014 is merged; verification is running.** 0 warnings and CTest 28/28. The full emulator
-suite is running to `runtime/ps2/build/suite-m014` (PAK, loader and renderer changed), with a new
-cooked-text view in `tests/emulator/compare.mjs` (uncommitted until it passes). When it passes:
-record it, mark M-014 done, then the docs pass below.
+**M-014 is done** (R-051): merged, full emulator suite passed, docs and website updated for the
+M-009 to M-014 batch.
 
-**M-012 is done** (R-049). Still to do for this batch: README, `DEVELOPMENT_STATUS.md`,
-`docs/TESTING.md` and the website, after M-014 is merged.
+**Next:** M-030 (command lead follows the round trip) can be delegated now. M-029 (focus menus)
+needs its contract (C10) written first. M-026 (interactive desktop client) follows M-030.
+
+**M-012 is done** (R-049).
 
 **M-024 is done** (R-043).
 
@@ -107,7 +107,7 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
-Both earlier same-model retries, M-020 and M-008 are complete. Only M-014 is open: see section 2.
+Both earlier same-model retries, M-020 and M-008 are complete. No task is part done.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user
