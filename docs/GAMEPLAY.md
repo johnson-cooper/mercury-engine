@@ -569,6 +569,9 @@ static void vault(P2eWorld *w, P2eScript *self, const P2eEvent *e)
 P2E_REGISTER({.name = "vault", .event = vault});
 ```
 
+While a sector is being read, a line your script prints with `printf` waits for the read, and
+from a disc that can make a frame late. The runtime holds its own lines back until then.
+
 A read that fails, or data that arrives damaged, is tried three times. Then the sector stays
 `FAILED` and unloaded, the console prints a line, the game goes on, and the sector is tried again
 after it has stopped being wanted.

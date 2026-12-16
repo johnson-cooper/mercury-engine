@@ -407,11 +407,16 @@ debug information; the sections are what is loaded.
 | Build | `game.elf` | .text | .data | .rodata | .bss |
 |---|---|---|---|---|---|
 | Before M-044 | 2,290,128 | 312,520 | 268,612 | 21,152 | 10,792,484 |
-| `sectors` on (default) | 2,389,708 | 327,008 | 268,628 | 21,672 | 10,810,468 |
+| `sectors` on (default) | 2,392,140 | 327,080 | 269,092 | 21,672 | 10,810,468 |
 | `sectors` off | 2,300,780 | 313,344 | 268,612 | 21,152 | 10,792,484 |
 
 Off, no sector symbol is linked and nothing is reserved; the 824 bytes of code are the loader's
-checks. On, the 17,984 bytes of .bss are mostly the reader thread's 16 KiB stack.
+checks. On, the 17,984 bytes of .bss are mostly the reader thread's 16 KiB stack. The `off` row
+was measured before the profile reports were held during reads (R-067).
+
+On the IOP, a build with both streamed music and sectors starts a second server thread in the
+sound module, with a 2 KiB stack, for the reader's lock. Other builds have the same module as
+before.
 
 A scene with sectors takes, fixed when it loads:
 

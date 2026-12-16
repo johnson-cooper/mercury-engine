@@ -66,9 +66,11 @@ heard: the user runs `samples/listening`.
 steps).
 **M-042 is done** (R-065: the Scene view gizmo can be dragged).
 **M-043 is done** (R-066: models with several textures).
-**Running now:** M-044 (world sectors, contract C20, PAK 12), one Claude worker. On its report:
-review, merge, build, CTest, ASan, emulator checks (a format change: take the worker's full suite
-into account and repeat what the review calls for), record. M-045 (particles, sky, decals) is
+**M-044 is merged** (`020d6a9`) with two fixes of the coordinator's (`3b15afc` a crash with
+streamed music, `4755e40` late frames from a disc). **Running:** targeted PCSX2 checks, log
+`build/tmp/targeted.log` (script `build/tmp/targeted.sh`). When they pass: TEST_RESULTS R-067,
+D-029, TASKS done, sync marker, `orchestration task-update` for `task_0b1a95076df7`.
+M-045 (particles, sky, decals) is
 planned. After P2, P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment
 tests.
 Disk on `E:` had 19 GB free on 2026-12-16 after finished worktrees' build outputs were removed.

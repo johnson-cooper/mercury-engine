@@ -187,9 +187,9 @@ root motion) and **joints** (the 16 joint poses) are EE cycle averages over 300 
 
 ## World sectors (PCSX2, `tests/emulator/sectors.mjs`)
 
-2026-12-16, PCSX2 software GS, retail memory, booting from `host:` with music streaming. These are
-emulator figures: a console reads from USB, a memory card or a disc and will take longer, above
-all where the drive has to seek.
+2026-12-16, PCSX2 software GS, retail memory, with music streaming. These are emulator figures: a
+console reads from USB, a memory card or a disc and its times will differ, above all where the
+drive has to seek. The table is a boot from `host:`.
 
 | What | Figure |
 |---|---|
@@ -198,6 +198,10 @@ all where the drive has to seek.
 | The start view's sector, before the first frame (checks not spread out) | 24 ms |
 | Frames late while a sector loaded | 0 |
 
-Most of a load's time is deliberate: the reader sleeps 2 ms after each 1,024 vertices it checks,
+From a disc image, where the drive seeks between the music and the sector, the same loads take
+0.72 to 0.75 s over 43 to 45 frames and the start view 0.59 s, with no late frame and no music
+underrun.
+
+From `host:`, most of a load's time is deliberate: the reader sleeps 2 ms after each 1,024 vertices it checks,
 so that the checks never take a whole frame. ELF sizes with and without the feature are in
 [MEMORY_BUDGETS.md](MEMORY_BUDGETS.md#world-sectors-m-044).

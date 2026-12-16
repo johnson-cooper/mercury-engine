@@ -903,7 +903,7 @@ model's asset ID in the PAK. In the editor, giving a renderer such a model repla
 checker with None. Import copies the model's external images beside it, into a folder of its own
 on a name clash.
 
-## C20 World sectors (planned, M-044)
+## C20 World sectors (implemented, M-044)
 
 Parts of a 3D scene whose meshes and textures are in memory only near the camera. A new feature,
 `sectors`: off, it is not linked and reserves nothing. PAK version 12; other projects cook as
@@ -942,3 +942,21 @@ Proof: host tests of the policy, slot limits, budgets, loader checks and a save 
 PCSX2 a camera path through at least three sectors with two slots, with no late frame caused by
 loading, pictures that match the editor once loaded, unchanged memory figures, and a damaged
 sector that the game survives.
+
+**As built.** Where the text above was silent:
+
+- Pinned sectors compete with the others by distance, so a pin can lose a slot.
+- A disabled sector entity is not wanted. Timers of unloaded content wait; events sent to it are
+  dropped; movers and spins go on, as for disabled entities.
+- The cooker checks that the slots fit, and so does the console when the scene loads. Opening a
+  PAK does not, so one too large for the console still opens on a computer.
+- A sectored scene needs a camera and no 2D player; cameras and players cannot be in a sector.
+- A scene change or restart reads the sectors again.
+- On the console the reader thread runs above the main thread, which is lowered to priority 64.
+  While a read is in flight the runtime prints nothing, its profile reports included: a line
+  would wait for the read. A script's own `printf` is not held.
+- The reader takes the music lock through **a server of its own** (`AUDIO_LOCK_RPC`) with its own
+  thread in the sound module. A SIF server holds one pending request whoever sends it, so two EE
+  threads must never call one server.
+- With two players each world loads for its own camera, so a headless server disables the parts
+  of a level far from its own view. Open for the netplay work of P3.
