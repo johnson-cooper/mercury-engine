@@ -1,5 +1,6 @@
 /* First-person character: an upright capsule that walks, climbs small steps,
  * jumps and slides along walls. The entity position is the eye. */
+#include <float.h>
 #include <math.h>
 #include "internal.h"
 #include "p2e/query.h"
@@ -73,29 +74,39 @@ static void separate(P2eWorld *w, const P2eFpsPlayer *p)
     }
 }
 
+/* First blocker for either sample. Negative means fail closed. */
+static float body_fraction(const P2eWorld *w, const P2eFpsPlayer *p, const float delta[3], float n[3])
+{
+    const float *position = w->entities[p->entity].position;
+    const float low = p->step_height + p->radius, high = p->height - p->radius;
+    float fraction = 1.0f;
+    int sphere, k;
+    for (sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
+        const float height = (sphere ? high : low) - p->eye_height;
+        const float center[3] = {position[0], position[1] + height, position[2]};
+        P2eQueryHit hit;
+        const P2eQueryResult result = p2e_query_sphere(w, center, delta, p->radius, P2E_QUERY_ALL, &hit);
+        if (result == P2E_QUERY_INVALID) return -1.0f;
+        if (result == P2E_QUERY_HIT && hit.fraction < fraction) {
+            fraction = hit.fraction;
+            for (k = 0; k < 3; k++) n[k] = hit.normal[k];
+        }
+    }
+    return fraction;
+}
+
 /* Sweep both existing body samples, leaving the step below the lower one
  * for ground(). Recast the remaining slide after each contact. If all three
  * passes are used, keep the last tested position and discard the remainder. */
 static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
 {
     float *position = w->entities[p->entity].position;
-    const float low = p->step_height + p->radius, high = p->height - p->radius;
-    int pass, sphere, k;
+    int pass, k;
     for (pass = 0; pass < 3; pass++) {
-        float fraction = 1.0f, n[3] = {0};
-        float into;
+        float fraction, n[3] = {0}, into;
         if (delta[0] == 0.0f && delta[1] == 0.0f && delta[2] == 0.0f) return;
-        for (sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
-            const float height = (sphere ? high : low) - p->eye_height;
-            const float center[3] = {position[0], position[1] + height, position[2]};
-            P2eQueryHit hit;
-            const P2eQueryResult result = p2e_query_sphere(w, center, delta, p->radius, P2E_QUERY_ALL, &hit);
-            if (result == P2E_QUERY_INVALID) return;
-            if (result == P2E_QUERY_HIT && hit.fraction < fraction) {
-                fraction = hit.fraction;
-                for (k = 0; k < 3; k++) n[k] = hit.normal[k];
-            }
-        }
+        fraction = body_fraction(w, p, delta, n);
+        if (fraction < 0.0f) return;
         for (k = 0; k < 3; k++) position[k] += delta[k] * fraction;
         if (fraction >= 1.0f) return;
 
@@ -119,25 +130,36 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
     }
 }
 
-static void ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded)
+/* Return zero to reject a step that leaves insufficient body clearance. */
+static int ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded)
 {
     static const float down[3] = {0.0f, -1.0f, 0.0f};
     float *position = w->entities[p->entity].position;
     const float feet = position[1] - p->eye_height;
-    /* From step height above the feet; while walking, also reach a step below. */
-    const float reach = p->step_height + (was_grounded ? p->step_height : 0.02f);
+    /* Reconstructing the bottom of the lower sphere after a capped fall
+     * can round below its contact. Lift the start by a few float ULPs,
+     * keeping the same lower endpoint. */
+    const float margin = 2.0f * FLT_EPSILON * (fabsf(position[1]) + p->height);
+    const float reach = margin + p->step_height + (was_grounded ? p->step_height : 0.02f);
     const P2eQueryFilter walkable = {P2E_QUERY_ALL, GROUND_NORMAL};
     P2eQueryHit hit;
-    float origin[3];
+    float origin[3], target;
     w->player.grounded = 0;
-    if (w->player.rise > 0.0f) return;
+    if (w->player.rise > 0.0f) return 1;
     origin[0] = position[0];
-    origin[1] = feet + p->step_height;
+    origin[1] = feet + p->step_height + margin;
     origin[2] = position[2];
-    if (p2e_query_ray(w, origin, down, reach, walkable, &hit) != P2E_QUERY_HIT) return;
-    position[1] = origin[1] - reach * hit.fraction + p->eye_height;
+    if (p2e_query_ray(w, origin, down, reach, walkable, &hit) != P2E_QUERY_HIT) return 1;
+    target = origin[1] - reach * hit.fraction + p->eye_height;
+    if (target > position[1]) {
+        const float up[3] = {0.0f, target - position[1], 0.0f};
+        float n[3];
+        if (body_fraction(w, p, up, n) < 1.0f) return 0;
+    }
+    position[1] = target;
     w->player.rise = 0.0f;
     w->player.grounded = 1;
+    return 1;
 }
 
 void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput *input)
@@ -183,11 +205,18 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
     steps = travel >= 32.0f * unit ? 32 : (int)(travel / unit) + 1;
     separate(w, p);
     for (i = 0; i < steps; i++) {
-        const int was_grounded = s->grounded;
+        const uint8_t was_grounded = s->grounded;
         const float part = dt / (float)steps;
         float delta[3] = {vx * part, s->rise * part, vz * part};
+        const float before[3] = {position[0], position[1], position[2]};
         slide(w, p, delta);
-        ground(w, p, was_grounded);
+        if (!ground(w, p, was_grounded)) {
+            int k;
+            for (k = 0; k < 3; k++) position[k] = before[k];
+            s->grounded = was_grounded;
+            if (was_grounded) s->rise = 0.0f;
+            break;
+        }
     }
     if (position[1] < s->spawn3[1] - FALL_LIMIT) p2e_fps_respawn(w, p);
 }
