@@ -3,7 +3,7 @@
 Worker branch `johnson-cooper/mercury-fps-cost`, clean base `609de8e`. The brief
 was introduced at `0930185`, an ancestor. Both controller and collision sources
 match R-046's `49e2569`. Startup check flags this worktree and branch missing
-from WORKERS.md; shared records belong to integration.
+from WORKERS.md. Shared records belong to integration.
 
 ## Baseline host measurement
 
@@ -84,14 +84,20 @@ allowing 0.1 mm for fixture arithmetic.
 - MSVC 19.44 Release, `cmake --build build --config Release --parallel 4`
   and `ctest --test-dir build -C Release --output-on-failure` with
   `P2E_BUILD_EDITOR=OFF`. Baseline 22/22 (70.53 s), candidate 22/22 (9.15 s).
-  Both durations include fixture setup and test I/O. Editor-enabled run
-  underway through `build/m027/editor-config.log`, `editor-build.log` and
-  `ctest-editor.log`.
+  Both durations include fixture setup and test I/O. The
+  editor-enabled Release build completed without warnings and full CTest
+  passed **25/25 in 90.37 s**, including document, UI and compiler.
+  Configured with `cmake -S . -B build -DP2E_BUILD_EDITOR=ON` and
+  `FETCHCONTENT_SOURCE_DIR_*` pointing to the existing pinned json, stb,
+  cgltf, SDL, ImGui, ImGuizmo and TinyCC sources. Built with
+  `cmake --build build --config Release --parallel 6` and ran
+  `ctest --test-dir build -C Release --output-on-failure`.
+  See build/m027/editor-config.log, editor-build.log and ctest-editor.log.
 - Staged the default runtime with `stageRuntime('build/m027/ps2')`
   from tests/emulator/stage.mjs, copied runtime/ps2/staged.yaml to ps2.yaml,
   and ran `ps2build build --toolchain gcc` in the stage. PS2Build
   v2026.11.11 linked `build/m027/ps2/build/bin/game.elf` without warnings.
-  EE size 305,780 text, 268,316 data, 10,394,660 BSS bytes. SHA-256
+  EE size 305,780 text, 268,316 data, 10,394,660 BSS bytes. A matching local baseline stage linked at 305,444 text bytes with the same data and BSS sizes. SHA-256 for the candidate
   `DB5E3A088E9C2E09F492C50C43925A7E603F3268FEA5435CCB1DD2F554402C96`.
 - A separate GCC differential run compared 160,000 deterministic casts on the Relay Station PAK, including stationary and vertical movement. Baseline and candidate matched on results, normals, fractions and public counters. The driver is under build/m027/differential.c.
 - Coordinator walkthrough and acceptance pending. Console validation
@@ -236,3 +242,5 @@ clearance), cell and candidate totals (interleaved by category), and the three
 triangle-test totals. The last line reports seconds in each category. The 25
 timing rounds invoked the three resulting executables in rotating order and
 took medians of both the individual categories and the per-run sum.
+The reproduction snippets were extracted and rerun, producing the same counts.
+The final orchestration check reports that this branch and worktree are missing from the local WORKERS.md snapshot and that the candidate code is newer than the local STATUS.md sync. Integration owns both records. Worker changes are committed.
