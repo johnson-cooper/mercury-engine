@@ -51,8 +51,8 @@ rendering, boot, streaming or memory; record a targeted run as such.
 
 **M-027 is done** (R-048).
 
-**Also running:** M-014 (`ctx_6433ba34adb9`, Codex, `mercury-glyph-atlas`), contract C9. When it
-reports: review against C9, merge, CTest, targeted PCSX2 text checks plus `compare.mjs` (the
+**Also running:** review M-031 of M-014 (candidate `835c3e8`, branch
+`johnson-cooper/mercury-glyph-atlas`, contract C9). When it is accepted: review against C9, merge, CTest, targeted PCSX2 text checks plus `compare.mjs` (the
 renderer's inputs change).
 
 **M-012 fixes:** the reviewer is fixing its four findings in `mercury-server-review`
