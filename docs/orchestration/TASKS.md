@@ -407,9 +407,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-067. Merged `020d6a9`, fixes `3b15afc` and `4755e40`.
 
 ### M-045 Particles, sky and decals
-- Status: planned
+- Status: in-progress
 - Priority: 5
-- Agent: unassigned. Contract to write first.
+- Agent: isolated Claude worker (Codex weekly limit). Contract C21, brief `tasks/M-045-brief.md`.
 - Depends on: M-043
 - Acceptance: what specification section 4 lists of the three, within measured budgets, or a
   recorded decision not to.

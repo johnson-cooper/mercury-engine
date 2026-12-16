@@ -68,7 +68,8 @@ steps).
 **M-043 is done** (R-066: models with several textures).
 **M-044 is done** (R-067: world sectors, PAK 12). Read D-029: what reads while frames go on
 is checked from a disc image too.
-**Next: M-045** (particles, sky, decals): write the contract, then start a worker. After P2, P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment
+**Running now:** M-045 (particles, sky, decals: contract C21, PAK 13), one Claude worker. On its
+report: review, merge, build, CTest, ASan, emulator checks (D-029), record. After P2, P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment
 tests.
 Disk on `E:` had 13 GB free on 2026-12-16. The user's permission to delete build outputs was
 for the worktrees finished then; ask again for later ones.

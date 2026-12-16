@@ -5,10 +5,10 @@ As of 2026-12-16. Synced with code at: `4755e40`
 | | |
 |---|---|
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-045 particles, sky and decals, next. M-013 awaits console Ethernet validation |
+| Active milestone | P2: M-045 particles, sky and decals (C21). M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | None |
+| Workers running | M-045 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

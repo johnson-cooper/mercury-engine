@@ -237,3 +237,13 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   both defects in place. `sectors.mjs` now runs the disc path.
 - Not chosen: the reader asking the main thread to take the lock. It would avoid the second
   server, but a long frame would then stall the read.
+
+## D-030 How particles, sky and decals are done (2026-12-16)
+
+- Particles are a feature of their own, bounded at 16 emitters and 512 particles a scene, with a
+  seeded generator so that desktop and console agree. Not chosen: particles as pooled entities,
+  which would cost an entity, a transform and a draw each.
+- The sky is one panorama on a sphere. Not chosen: a six-faced box, which needs six textures in
+  1.3 MiB of GS memory.
+- Decals stay flat quads. Runtime marks are pooled entities placed with the hit normal. Not
+  chosen: projected, clipped decals, whose cost and complexity no planned slice needs.

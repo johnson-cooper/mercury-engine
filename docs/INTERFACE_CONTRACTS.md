@@ -960,3 +960,57 @@ sector that the game survives.
   threads must never call one server.
 - With two players each world loads for its own camera, so a headless server disables the parts
   of a level far from its own view. Open for the netplay work of P3.
+
+## C21 Particles, sky and decals (planned, M-045)
+
+The three things specification section 4 lists that the renderer does not have. PAK version 13;
+other projects cook the same content as before.
+
+### Particles
+
+A new feature, `particles` (module bit 8), for 2D and 3D. Off, it is not linked and reserves
+nothing.
+
+- **Authoring.** A **Particle emitter** component: texture (none is plain white), maximum
+  particles (1 to 256), rate per second (0: only bursts), burst at start, lifetime and speed each
+  with a variation, spread angle around the entity's up direction, gravity, size and colour
+  with alpha at birth and at death, alpha or additive blending, and whether it emits at start.
+- **Space.** Particles keep their own positions once born: world metres in 3D, canvas pixels in
+  2D (+y down, as 2D entities).
+- **Limits.** At most 16 emitters and 512 particles a scene, counted from the maxima. Memory is
+  fixed at scene load; the cooker fails a scene over the limits. A full emitter gives no birth.
+- **Simulation.** In the fixed step, with a seeded generator per emitter: the same inputs give
+  the same particles on a computer and on the console. No collision. Not saved, not replicated.
+- **Drawing.** Squares facing the camera, fogged, with the blended materials, not sorted within
+  an emitter. No allocation per frame.
+- **Lifetime of the emitter.** A disabled or unloaded emitter has no particles; enabling it
+  starts it over. Emitter textures stay with the scene, also inside a sector.
+- **Scripts.** Emit a number now, turn emission on or off, and count the living particles.
+- **Budget.** The cooker reports emitters and particles, and warns above the count that PCSX2
+  measurements show to cost more than 2 ms of a frame.
+
+### Sky
+
+Part of 3D; no feature of its own.
+
+- A scene setting **Sky**: a panorama texture mapped on a sphere around the camera
+  (equirectangular: width covers 360 degrees, height from straight up to straight down), with a
+  tint. None by default: the clear colour, as now.
+- Drawn before everything else, turning with the view and never moving with it; not lit, not
+  fogged, writing no depth, so it never hides anything at any distance.
+- Its texture counts in the GS budget like any other.
+
+### Decals
+
+No new drawing path: a decal is a flat quad with alpha or additive blending.
+
+- A built-in **Quad** mesh, so a decal needs no model.
+- A script call that puts an entity on a surface: at a point, its front facing a normal, lifted
+  off by a small distance. With `p2e_hitscan` and a pool of disabled entities this makes marks
+  where shots land.
+- Not done: projection onto geometry, clipping at edges, or a decal system of its own.
+
+Proof: host tests of the generator, limits, loader and cooker checks and the placement call, and
+undo and saving in the editor; in PCSX2 a scene with a sky, alpha and additive emitters at the
+particle limit and a placed decal, whose picture matches the editor, with the frame time of the
+particles measured and unchanged memory figures.
