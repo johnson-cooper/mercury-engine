@@ -460,3 +460,21 @@ Rules settled with the implementation (M-011):
   Loading uses the other valid copy, or reports a damaged save.
 - If either copy cannot be read, saving writes nothing and returns that error.
 - A runtime from before schema 2 sees these files as damaged and can overwrite them.
+
+## Fonts and text (C9, planned, M-014)
+
+PAK and blob version become 7. Existing projects are re-cooked; saves are unaffected.
+
+- A new asset type `P2E_ASSET_FONT`. Its blob is a 16-byte header: magic `P2FN`, u32 glyph
+  count (1..512), u32 PAK index of its atlas texture asset, u16 line height, u16 reserved
+  zero. Then one 16-byte record per glyph, strictly increasing by code point: u32 code point,
+  u16 atlas x, u16 atlas y, u8 width, u8 height, s8 x offset, s8 y offset, u8 advance, three
+  reserved zero bytes. U+003F must be present and is drawn for a missing or invalid code.
+- The atlas is an ordinary indexed texture, at most 256 by 256. The loader rejects a glyph
+  rectangle outside it, a zero advance, a bad order, or an index that is not a texture in the
+  same scene group.
+- `P2eText` gains flag `P2E_TEXT_FONT` (its `texture` field then names a font asset), a float
+  wrap width in canvas pixels (0 is none) and a u8 alignment (0 left, 1 center, 2 right).
+  Text is UTF-8, `P2E_TEXT_CAPACITY` becomes 128 bytes including the NUL. With the flag clear
+  the 16 by 4 bitmap font and its upper-casing behave as before.
+- Layout lives in shared runtime code, so desktop and PS2 agree. No kerning or shaping.

@@ -2,7 +2,7 @@
 
 States: `planned`, `in-progress`, `blocked`, `done`. A task is `done` only when its acceptance
 criteria are met and `Evidence` cites a record in [TEST_RESULTS.md](TEST_RESULTS.md).
-Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-029 and H-002.
+Priority 1 is next, 3 is latest. IDs are never reused; the next new ones are M-030 and H-002.
 `tools/orchestration/check.mjs` reads the `###` blocks. Order of work: [ROADMAP.md](ROADMAP.md).
 Criteria of planned tasks are drafts, fixed when the task's brief is written.
 
@@ -272,12 +272,20 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-013 and R-021. Emulator exchange passed. Physical Ethernet verification
   remains blocked by B-001.
 
-### M-014 UI: glyph atlas and menus
+### M-014 UI: cooked glyph atlas and text layout
+- Status: in-progress
+- Priority: 3
+- Agent: isolated Codex worker. Brief: `tasks/M-014-brief.md`, contract C9.
+- Depends on: M-007
+- Acceptance: cooked proportional fonts with UTF-8, wrap and alignment, same on desktop and
+  PCSX2; legacy bitmap text unchanged. Menus moved to M-029.
+
+### M-029 UI: focus-navigated menus
 - Status: planned
 - Priority: 3
 - Agent: not assigned
-- Depends on: M-007
-- Acceptance: cooked glyph atlas and focus-navigated menus, same on desktop and PCSX2.
+- Depends on: M-014
+- Acceptance: menus navigated by pad focus, same on desktop and PCSX2. Contract to be written.
 
 ### H-001 Console run of the hardware package
 - Status: blocked
