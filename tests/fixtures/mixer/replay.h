@@ -235,15 +235,6 @@ static uint32_t mix_pitch(const P2ePak *pak, const P2eMixer *m, uint32_t voice)
     return (pitch * m->voice[voice].pitch + P2E_GAIN_ONE / 2u) / P2E_GAIN_ONE;
 }
 
-/* The effect voices that are sounding: a loop, or a sound not yet at its end. */
-static uint32_t mix_sounding(const P2eMixer *m)
-{
-    uint32_t v, mask = 0;
-    for (v = 1; v < P2E_VOICES; v++)
-        if (m->voice[v].loop || (m->voice[v].order && (int32_t)(m->voice[v].ends - m->step) > 0)) mask |= 1u << v;
-    return mask;
-}
-
 /* One line per voice of an update or scene load, with the volume registers it
  * should have. A change of the music's fade has a line of its own; `fade` keeps
  * the last one printed. */

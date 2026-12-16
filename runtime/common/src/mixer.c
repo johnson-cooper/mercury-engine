@@ -275,25 +275,27 @@ static void loop_gains(const P2eWorld *w, const P2eLoop *loop, uint16_t *left, u
     }
 }
 
-/* Gives waiting loops voices, by priority and then by age: the oldest handle. */
+/* Gives waiting loops voices, by priority and then by age: the oldest handle.
+ * A loop that loses its voice here has the lowest priority of all, so none is
+ * left for it; and when one finds none, neither do those after it. */
 static void serve_loops(P2eMixer *m, const P2eWorld *w, P2eMix *mix)
 {
-    uint32_t tried = 0;
+    uint32_t served = 0, i, v;
+    for (v = 1; v < P2E_VOICES; v++) {
+        const P2eLoop *loop = find_loop(w, m->voice[v].loop);
+        if (loop) served |= 1u << (uint32_t)(loop - w->loops);
+    }
     for (;;) {
         const P2eLoop *best = NULL;
-        uint32_t i, v;
         for (i = 0; i < P2E_MAX_LOOPS; i++) {
             const P2eLoop *loop = &w->loops[i];
-            if (!loop->handle || (tried & (1u << i))) continue;
-            for (v = 1; v < P2E_VOICES && m->voice[v].loop != loop->handle; v++) {}
-            if (v < P2E_VOICES) continue; /* it has its voice */
+            if (!loop->handle || (served & (1u << i))) continue;
             if (!best || loop->priority > best->priority ||
                 (loop->priority == best->priority && loop->handle < best->handle))
                 best = loop;
         }
-        if (!best) return;
-        tried |= 1u << (uint32_t)(best - w->loops);
-        if (!(v = allocate(m, best->priority, 1))) continue;
+        if (!best || !(v = allocate(m, best->priority, 1))) return;
+        served |= 1u << (uint32_t)(best - w->loops);
         start(m, v, best->sound, best->priority, mix);
         m->voice[v].loop = best->handle;
     }

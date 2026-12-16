@@ -81,6 +81,15 @@ struct Mixing {
     }
 };
 
+// The effect voices that should be sounding: a loop, or a sound not at its end.
+std::uint32_t mix_sounding(const P2eMixer *m)
+{
+    uint32_t v, mask = 0;
+    for (v = 1; v < P2E_VOICES; v++)
+        if (m->voice[v].loop || (m->voice[v].order && (int32_t)(m->voice[v].ends - m->step) > 0)) mask |= 1u << v;
+    return mask;
+}
+
 // Runs the scripted sequence as the console does, one step a frame, and keeps
 // what it prints and the registers it should leave.
 void scripted(Mixing& m)
