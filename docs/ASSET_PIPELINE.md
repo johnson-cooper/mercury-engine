@@ -48,6 +48,21 @@ because it will not play.
   start. The cooker encodes the first block of a **Loops** sound so that it decodes the same on
   every repeat.
 
+## Skinned models
+
+A glTF or GLB mesh with one skin also cooks its joints (at most 32) and its clips, sampled 30
+times a second ([limits](GAMEPLAY.md#skeletal-animation)). What the scene adds to it:
+
+- The **Skin** component's events are cooked with the entity: sorted by clip and time, each time a
+  whole number of the runtime's ticks. A clip the mesh does not have or a time outside the clip
+  fails the cook.
+- A child's joint (`"socket": {"joint": "handR"}` in the scene file) is looked up by name in the
+  parent's mesh. An unknown or ambiguous name fails the cook.
+- With **Root motion** the culling sphere also covers the poses with the root held in place.
+
+The scene file gains these keys only when they are used, so scenes that do not use them are saved
+as before. They need PAK version 11: cook and build the runtime with the same engine version.
+
 ## Levels of detail
 
 A mesh renderer may name up to two coarser meshes, each with the camera distance it takes over
@@ -88,5 +103,5 @@ p2cook budget <project.p2proj> [scene]      exit code 1 if something cannot fit
 ## Not implemented
 
 16-bit textures, swizzling, mipmaps, atlases, vertex quantisation,
-skins and animation, automatic LOD generation, content hashing and incremental cooking on disk,
+morph targets, automatic LOD generation, content hashing and incremental cooking on disk,
 duplicate detection, thumbnails, import settings other than the texture format and **Loops**.

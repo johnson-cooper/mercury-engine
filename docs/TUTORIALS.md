@@ -167,6 +167,15 @@ static void walker(P2eWorld *w, P2eScript *self, float dt)
 P2E_REGISTER({.name = "walker", .update = walker});
 ```
 
+6. **A sound on each footstep.** In the Skin component press **Add event** twice, name both
+   `foot`, choose the `walk` clip and set the times at which a foot lands. The character's script
+   gets them in `event` ([example](GAMEPLAY.md#animation-events)).
+7. **A sword in the hand.** Add the sword's mesh as a child of the character, and choose the hand
+   under **Attach to joint**. Its Transform3D is now measured from the hand; set it while playing
+   the clip you care about, or in the stopped view's bind pose.
+8. **A walk that moves.** If the walk clip travels forward, tick **Root motion** and move the entity
+   by [`p2e_skin_root_motion`](GAMEPLAY.md#root-motion) from its script.
+
 The limits and what is refused are in [GAMEPLAY.md](GAMEPLAY.md#skeletal-animation).
 
 ## PS2-friendly textures
@@ -307,6 +316,7 @@ Open **PS2 Budget > Memory** first: it shows what is used and by what.
 | Tilemaps | | 8 per scene, 256x256 cells each |
 | Levels of detail | | 2 per mesh, made by you |
 | Skinned characters | | 16 and 12288 vertices per scene, 32 joints, 16 clips each |
+| Animation events, attached entities | | 8 per character, 16 per scene |
 | Game file | | 256 MiB |
 
 Speed has no fixed limit; measure it. See [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_TIPS.md).
