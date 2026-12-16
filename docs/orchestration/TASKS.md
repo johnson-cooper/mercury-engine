@@ -223,9 +223,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-049. Two medium and two low findings, fixed in `54b99e7`.
 
 ### M-030 Command lead that follows the round trip
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: not assigned
+- Agent: isolated Codex worker. Brief: `tasks/M-030-brief.md`.
 - Depends on: M-012
 - Acceptance: commands still apply at a simulated round trip well above 133 ms, with the server's
   32-tick window and the wire format unchanged. See finding on lead in `tasks/M-028-progress.md`.

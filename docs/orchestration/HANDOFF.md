@@ -53,7 +53,9 @@ rendering, boot, streaming or memory; record a targeted run as such.
 **M-014 is done** (R-051): merged, full emulator suite passed, docs and website updated for the
 M-009 to M-014 batch.
 
-**Next:** M-030 (command lead follows the round trip) can be delegated now. M-029 (focus menus)
+**Running now:** M-030 (command lead follows the round trip), a Codex worker.
+
+**Next:** M-029 (focus menus)
 needs its contract (C10) written first. M-026 (interactive desktop client) follows M-030.
 
 **M-012 is done** (R-049).
