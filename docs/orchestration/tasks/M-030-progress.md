@@ -74,4 +74,25 @@ ctest --test-dir /tmp/mercury-M030-asan -R '^(net|session|udp|netgame|netplay)$'
 The final WSL build and sanitizer CTest passed all five tests (net, session,
 UDP, netgame and real loopback netplay) in 11.23 seconds with
 AddressSanitizer and UndefinedBehaviorSanitizer enabled. Logs are in
-`/tmp/mercury-M030-asan`. Next, finish the clean Windows Release run.
+`/tmp/mercury-M030-asan`.
+
+Windows MSVC 19.44.35228.0 x64 Release built with zero warnings with the
+editor enabled. The following commands used the pinned local FetchContent
+trees for JSON, stb, cgltf, SDL, ImGui, ImGuizmo and TinyCC via the
+`FETCHCONTENT_SOURCE_DIR_*` cache variables.
+
+```powershell
+cmake -S . -B E:/orca/mercury-M030-release -G 'Visual Studio 17 2022' -A x64
+cmake --build E:/orca/mercury-M030-release --config Release --parallel 6
+ctest --test-dir E:/orca/mercury-M030-release -C Release --output-on-failure
+& E:/orca/mercury-M030-release/Release/p2e_netgame_tests.exe
+```
+
+Full CTest passed 28/28 in 17.06 seconds, including real UDP loopback netplay.
+The generated offline project files for p2e_runtime, p2e_cooker, p2cook,
+p2e_document and mercury_editor also contained zero network source paths or
+network library references. Logs are in `E:/orca/mercury-M030-release`.
+
+Next, integration can review and merge `cae7fcb` and this report. The worker
+branch's orchestration check still flags its missing WORKERS entries and the
+pending integration code-sync update. Those are coordinator-owned records.
