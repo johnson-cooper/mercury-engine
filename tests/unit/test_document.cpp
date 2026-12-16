@@ -296,6 +296,23 @@ static void particleFields(const fs::path& dir)
           e->particles->endColor[1] == 20 && e->particles->endColor[3] == 40);
 }
 
+// The scene's Sky setting is undone and saved.
+static void skySetting(const fs::path& dir)
+{
+    p2e::createProject(dir, "Sky");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    d.scene.sky = {p2e::kBuiltinChecker, {1, 2, 3, 255}};
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.sky.texture == 0 && d.scene.sky.tint[0] == 255);
+    d.redo();
+    d.save();
+    d.open(dir / "project.p2proj");
+    CHECK(d.scene.sky.texture == p2e::kBuiltinChecker && d.scene.sky.tint[2] == 3);
+}
+
 // A format 1 project is upgraded on open, once, keeping the old file.
 static void migration(const fs::path& dir)
 {
@@ -521,6 +538,7 @@ int main()
     animationFields(dir / "animation");
     sectorFields(dir / "sectors");
     particleFields(dir / "particles");
+    skySetting(dir / "sky");
     extensions(dir / "extensions-test");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);

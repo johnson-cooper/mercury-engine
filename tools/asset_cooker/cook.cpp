@@ -1350,6 +1350,22 @@ struct Cooker {
         std::size_t particles = 0;           // their maxima
         bool worldEmitters = false;
         std::vector<P2eSky> skies;
+        if (source.sky.texture) {
+            require(kFeature3D, source.name + " has a sky");
+            sector = 0;
+            P2eSky record{};
+            if (const auto it = entryOf.find(kBuiltinSkySphere); it != entryOf.end()) {
+                record.mesh = it->second;
+                users[it->second].insert(place());
+            } else {
+                record.mesh = add(P2E_ASSET_MESH, kBuiltinSkySphere, "Sky sphere (built-in)", meshBlob(skySphereVertices(), false));
+                entryOf[kBuiltinSkySphere] = record.mesh;
+            }
+            record.texture = asset(source.sky.texture, AssetType::Texture, source.name + " sky");
+            std::copy(source.sky.tint.begin(), source.sky.tint.begin() + 3, record.color);
+            record.color[3] = 255;
+            skies.push_back(record);
+        }
         sectorsCooked.clear();
         std::vector<P2eMat4> world;
         std::map<Id, std::uint32_t> indexOf;
@@ -1895,7 +1911,7 @@ struct Cooker {
         arrange(meshes, clusters, world, travels, sectorOf);
         h.collision = solid.empty() ? P2E_NONE : add(P2E_ASSET_COLLISION, 0, source.name + " (collision)", collisionBlob(solid));
         std::vector<P2eEnvironment> environments;
-        if (!meshes.empty() || worldEmitters) environments.push_back(environment);
+        if (!meshes.empty() || worldEmitters || !skies.empty()) environments.push_back(environment);
 
         NavGrid navigation;
         if (source.navigation) {
@@ -1931,6 +1947,7 @@ struct Cooker {
         if (!meshes.empty() && cameras.empty()) result.warnings.push_back(source.name + ": no camera, so meshes will not be drawn.");
         if (worldEmitters && cameras.empty())
             result.warnings.push_back(source.name + ": no camera, so particles in the world will not be drawn.");
+        if (!skies.empty() && cameras.empty()) result.warnings.push_back(source.name + ": no camera, so the sky will not be drawn.");
         // The limit bounds memory, not time: skinning takes about 1 ms of EE
         // time per 1,000 vertices in view (docs/BENCHMARKS.md, emulator).
         constexpr std::size_t kSkinnedAdvice = P2E_MAX_SKINNED_VERTICES / 2;

@@ -25,6 +25,8 @@ struct Vertex {
 using Triangle = std::array<float, 9>; // corners a, b, c
 
 std::vector<Vertex> cubeVertices();
+// A sphere of radius 1 seen from inside, for the sky (format.h, P2eSky).
+std::vector<Vertex> skySphereVertices();
 
 // What a glTF model's materials draw its triangles with (contract C19).
 struct Surfaces {

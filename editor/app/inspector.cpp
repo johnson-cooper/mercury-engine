@@ -649,6 +649,13 @@ void drawInspector(Editor& e)
         ImGui::TextDisabled("%s", e.doc.scenePath.c_str());
         changed |= ImGui::InputText("Name", &e.doc.scene.name);
         changed |= colorEdit("Clear color", e.doc.scene.clearColor);
+        Sky& panorama = e.doc.scene.sky;
+        if (panorama.texture || (e.doc.project.features & kFeature3D)) {
+            changed |= assetCombo(e, "Sky", AssetType::Texture, panorama.texture, true, "None (clear color)");
+            ImGui::SetItemTooltip("A panorama around the camera, in 3D: the image's width goes once around,\n"
+                                  "its height from straight up to straight down.");
+            if (panorama.texture) changed |= colorEdit("Tint##sky", panorama.tint);
+        }
         changed |= assetCombo(e, "Music", AssetType::Sound, e.doc.scene.music);
         changed |= ImGui::DragFloat("Fade (s)", &e.doc.scene.fade, 0.02f, 0.0f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
         const bool walked = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),

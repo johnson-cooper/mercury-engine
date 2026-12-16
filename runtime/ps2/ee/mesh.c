@@ -43,6 +43,7 @@ static const Quad planes[6] = {
 static int open;
 static MeshStats frame;
 static uint64_t state_key, state_tex0;
+static int clamped; // the image clamps top and bottom: set for the sky alone
 static Quad constants[VU_INSTANCE_QW] __attribute__((aligned(16)));
 // What `constants`, apart from the matrices, were built from this frame.
 static uint32_t constant_flags, constant_color;
@@ -134,6 +135,7 @@ static void begin(void)
     open = 1;
     frame = (MeshStats){0};
     state_key = ~0ull;
+    clamped = 0;
     constant_textured = -1;
     vu_begin();
     vu_data(0, VIF_FLUSHA, VIF_STCYCL_1_1);
@@ -178,11 +180,12 @@ static void material(const MeshTargets *targets, const P2eMeshDraw *draw, int fo
     int test = (flags & P2E_MAT_ALPHA_TEST) != 0;
     int additive = (flags & P2E_MAT_ADDITIVE) != 0;
     int blended = (flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE)) != 0;
+    int sky = (flags & P2E_MAT_SKY) != 0; // no depth write; the image does not wrap up and down
     // Texels below half alpha, scaled by the instance alpha the GS also sees.
     unsigned ref = test ? (draw->color[3] * 64u + 127) / 255 : 0;
     u64 tex0 = textured ? targets->tex0[draw->texture] : 0;
     u64 key = (u64)textured | (test << 1) | (blended << 2) | (additive << 3) |
-              ((u64)fog << 4) | ((u64)ref << 8);
+              ((u64)fog << 4) | ((u64)sky << 5) | ((u64)ref << 8);
     if (key == state_key && tex0 == state_tex0) return;
     if (textured && (tex0 != state_tex0 || state_key == ~0ull)) ++frame.tex_binds;
     state_key = key;
@@ -193,7 +196,11 @@ static void material(const MeshTargets *targets, const P2eMeshDraw *draw, int fo
 #define REG(a, v) (packet[n].data = (v), packet[n++].address = (a))
     if (textured) REG(GS_REG_TEX0, tex0);
     REG(GS_REG_TEST, GS_SET_TEST(1, test && ref ? 5 : 6, ref, 0, 0, 0, 1, 3));
-    REG(GS_REG_ZBUF, targets->zbuf | ((u64)blended << 32));
+    REG(GS_REG_ZBUF, targets->zbuf | ((u64)(blended || sky) << 32));
+    if (sky != clamped) {
+        REG(GS_REG_CLAMP, sky ? GS_SET_CLAMP(0, 1, 0, 0, 0, 0) : 0);
+        clamped = sky;
+    }
     REG(GS_REG_ALPHA, additive ? GS_SET_ALPHA(0, 2, 0, 1, 0) : GS_SET_ALPHA(0, 1, 0, 1, 0));
     const uint8_t *c = environment->fog_color;
     REG(GS_REG_FOGCOL, additive ? 0 : c[0] | (c[1] << 8) | ((u64)c[2] << 16));
@@ -713,6 +720,12 @@ const char *mesh_end(MeshStats *stats)
         return NULL;
     }
     open = 0;
+    if (clamped) { // only the sky was drawn: give 2D its repeating textures back
+        static const u64 repeat[4] __attribute__((aligned(16))) = {
+            GIF_SET_TAG(1, 1, 0, 0, GIF_FLG_PACKED, 1), GIF_REG_AD, 0, GS_REG_CLAMP};
+        direct(repeat, 2);
+        clamped = 0;
+    }
     const char *error = vu_end(&frame.chain);
     if (!error) {
 #ifndef P2E_EE_ONLY

@@ -19,6 +19,8 @@ constexpr Id kBuiltinCube = 1;
 constexpr Id kBuiltinChecker = 2;
 constexpr Id kBuiltinBadge = 3;
 constexpr Id kBuiltinFont = 4;
+// Not an asset of the project: the cooker's own mesh for a scene's sky.
+constexpr Id kBuiltinSkySphere = 6;
 
 struct Transform3D {
     std::array<float, 3> position{0, 0, 0};
@@ -237,6 +239,13 @@ struct Environment {
     float fogStart = 0, fogEnd = 0; // no fog unless end > start
 };
 
+// The panorama around the camera in 3D: its width once around, its height from
+// straight up to straight down. No texture is no sky: the clear colour.
+struct Sky {
+    Id texture = 0;
+    Color tint{255, 255, 255, 255}; // alpha is not used
+};
+
 struct Scene {
     Environment environment;
     std::string name = "Main";
@@ -248,6 +257,7 @@ struct Scene {
     bool navigation = false;
     // How many sectors are in memory at once, 1..P2E_MAX_SECTOR_SLOTS.
     int residentSectors = P2E_DEFAULT_SECTOR_SLOTS;
+    Sky sky;
 
     Entity* find(Id id);
     const Entity* find(Id id) const;

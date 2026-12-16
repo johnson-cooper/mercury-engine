@@ -419,6 +419,7 @@ typedef struct P2eCamera {
 #define P2E_MAT_ADDITIVE 8u     /* source added, no depth write, drawn after opaque */
 #define P2E_MAT_DOUBLE_SIDED 16u /* otherwise back faces are not drawn */
 #define P2E_MAT_NO_FOG 32u
+#define P2E_MAT_SKY 64u /* of a draw, never cooked: no depth write, image clamped top and bottom */
 
 typedef struct P2eMeshInstance {
     uint32_t entity, mesh, texture; /* mesh/texture are entry table indices */

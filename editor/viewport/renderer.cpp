@@ -345,14 +345,17 @@ void GlRenderer::drawMesh(void* ctx, const P2eMeshDraw* mesh)
     if (flags & P2E_MAT_DOUBLE_SIDED) glDisable(GL_CULL_FACE);
     else glEnable(GL_CULL_FACE);
     glBlendFunc(GL_SRC_ALPHA, flags & P2E_MAT_ADDITIVE ? GL_ONE : GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE) ? GL_FALSE : GL_TRUE);
+    glDepthMask(flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE | P2E_MAT_SKY) ? GL_FALSE : GL_TRUE);
     glEnable(GL_DEPTH_TEST);
     glBindTexture(GL_TEXTURE_2D, self->textureFor(mesh->texture));
+    const bool sky = (flags & P2E_MAT_SKY) != 0; // the image does not wrap up and down
+    if (sky) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, 0x812F /* GL_CLAMP_TO_EDGE */);
     // Both replaced streams are in the one buffer skinStreams handed out.
     if (mesh->positions) self->bindPosed(it->second, mesh->positions);
     else gl::BindVertexArray(it->second.vao);
     gl::VertexAttrib4f(3, 1.0f, 1.0f, 1.0f, 1.0f); // used where the mesh has no colour stream
     glDrawArrays(GL_TRIANGLES, 0, it->second.count);
+    if (sky) glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_REPEAT);
 }
 
 // Undoes what a mesh's material set, for 2D items and the grid.

@@ -506,6 +506,35 @@ static void draw_range(MeshPass *p, uint32_t first, uint32_t end, int known_insi
     }
 }
 
+/* The sphere around the camera, before everything else: it turns with the view
+ * and never moves with it, and as it writes no depth its radius hides nothing.
+ * The radius only keeps it between the near and far planes. */
+static void draw_sky(const P2eWorld *w, const P2eRenderer *r, const P2eView *view)
+{
+    const P2eSky *sky = (const P2eSky *)p2e_section(w->scene, P2E_SEC_SKY);
+    P2eMat4 camera, around;
+    P2eMeshDraw draw;
+    uint8_t color[4];
+    float radius = view->near_z * 4.0f;
+    if (!p2e_count(w->scene, P2E_SEC_SKY) || !p2e_mat4_inverse_affine(&camera, &view->view)) return;
+    if (radius > view->far_z * 0.95f) radius = view->far_z * 0.95f;
+    if (radius < view->far_z * 0.5f) radius = view->far_z * 0.5f;
+    p2e_mat4_identity(&around);
+    around.m[0] = around.m[5] = around.m[10] = radius;
+    around.m[12] = camera.m[12];
+    around.m[13] = camera.m[13];
+    around.m[14] = camera.m[14];
+    memcpy(color, sky->color, 3);
+    color[3] = 255;
+    draw.mesh = sky->mesh;
+    draw.texture = sky->texture;
+    draw.flags = P2E_MAT_SKY | P2E_MAT_NO_FOG;
+    draw.world = &around;
+    draw.color = color;
+    draw.positions = draw.normals = draw.bounds = NULL;
+    r->draw_mesh(r->ctx, &draw);
+}
+
 static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView *view)
 {
     const P2eSceneHeader *s = w->scene;
@@ -527,6 +556,7 @@ static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView
     p.frustum.near_z = view->near_z;
     p.frustum.far_z = view->far_z;
     r->set_view(r->ctx, view);
+    draw_sky(w, r, view);
     for (c = 0; c < p2e_count(s, P2E_SEC_CLUSTER); c++) {
         const float *box = w->cluster_boxes + 6u * c;
         const uint32_t first = clusters[c].first, end = first + clusters[c].count;

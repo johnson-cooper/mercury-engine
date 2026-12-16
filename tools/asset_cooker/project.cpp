@@ -529,6 +529,7 @@ std::string sceneToJson(const Scene& scene)
     if (scene.fade > 0) j["fade"] = scene.fade;
     if (scene.navigation) j["navigation"] = true;
     if (scene.residentSectors != int(P2E_DEFAULT_SECTOR_SLOTS)) j["residentSectors"] = scene.residentSectors;
+    if (scene.sky.texture) j["sky"] = {{"texture", idToString(scene.sky.texture)}, {"tint", scene.sky.tint}};
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
     if (three || !isDefault(scene.environment)) {
         const Environment& v = scene.environment;
@@ -584,6 +585,11 @@ Scene sceneFromJson(const std::string& text)
         scene.fade = j.value("fade", scene.fade);
         scene.navigation = j.value("navigation", scene.navigation);
         scene.residentSectors = j.value("residentSectors", scene.residentSectors);
+        if (j.contains("sky")) {
+            const json& v = j.at("sky");
+            scene.sky.texture = readId(v, "texture", 0);
+            scene.sky.tint = v.value("tint", scene.sky.tint);
+        }
         if (j.contains("environment")) {
             const json& v = j.at("environment");
             Environment& x = scene.environment;

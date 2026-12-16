@@ -131,7 +131,7 @@ add_executable(p2e_tests
   tests/unit/core/test_sample.cpp
   tests/unit/core/test_scale.cpp
   tests/unit/core/test_skin.cpp
-  tests/unit/core/test_sectors.cpp tests/unit/core/test_particles.cpp
+  tests/unit/core/test_sectors.cpp tests/unit/core/test_particles.cpp tests/unit/core/test_sky.cpp
   tests/unit/core/test_text.cpp
   samples/gameplay/scripts/lantern.c)
 target_link_libraries(p2e_tests PRIVATE p2e_cooker nlohmann_json::nlohmann_json)
@@ -140,7 +140,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text skinning animation atlas sectors particles)
+    streaming golden replay roundtrip collision actors text skinning animation atlas sectors particles sky)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 
