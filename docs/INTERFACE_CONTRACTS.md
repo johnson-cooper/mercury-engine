@@ -868,3 +868,29 @@ exactly one root joint (the cook fails otherwise), is given in world space, and 
 with a zero vector without the option. Entities below an attached one cannot have colliders
 either. More than 16 attached entities blocks the cook, as the other scene limits do. Editor still
 views put attached entities on the bind pose.
+
+## C19 Models with several textures (planned, M-043)
+
+A glTF model whose materials use more than one base colour image is drawn textured from one
+atlas the cooker builds. Cooker, editor and project files only: the runtime, the PS2 code and the
+PAK version do not change.
+
+- **When.** The model's triangle primitives use at least two different base colour images, and the
+  mesh renderer has no texture chosen. A chosen texture keeps today's behaviour: the model's UVs,
+  that texture. Models with one image or none are cooked as before.
+- **Atlas.** One cell per image, and one white cell if any primitive has no image. At most
+  512x512; if the cells do not fit, all are halved until they do, with a warning naming the sizes.
+  Each cell has a border that repeats its edge texels, so filtering does not reach a neighbour.
+  Vertex colours keep the base colour factor, as now. The layout depends only on the model file.
+- **UVs.** Remapped into the cells at cook time, in a copy of the mesh used by the instances
+  that draw the atlas.
+- **Format.** The model asset has the texture format setting that textures have, and it applies
+  to its atlas. The atlas counts in the GS and PAK budgets like any texture.
+- **When it cannot.** UVs outside 0..1 on a textured primitive (tiling), a `Baked` renderer with
+  **Tiling (m)**, or an image that cannot be read: a warning says why and the instance is cooked as
+  today, without a texture. No project that builds now stops building.
+- **Not covered.** Materials that differ in alpha mode or double-sidedness still take the
+  renderer's one setting, and the cooker warns. No texture transforms, wrap modes or other maps.
+
+Proof: host tests that cook a model with several textured materials and find each material's
+colour at its triangles' UVs; the editor view and PCSX2 show the same picture.

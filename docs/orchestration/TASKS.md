@@ -388,6 +388,30 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   work. Found by M-040 (its report).
 - Evidence: R-065.
 
+### M-043 Models with several textures
+- Status: in-progress
+- Priority: 4
+- Agent: isolated Claude worker (Codex weekly limit). Contract C19, brief `tasks/M-043-brief.md`.
+- Depends on: M-040
+- Acceptance: a glTF model with several textured materials is drawn textured in the editor and on
+  PCSX2 from a cooker-built atlas; other projects cook unchanged.
+
+### M-044 World sectors: additive loading
+- Status: planned
+- Priority: 4
+- Agent: unassigned. Contract to write first.
+- Depends on: M-043
+- Acceptance: parts of a level load and unload while the game runs, within fixed memory, without
+  stopping the frame for storage, keeping stable entity IDs; checked on host and PCSX2.
+
+### M-045 Particles, sky and decals
+- Status: planned
+- Priority: 5
+- Agent: unassigned. Contract to write first.
+- Depends on: M-043
+- Acceptance: what specification section 4 lists of the three, within measured budgets, or a
+  recorded decision not to.
+
 ### M-039 Arena replication
 - Status: done
 - Priority: 3

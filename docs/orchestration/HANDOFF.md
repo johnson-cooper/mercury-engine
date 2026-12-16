@@ -65,9 +65,10 @@ heard: the user runs `samples/listening`.
 **M-040 is done** (R-064: clip events, joint attachments, root motion, PAK 11, full suite 46
 steps).
 **M-042 is done** (R-065: the Scene view gizmo can be dragged).
-**Next:** the roadmap's P2 still lists materials and world streaming without a task: read the
-specification for them, add tasks with acceptance criteria and a contract, then delegate. After
-that P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment tests.
+**Running now:** M-043 (models with several textures, contract C19), one Claude worker. On its
+report: review, merge, build, CTest, ASan, targeted emulator checks, record. **Then:** M-044
+(world sectors): write its contract first. M-045 (particles, sky, decals) is planned. After P2,
+P3: vehicles and tracks, the racing slice, deathmatch and co-op, impairment tests.
 Disk on `E:` had 19 GB free on 2026-12-16 after finished worktrees' build outputs were removed.
 
 **M-012 is done** (R-049).

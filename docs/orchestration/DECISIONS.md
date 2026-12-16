@@ -201,3 +201,12 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - The other choices the worker made where C18 was silent are accepted and written under C18 "As
   built".
 - The gizmo defect the worker found is real editor work of its own (M-042), not part of M-040.
+
+## D-026 Several textures per model by a cooked atlas (2026-12-16)
+
+- A model with several base colour images gets one atlas and remapped UVs at cook time (C19).
+- Not chosen: one mesh instance per material. It is more general (blending per material, tiling)
+  but changes culling, detail levels, skinning and the PAK format, and costs a texture switch per
+  material on the console. It remains possible if a game needs those.
+- The atlas is built from the model file at each cook, not saved as an asset at import, so it
+  cannot fall behind the model.
