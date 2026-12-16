@@ -331,6 +331,28 @@ int p2e_playing(const P2eWorld *w, uint32_t entity);
 /* Forces a sprite sheet clip (P2E_CLIP_*) on an animated sprite; P2E_NONE releases it. */
 void p2e_set_clip(P2eWorld *w, uint32_t entity, uint32_t clip);
 
+/* --- World sectors (the `sectors` feature) -------------------------------- */
+/* An entity with a Sector component holds it and everything below it: their
+ * meshes and textures are in memory only near the camera. While a sector is not
+ * loaded its content behaves as disabled; the sector entity's own scripts keep
+ * running. A desktop build loads in the step after the sector is wanted, the
+ * console when the data has arrived: follow the events, do not count steps.
+ * Both go to the sector entity's scripts, `value` being the sector's number. */
+#define P2E_EVENT_SECTOR_LOADED p2e_hash("p2e.sector_loaded")
+#define P2E_EVENT_SECTOR_RELEASED p2e_hash("p2e.sector_released")
+typedef enum P2eSectorState {
+    P2E_SECTOR_NONE,     /* the entity has no Sector component */
+    P2E_SECTOR_UNLOADED,
+    P2E_SECTOR_LOADING,  /* wanted, its data on the way */
+    P2E_SECTOR_LOADED,
+    P2E_SECTOR_FAILED    /* reading it failed: tried again once no longer wanted */
+} P2eSectorState;
+P2eSectorState p2e_sector_state(const P2eWorld *w, uint32_t entity);
+/* Keeps a sector wanted, wherever the camera is, until unpinned: to load it
+ * early. When more are wanted than there are slots the nearest centres still
+ * win. Pins are not saved. Returns 0 for an entity without a Sector component. */
+int p2e_sector_pin(P2eWorld *w, uint32_t entity, int pinned);
+
 /* --- Skeletal animation (the `skinning` feature) --------------------------- */
 /* For an entity with a Skin component. A clip is named by p2e_hash of its name
  * in the glTF file. Clips are not saved; p2e_activate starts them over. */

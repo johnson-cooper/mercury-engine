@@ -158,11 +158,20 @@ uint32_t p2e_entity_count(const P2eWorld *w) { return p2e_count(w->scene, P2E_SE
 
 int p2e_enabled(const P2eWorld *w, uint32_t entity)
 {
-    int32_t at;
-    if (entity >= p2e_entity_count(w)) return 0;
-    for (at = (int32_t)entity; at >= 0; at = w->entities[at].parent)
-        if (!(w->entities[at].flags & P2E_ENTITY_ENABLED)) return 0;
-    return 1;
+    return entity < p2e_entity_count(w) && p2e_flags_enabled(w, entity) && !p2e_unloaded(w, entity);
+}
+
+/* Its scripts run: as p2e_enabled, but a sector entity's own go on while the
+ * sector is not loaded, so they hear about it and can pin it. */
+static int scripted_enabled(const P2eWorld *w, uint32_t entity)
+{
+    if (entity >= p2e_entity_count(w) || !p2e_flags_enabled(w, entity)) return 0;
+#if P2E_FEATURE_SECTORS
+    if (w->sectors && w->sectors->of[entity] &&
+        ((const P2eSector *)p2e_section(w->scene, P2E_SEC_SECTOR))[w->sectors->of[entity] - 1u].entity == entity)
+        return 1;
+#endif
+    return !p2e_unloaded(w, entity);
 }
 
 static int in_subtree(const P2eWorld *w, uint32_t entity, uint32_t root)
@@ -947,7 +956,7 @@ void p2e_scripts_start(P2eWorld *w)
     for (i = 0; i < p2e_count(w->scene, P2E_SEC_SCRIPT); i++) {
         P2eScript *s = &w->scripts[i];
         const P2eBehaviour *b = behaviour_of(w, s);
-        if (!b || !in_role(w, b) || (s->flags & SCRIPT_STARTED) || !p2e_enabled(w, s->entity)) continue;
+        if (!b || !in_role(w, b) || (s->flags & SCRIPT_STARTED) || !scripted_enabled(w, s->entity)) continue;
         s->flags |= SCRIPT_STARTED;
         if (b->start) b->start(w, s);
     }
@@ -965,7 +974,7 @@ void p2e_scripts_contact(P2eWorld *w, uint32_t entity, int inside)
     }
 }
 
-static int runs(const P2eWorld *w, const P2eScript *s) { return (s->flags & SCRIPT_STARTED) && p2e_enabled(w, s->entity); }
+static int runs(const P2eWorld *w, const P2eScript *s) { return (s->flags & SCRIPT_STARTED) && scripted_enabled(w, s->entity); }
 
 void p2e_scripts_update(P2eWorld *w, float dt)
 {
@@ -976,6 +985,8 @@ void p2e_scripts_update(P2eWorld *w, float dt)
     for (i = 0; i < P2E_MAX_TIMERS; i++) {
         P2eTimer *t = &w->timers[i];
         if (!t->name) continue;
+        /* The timers of unloaded content wait for it: its state stays as it was. */
+        if (t->entity < p2e_entity_count(w) && p2e_unloaded(w, t->entity) && !scripted_enabled(w, t->entity)) continue;
         t->remaining -= dt;
         /* A full queue delays a timer; it never loses it. */
         if (t->remaining > 0.0001f || w->event_count >= P2E_MAX_EVENTS) continue;
