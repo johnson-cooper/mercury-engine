@@ -8,7 +8,7 @@ As of 2026-12-15. Synced with code at: `e388f3b`
 | Active milestone | P2: M-033 navigation and a simple enemy. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex retried after its 01:44Z reset |
-| Workers running | none |
+| Workers running | M-033 |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

@@ -522,3 +522,27 @@ Script-level combat for both slices. No PAK change. Desktop and PS2 share the co
   and returns 0 in a scene without a first-person player.
 - Ammunition and pickups need no engine state: game variables and `P2E_TRIGGER_SCRIPT`
   triggers. Weapons, fire rates and projectiles belong to scripts (M-034).
+
+## Navigation (C12, planned, M-033)
+
+First-person scenes only in this contract. 2D tilemap pathfinding is a later addition.
+
+- **Cooked grid.** PAK and blob version 8. A new scene section holds at most one grid: header
+  (x/z origin, cell size, width, height) and per cell a floor height in centimetres (one value
+  marks blocked) and an 8-neighbour mask. At most 128 by 128 cells. The cooker starts at 0.5 m
+  cells and doubles the size until the level fits.
+- A scene asks for a grid with its `navigation` setting (default off, a checkbox in the editor).
+  The cooker floods out from the player start over the static collision, using the player's
+  radius, height, step height and the movement code's slope limit. One floor per cell: stacked
+  floors are not supported and the editor says so when the flood meets one. Moving boxes are
+  ignored by the grid.
+- The loader checks sizes, that neighbour bits point inside the grid at walkable cells, and that
+  heights are finite in range.
+- **Search.** Incremental A* with all storage in the world arena, allocated only for scenes with a
+  grid and counted by `p2e_world_memory`. At most 8 requests queued, one searched at a time, a
+  fixed number of node expansions per step (state the number), a bounded open list and a path of
+  at most 64 waypoints. Every limit reports a distinct failure; nothing is dropped silently.
+- **Script API** in `p2e/game.h`: request a path between two points, poll it (pending, ready,
+  none, limit), read its waypoints, cancel it, and a helper that moves an entity along a path at a
+  speed, following the cell floor heights. Despawning the owner cancels its request.
+- Same results on desktop and PS2 for the same inputs: integer costs, fixed tie order.

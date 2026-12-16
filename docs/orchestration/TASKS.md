@@ -315,9 +315,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   also hits entities, ammunition and pickups, same results on desktop and PCSX2. Contract C11 first.
 
 ### M-033 Navigation and a simple enemy
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: not assigned
+- Agent: isolated worker. Contract C12, brief `tasks/M-033-brief.md`.
 - Depends on: M-010
 - Acceptance: a cooked walkability grid, incremental A* with fixed scratch space and a per-step quota, patrol
   and chase, cost measured in PCSX2. Contract C12 first.
