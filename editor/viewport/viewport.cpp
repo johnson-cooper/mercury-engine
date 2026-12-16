@@ -525,6 +525,14 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
             const float zero[3] = {0, 0, 0}, half[3] = {0.5f, 0.5f, 0.5f};
             if (entity->mesh->mesh == kBuiltinCube) box(m, zero, half, IM_COL32(90, 220, 255, 220), width);
         }
+        if (const auto& s = entity->sector) {
+            const ImU32 color = IM_COL32(190, 150, 255, selected ? 255 : 170);
+            box(nullptr, at, s->half.data(), color, width);
+            if (selected && s->margin > 0) { // where it stays loaded
+                const float grown[3] = {s->half[0] + s->margin, s->half[1] + s->margin, s->half[2] + s->margin};
+                box(nullptr, at, grown, IM_COL32(190, 150, 255, 90), 1.0f);
+            }
+        }
         if (const auto& t = entity->trigger) {
             const float half[3] = {t->halfSize[0], t->halfSize[1], t->halfDepth};
             box(nullptr, at, half, t->kind == TriggerKind::Hazard ? IM_COL32(255, 90, 80, 220) : IM_COL32(255, 210, 60, 220), width);
@@ -575,6 +583,8 @@ void drawViewport(Editor& e, float dt)
         return;
     }
     P2eWorld* world = e.preview.mutableWorld();
+    // Outside Play the Scene view has every sector; the Game view what the console starts with.
+    if (!e.playing) p2e_sector_show_all(world, !e.gameView);
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     const ImVec2 origin(cursor.x + (available.x - size.x) * 0.5f, cursor.y);
     const float camera[2] = {world->camera[0], world->camera[1]};

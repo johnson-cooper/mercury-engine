@@ -20,10 +20,35 @@ struct CookedAsset {
     std::size_t bytes;
 };
 
+struct CookedSector {
+    Id entity;
+    std::string name;
+    std::size_t bytes = 0;        // its group: meshes and textures only it uses
+    std::size_t textureBytes = 0; // GS pages and palettes of those textures
+};
+
 struct CookedScene {
     std::uint32_t entry;          // index in the PAK
     std::string path;             // relative to the project root
     std::vector<Id> entities;     // entity ID at each index of the cooked scene
+    // What the console sets aside for it beside the resident part.
+    std::size_t groupBytes = 0;      // the scene's own group
+    std::size_t textureBytes = 0;    // GS memory of its own textures, sectors apart
+    int sectorSlots = 0;             // 0 without sectors
+    std::vector<CookedSector> sectors;
+    // The largest sector, which sizes every slot.
+    std::size_t slotBytes() const
+    {
+        std::size_t most = 0;
+        for (const auto& s : sectors) most = most < s.bytes ? s.bytes : most;
+        return most;
+    }
+    std::size_t slotTextureBytes() const
+    {
+        std::size_t most = 0;
+        for (const auto& s : sectors) most = most < s.textureBytes ? s.textureBytes : most;
+        return most;
+    }
 };
 
 struct CookResult {

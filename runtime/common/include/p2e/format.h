@@ -1,4 +1,4 @@
-/* Cooked data format, version 11. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 12. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -16,7 +16,7 @@
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
 #define P2E_SKIN_MAGIC P2E_FOURCC('P', '2', 'S', 'K')
-#define P2E_FORMAT_VERSION 11u
+#define P2E_FORMAT_VERSION 12u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -24,7 +24,9 @@
 #define P2E_MODULE_AUDIO (1u << 2)
 #define P2E_MODULE_MUSIC_STREAM (1u << 3)
 #define P2E_MODULE_SKINNING (1u << 6) /* 4 and 5 are save and MMCE: capabilities, not content */
-#define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM | P2E_MODULE_SKINNING)
+#define P2E_MODULE_SECTORS (1u << 7)
+#define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM | P2E_MODULE_SKINNING | \
+                         P2E_MODULE_SECTORS)
 
 /* PS2 ELF section checked by CLI export, in uint32_t little-endian words:
  * magic, supported PAK version, supported content module bits. */
@@ -72,6 +74,11 @@
 /* Animation events and attachment sockets (C18). */
 #define P2E_MAX_SKIN_EVENTS 8u /* per skinned instance */
 #define P2E_MAX_SOCKETS 16u    /* attached entities per scene */
+/* World sectors (C20). */
+#define P2E_MAX_SECTORS 16u      /* per scene */
+#define P2E_MAX_SECTOR_SLOTS 4u  /* resident sectors: 1 to this */
+#define P2E_DEFAULT_SECTOR_SLOTS 2u
+#define P2E_MAX_SECTOR_EXTENT 100000.0f /* of a half size or margin, metres */
 /* Surfaces whose normal has at least this y are walkable: the first-person
  * movement and the navigation grid share the limit (about 53 degrees). */
 #define P2E_GROUND_NORMAL 0.6f
@@ -99,8 +106,9 @@ typedef enum P2eAssetType {
 /* The file has two parts. The resident part, [0, resident_size), holds the
  * header, the entry table, every scene and whatever more than one scene uses;
  * it stays in memory. Behind it come one group per scene, the assets only that
- * scene uses, loaded when the scene is entered (see p2e_pak_load_group), and
- * then streamed sounds, which are never loaded whole. */
+ * scene uses, loaded when the scene is entered (see p2e_pak_load_group), each
+ * followed by the groups of that scene's sectors (P2eSector), loaded while the
+ * game is in it, and then streamed sounds, which are never loaded whole. */
 #define P2E_STREAM_ALIGN 2048u /* of resident_size, groups and streamed sounds */
 #define P2E_MAX_FILE_BYTES (256u * 1024u * 1024u)
 #define P2E_STREAM_SOUND_BYTES (256u * 1024u) /* music above this is streamed */
@@ -300,8 +308,25 @@ enum {
     P2E_SEC_SKIN,         /* P2eSkinInstance, one per skinned entity */
     P2E_SEC_SKIN_EVENT,   /* P2eSkinEvent, in the order of the instances */
     P2E_SEC_SOCKET,       /* P2eSocket, by ascending entity */
+    P2E_SEC_SECTOR,       /* P2eSector, at most P2E_MAX_SECTORS; 3D scenes only */
     P2E_SEC_COUNT
 };
+
+/* A part of a 3D scene whose meshes and textures are in memory only near the
+ * camera (C20). The entity and everything below it is its content; sectors do
+ * not nest. The box is world aligned, `half` metres around the entity, and the
+ * sector stays wanted until the camera leaves the box grown by `margin`.
+ * Meshes and textures that only this sector uses are its group: a part of the
+ * file behind its scene's group, P2E_STREAM_ALIGN aligned, loaded on its own.
+ * `texture_pages` and `clut_blocks` are what that group's textures take of GS
+ * memory, so room for the largest sector can be set aside before any loads. */
+typedef struct P2eSector {
+    uint32_t entity;
+    float half[3];
+    float margin;
+    uint32_t group_offset, group_size; /* 0, 0: the sector has no data of its own */
+    uint16_t texture_pages, clut_blocks;
+} P2eSector;
 
 typedef struct P2eSection {
     uint32_t count, offset;
@@ -323,7 +348,7 @@ typedef struct P2eSceneHeader {
     uint32_t collision;     /* collision entry, or P2E_NONE */
     P2eSection section[P2E_SEC_COUNT];
     float fade_seconds;     /* fade from black on entering, to black on leaving; 0 = cut */
-    uint32_t reserved;
+    uint32_t sector_slots;  /* resident sectors, 1..P2E_MAX_SECTOR_SLOTS; 0 without sectors */
     uint32_t group_offset, group_size; /* this scene's part of the file; 0, 0 if none */
 } P2eSceneHeader;
 
@@ -576,13 +601,13 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 272);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 280);
 P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
 P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
 P2E_STATIC_ASSERT(nav_grid, sizeof(P2eNavGrid) == 16 && P2E_SEC_NAV == 23);
-P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 256);
-P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 264);
-P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 268);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 264);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 272);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 276);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
@@ -613,5 +638,6 @@ P2E_STATIC_ASSERT(skin_clip, sizeof(P2eSkinClip) == 16);
 P2E_STATIC_ASSERT(skin_instance, sizeof(P2eSkinInstance) == 28);
 P2E_STATIC_ASSERT(skin_event, sizeof(P2eSkinEvent) == 12 && P2E_SEC_SKIN_EVENT == 25);
 P2E_STATIC_ASSERT(socket_record, sizeof(P2eSocket) == 8 && P2E_SEC_SOCKET == 26);
+P2E_STATIC_ASSERT(sector_record, sizeof(P2eSector) == 32 && P2E_SEC_SECTOR == 27);
 
 #endif

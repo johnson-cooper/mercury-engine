@@ -527,6 +527,55 @@ of 1000 vertices or so is a sensible size; a scene at the 12288 vertex limit spe
 60 Hz frame on skinning alone. The cook warns above 6144
 skinned vertices in a scene (about 6 ms in the emulator when they are all in view).
 
+## World sectors
+
+A 3D level that does not fit in memory at once can be split into **sectors**: parts whose meshes
+and textures are loaded only near the camera. Put a **Sector** component on an entity and place
+the content below it. The component has a box (half sizes along the world axes, centred on the
+entity) and an **unload margin** in metres. A scene has at most 16 sectors, none inside another,
+and the scene's **Resident sectors** setting (1 to 4, default 2) says how many are in memory at
+once. The project needs the **World sectors** feature, which needs 3D; the scene needs a camera
+and no 2D player, and the camera and the player stay outside every sector.
+
+A sector is wanted while the camera is in its box, and stays wanted until the camera is outside
+the box grown by the margin. If more are wanted than there are slots, the nearest centres win.
+The sectors that hold the start view load with the scene, before its first frame.
+
+While a sector is not loaded, its entities behave as disabled: they are not drawn, their scripts
+and timers do not run, and their triggers and moving colliders are inactive. Their state,
+positions and health stay and return with the sector. Static collision and navigation belong to
+the scene and are always present, so a sector never takes the floor away. Events sent to unloaded
+content are dropped.
+
+The scripts of the sector entity itself keep running, so they can react and load ahead:
+
+| Call | Does |
+|---|---|
+| `p2e_sector_state(w, entity)` | `P2E_SECTOR_UNLOADED`, `LOADING`, `LOADED` or `FAILED`; `NONE` if the entity has no Sector |
+| `p2e_sector_pin(w, entity, 1)` | Wants the sector wherever the camera is, so it can load early; 0 releases the pin. Returns 0 if the entity has no Sector |
+
+The entity's own scripts get `P2E_EVENT_SECTOR_LOADED` and `P2E_EVENT_SECTOR_RELEASED`
+(`e->value` is the sector's index). Follow the events rather than counting steps: the desktop
+loads in the following step, the console when the data has arrived. A pin still competes with the
+other wanted sectors by distance, and pins are not saved.
+
+```c
+/* On a sector entity: its door opens once the room behind it is in memory. */
+static void vault(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    if (e->name == P2E_EVENT_SECTOR_LOADED) p2e_play(w, self->ref);
+}
+
+P2E_REGISTER({.name = "vault", .event = vault});
+```
+
+A read that fails, or data that arrives damaged, is tried three times. Then the sector stays
+`FAILED` and unloaded, the console prints a line, the game goes on, and the sector is tried again
+after it has stopped being wanted.
+
+With two players, each machine loads for its own camera, and the server too: rules that act in a
+part of a level the server's camera is far from will find it disabled.
+
 ## Prefabs
 
 Right-click an entity and choose **Save as prefab**; **Add > Prefab** places instances. An instance

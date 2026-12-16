@@ -100,6 +100,7 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
     BudgetReport report;
     report.pakBytes = cooked.pak.size();
     report.loadedBytes = cooked.residentBytes + cooked.largestGroupBytes;
+    report.residentBytes = cooked.residentBytes;
     report.streamedBytes = cooked.streamedBytes;
     report.soundBytes = cooked.soundBytes;
     report.arenaBytes = p2e_pak_world_memory(&pak);
@@ -163,7 +164,9 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
                 id = cooked.assets[i].id;
             }
         }
-        if (bytes + P2E_CLUT_BYTES(blocks) > report.textureBytes + report.clutBytes) {
+        const std::size_t slots = static_cast<std::size_t>(scene.sectorSlots) * scene.slotTextureBytes();
+        if (bytes + P2E_CLUT_BYTES(blocks) + slots > report.textureBytes + report.clutBytes + report.sectorTextureBytes) {
+            report.sectorTextureBytes = slots;
             report.textureBytes = bytes;
             report.clutBytes = P2E_CLUT_BYTES(blocks);
             textureScene = scene.path;
@@ -185,7 +188,8 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
             out.push_back({Severity::Warning, std::string(what) + " use " + kib(used) + " of " + kib(hard) + ": nearly full.", {}, 0, asset});
     };
     const std::string textures = "Textures and palettes of " + textureScene;
-    limit(textures.c_str(), report.textureBytes + report.clutBytes, P2E_GS_TEXTURE_BYTES, profile.textureKiB, largestTexture);
+    limit(textures.c_str(), report.textureBytes + report.clutBytes + report.sectorTextureBytes, P2E_GS_TEXTURE_BYTES,
+          profile.textureKiB, largestTexture);
     limit("Sound samples", report.soundBytes, P2E_SPU_SAMPLE_BYTES, profile.soundKiB, report.sounds.empty() ? 0 : report.sounds.front().id);
     limit("Resident data and the largest scene", report.loadedBytes, P2E_MAX_PAK_BYTES, profile.pakKiB, 0);
 
@@ -221,6 +225,12 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         use.arenaBytes = p2e_world_memory(&pak, cookedScene.entry);
         use.bytes = pak.entries[cookedScene.entry].size;
         use.entities = header->section[P2E_SEC_ENTITY].count;
+        use.sectorSlots = cookedScene.sectorSlots;
+        use.groupBytes = cookedScene.groupBytes;
+        use.sceneTextureBytes = cookedScene.textureBytes;
+        use.slotBytes = cookedScene.slotBytes();
+        use.slotTextureBytes = cookedScene.slotTextureBytes();
+        use.sectors = cookedScene.sectors;
 
         P2eWorld world;
         if (p2e_world_init(&world, &pak, cookedScene.entry, arena.data(), arena.size() * 16) != P2E_OK)

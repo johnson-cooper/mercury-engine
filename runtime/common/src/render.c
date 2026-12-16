@@ -514,6 +514,7 @@ static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView
         const uint32_t first = clusters[c].first, end = first + clusters[c].count;
         float sphere[4], half = 0.0f;
         int k, kind;
+        if (box[0] > box[3]) continue; /* nothing placed: all of it is unloaded */
         for (k = 0; k < 3; k++) {
             sphere[k] = (box[k] + box[3 + k]) * 0.5f;
             half += (box[3 + k] - sphere[k]) * (box[3 + k] - sphere[k]);

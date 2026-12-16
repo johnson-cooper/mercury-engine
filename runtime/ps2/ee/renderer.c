@@ -1,5 +1,6 @@
 #include "crash.h"
 #include "renderer.h"
+#include "sectors.h"
 #include "p2e_features.h"
 #include <packet2_types.h>
 #if P2E_FEATURE_3D
@@ -38,6 +39,9 @@ static unsigned count, ad_count;
 static u64 tex0[P2E_MAX_ASSETS];
 static unsigned texture_bytes, clut_bytes, back;
 static uint32_t resident_scene = P2E_NONE;
+#if P2E_FEATURE_SECTORS
+static unsigned slot_page, slot_pages; // the first sector slot's page; pages of each
+#endif
 #if P2E_PROFILE
 static unsigned pending_upload, frames_started; // uploads between frames
 #endif
@@ -214,6 +218,18 @@ const char *renderer_scene(const P2ePak *data, uint32_t scene)
         if (t->psm == P2E_PSMT8) large_blocks += P2E_CLUT_BLOCKS(t->psm);
     }
     unsigned need = pages * P2E_PAGE_BYTES + P2E_CLUT_BYTES(blocks);
+#if P2E_FEATURE_SECTORS
+    // Each sector slot is as large as the sector that needs most.
+    const P2eSceneHeader *header = p2e_pak_blob(data, scene);
+    const P2eSector *sectors =
+        (const P2eSector *)((const uint8_t *)header + header->section[P2E_SEC_SECTOR].offset);
+    unsigned each = 0;
+    for (unsigned k = 0; k < header->section[P2E_SEC_SECTOR].count; ++k) {
+        unsigned n = sectors[k].texture_pages + P2E_CLUT_BYTES(sectors[k].clut_blocks) / P2E_PAGE_BYTES;
+        if (n > each) each = n;
+    }
+    need += header->sector_slots * each * P2E_PAGE_BYTES;
+#endif
     if (need > (512 - TEX_PAGE) * P2E_PAGE_BYTES) {
         snprintf(message, sizeof message,
                  "Scene %u textures need %u KiB of GS memory, %u KiB are free", (unsigned)scene,
@@ -249,8 +265,66 @@ const char *renderer_scene(const P2ePak *data, uint32_t scene)
     resident_scene = scene;
     printf("P2E textures scene=%u count=%u tex_bytes=%u clut_bytes=%u\n", (unsigned)scene, textures,
            texture_bytes, clut_bytes);
+#if P2E_FEATURE_SECTORS
+    slot_page = TEX_PAGE + pages + P2E_CLUT_BYTES(blocks) / P2E_PAGE_BYTES;
+    slot_pages = each;
+    if (header->sector_slots) {
+        printf("P2E texture slots scene=%u slots=%u slot_bytes=%u\n", (unsigned)scene,
+               (unsigned)header->sector_slots, each * P2E_PAGE_BYTES);
+        texture_bytes += header->sector_slots * each * P2E_PAGE_BYTES; // reserved
+    }
+#endif
     return NULL;
 }
+
+#if P2E_FEATURE_SECTORS
+static int in_group(const P2ePak *data, unsigned i, uint32_t offset, uint32_t size)
+{
+    return data->entries[i].type == P2E_ASSET_TEXTURE && data->entries[i].offset >= offset &&
+           data->entries[i].offset - offset < size;
+}
+
+// The slot's own pages: the sector's textures, then its palettes, packed as the
+// scene's are.
+const char *renderer_sector_upload(const P2ePak *data, const P2eSector *record, unsigned slot)
+{
+    unsigned page = slot_page + slot * slot_pages, large_blocks = 0;
+    for (unsigned i = 0; i < data->header->asset_count; ++i) {
+        if (!in_group(data, i, record->group_offset, record->group_size)) continue;
+        const P2eTextureHeader *t = p2e_pak_blob(data, i);
+        if (t && t->psm == P2E_PSMT8) large_blocks += P2E_CLUT_BLOCKS(t->psm);
+    }
+    unsigned large = (page + record->texture_pages) * 32, small = large + large_blocks;
+    for (unsigned i = 0; i < data->header->asset_count && !error; ++i) {
+        if (!in_group(data, i, record->group_offset, record->group_size)) continue;
+        const P2eTextureHeader *t = p2e_pak_blob(data, i);
+        if (!t) return "A texture of the sector is not loaded";
+        unsigned clut = 0;
+        if (t->psm != P2E_PSMCT32) {
+            unsigned *cursor = t->psm == P2E_PSMT8 ? &large : &small;
+            clut = *cursor;
+            *cursor += P2E_CLUT_BLOCKS(t->psm);
+        }
+        upload(i, t, page, clut);
+        if (!error) crash.asset = i;
+        page += P2E_TEXTURE_PAGES(t->psm, t->width, t->height);
+    }
+    bound_texture = P2E_NONE;
+    if (record->texture_pages) {
+        if (reserve(1)) reg(GS_REG_TEXFLUSH, 0);
+        finish();
+    }
+    return error;
+}
+
+void renderer_sector_release(const P2ePak *data, uint32_t offset, uint32_t size)
+{
+    for (unsigned i = 0; i < data->header->asset_count; ++i)
+        if (in_group(data, i, offset, size)) tex0[i] = 0;
+    bound_texture = P2E_NONE;
+    mesh_forget();
+}
+#endif
 
 const char *renderer_init(void)
 {
@@ -550,7 +624,10 @@ static void account_3d(uint32_t hidden)
     stats->tex_binds += meshes.tex_binds;
     stats->gif_qw += meshes.direct_qw;
     stats->finish_ticks += meshes.chain.wait_ticks;
-    if (frames++ % 60 || !meshes.meshes) return;
+    static int due;
+    if (frames++ % 60 == 0) due = meshes.meshes != 0;
+    if (!due || sectors_reading()) return; // a line would wait for the read
+    due = 0;
     printf("P2E render frame=%u path=%s meshes=%u hidden=%u batches=%u culled=%u inside=%u "
            "clip=%u tris_in=%u tris_out=%u tris_clipped=%u chain_qw=%u kicks=%u "
            "ee_us=%u wait_us=%u\n",

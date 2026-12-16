@@ -20,6 +20,8 @@ typedef struct {
 } MeshStats;
 
 const char *mesh_init(const P2ePak *pak);
+// Between frames, when a mesh leaves memory: rebuild the lists on next use.
+void mesh_forget(void);
 void mesh_view(const P2eView *view);
 // The first draw of a frame opens the chain; the GIF DMA channel must be idle.
 void mesh_draw(const MeshTargets *targets, const P2eMeshDraw *draw);

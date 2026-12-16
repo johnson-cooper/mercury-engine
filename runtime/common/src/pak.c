@@ -24,6 +24,16 @@ const void *p2e_pak_blob(const P2ePak *pak, uint32_t entry)
     if (e->offset >= pak->group_offset && e->offset - pak->group_offset < pak->group_size &&
         e->size <= pak->group_size - (e->offset - pak->group_offset))
         return pak->group + (e->offset - pak->group_offset);
+#if P2E_FEATURE_SECTORS
+    {
+        uint32_t k;
+        for (k = 0; k < P2E_MAX_SECTOR_SLOTS; k++)
+            if (pak->sector[k].data && e->offset >= pak->sector[k].offset &&
+                e->offset - pak->sector[k].offset < pak->sector[k].size &&
+                e->size <= pak->sector[k].size - (e->offset - pak->sector[k].offset))
+                return pak->sector[k].data + (e->offset - pak->sector[k].offset);
+    }
+#endif
     return NULL;
 }
 
@@ -58,7 +68,7 @@ static int in_range(float value, float lo, float hi)
 
 static int is_pow2(uint32_t v) { return v != 0 && (v & (v - 1u)) == 0; }
 
-static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
+static P2eResult check_mesh_layout(const uint8_t *blob, uint32_t size)
 {
     const P2eMeshHeader *m = (const P2eMeshHeader *)blob;
     uint32_t offsets[3], batches;
@@ -74,7 +84,6 @@ static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
     offsets[2] = m->normal_offset;
     for (i = 0; i < 3; i++) {
         if (offsets[i] % P2E_ALIGN || !fits(offsets[i], m->vertex_count, 16u, size)) return P2E_ERR_FORMAT;
-        if (!finite_floats((const float *)(blob + offsets[i]), (size_t)m->vertex_count * 4u)) return P2E_ERR_FORMAT;
     }
     if (m->color_offset && (m->color_offset % P2E_ALIGN || !fits(m->color_offset, m->vertex_count, 4u, size))) return P2E_ERR_FORMAT;
     batches = (m->vertex_count + m->batch_vertex_count - 1u) / m->batch_vertex_count;
@@ -82,6 +91,24 @@ static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
         !finite_floats((const float *)(blob + m->batch_bounds_offset), (size_t)batches * 4u))
         return P2E_ERR_FORMAT;
     return P2E_OK;
+}
+
+/* Vertices [first, first + count) of a mesh whose layout has passed. */
+static int finite_vertices(const uint8_t *blob, uint32_t first, uint32_t count)
+{
+    const P2eMeshHeader *m = (const P2eMeshHeader *)blob;
+    const uint32_t offsets[3] = {m->position_offset, m->uv_offset, m->normal_offset};
+    int i;
+    for (i = 0; i < 3; i++)
+        if (!finite_floats((const float *)(blob + offsets[i]) + 4u * first, (size_t)count * 4u)) return 0;
+    return 1;
+}
+
+static P2eResult check_mesh(const uint8_t *blob, uint32_t size)
+{
+    const P2eResult r = check_mesh_layout(blob, size);
+    if (r != P2E_OK) return r;
+    return finite_vertices(blob, 0, ((const P2eMeshHeader *)blob)->vertex_count) ? P2E_OK : P2E_ERR_FORMAT;
 }
 
 static P2eResult check_collision(const uint8_t *blob, uint32_t size)
@@ -238,6 +265,34 @@ static int scene_asset(const P2ePak *pak, const P2eSceneHeader *s, uint32_t entr
     return is_asset(pak, entry, type) && available(pak, s, entry);
 }
 
+/* True if the asset is in the group of sector `sector` (from 1) of the scene. */
+static int in_sector(const P2ePak *pak, const P2eSceneHeader *s, uint32_t sector, uint32_t entry)
+{
+#if P2E_FEATURE_SECTORS
+    if (sector) {
+        const P2eSector *r = (const P2eSector *)p2e_section(s, P2E_SEC_SECTOR) + sector - 1u;
+        const P2ePakEntry *e = &pak->entries[entry];
+        return e->offset >= r->group_offset && e->offset - r->group_offset < r->group_size &&
+               e->size <= r->group_size - (e->offset - r->group_offset);
+    }
+#endif
+    (void)pak, (void)s, (void)sector, (void)entry;
+    return 0;
+}
+
+/* What an entity of sector `sector` (0: none) may draw with: what the scene
+ * has, or its own sector's. */
+static int owned_asset(const P2ePak *pak, const P2eSceneHeader *s, uint32_t entry, uint32_t type, uint32_t sector)
+{
+    return is_asset(pak, entry, type) && (available(pak, s, entry) || in_sector(pak, s, sector, entry));
+}
+
+static int optional_owned_asset(const P2ePak *pak, const P2eSceneHeader *s, uint32_t entry, uint32_t type,
+                                uint32_t sector)
+{
+    return entry == P2E_NONE || owned_asset(pak, s, entry, type, sector);
+}
+
 static int optional_scene_asset(const P2ePak *pak, const P2eSceneHeader *s, uint32_t entry, uint32_t type)
 {
     return entry == P2E_NONE || scene_asset(pak, s, entry, type);
@@ -392,8 +447,11 @@ static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
             if (lod->mesh[0] != P2E_NONE) return P2E_ERR_FORMAT;
         }
         mesh = (const P2eMeshHeader *)p2e_pak_blob(pak, meshes[k].mesh);
-        if (!skin || !mesh) continue;
-        if (mesh->vertex_count != skin->vertex_count || (skins[i].clip && skins[i].clip >= skin->clip_count))
+        if (!skin) continue;
+        /* Every skin counts: a mesh that is not in memory yet still will be. */
+        vertices += skin->vertex_count;
+        if (vertices > P2E_MAX_SKINNED_VERTICES) return P2E_ERR_LIMIT;
+        if ((mesh && mesh->vertex_count != skin->vertex_count) || (skins[i].clip && skins[i].clip >= skin->clip_count))
             return P2E_ERR_FORMAT;
         {
             const P2eSkinEvent *events = (const P2eSkinEvent *)p2e_section(s, P2E_SEC_SKIN_EVENT) + skins[i].first_event;
@@ -408,8 +466,63 @@ static P2eResult check_skinned(const P2ePak *pak, const uint8_t *blob)
                 if ((uint32_t)placed[sockets[k].entity].parent == skins[i].entity && sockets[k].joint >= skin->joint_count)
                     return P2E_ERR_FORMAT;
         }
-        vertices += skin->vertex_count;
-        if (vertices > P2E_MAX_SKINNED_VERTICES) return P2E_ERR_LIMIT;
+    }
+    return P2E_OK;
+}
+#endif
+
+#if P2E_FEATURE_SECTORS
+/* The sector records of a scene whose entities have been checked. `of` gets
+ * 1 + the sector each entity belongs to, or 0. Whether the slots fit the
+ * console's memory is for the platform to say: a PAK too large for it still
+ * opens on a computer, as with scene groups. */
+static P2eResult check_sectors(const P2ePak *pak, const P2eSceneHeader *s, uint8_t *of)
+{
+    const P2eEntity *entities = (const P2eEntity *)p2e_section(s, P2E_SEC_ENTITY);
+    const P2eSector *sectors = (const P2eSector *)p2e_section(s, P2E_SEC_SECTOR);
+    const uint32_t n = p2e_count(s, P2E_SEC_SECTOR), count = p2e_count(s, P2E_SEC_ENTITY);
+    const uint32_t resident = pak->header->resident_size, total = pak->header->total_size;
+    uint32_t i, k;
+    if (!n) return s->sector_slots ? P2E_ERR_FORMAT : P2E_OK;
+    if (n > P2E_MAX_SECTORS) return P2E_ERR_LIMIT;
+    if (!(pak->header->required_modules & P2E_MODULE_SECTORS) || !s->sector_slots ||
+        s->sector_slots > P2E_MAX_SECTOR_SLOTS || !p2e_count(s, P2E_SEC_CAMERA) || p2e_count(s, P2E_SEC_PLAYER))
+        return P2E_ERR_FORMAT;
+    for (k = 0; k < n; k++) {
+        const P2eSector *r = &sectors[k];
+        if (r->entity >= count || of[r->entity] || !in_range(r->margin, 0.0f, P2E_MAX_SECTOR_EXTENT))
+            return P2E_ERR_FORMAT;
+        of[r->entity] = (uint8_t)(k + 1u);
+        for (i = 0; i < 3; i++)
+            if (!in_range(r->half[i], 0.0f, P2E_MAX_SECTOR_EXTENT) || r->half[i] == 0.0f) return P2E_ERR_FORMAT;
+        if (!r->group_size) {
+            if (r->group_offset || r->texture_pages || r->clut_blocks) return P2E_ERR_FORMAT;
+            continue;
+        }
+        if (r->group_offset % P2E_STREAM_ALIGN || r->group_offset < resident ||
+            !fits(r->group_offset, r->group_size, 1u, total))
+            return P2E_ERR_FORMAT;
+        /* Its own part of the file. */
+        if (s->group_size && r->group_offset < s->group_offset + s->group_size &&
+            s->group_offset < r->group_offset + r->group_size)
+            return P2E_ERR_FORMAT;
+        for (i = 0; i < k; i++)
+            if (sectors[i].group_size && r->group_offset < sectors[i].group_offset + sectors[i].group_size &&
+                sectors[i].group_offset < r->group_offset + r->group_size)
+                return P2E_ERR_FORMAT;
+        for (i = 0; i < pak->header->asset_count; i++) {
+            const P2ePakEntry *e = &pak->entries[i];
+            if (e->offset < r->group_offset || e->offset - r->group_offset >= r->group_size) continue;
+            if ((e->type != P2E_ASSET_MESH && e->type != P2E_ASSET_TEXTURE) ||
+                e->size > r->group_size - (e->offset - r->group_offset))
+                return P2E_ERR_FORMAT;
+        }
+    }
+    for (i = 0; i < count; i++) { /* parents come first */
+        const int32_t parent = entities[i].parent;
+        if (parent < 0 || !of[parent]) continue;
+        if (of[i]) return P2E_ERR_FORMAT; /* a sector inside a sector */
+        of[i] = of[parent];
     }
     return P2E_OK;
 }
@@ -424,12 +537,13 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
         sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid), sizeof(P2eSkinInstance),
-        sizeof(P2eSkinEvent), sizeof(P2eSocket)};
+        sizeof(P2eSkinEvent), sizeof(P2eSocket), sizeof(P2eSector)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
     uint32_t required = 0;
     uint8_t meshed[(P2E_MAX_ENTITIES + 7u) / 8u];
+    uint8_t sector_of[P2E_MAX_ENTITIES]; /* 1 + the entity's sector, or 0 */
     if (size < sizeof *s || s->magic != P2E_SCENE_MAGIC) return P2E_ERR_FORMAT;
     if (s->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
     for (k = 0; k < P2E_SEC_COUNT; k++) {
@@ -446,6 +560,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         n[P2E_SEC_COLLIDER] || n[P2E_SEC_LOD] || n[P2E_SEC_CLUSTER] || n[P2E_SEC_NAV] || s->collision != P2E_NONE)
         required |= P2E_MODULE_3D;
     if (n[P2E_SEC_SKIN] || n[P2E_SEC_SKIN_EVENT] || n[P2E_SEC_SOCKET]) required |= P2E_MODULE_3D | P2E_MODULE_SKINNING;
+    if (n[P2E_SEC_SECTOR]) required |= P2E_MODULE_3D | P2E_MODULE_SECTORS;
     if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
@@ -487,11 +602,21 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
                  e->rotation[3] * e->rotation[3];
         if (!(length > 0.9f && length < 1.1f)) return P2E_ERR_FORMAT; /* not a unit quaternion */
     }
+    memset(sector_of, 0, sizeof sector_of);
+#if P2E_FEATURE_SECTORS
+    {
+        const P2eResult r = check_sectors(pak, s, sector_of);
+        if (r != P2E_OK) return r;
+    }
+#else
+    if (n[P2E_SEC_SECTOR] || s->sector_slots) return P2E_ERR_FORMAT;
+#endif
     for (i = 0; i < n[P2E_SEC_CAMERA]; i++) {
         const P2eCamera *c = (const P2eCamera *)at[P2E_SEC_CAMERA] + i;
         if (!finite_floats(&c->fov_y, 3)) return P2E_ERR_FORMAT;
-        if (c->entity >= entities || !(c->near_z > 0.0f) || !(c->far_z > c->near_z) || !(c->fov_y > 0.0f && c->fov_y < 3.14f))
-            return P2E_ERR_FORMAT;
+        if (c->entity >= entities || sector_of[c->entity] || !(c->near_z > 0.0f) || !(c->far_z > c->near_z) ||
+            !(c->fov_y > 0.0f && c->fov_y < 3.14f))
+            return P2E_ERR_FORMAT; /* a camera in a sector would unload itself */
     }
     memset(meshed, 0, sizeof meshed);
     for (i = 0; i < n[P2E_SEC_MESH]; i++) {
@@ -500,17 +625,27 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
             if (meshed[m->entity / 8u] & (1u << (m->entity % 8u))) return P2E_ERR_FORMAT;
             meshed[m->entity / 8u] |= (uint8_t)(1u << (m->entity % 8u));
         }
-        if (m->entity >= entities || !scene_asset(pak, s, m->mesh, P2E_ASSET_MESH) ||
-            !optional_scene_asset(pak, s, m->texture, P2E_ASSET_TEXTURE))
+        if (m->entity >= entities || !owned_asset(pak, s, m->mesh, P2E_ASSET_MESH, sector_of[m->entity]) ||
+            !optional_owned_asset(pak, s, m->texture, P2E_ASSET_TEXTURE, sector_of[m->entity]))
             return P2E_ERR_FORMAT;
         if (m->flags >= (P2E_MAT_NO_FOG << 1) || (m->lod != P2E_NONE && m->lod >= n[P2E_SEC_LOD])) return P2E_ERR_FORMAT;
+        if (m->lod != P2E_NONE) { /* its coarser meshes too */
+            const P2eLod *l = (const P2eLod *)at[P2E_SEC_LOD] + m->lod;
+            for (k = 0; k < P2E_LOD_LEVELS; k++)
+                if (!optional_owned_asset(pak, s, l->mesh[k], P2E_ASSET_MESH, sector_of[m->entity])) return P2E_ERR_FORMAT;
+        }
     }
     for (i = 0; i < n[P2E_SEC_LOD]; i++) {
         const P2eLod *l = (const P2eLod *)at[P2E_SEC_LOD] + i;
         float previous = 0.0f;
         if (!in_range(l->cull_distance, 0.0f, 1000000.0f)) return P2E_ERR_FORMAT;
         for (k = 0; k < P2E_LOD_LEVELS; k++) {
-            if (!optional_scene_asset(pak, s, l->mesh[k], P2E_ASSET_MESH) || !in_range(l->distance[k], previous, 1000000.0f) ||
+            /* Which sector's meshes a level may name is checked with the instances. */
+            uint32_t of = 0, j;
+            for (j = 0; j < n[P2E_SEC_SECTOR] && l->mesh[k] < pak->header->asset_count; j++)
+                if (in_sector(pak, s, j + 1u, l->mesh[k])) of = j + 1u;
+            if (!optional_owned_asset(pak, s, l->mesh[k], P2E_ASSET_MESH, of) ||
+                !in_range(l->distance[k], previous, 1000000.0f) ||
                 (k && l->mesh[k] != P2E_NONE && l->mesh[k - 1u] == P2E_NONE))
                 return P2E_ERR_FORMAT;
             previous = l->distance[k];
@@ -529,7 +664,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const P2eSprite *p = (const P2eSprite *)at[P2E_SEC_SPRITE] + i;
         if (!in_range(p->size[0], 0.0f, 4096.0f) || !in_range(p->size[1], 0.0f, 4096.0f) || !finite_floats(p->uv, 4))
             return P2E_ERR_FORMAT;
-        if (p->entity >= entities || !optional_scene_asset(pak, s, p->texture, P2E_ASSET_TEXTURE) ||
+        if (p->entity >= entities || !optional_owned_asset(pak, s, p->texture, P2E_ASSET_TEXTURE, sector_of[p->entity]) ||
             (p->animator != P2E_NONE && p->animator >= n[P2E_SEC_ANIMATOR]))
             return P2E_ERR_FORMAT;
     }
@@ -540,7 +675,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     for (i = 0; i < n[P2E_SEC_TILEMAP]; i++) {
         const P2eTilemap *t = (const P2eTilemap *)at[P2E_SEC_TILEMAP] + i;
         if (t->entity >= entities || !scene_asset(pak, s, t->tilemap, P2E_ASSET_TILEMAP) ||
-            !scene_asset(pak, s, t->texture, P2E_ASSET_TEXTURE))
+            !owned_asset(pak, s, t->texture, P2E_ASSET_TEXTURE, sector_of[t->entity]))
             return P2E_ERR_FORMAT;
     }
     for (i = 0; i < n[P2E_SEC_ANIMATOR]; i++) {
@@ -552,7 +687,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     }
     for (i = 0; i < n[P2E_SEC_PLAYER]; i++) {
         const P2ePlayer *p = (const P2ePlayer *)at[P2E_SEC_PLAYER] + i;
-        if (p->entity >= entities || !in_range(p->half_width, 1.0f, 256.0f) || !in_range(p->half_height, 1.0f, 256.0f) ||
+        if (p->entity >= entities || sector_of[p->entity] || !in_range(p->half_width, 1.0f, 256.0f) || !in_range(p->half_height, 1.0f, 256.0f) ||
             !in_range(p->move_speed, 0.0f, 2000.0f) || !in_range(p->jump_speed, 0.0f, 2000.0f) ||
             !in_range(p->gravity, 0.0f, 20000.0f) || !in_range(p->max_fall, 0.0f, 2000.0f) ||
             !optional_asset(pak, p->jump_sound, P2E_ASSET_SOUND) || !optional_asset(pak, p->hurt_sound, P2E_ASSET_SOUND))
@@ -581,7 +716,8 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     }
     for (i = 0; i < n[P2E_SEC_FPS_PLAYER]; i++) {
         const P2eFpsPlayer *p = (const P2eFpsPlayer *)at[P2E_SEC_FPS_PLAYER] + i;
-        if (p->entity >= entities || !in_range(p->radius, 0.05f, 10.0f) || !in_range(p->height, p->radius * 2.0f, 20.0f) ||
+        if (p->entity >= entities || sector_of[p->entity] || !in_range(p->radius, 0.05f, 10.0f) ||
+            !in_range(p->height, p->radius * 2.0f, 20.0f) ||
             !in_range(p->eye_height, 0.05f, p->height) || !in_range(p->step_height, 0.0f, p->height * 0.5f) ||
             !in_range(p->move_speed, 0.0f, 100.0f) || !in_range(p->turn_speed, 0.0f, 20.0f) ||
             !in_range(p->jump_speed, 0.0f, 100.0f) || !in_range(p->gravity, 0.0f, 200.0f) || !in_range(p->max_fall, 0.0f, 100.0f) ||
@@ -626,7 +762,8 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         const P2eText *t = (const P2eText *)at[P2E_SEC_TEXT] + i;
         const int cooked = (t->flags & P2E_TEXT_FONT) != 0;
         if (t->entity >= entities || (t->flags & ~(P2E_SCREEN_SPACE | P2E_TEXT_FONT)) ||
-            !scene_asset(pak, s, t->texture, cooked ? P2E_ASSET_FONT : P2E_ASSET_TEXTURE) ||
+            (cooked ? !scene_asset(pak, s, t->texture, P2E_ASSET_FONT)
+                    : !owned_asset(pak, s, t->texture, P2E_ASSET_TEXTURE, sector_of[t->entity])) ||
             !in_range(t->glyph_size, 1.0f, 128.0f) || !finite_floats(&t->wrap_width, 1) || t->wrap_width < 0 ||
             t->alignment > 2u || t->reserved[0] || t->reserved[1] || t->reserved[2] ||
             !memchr(t->text, 0, sizeof t->text))
@@ -827,7 +964,8 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     if (h->version != P2E_FORMAT_VERSION) return P2E_ERR_VERSION;
     if (size < sizeof *h || h->reserved || (h->required_modules & ~P2E_MODULE_MASK) ||
         ((h->required_modules & P2E_MODULE_MUSIC_STREAM) && !(h->required_modules & P2E_MODULE_AUDIO)) ||
-        ((h->required_modules & P2E_MODULE_SKINNING) && !(h->required_modules & P2E_MODULE_3D)))
+        ((h->required_modules & P2E_MODULE_SKINNING) && !(h->required_modules & P2E_MODULE_3D)) ||
+        ((h->required_modules & P2E_MODULE_SECTORS) && !(h->required_modules & P2E_MODULE_3D)))
         return P2E_ERR_FORMAT;
     total = h->total_size;
     resident = h->resident_size;
@@ -882,6 +1020,22 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
         }
     }
     if (!is_asset(pak, h->startup_scene, P2E_ASSET_SCENE)) return P2E_ERR_FORMAT;
+#if P2E_FEATURE_SECTORS
+    /* With the whole file every sector can be checked now. */
+    for (i = 0; i < h->asset_count && pak->size == total; i++) {
+        const P2eSceneHeader *s;
+        uint32_t k;
+        if (pak->entries[i].type != P2E_ASSET_SCENE) continue;
+        s = (const P2eSceneHeader *)(pak->data + pak->entries[i].offset);
+        for (k = 0; k < p2e_count(s, P2E_SEC_SECTOR); k++) {
+            const P2eSector *r = (const P2eSector *)p2e_section(s, P2E_SEC_SECTOR) + k;
+            if (r->group_size) {
+                const P2eResult result = p2e_pak_check_sector(pak, i, k, pak->data + r->group_offset, NULL, NULL);
+                if (result != P2E_OK) return result;
+            }
+        }
+    }
+#endif
     /* A full open also checks grouped fonts that nothing references. All scene
      * group bounds have been validated above. */
     for (i = 0; i < h->asset_count; ++i) {
@@ -929,6 +1083,9 @@ void p2e_pak_scene_textures(const P2ePak *pak, uint32_t scene_entry, uint8_t use
             if (font) mark(used, font->atlas);
         } else mark(used, t->texture);
     }
+    for (i = 0; i < s->section[P2E_SEC_SECTOR].count; i++) /* uploaded with their sectors */
+        for (uint32_t e = 0; e < pak->header->asset_count; e++)
+            if (used[e] && in_sector(pak, s, i + 1u, e)) used[e] = 0;
 }
 
 void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offset, uint32_t *size)
@@ -950,6 +1107,7 @@ P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *byte
     p2e_pak_scene_group(pak, scene_entry, &offset, &size);
     pak->group = NULL;
     pak->group_offset = pak->group_size = 0;
+    memset(pak->sector, 0, sizeof pak->sector); /* the old scene's */
     if (!size) return P2E_OK;
     if (!bytes || (uintptr_t)bytes % P2E_ALIGN) return P2E_ERR_ALIGNMENT;
     pak->group = (const uint8_t *)bytes;
@@ -980,3 +1138,97 @@ P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *byte
 #endif
     return P2E_OK;
 }
+
+/* --- Sector groups ---------------------------------------------------------- */
+
+void p2e_pak_clear_sector(P2ePak *pak, uint32_t slot)
+{
+    if (slot < P2E_MAX_SECTOR_SLOTS) memset(&pak->sector[slot], 0, sizeof pak->sector[slot]);
+}
+
+#if P2E_FEATURE_SECTORS
+static const P2eSector *sector_record(const P2ePak *pak, uint32_t scene_entry, uint32_t sector)
+{
+    const P2eSceneHeader *s;
+    if (scene_entry >= pak->header->asset_count || pak->entries[scene_entry].type != P2E_ASSET_SCENE) return NULL;
+    s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
+    if (sector >= p2e_count(s, P2E_SEC_SECTOR)) return NULL;
+    return (const P2eSector *)p2e_section(s, P2E_SEC_SECTOR) + sector;
+}
+
+void p2e_pak_place_sector(P2ePak *pak, uint32_t scene_entry, uint32_t sector, uint32_t slot, const void *bytes)
+{
+    const P2eSector *r = sector_record(pak, scene_entry, sector);
+    if (!r || slot >= P2E_MAX_SECTOR_SLOTS || !r->group_size) return;
+    pak->sector[slot].data = (const uint8_t *)bytes;
+    pak->sector[slot].offset = r->group_offset;
+    pak->sector[slot].size = r->group_size;
+}
+
+/* Every vertex inside its batch's sphere and the mesh's: culling and clipping
+ * trust both. */
+static int vertices_in_bounds(const uint8_t *blob, uint32_t first, uint32_t count)
+{
+    const P2eMeshHeader *h = (const P2eMeshHeader *)blob;
+    const float *p = (const float *)(blob + h->position_offset) + 4u * first;
+    const float *spheres = (const float *)(blob + h->batch_bounds_offset);
+    uint32_t i;
+    for (i = first; i < first + count; i++, p += 4) {
+        const float *b = spheres + 4u * (i / h->batch_vertex_count);
+        float x = p[0] - b[0], y = p[1] - b[1], z = p[2] - b[2], r = b[3] * 1.001f + 0.001f;
+        if (!(x * x + y * y + z * z <= r * r) || p[3] != 1.0f) return 0;
+        x = p[0] - h->bounds_center[0], y = p[1] - h->bounds_center[1], z = p[2] - h->bounds_center[2];
+        r = h->bounds_radius * 1.001f + 0.001f;
+        if (!(x * x + y * y + z * z <= r * r)) return 0;
+    }
+    return 1;
+}
+
+P2eResult p2e_pak_check_sector(const P2ePak *pak, uint32_t scene_entry, uint32_t sector, const void *bytes,
+                               P2ePace pace, void *ctx)
+{
+    const P2eSector *r = sector_record(pak, scene_entry, sector);
+    const uint8_t *data = (const uint8_t *)bytes;
+    uint32_t i, pages = 0, blocks = 0, done = 0;
+    if (!r) return P2E_ERR_FORMAT;
+    if (!r->group_size) return P2E_OK;
+    if (!data || (uintptr_t)data % P2E_ALIGN) return P2E_ERR_ALIGNMENT;
+    for (i = 0; i < pak->header->asset_count; i++) {
+        const P2ePakEntry *e = &pak->entries[i];
+        const uint8_t *blob;
+        P2eResult result;
+        if (e->offset < r->group_offset || e->offset - r->group_offset >= r->group_size) continue;
+        if (e->size > r->group_size - (e->offset - r->group_offset)) return P2E_ERR_FORMAT;
+        blob = data + (e->offset - r->group_offset);
+        if (e->type == P2E_ASSET_MESH) {
+            const P2eMeshHeader *h = (const P2eMeshHeader *)blob;
+            uint32_t first;
+            result = check_mesh_layout(blob, e->size);
+            if (result != P2E_OK) return result;
+            for (first = 0; first < h->vertex_count; first += P2E_CHECK_SLICE) {
+                const uint32_t n = h->vertex_count - first < P2E_CHECK_SLICE ? h->vertex_count - first : P2E_CHECK_SLICE;
+                if (!finite_vertices(blob, first, n) || !vertices_in_bounds(blob, first, n)) return P2E_ERR_FORMAT;
+                done += n;
+                if (pace && done >= P2E_CHECK_SLICE) pace(ctx, done), done = 0;
+            }
+        } else if (e->type == P2E_ASSET_TEXTURE) {
+            const P2eTextureHeader *t = (const P2eTextureHeader *)blob;
+            result = check_texture(blob, e->size);
+            if (result != P2E_OK) return result;
+            pages += P2E_TEXTURE_PAGES(t->psm, t->width, t->height);
+            blocks += P2E_CLUT_BLOCKS(t->psm);
+        } else return P2E_ERR_FORMAT;
+    }
+    if (pages != r->texture_pages || blocks != r->clut_blocks) return P2E_ERR_FORMAT;
+#if P2E_FEATURE_SKINNING
+    {
+        P2ePak view = *pak; /* the sector's meshes as they will be found */
+        memset(view.sector, 0, sizeof view.sector);
+        p2e_pak_place_sector(&view, scene_entry, sector, 0, bytes);
+        return check_skinned(&view, (const uint8_t *)p2e_pak_blob(&view, scene_entry));
+    }
+#else
+    return P2E_OK;
+#endif
+}
+#endif

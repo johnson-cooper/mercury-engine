@@ -423,6 +423,15 @@ bool entityComponents(Editor& e, Entity& entity)
         ImGui::TextDisabled("Measured camera to object.");
     }
     if (component(e, "Skin", entity.skin)) changed |= skin(e, entity);
+    if (component(e, "Sector", entity.sector)) {
+        Sector& s = *entity.sector;
+        changed |= ImGui::DragFloat3("Half size (m)", s.half.data(), 0.1f, 0.01f, P2E_MAX_SECTOR_EXTENT, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Unload margin (m)", &s.margin, 0.1f, 0.0f, P2E_MAX_SECTOR_EXTENT, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("This entity and everything below it. Meshes and textures only it uses are in "
+                           "memory while the camera is in the box, and until it leaves the box grown by the margin.");
+        ImGui::PopStyleColor();
+    }
     if (component(e, "PointLight", entity.light)) {
         PointLight& l = *entity.light;
         changed |= colorEdit("Color##light", l.color);
@@ -622,6 +631,13 @@ void drawInspector(Editor& e)
             ImGui::SetItemTooltip("Scripts can find paths. The grid is cooked from the static collision\n"
                                   "around the player start; moving boxes are not in it.");
         }
+        const bool sectored = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
+                                          [](const Entity& each) { return each.sector.has_value(); });
+        if (sectored || e.doc.scene.residentSectors != int(P2E_DEFAULT_SECTOR_SLOTS)) {
+            changed |= ImGui::SliderInt("Resident sectors", &e.doc.scene.residentSectors, 1, int(P2E_MAX_SECTOR_SLOTS), "%d",
+                                        ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("How many sectors are in memory at once. Each takes room for the largest one.");
+        }
         const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
                                        [](const Entity& each) { return each.mesh.has_value(); });
         if (three) {
@@ -676,6 +692,7 @@ void drawInspector(Editor& e)
             item("Text", entity->text);
             item("CameraFollow", entity->cameraFollow);
             item("Spin", entity->spin);
+            item("Sector", entity->sector);
             item("PointLight", entity->light);
             item("FpsPlayer", entity->fpsPlayer);
             item("Collider", entity->collider);

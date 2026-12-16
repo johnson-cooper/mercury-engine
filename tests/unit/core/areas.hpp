@@ -25,3 +25,4 @@ void collisionTests(const std::filesystem::path& dir);
 void skinningTests(const std::filesystem::path& dir);
 void animationTests(const std::filesystem::path& dir);
 void atlasTests(const std::filesystem::path& dir);
+void sectorTests(const std::filesystem::path& dir);

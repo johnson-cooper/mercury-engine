@@ -11,6 +11,11 @@
 extern "C" {
 #endif
 
+/* A build without the `sectors` feature links none of it. */
+#ifndef P2E_FEATURE_SECTORS
+#define P2E_FEATURE_SECTORS 1
+#endif
+
 #define P2E_CANVAS_WIDTH 640
 #define P2E_CANVAS_HEIGHT 448
 #define P2E_MAX_QUADS_PER_DRAW 64u
@@ -58,6 +63,11 @@ typedef struct P2ePak {
     size_t size;          /* bytes at `data` */
     const uint8_t *group; /* the group loaded with p2e_pak_load_group, or NULL */
     uint32_t group_offset, group_size;
+    /* The sector groups in memory, by slot (p2e_pak_place_sector). */
+    struct {
+        const uint8_t *data; /* NULL: the slot holds nothing */
+        uint32_t offset, size;
+    } sector[P2E_MAX_SECTOR_SLOTS];
     P2eData game_data;
 } P2ePak;
 
@@ -86,8 +96,26 @@ void p2e_pak_scene_group(const P2ePak *pak, uint32_t scene_entry, uint32_t *offs
  * group's scene may be used afterwards. */
 P2eResult p2e_pak_load_group(P2ePak *pak, uint32_t scene_entry, const void *bytes);
 /* Sets used[entry] to 1 for every texture the scene draws with and 0 for every
- * other entry, so a platform can keep only those in video memory. */
+ * other entry, so a platform can keep only those in video memory. Textures of
+ * sector groups are left out: they come and go with their sectors. */
 void p2e_pak_scene_textures(const P2ePak *pak, uint32_t scene_entry, uint8_t used[P2E_MAX_ASSETS]);
+
+/* --- Sector groups (C20) --------------------------------------------------- */
+/* Called by a check after each run of at most P2E_CHECK_SLICE vertices, so a
+ * platform that checks on a loading thread can leave time to the frame. */
+#define P2E_CHECK_SLICE 1024u
+typedef void (*P2ePace)(void *ctx, uint32_t vertices);
+/* Checks that `bytes` (P2E_ALIGN aligned) holds sector `sector`'s group of the
+ * scene: every asset, the vertices against their culling spheres, the skins
+ * that use a mesh of it and the video memory the record promises. Reads only
+ * `bytes`, the resident part and the scene's loaded group, and writes nothing,
+ * so it may run while the game does. `pace` may be NULL. */
+P2eResult p2e_pak_check_sector(const P2ePak *pak, uint32_t scene_entry, uint32_t sector, const void *bytes,
+                               P2ePace pace, void *ctx);
+/* Makes checked bytes the contents of `slot`: p2e_pak_blob then finds the
+ * sector's assets. They must stay until the slot is cleared or replaced. */
+void p2e_pak_place_sector(P2ePak *pak, uint32_t scene_entry, uint32_t sector, uint32_t slot, const void *bytes);
+void p2e_pak_clear_sector(P2ePak *pak, uint32_t slot);
 
 /* Row vectors are not used: matrices are column-major, v' = M v,
  * translation in m[12..14]. Right-handed, +Y up, -Z forward. */
@@ -233,6 +261,7 @@ typedef struct P2eWorld {
     uint8_t script_roles;   /* P2E_SCRIPTS_* */
     uint8_t view_slot;      /* whose eyes the views draw for */
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
+    struct P2eSectors *sectors; /* NULL in a scene without sectors */
     uint32_t nav_expanded; /* node expansions of the last step */
     uint32_t nav_open_limit; /* P2E_NAV_OPEN; a test may lower it */
     uint8_t menu_highlight[4];
@@ -305,6 +334,28 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry);
 size_t p2e_pak_world_memory(const P2ePak *pak);
 /* `arena` must be P2E_ALIGN aligned and at least p2e_world_memory() bytes. */
 P2eResult p2e_world_init(P2eWorld *world, const P2ePak *pak, uint32_t scene_entry, void *arena, size_t arena_size);
+
+/* --- Sectors, the platform's side (C20; scripts use p2e/game.h) ------------ */
+/* The world decides which sectors are wanted and gives each a slot. With the
+ * whole file in memory it completes the loads itself in the following step, and
+ * those of the start view at once. Otherwise the platform reads each sector a
+ * slot names, places it with p2e_pak_place_sector and calls p2e_sector_loaded,
+ * or p2e_sector_failed after its retries. It does so for the start view before
+ * the first frame. */
+uint32_t p2e_sector_count(const P2eWorld *world);
+const P2eSector *p2e_sector_record(const P2eWorld *world, uint32_t sector);
+uint32_t p2e_sector_slots(const P2eWorld *world);
+/* The sector a slot belongs to, or P2E_NONE. `ticket` changes every time the
+ * slot is given out, also to the same sector again. */
+uint32_t p2e_sector_in_slot(const P2eWorld *world, uint32_t slot, uint32_t *ticket);
+/* Nonzero while the slot's sector still waits for its data. */
+int p2e_sector_waiting(const P2eWorld *world, uint32_t slot);
+void p2e_sector_loaded(P2eWorld *world, uint32_t sector); /* its group must be in the PAK */
+void p2e_sector_failed(P2eWorld *world, uint32_t sector);
+/* On: every sector as loaded, whatever the camera does, as the editor's Scene
+ * view shows them. Off: back to what the camera wants, as at the scene's start.
+ * Needs the whole file in memory; sends no events. */
+void p2e_sector_show_all(P2eWorld *world, int on);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
 /* The rotation of a first-person actor looking along yaw (zero is -Z) and

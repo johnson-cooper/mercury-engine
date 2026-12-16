@@ -255,6 +255,22 @@ void audio_lock(int lock)
 }
 #endif
 
+#if P2E_FEATURE_MUSIC_STREAM && P2E_FEATURE_SECTORS
+int audio_streaming(void) { return streamed; }
+
+// A client of its own: the main thread's has calls in flight at any time.
+int audio_reader_lock(int lock)
+{
+    static SifRpcClientData_t reader ALIGNED(64);
+    static LockRequest message ALIGNED(64);
+    for (unsigned tries = 0; !reader.server && tries < 128; ++tries)
+        if (sceSifBindRpc(&reader, AUDIO_RPC, 0) < 0) break;
+    if (!reader.server) return 0;
+    message.lock = lock;
+    return sceSifCallRpc(&reader, AUDIO_LOCK, 0, &message, sizeof message, NULL, 0, NULL, NULL) >= 0;
+}
+#endif
+
 void audio_scene(const P2eWorld *world)
 {
     if (!client.server) return;

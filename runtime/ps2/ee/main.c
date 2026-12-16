@@ -8,6 +8,7 @@
 #include "profile.h"
 #include "probe.h"
 #include "renderer.h"
+#include "sectors.h"
 
 #include <stdio.h>
 #include <string.h>
@@ -54,6 +55,7 @@ static void start_scene(P2eWorld *world, P2ePak *pak, uint32_t scene)
     crash.scene = scene;
     crash.heap = heap_bytes();
     crash.subsystem = CR_GROUP;
+    sectors_end(pak); // the slots are behind the group, and the world is going
 #if P2E_FEATURE_AUDIO
     uint32_t offset, size;
     p2e_pak_scene_group(pak, scene, &offset, &size);
@@ -73,6 +75,14 @@ static void load_textures(const P2ePak *pak, uint32_t scene)
 {
     crash.subsystem = CR_TEXTURE;
     const char *error = renderer_scene(pak, scene);
+    if (error) fatal(error);
+}
+
+// The sectors of the start view load with the scene, before its first frame.
+static void start_sectors(P2eWorld *world, P2ePak *pak, uint32_t scene)
+{
+    crash.subsystem = CR_GROUP;
+    const char *error = sectors_begin(world, pak, scene);
     if (error) fatal(error);
 }
 
@@ -135,6 +145,7 @@ int main(int argc, char **argv)
     if (error) fatal(error);
     crash.video = 1;
     load_textures(&pak, scene);
+    start_sectors(&world, &pak, scene);
 #if P2E_FEATURE_AUDIO
     crash.subsystem = CR_AUDIO;
 #if P2E_FEATURE_MUSIC_STREAM
@@ -158,7 +169,7 @@ int main(int argc, char **argv)
 #endif
     crash.subsystem = CR_AUDIO;
     audio_scene(&world);
-    size_t bytes = loader_bytes();
+    size_t bytes = loader_bytes() + sectors_bytes();
     profile_log(PROFILE_READY, "P2E ready pak=%u arena=%u/%u heap_limit=%u\n", (unsigned)bytes,
            (unsigned)used, (unsigned)sizeof arena, (unsigned)((uintptr_t)EndOfHeap() - (uintptr_t)&_end));
 
@@ -170,6 +181,7 @@ int main(int argc, char **argv)
     if (error) fatal(error);
     u64 previous = GetTimerSystemTime(), pending = 0;
     unsigned updates = 0, dropped = 0;
+    int heartbeat_due = 0;
     for (unsigned frame = 0; ; ++frame) {
         u64 start = GetTimerSystemTime();
         crash.frame = frame;
@@ -229,9 +241,10 @@ int main(int argc, char **argv)
             uint32_t loaded = pak.group_offset;
             start_scene(&world, &pak, scene);
             load_textures(&pak, scene);
-            buffers.pak = loader_bytes();
+            start_sectors(&world, &pak, scene);
+            buffers.pak = loader_bytes() + sectors_bytes();
             // Loading is not simulation time.
-            if (pak.group_offset != loaded) previous = GetTimerSystemTime();
+            if (pak.group_offset != loaded || sectors_bytes()) previous = GetTimerSystemTime();
 #if P2E_PROFILE
             audio_start = GetTimerSystemTime();
 #endif
@@ -247,6 +260,9 @@ int main(int argc, char **argv)
                    (unsigned)p2e_world_memory(&pak, scene), heap_bytes());
             pending = 0;
         }
+        crash.subsystem = CR_GROUP;
+        error = sectors_update(&world, &pak);
+        if (error) fatal(error);
         RenderStats stats;
         u64 draw_start = GetTimerSystemTime();
         crash.subsystem = CR_DRAW;
@@ -260,7 +276,9 @@ int main(int argc, char **argv)
 #if P2E_MEMSTATS
         probe_update(frame);
 #endif
-        if (frame % 60 == 0) {
+        if (frame % 60 == 0) heartbeat_due = 1;
+        if (heartbeat_due && !sectors_reading()) { // a line would wait for the read
+            heartbeat_due = 0;
             crash.heap = heap_bytes();
 #if !P2E_PROFILE
             u64 end = GetTimerSystemTime();

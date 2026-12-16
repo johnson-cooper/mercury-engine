@@ -20,6 +20,9 @@
 #ifndef P2E_FEATURE_SKINNING
 #define P2E_FEATURE_SKINNING P2E_FEATURE_3D
 #endif
+#ifndef P2E_FEATURE_SECTORS
+#define P2E_FEATURE_SECTORS P2E_FEATURE_3D
+#endif
 #ifndef P2E_MMCE
 #define P2E_MMCE 1
 #endif
@@ -29,6 +32,9 @@
 #endif
 #if P2E_FEATURE_SKINNING && !P2E_FEATURE_3D
 #error "P2E_FEATURE_SKINNING requires P2E_FEATURE_3D"
+#endif
+#if P2E_FEATURE_SECTORS && !P2E_FEATURE_3D
+#error "P2E_FEATURE_SECTORS requires P2E_FEATURE_3D"
 #endif
 
 #endif

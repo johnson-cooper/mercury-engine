@@ -2,6 +2,7 @@
 #define PS2_RENDERER_H
 
 #include "p2e/runtime.h"
+#include "p2e_features.h"
 #ifndef P2E_PROFILE
 #define P2E_PROFILE 1
 #endif
@@ -26,5 +27,12 @@ void renderer_warning(unsigned kind);
 // memory in place of the previous scene's, and check its meshes.
 const char *renderer_scene(const P2ePak *pak, uint32_t scene_entry);
 const char *renderer_frame(const P2eWorld *world, RenderStats *stats);
+#if P2E_FEATURE_SECTORS
+// Between frames: a sector's group has been placed in `slot`, so put its
+// textures in that slot's GS memory; or the group at [offset, offset + size) of
+// the PAK is about to leave.
+const char *renderer_sector_upload(const P2ePak *pak, const P2eSector *record, unsigned slot);
+void renderer_sector_release(const P2ePak *pak, uint32_t offset, uint32_t size);
+#endif
 
 #endif

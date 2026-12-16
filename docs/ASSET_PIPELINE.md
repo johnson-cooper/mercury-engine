@@ -125,10 +125,19 @@ Within a cluster, instances are ordered by material, texture and mesh.
 1. The resident part: every scene, assets used by more than one scene, and effects and short
    music, which live in SPU2 memory.
 2. One 2048-byte aligned group per scene: the meshes, textures, tilemaps and collision only
-   that scene uses.
+   that scene uses. A scene's sector groups follow its own.
 3. Looping sounds over 256 KiB of ADPCM, which are streamed rather than loaded.
 
 The resident part and the largest group must fit 9 MiB; the file may be up to 256 MiB.
+
+In a scene with [sectors](GAMEPLAY.md#world-sectors), meshes and textures that only one sector
+uses form that sector's group. It follows the scene's group, also 2048-byte aligned, and is read
+into one of the scene's slots when the camera comes near. Anything the rest of the scene or a
+second sector uses stays in the scene's group; entities, scripts, sounds, static collision and
+navigation are never split. Every slot is as large as the largest sector, in EE and in GS memory,
+so the figures to keep down are the largest sector's and the number of slots. The budget window
+and `p2cook budget` show each part, and the cooker refuses to export a scene whose resident data,
+scene group and slots, or textures, do not fit.
 
 Properties: output is deterministic; only referenced assets are packed; missing references and
 hierarchy cycles fail the cook; a project over the GS texture, SPU2 sample or loaded-data

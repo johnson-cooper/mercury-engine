@@ -25,6 +25,46 @@ static inline const P2ePlayer *player_of(const P2eWorld *w)
 }
 
 void p2e_update_transforms(P2eWorld *w);
+/* The entity and every ancestor are enabled, whatever sectors hold them. */
+static inline int p2e_flags_enabled(const P2eWorld *w, uint32_t entity)
+{
+    int32_t at;
+    for (at = (int32_t)entity; at >= 0; at = w->entities[at].parent)
+        if (!(w->entities[at].flags & P2E_ENTITY_ENABLED)) return 0;
+    return 1;
+}
+
+/* World sectors (sector.c), only with P2E_FEATURE_SECTORS. */
+#if P2E_FEATURE_SECTORS
+struct P2eSectors {
+    uint32_t count, slots;
+    uint8_t *of; /* per entity: 1 + the sector it belongs to, or 0 */
+    uint8_t state[P2E_MAX_SECTORS];     /* P2eSectorState */
+    uint8_t near[P2E_MAX_SECTORS];      /* the camera keeps it wanted */
+    uint8_t pinned[P2E_MAX_SECTORS];    /* a script does */
+    uint8_t in_slot[P2E_MAX_SECTOR_SLOTS]; /* 1 + the sector, or 0 */
+    uint32_t ticket[P2E_MAX_SECTOR_SLOTS];
+    uint8_t show_all;
+};
+size_t p2e_sectors_memory(const P2eSceneHeader *scene);
+void p2e_sectors_init(P2eWorld *w, uint8_t *arena);
+void p2e_sectors_start(P2eWorld *w);  /* the start view's, before the first step */
+void p2e_sectors_update(P2eWorld *w); /* once a step, after the camera */
+/* The culling spheres of a sector's instances, now that its meshes are here. */
+void p2e_sector_bounds(P2eWorld *w, uint32_t sector); /* world.c */
+#endif
+
+/* The entity belongs to a sector that is not loaded. */
+static inline int p2e_unloaded(const P2eWorld *w, uint32_t entity)
+{
+#if P2E_FEATURE_SECTORS
+    const struct P2eSectors *q = w->sectors;
+    return q && q->of[entity] && q->state[q->of[entity] - 1u] != P2E_SECTOR_LOADED;
+#else
+    (void)w, (void)entity;
+    return 0;
+#endif
+}
 /* The camera the meshes are drawn through, or NULL (render.c). */
 const P2eCamera *p2e_active_camera(const P2eWorld *w);
 /* Rotates a quaternion about one of its local axes. */

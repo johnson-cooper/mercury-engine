@@ -118,6 +118,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'compare-menu' { node tests/emulator/compare.mjs $app $editor --menu }
     Invoke-SuiteStep 'indexed' { node tests/emulator/indexed.mjs $app $vu $ee }
     Invoke-SuiteStep 'atlas' { node tests/emulator/atlas.mjs $app $editor $vu }
+    Invoke-SuiteStep 'sectors' { node tests/emulator/sectors.mjs $app $editor $vu }
     Invoke-SuiteStep 'walkthrough' { node tests/emulator/walkthrough.mjs $app }
     Invoke-SuiteStep 'boot' { node tests/emulator/boot.mjs "$r/plat" $app }
     Invoke-SuiteStep 'memory' { node tests/emulator/memory.mjs "$r/plat" }

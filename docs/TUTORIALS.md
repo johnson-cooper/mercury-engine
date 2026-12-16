@@ -244,6 +244,27 @@ Three habits matter on this machine:
   and use `p2e_spawn` and `p2e_despawn`. There is no memory allocation.
 - Do work on events and timers, not every frame for every entity.
 
+## A level larger than memory
+
+For a 3D level whose meshes and textures do not fit at once, split it into
+[sectors](GAMEPLAY.md#world-sectors).
+
+1. Add an empty entity at the centre of a room or district, give it a **Sector** component and
+   set **Half size** so that the box holds the places the camera will be while the room is seen.
+2. Drag the room's entities onto it. Static collision is always present, whether it is inside or
+   not.
+3. Set the **Unload margin** so that neighbouring rooms stay loaded together where the player
+   crosses between them, and so that a room is not dropped by taking two steps back.
+4. Leave **Resident sectors** at 2 unless three rooms can be seen at once.
+5. In the Scene view every sector is shown, with its box; the box of the selected one is drawn
+   with its margin too. The Game view and Play show what the console would have.
+6. Open the **PS2 Budget** window: each sector's size is listed. Every slot is as large as the
+   largest sector, so even them out.
+
+Meshes and textures used by two sectors stay in memory with the scene. A read takes a few frames
+while the game goes on, so put the boundary far enough ahead that the content is there before it
+is seen, or pin the sector from a script.
+
 ## Menus
 
 A menu is a scene with **Text** entities. Create two enabled labels, New Game

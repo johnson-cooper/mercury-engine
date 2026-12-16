@@ -38,7 +38,12 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
     const P2eSceneHeader *s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     const size_t n = s->section[P2E_SEC_ENTITY].count;
     return P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) + P2E_ROUND_UP(n * sizeof(float)) +
-           P2E_ROUND_UP(n) + cache_memory(s) + skin_memory(s) + p2e_gameplay_memory(s);
+           P2E_ROUND_UP(n) + cache_memory(s) + skin_memory(s) + p2e_gameplay_memory(s) +
+#if P2E_FEATURE_SECTORS
+           p2e_sectors_memory(s);
+#else
+           0;
+#endif
 }
 
 size_t p2e_pak_world_memory(const P2ePak *pak)
@@ -131,7 +136,7 @@ void p2e_update_transforms(P2eWorld *w)
 #endif
         w->moved[i] = (uint8_t)(turned || !same_pose(e, &w->posed[i]) || (e->parent >= 0 && w->moved[e->parent]));
         if (!w->moved[i]) continue;
-        place = w->instance_of[i] != NO_INSTANCE &&
+        place = w->instance_of[i] != NO_INSTANCE && !p2e_unloaded(w, i) &&
                           !sphere_stays(e, &w->posed[i], w->local_spheres + 4u * w->instance_of[i]);
         w->posed[i] = *e;
         p2e_mat4_from_trs(&w->matrices[i], e->position, e->rotation, e->scale);
@@ -142,7 +147,7 @@ void p2e_update_transforms(P2eWorld *w)
             for (column = 0; column < 4; column++) memcpy(&pose.m[4 * column], &joint[3 * column], 3 * sizeof(float));
             p2e_mat4_mul(&w->matrices[i], &pose, &w->matrices[i]);
         }
-        w->visible[i] = (uint8_t)((e->flags & P2E_ENTITY_ENABLED) != 0);
+        w->visible[i] = (uint8_t)((e->flags & P2E_ENTITY_ENABLED) != 0 && !p2e_unloaded(w, i));
         if (e->parent >= 0) {
             p2e_mat4_mul(&w->matrices[i], &w->matrices[e->parent], &w->matrices[i]);
             w->visible[i] &= w->visible[e->parent];
@@ -226,9 +231,25 @@ static void init_bounds(P2eWorld *w)
     }
     for (i = 0; i < p2e_count(s, P2E_SEC_MESH); i++) {
         w->instance_of[meshes[i].entity] = (uint16_t)i;
+        if (p2e_unloaded(w, meshes[i].entity)) /* its mesh may not be in memory */
+            memset(w->local_spheres + 4u * i, 0, 4u * sizeof(float));
+        else
+            local_bounds(w, &meshes[i], w->local_spheres + 4u * i);
+    }
+}
+
+#if P2E_FEATURE_SECTORS
+void p2e_sector_bounds(P2eWorld *w, uint32_t sector)
+{
+    const P2eMeshInstance *meshes = (const P2eMeshInstance *)p2e_section(w->scene, P2E_SEC_MESH);
+    uint32_t i;
+    for (i = 0; i < p2e_count(w->scene, P2E_SEC_MESH); i++) {
+        if (w->sectors->of[meshes[i].entity] != sector + 1u) continue;
+        if (w->skin_of && w->skin_of[i]) continue; /* bounded by its skin already */
         local_bounds(w, &meshes[i], w->local_spheres + 4u * i);
     }
 }
+#endif
 
 static void update_camera(P2eWorld *w)
 {
@@ -295,6 +316,9 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_CLUSTER) * 6u * sizeof(float));
     p2e_gameplay_init(w, at + skin_memory(s));
     memset(w->posed, 0xFF, n * sizeof(P2eEntity)); /* everything is computed once */
+#if P2E_FEATURE_SECTORS
+    p2e_sectors_init(w, at + skin_memory(s) + p2e_gameplay_memory(s)); /* all unloaded */
+#endif
     init_bounds(w);
 #if P2E_FEATURE_SKINNING
     init_skins(w, at);
@@ -314,6 +338,12 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     p2e_update_transforms(w);
     if (fps_of(w)) p2e_fps_init(w, fps_of(w), &w->player);
     update_camera(w);
+#if P2E_FEATURE_SECTORS
+    if (w->sectors) {
+        p2e_update_transforms(w); /* the camera where the player was put */
+        p2e_sectors_start(w);
+    }
+#endif
     return P2E_OK;
 }
 
@@ -499,6 +529,12 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         p2e_update_transforms(w);
     }
     update_camera(w);
+#if P2E_FEATURE_SECTORS
+    if (w->sectors) {
+        p2e_sectors_update(w);
+        p2e_update_transforms(w);
+    }
+#endif
     w->previous_buttons = input->buttons;
 }
 
@@ -522,6 +558,12 @@ void p2e_view_update(P2eWorld *w, float dt)
         p2e_update_transforms(w);
     }
     update_camera(w);
+#if P2E_FEATURE_SECTORS
+    if (w->sectors) {
+        p2e_sectors_update(w);
+        p2e_update_transforms(w);
+    }
+#endif
 }
 
 /* A second controller must not move the level, a trigger, the camera or

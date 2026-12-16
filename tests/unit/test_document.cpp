@@ -243,6 +243,31 @@ static void animationFields(const fs::path& dir)
     CHECK(d.scene.find(sword)->joint == "handR" && d.scene.find(sword)->parent == hero);
 }
 
+// The Sector component and the resident-sectors setting are undone and saved.
+static void sectorFields(const fs::path& dir)
+{
+    p2e::createProject(dir, "Sectors");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    const p2e::Id wing = d.add(p2e::NewEntity::Empty, 0);
+    d.scene.find(wing)->sector = p2e::Sector{{3, 4, 5}, 6};
+    d.touch();
+    d.commit();
+    d.scene.residentSectors = 3;
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.residentSectors == 2 && d.scene.find(wing)->sector);
+    d.undo();
+    CHECK(!d.scene.find(wing)->sector);
+    d.redo();
+    d.redo();
+    d.save();
+    d.open(dir / "project.p2proj");
+    const p2e::Entity* e = d.scene.find(wing);
+    CHECK(d.scene.residentSectors == 3 && e->sector && e->sector->half[2] == 5 && e->sector->margin == 6);
+}
+
 // A format 1 project is upgraded on open, once, keeping the old file.
 static void migration(const fs::path& dir)
 {
@@ -466,6 +491,7 @@ int main()
     prefabs(dir / "prefabs");
     migration(dir / "migration");
     animationFields(dir / "animation");
+    sectorFields(dir / "sectors");
     extensions(dir / "extensions-test");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);

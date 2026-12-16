@@ -184,3 +184,20 @@ root motion) and **joints** (the 16 joint poses) are EE cycle averages over 300 
   steps), root motion and placing the moved entities.
 - The console sent the same 36 events in the same steps as the host, with attached entities'
   matrices within 0.00011 and root motion within 0.0000003 m of it.
+
+## World sectors (PCSX2, `tests/emulator/sectors.mjs`)
+
+2026-12-16, PCSX2 software GS, retail memory, booting from `host:` with music streaming. These are
+emulator figures: a console reads from USB, a memory card or a disc and will take longer, above
+all where the drive has to seek.
+
+| What | Figure |
+|---|---|
+| Sector group (two meshes of 3,872 and 288 triangles or so, a 256x256 and an indexed 128x128 texture) | 848 to 883 KB |
+| Load of one sector while frames go on | 51 to 68 ms, over 3 to 4 frames |
+| The start view's sector, before the first frame (checks not spread out) | 24 ms |
+| Frames late while a sector loaded | 0 |
+
+Most of a load's time is deliberate: the reader sleeps 2 ms after each 1,024 vertices it checks,
+so that the checks never take a whole frame. ELF sizes with and without the feature are in
+[MEMORY_BUDGETS.md](MEMORY_BUDGETS.md#world-sectors-m-044).

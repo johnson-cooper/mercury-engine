@@ -40,4 +40,12 @@ void audio_lock(int lock);
 static inline void audio_lock(int lock) { (void)lock; }
 #endif
 
+#if P2E_FEATURE_MUSIC_STREAM && P2E_FEATURE_SECTORS
+// The sector reader's own way to the same lock, from its thread: 1 if it was
+// taken. It flushes nothing and prints nothing.
+int audio_reader_lock(int lock);
+// Music has been streamed: the lock is needed.
+int audio_streaming(void);
+#endif
+
 #endif
