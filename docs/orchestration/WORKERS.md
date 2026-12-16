@@ -68,6 +68,12 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 
 Stashes are shared by all worktrees: none.
 
+2026-12-16, with the user's approval: compiled output, cooked packs, disc images and downloaded
+dependencies were removed from `build/`, `build-asan/` and `runtime/ps2/build/` in every finished
+worktree (99,242 files, 15.0 GB). Logs, reports, screenshots, source and `.emu/` were kept, as were
+branches and worktrees. A finished worktree now needs a fresh build before anything runs from it.
+The integration worktree and the running M-040 worktree were not touched.
+
 ## Branches without a worktree
 
 | Branch | Holds | Integration |
