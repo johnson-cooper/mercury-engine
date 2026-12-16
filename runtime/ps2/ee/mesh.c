@@ -74,6 +74,16 @@ float *mesh_skin_streams(uint32_t vertices)
 #endif
 
 // The batch spheres decide what is culled or clipped, so they must be true.
+#if P2E_FEATURE_SECTORS
+void mesh_forget(void)
+{
+#ifndef P2E_EE_ONLY
+    memset(built, 0, sizeof built);
+    lists_used = 0;
+#endif
+}
+#endif
+
 const char *mesh_init(const P2ePak *data)
 {
     pak = data;

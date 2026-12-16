@@ -25,7 +25,7 @@ static const uint32_t pak_build[] __attribute__((used, section(P2E_ELF_PAK_SECTI
     P2E_FORMAT_VERSION,
     (P2E_FEATURE_2D ? P2E_MODULE_2D : 0u) | (P2E_FEATURE_3D ? P2E_MODULE_3D : 0u) |
     (P2E_FEATURE_AUDIO ? P2E_MODULE_AUDIO : 0u) | (P2E_FEATURE_MUSIC_STREAM ? P2E_MODULE_MUSIC_STREAM : 0u) |
-    (P2E_FEATURE_SKINNING ? P2E_MODULE_SKINNING : 0u)
+    (P2E_FEATURE_SKINNING ? P2E_MODULE_SKINNING : 0u) | (P2E_FEATURE_SECTORS ? P2E_MODULE_SECTORS : 0u)
 };
 P2E_STATIC_ASSERT(elf_pak_marker, sizeof pak_build == P2E_ELF_PAK_SIZE);
 
@@ -46,20 +46,22 @@ static const char *open_at(int *fd, off_t *end, uint32_t position)
 
 // Fills `to` with [offset, offset + size) of the file. The initial header
 // probe (length != NULL) accepts a shorter file so its version can be checked.
-// A failed read reopens the file, a bounded number of times.
-static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t *length)
+// A failed read reopens the file, a bounded number of times; a caller that must
+// not print counts them in `retries`. `lock` is taken around each use of the device.
+static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t *length,
+                             void (*lock)(int), unsigned *retries)
 {
     int fd = -1;
     off_t end = -1;
-    audio_lock(1);
+    lock(1);
     const char *error = open_at(&fd, &end, offset);
-    audio_lock(0);
+    lock(0);
     if (!error && length && (uint32_t)end < size) size = (uint32_t)end;
     uint32_t done = 0;
     unsigned failures = 0;
     while (!error && done < size) {
         uint32_t bytes = size - done > CHUNK ? CHUNK : size - done;
-        audio_lock(1);
+        lock(1);
         ssize_t n = read(fd, (unsigned char *)to + done, bytes);
         if (n > 0) {
             done += n;
@@ -69,28 +71,44 @@ static const char *read_part(uint32_t offset, void *to, uint32_t size, uint32_t 
         } else if (++failures == READ_TRIES) {
             error = "GAME.PAK read failed after 3 attempts";
         } else {
-            printf("P2E read retry offset=%u\n", (unsigned)(offset + done));
+            if (retries) ++*retries;
+            else printf("P2E read retry offset=%u\n", (unsigned)(offset + done));
             close(fd);
             fd = -1;
             error = open_at(&fd, &end, offset + done);
         }
-        audio_lock(0);
+        lock(0);
     }
     if (fd >= 0) {
-        audio_lock(1);
+        lock(1);
         if (close(fd) < 0 && !error) error = "Incomplete GAME.PAK read";
-        audio_lock(0);
+        lock(0);
     }
     if (length) *length = end < 0 ? 0 : (uint32_t)end;
     return error;
 }
+
+#if P2E_FEATURE_SECTORS
+const char *loader_read(uint32_t offset, void *to, uint32_t size, void (*lock)(int), unsigned *retries)
+{
+    return read_part(offset, to, size, NULL, lock, retries);
+}
+
+unsigned char *loader_tail(size_t *free_bytes)
+{
+    size_t used = ((size_t)group_base + group_size + 63u) & ~(size_t)63u;
+    if (used > sizeof data) used = sizeof data;
+    *free_bytes = sizeof data - used;
+    return data + used;
+}
+#endif
 
 const char *loader_open(P2ePak *pak)
 {
     const P2ePakHeader *header = (const P2ePakHeader *)data;
     const volatile uint32_t *build = pak_build;
     uint32_t length = 0;
-    const char *error = read_part(0, data, sizeof *header, &length);
+    const char *error = read_part(0, data, sizeof *header, &length, audio_lock, NULL);
     if (error) return error;
     if (length < 8u || header->magic != P2E_PAK_MAGIC) return "GAME.PAK is not a game PAK";
     if (header->version != build[1]) return "GAME.PAK has an unsupported format version";
@@ -103,7 +121,10 @@ const char *loader_open(P2ePak *pak)
                  (unsigned)(resident / 1024 + 1), (unsigned)(sizeof data / 1024));
         return message;
     }
-    error = read_part(0, data, resident, NULL);
+    // The loader would call such a PAK damaged: say what it really is.
+    if (header->required_modules & P2E_MODULE_SECTORS & ~build[2])
+        return "GAME.PAK needs features missing from this build";
+    error = read_part(0, data, resident, NULL, audio_lock, NULL);
     if (error) return error;
     FlushCache(0);
     P2eResult result = p2e_pak_open(pak, data, resident);
@@ -133,7 +154,7 @@ const char *loader_scene(P2ePak *pak, uint32_t scene_entry)
     FlushCache(0);
     u64 start = GetTimerSystemTime();
     if (size) {
-        const char *error = read_part(offset, data + group_base, size, NULL);
+        const char *error = read_part(offset, data + group_base, size, NULL, audio_lock, NULL);
         if (error) return error;
         FlushCache(0);
     }

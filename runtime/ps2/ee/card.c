@@ -3,6 +3,7 @@
 #if P2E_FEATURE_SAVE
 #include "audio.h"
 #include "boot.h"
+#include "sectors.h"
 #include "icon.h"
 
 #include <stdio.h>
@@ -135,17 +136,17 @@ static int store_file(void *ctx, const char *name, const void *data, int size)
 // the card for the length of a save. It plays on from its buffers.
 static int read_save(void *ctx, const char *name, void *data, int capacity)
 {
-    if (boot_on_card()) audio_lock(1);
+    if (boot_on_card()) sectors_device(1), audio_lock(1);
     int result = load_file(ctx, name, data, capacity);
-    if (boot_on_card()) audio_lock(0);
+    if (boot_on_card()) audio_lock(0), sectors_device(0);
     return result;
 }
 
 static int write_save(void *ctx, const char *name, const void *data, int size)
 {
-    if (boot_on_card()) audio_lock(1);
+    if (boot_on_card()) sectors_device(1), audio_lock(1);
     int result = store_file(ctx, name, data, size);
-    if (boot_on_card()) audio_lock(0);
+    if (boot_on_card()) audio_lock(0), sectors_device(0);
     return result;
 }
 
