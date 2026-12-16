@@ -160,3 +160,61 @@ parser checks complete tokens and reports result output errors, and the
 delivery regression runs the same directed sequence cases in both directions.
 Next, finish the serial editor-enabled MSVC build, run full CTest and compile
 the networking C sources with strict GCC flags.
+
+### Follow-up results
+
+Implementation `54b99e7` resolves the four findings:
+
+1. A clock reset clears the INPUT history count so the next packet contains
+   only the newly sampled command. Subsequent packets rebuild the consecutive
+   history. Tests exercise forward and backward jumps with distinct held
+   samples and a CROSS release on the new tick. The command lead is unchanged.
+2. Client initialization reuses the caller's arena to bind candidate scene
+   rosters with the server's actor selection rule, then leaves the startup
+   world initialized. The roster stores dense indices and costs 4096 bytes
+   per client. The initializer now takes a PAK and arena, and both repository
+   callers use that interface. The regression rejects a previous scene's
+   actor, an unrelated destination entity and swapped roles, then accepts the
+   genuine transition. Invalid transitions leave the accepted tick unchanged.
+3. Numeric, address, script and port-file parsing require complete bounded
+   values. A malformed final line fails even without a newline. Script
+   boolean success is tied to clean EOF and closing the input file. Both
+   programs check result-file output and close errors. The CLI test exercises
+   overflow, signs, token counts, junk suffixes and valid numeric boundaries.
+4. The INPUT and SNAPSHOT delivery tests cover sequence wrap and reordering,
+   accepting an unseen sequence 32 old, then rejecting its duplicate, a
+   sequence 33 old and a half-range delta. Rejections preserve the entire
+   session object, the output buffer and the server's slot output. No receive
+   implementation changes were necessary.
+
+Verification from the review worktree:
+
+- Windows MSVC 19.44 x64 Release with the editor enabled. Configured with
+  `cmake -S . -B <build> -G "Visual Studio 17 2022" -A x64` and the pinned
+  dependency source directories from the local integration and server build
+  caches. Ran `cmake --build <build> --config Release --parallel 1` and
+  `ctest --test-dir <build> -C Release --output-on-failure`. All 27 tests
+  passed. MSBuild reported MSB8029 for using a temporary build directory and
+  emitted no compiler warnings. Both clients matched the server at tick 360
+  with 10% simulated loss. Each slot applied 350 commands with zero repeats
+  and neutrals in that run. The seeded jitter test applied 589 and 586
+  commands with one and four repeats, respectively, after history clearing.
+- GCC 15.3.0 from MSYS2 compiled all six networking C files, both netplay
+  programs and both networking C test files using
+  `-std=c99 -Wall -Wextra -Wpedantic -Werror -Wshadow -Wconversion -Wno-sign-conversion`
+  with the runtime and net include directories. Both resulting codec and
+  session test executables passed.
+- Linked the GCC host programs with the portable runtime and ran the netplay
+  CMake test script using those binaries. A scratch copy enabled the
+  `/dev/full` block explicitly because the Windows CMake runner cannot see
+  the MSYS2 device. The script passed, and a direct two-process check also
+  confirmed that both programs reported the output error and exited with
+  status 1. The native MSYS2 CMake executable failed to start, so this run
+  used Windows CMake.
+- Build logs, CTest output and MSYS2 close tests are under
+  `%TEMP%/mercury-M028-fix-build`. The protocol, packet layout, command lead
+  and common runtime have no changes in this branch. Shared orchestration
+  records still need reconciliation on the integration branch.
+
+All four findings are addressed. Next step is coordinator integration and
+independent review of the follow-up.
