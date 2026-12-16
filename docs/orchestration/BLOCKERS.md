@@ -34,3 +34,10 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
 - During 0.1.0 a full `C:` left the distro mounted read-only.
 - In R-020 the distro reported a read-write root mount and passed the sanitized UDP build
   and test. A full Linux engine build after P0 remains unverified.
+
+## B-006 Codex usage limit
+- Symptom (2026-12-15): all running Codex workers stopped with "You've hit your usage limit".
+  The announced reset moved from 20:43Z to 2026-12-16T01:44Z.
+- Orca reports the limit when a worker hits it. There is no way found to ask in advance.
+- Handled: stalled dispatches stopped, tasks moved to Claude workers (D-018).
+- Needs: nothing. Try one Codex worker after the reset.

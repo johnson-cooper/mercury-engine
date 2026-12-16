@@ -42,30 +42,24 @@ with exact replay trace agreement (R-034). Independent review R-036 completed.
 M-008 merged as `bd8ae5d` and is done. Candidate private PCSX2 render and platformer
 checks passed R-038 and the integrated editor and all 24 host tests passed R-039.
 
-Dispatch `ctx_e4b2f7d7a25e` reported [M-010](tasks/M-010-brief.md) candidate `fed192d`
-with focused host evidence R-037. M-023 is done. Its [report](tasks/M-023-progress.md)
-at `a01d33f` gives seven findings and exact reproductions (R-041). Hold `fed192d`.
-The same GPT-6.3 Astra high worker has the follow-up as `ctx_35bc4a52de3f`.
-Review the revised commit against R-041, then repeat host, PS2Build and PCSX2 checks.
-[M-009](tasks/M-009-brief.md) is active as dispatch `ctx_ae57da055156` at `257ff02`.
-It uses the 2D controller while the separate FPS collision review is open.
-Candidate `33856d9` passed the focused actor fixture. Its parity, host suite, PS2Build
-and sanitizer checks are active. Dispatch the M-025 review brief on this candidate,
-then confirm its final source SHA agrees with the reviewed source before accepting it.
-[M-011](tasks/M-011-brief.md) is active as dispatch `ctx_ef3871c17944` at `352d0e7`
-on GPT-6.3 Astra high. Review the worker's migration and fault tests, then use
-the private PCSX2 for the memory card acceptance cases. The M-011 worker owns
-`tests/emulator/saves.mjs`. The coordinator passed the original ROM card baseline
-and captured a genuine v1 file in `build/m011-integration/` (R-042). Use this file
-in the v2 candidate validation. The private emulator is stopped.
+**Running now** (Claude `claude-sonnet-5-5`, high; Codex stopped at its usage limit, B-006):
 
-The M-010 baseline and candidate walkthroughs both passed in 1,711 updates (R-040).
-Both earlier Codex dispatches resumed with their original model and effort.
-The private emulator is stopped and available following review.
+| Task | Dispatch | Worktree | Next when it reports |
+|---|---|---|---|
+| M-010 follow-up | `ctx_e72582284bed` | `mercury-collision` | Check against the seven R-041 findings, merge, CTest, PS2Build, PCSX2 walkthrough (compare R-040) |
+| M-011 | `ctx_31bddfec0d44` | `mercury-save-v2` | Check C6, merge, CTest, PS2Build, then memory card cases in PCSX2 with the real v1 file in `build/m011-integration/` (R-042) |
+| M-025 review | `ctx_d9c1f19baff5` | `mercury-actors-review` | Fix or accept findings on `33856d9` |
+
+**M-009:** candidate `33856d9`, Codex worker stopped before its final checks. The coordinator is
+running trace parity, CTest, PS2Build and sanitizer checks in `mercury-actors`. Accept only after
+those and M-025. M-012 then becomes eligible.
+
+M-010 `fed192d` stays held (R-041). WIP commits: `5580e72` (M-010), `abbf217` (M-011). The private
+PCSX2 instance is stopped and free; the coordinator owns it.
 
 The independent M-024 packet work is on integration at `ee2eea3`. Strict GCC codec
-and session checks passed. The MSVC ASan net/session commands are running. M-012 still
-depends on accepted M-009.
+and session checks passed. The MSVC ASan net/session run was not recorded before the
+previous session ended: rerun it before marking M-024 done. M-012 still depends on accepted M-009.
 
 The verified PAK 6 runtime passed all 11 benchmark scenes (R-035). Logs and candidate
 JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.
@@ -76,12 +70,14 @@ JSON are in `build/pak6-benchmarks/`. The private PCSX2 instance is stopped.
   `"$ORCA_CLI_COMMAND" skills get orchestration`. If this session is not bound to the run:
   `orchestration run-use --id run_851f81da7626`.
 - `orchestration task-create --environment local --run <run> --spec-file <brief>`, then
-  `orchestration worker-start --environment local --run <run> --task <id> --agent codex
+  `orchestration worker-start --environment local --run <run> --task <id> --agent <codex|claude>
   --worktree new-child --base-branch <base> --name <name> --setup skip`. Orca can wake the
   coordinator with the worker's report.
 - Workers in new worktrees must avoid PCSX2 MCP unless the local proxy is verified (B-004).
   Work through the private instance scripts. Check liveness before reassigning a failing worker.
 - Serialize resource-heavy builds. Ubuntu WSL passed a focused build and test (R-020).
+- Provider choice follows the table in `AGENTS.md` (D-018). Codex reported it resets at
+  2026-12-16T01:44Z; this is a report, not a promise. Try one Codex worker after that, not several.
 - Use default configured models for unassigned work. For a user-requested same-model retry,
   retain the last admitted model and effort from `orchestration worker-show`.
 
@@ -112,8 +108,8 @@ Resume baseline outputs: `build/resume-baseline/` (MSVC and CTest) and
 ## 5. Unfinished work
 
 The baseline and its resumed tail passed R-025. PAK 6 passed R-033.
-Both earlier same-model retries, M-020 and M-008 are complete. M-009 is implementing
-its two-actor slice. M-010 awaits a revised candidate and integration testing.
+Both earlier same-model retries, M-020 and M-008 are complete. M-009, M-010, M-011 and M-025
+are open: see section 2.
 All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 ## 6. Waiting for the user

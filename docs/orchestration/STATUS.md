@@ -7,7 +7,8 @@ As of 2026-12-15. Synced with code at: `ee2eea3`
 | Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
 | Active milestone | M-009 independent actor inputs, M-010 collision revisions and M-011 save migration. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Workers running | M-009, M-010 and M-011 on GPT-6.3 Astra, high effort |
+| Providers | Claude coordinates (D-018). Codex at its usage limit (B-006) |
+| Workers running | M-010, M-011 and the M-025 review on Claude Sonnet 5.5, high effort |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

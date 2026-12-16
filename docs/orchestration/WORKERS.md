@@ -3,8 +3,17 @@
 Update when a worker starts, stops or is merged, and when a branch or worktree appears. Nothing
 listed here is deleted or reset without the user asking, merged or not.
 
-Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626`.
-**Running now:** M-009 actor inputs, M-010 collision revisions and M-011 save migration.
+Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
+**Running now:** Claude workers on M-010, M-011 and the M-025 review.
+
+## Takeover after Codex ran out (2026-12-15, UTC 2026-12-16 01:05)
+
+| Task | Stopped Codex dispatch | Claude dispatch | Worktree | State handed over |
+|---|---|---|---|---|
+| M-009 | `ctx_ae57da055156` | none: coordinator verifies | `mercury-actors` | `33856d9`, clean |
+| M-010 | `ctx_35bc4a52de3f` | `ctx_e72582284bed` (sonnet-5-5, high) | `mercury-collision` | WIP `5580e72`, takeover note `9b35ae0` |
+| M-011 | `ctx_ef3871c17944` | `ctx_31bddfec0d44` (sonnet-5-5, high) | `mercury-save-v2` | WIP `abbf217`, takeover note `710ca8a` |
+| M-025 | not started | `ctx_d9c1f19baff5` (sonnet-5-5, high) | `mercury-actors-review` | Reviews `33856d9` |
 
 ## Worktrees (2026-12-14)
 
@@ -22,6 +31,7 @@ Coordinator and integration authority: Codex (D-012). Orca run `run_851f81da7626
 | `E:/orca/workspaces/ps2game-engine/mercury-actors` | `johnson-cooper/mercury-actors` | M-009 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Original `fed192d` held; revision active in the same worktree |
 | `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Report `a01d33f` recorded |
+| `E:/orca/workspaces/ps2game-engine/mercury-actors-review` | `johnson-cooper/mercury-actors-review` | M-025 | Claude reviewer active |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
