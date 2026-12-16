@@ -1,6 +1,7 @@
 #include "audio.h"
 #if P2E_FEATURE_AUDIO
 #include "crash.h"
+#include "p2e/mixer.h"
 #include "profile.h"
 
 #include <stdio.h>
@@ -15,11 +16,12 @@
 
 // Each sample starts on a 64-byte DMA boundary, so padding is under 64 bytes each.
 P2E_STATIC_ASSERT(sample_budget, P2E_SPU_SAMPLE_BYTES + 63 * P2E_MAX_ASSETS <= SAMPLE_END - SAMPLE_BASE);
-P2E_STATIC_ASSERT(voice_budget, EFFECT_VOICES >= P2E_MAX_SOUND_EVENTS && EFFECT_VOICES < 24);
+P2E_STATIC_ASSERT(voice_budget, EFFECT_VOICES == P2E_EFFECT_VOICES && EFFECT_VOICES < 24);
 P2E_STATIC_ASSERT(playback_packet, sizeof(Playback) % 16 == 0);
 P2E_STATIC_ASSERT(stream_packet, sizeof(StreamRequest) % 16 == 0 && sizeof(StreamRequest) <= UPLOAD_BYTES);
 
-enum { STATUS_FRAMES = 30 };
+// A status request waits behind commands; after this many frames it goes first.
+enum { STATUS_FRAMES = 30, STATUS_PATIENCE = 30 };
 
 static SifRpcClientData_t client ALIGNED(64);
 static Sample samples[P2E_MAX_ASSETS];
@@ -34,11 +36,13 @@ static const char *path;
 enum { stream_queued = 0 };
 #endif
 static Playback pending, sending ALIGNED(64);
-static unsigned status_reply[16] ALIGNED(64);
+static unsigned status_reply[32] ALIGNED(64);
+P2E_STATIC_ASSERT(status_packet, sizeof(AudioStatus) % 16 == 0 && sizeof(AudioStatus) <= sizeof status_reply);
 static volatile int busy, have_status, sampling;
 static int status_due;
 static const char *silent;
-static unsigned music = P2E_NONE, next_effect, frames;
+static P2eMixer mixer;
+static unsigned music = P2E_NONE, frames;
 
 static int load_driver(void *irx, unsigned bytes)
 {
@@ -78,6 +82,7 @@ static int upload(unsigned address, const uint8_t *data, unsigned bytes)
 const char *audio_init(const P2ePak *pak, const char *pak_path)
 {
     unsigned address = SAMPLE_BASE;
+    p2e_mixer_init(&mixer);
 #if P2E_FEATURE_MUSIC_STREAM
     path = pak_path;
 #else
@@ -141,6 +146,28 @@ static int call(int command, void *data, int size, void *reply, int reply_size, 
     return 1;
 }
 
+// The voice's volume registers, from the mixer's gains.
+static void set_level(unsigned voice)
+{
+    const unsigned base = voice ? EFFECT_LEVEL : MUSIC_LEVEL;
+    uint32_t left, right;
+    p2e_mixer_gain(&mixer, voice, &left, &right);
+    pending.volume[voice].left = p2e_mixer_level(base, left);
+    pending.volume[voice].right = p2e_mixer_level(base, right);
+    pending.set_volume |= 1u << voice;
+}
+
+static int send_status(void)
+{
+    sampling = 1;
+    if (!call(AUDIO_STATUS, NULL, 0, status_reply, sizeof(AudioStatus), status_reply)) {
+        sampling = 0;
+        return 0;
+    }
+    status_due = 0;
+    return 1;
+}
+
 static void submit(void)
 {
     // Retry a busy SIF next frame, retaining the latest command for each
@@ -152,16 +179,14 @@ static void submit(void)
         return;
     }
 #endif
-    if (pending.key_on | pending.key_off) {
+    // status_due counts the frames a status request has waited.
+    if (status_due > STATUS_PATIENCE && send_status()) return;
+    if (pending.key_on | pending.key_off | pending.set_volume) {
         sending = pending;
         if (call(AUDIO_PLAY, &sending, sizeof sending, NULL, 0, NULL))
-            pending.key_on = pending.key_off = 0;
+            pending.key_on = pending.key_off = pending.set_volume = 0;
     } else if (status_due) {
-        sampling = 1;
-        if (call(AUDIO_STATUS, NULL, 0, status_reply, sizeof(AudioStatus), status_reply))
-            status_due = 0;
-        else
-            sampling = 0;
+        send_status();
     }
 }
 
@@ -176,7 +201,7 @@ static int wait_idle(void)
 void audio_flush(void)
 {
     status_due = 0;
-    while (client.server && (stream_queued || (pending.key_on | pending.key_off))) {
+    while (client.server && (stream_queued || (pending.key_on | pending.key_off | pending.set_volume))) {
         if (!wait_idle()) return;
         submit();
     }
@@ -229,6 +254,7 @@ void audio_scene(const P2eWorld *world)
         pending.key_off |= 1;
     } else {
         pending.voice[0] = samples[music];
+        set_level(0);
         pending.key_off &= ~1u;
         pending.key_on |= 1;
     }
@@ -238,18 +264,19 @@ void audio_scene(const P2eWorld *world)
 void audio_update(P2eWorld *world)
 {
     if (!client.server) {
-        world->sound_count = 0;
+        world->sound_count = world->sound_steps = world->bus_set = 0;
         return;
     }
-    // Round-robin steals the least recently started effect, never the music.
-    for (unsigned i = 0; i < world->sound_count; ++i) {
-        unsigned voice = 1 + next_effect;
-        next_effect = (next_effect + 1) % EFFECT_VOICES;
-        pending.voice[voice] = samples[world->sounds[i]];
-        pending.key_on |= 1u << voice;
+    P2eMix mix = p2e_mixer_update(&mixer, world);
+    for (unsigned voice = 0; voice <= EFFECT_VOICES; ++voice) {
+        if (mix.started & (1u << voice)) {
+            pending.voice[voice] = samples[mixer.voice[voice].sound];
+            pending.key_on |= 1u << voice;
+        }
+        if (mix.levels & (1u << voice)) set_level(voice);
     }
-    world->sound_count = 0;
-    if (client.server && ++frames % STATUS_FRAMES == 0) status_due = 1;
+    if (status_due) ++status_due;
+    else if (++frames % STATUS_FRAMES == 0) status_due = 1;
     submit();
 }
 

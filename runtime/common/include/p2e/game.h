@@ -280,8 +280,32 @@ uint32_t p2e_save_status(const P2eWorld *w);
 /* Fades out and switches to a scene entry; P2E_NONE restarts the current one. */
 void p2e_load_scene(P2eWorld *w, uint32_t scene_entry);
 
-/* --- Presentation ---------------------------------------------------------- */
+/* --- Sound ----------------------------------------------------------------- */
+/* At most P2E_MAX_SOUND_EVENTS requests are kept a frame: when full, one of
+ * higher priority replaces the latest queued one of the lowest. Each effect
+ * takes one of 16 voices. With none free it takes the one of lowest priority,
+ * the oldest among equals, unless that one's priority is higher. A looping
+ * sound (music) is not an effect and is ignored. A volume or pan that is not a
+ * number drops the request. */
+/* Volume 1, centred, priority 128. */
 void p2e_play_sound(P2eWorld *w, uint32_t sound_entry);
+/* volume 0 to 1, pan -1 (left) to 1 (right), priority 0 to 255: higher matters
+ * more. Values outside a range are clamped. */
+void p2e_play_sound_ex(P2eWorld *w, uint32_t sound_entry, float volume, float pan, int priority);
+/* A sound at a world position. Its volume falls linearly from the listener to
+ * nothing at `range`, and beyond that it is not played. In a scene seen through
+ * a camera the listener is that camera and the pan follows its right axis,
+ * easing to the centre within one unit. Otherwise the position is in canvas
+ * pixels (give z as 0), the listener is the centre of the screen and a source
+ * at a side edge or further is hard left or right. Volume and pan are fixed
+ * when the sound starts: it does not follow its source. */
+void p2e_play_sound_at(P2eWorld *w, uint32_t sound_entry, const float position[3], float range, int priority);
+/* 0 to 1, full until set. Kept across scene changes, and applies to sounds
+ * already playing. Not saved. */
+void p2e_set_effects_volume(P2eWorld *w, float volume);
+void p2e_set_music_volume(P2eWorld *w, float volume);
+
+/* --- Presentation ---------------------------------------------------------- */
 /* Keyframe animation of an entity: play from the start, or stop where it is. */
 void p2e_play(P2eWorld *w, uint32_t entity);
 void p2e_stop(P2eWorld *w, uint32_t entity);

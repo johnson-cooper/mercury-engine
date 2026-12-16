@@ -8,39 +8,49 @@
 
 #include <SDL3/SDL.h>
 
-#include "p2e/runtime.h"
+#include "p2e/mixer.h"
 
 namespace p2e {
 
 class PlayDevices {
 public:
+    PlayDevices() { p2e_mixer_init(&mixer_); }
     // Keyboard and the first gamepad, as a DualShock 2 would report them.
     P2eInput input(bool keyboard, bool firstPerson);
 
     // Starts or keeps the scene's music.
     void scene(const P2eWorld& world);
-    // Plays the world's queued sounds, clears them and keeps the music looping.
+    // After a frame's steps: gives the world's sounds the voices the console
+    // would (p2e/mixer.h) and applies its volume changes.
     void update(P2eWorld& world);
+    // Silences everything and sets the volumes back to full.
     void stop();
     // Forget decoded sounds; call whenever the PAK changes.
     void reset();
     void shutdown();
 
 private:
+    // Guarded by the stream's lock: the audio thread reads it.
     struct Voice {
         SDL_AudioStream* stream = nullptr;
+        const std::vector<std::int16_t>* data = nullptr; // NULL: silent
+        std::size_t at = 0;
+        std::uint32_t left = 0, right = 0; // P2E_GAIN_ONE units
+        bool loop = false;
     };
+    static void SDLCALL feed(void* voice, SDL_AudioStream* stream, int needed, int total);
     bool open();
     const std::vector<std::int16_t>& samples(const P2ePak& pak, std::uint32_t entry, int& rate, std::uint64_t& id);
-    bool start(Voice& voice, const std::vector<std::int16_t>& data, int rate);
+    void start(Voice& voice, const std::vector<std::int16_t>& data, int rate, bool loop);
+    static void halt(Voice& voice);
+    void level(std::uint32_t index);
+    void silence();
 
     SDL_Gamepad* pad_ = nullptr;
     SDL_AudioDeviceID device_ = 0;
-    std::array<Voice, 8> voices_;
-    std::size_t next_ = 0;
-    Voice music_;
+    P2eMixer mixer_{};
+    std::array<Voice, P2E_VOICES> voices_; // as the mixer's: 0 is the music
     std::uint64_t musicId_ = 0;
-    std::vector<std::int16_t> musicSamples_;
     struct Sound {
         int rate = 0;
         std::vector<std::int16_t> data;

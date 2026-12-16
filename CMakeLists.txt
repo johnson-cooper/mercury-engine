@@ -43,6 +43,7 @@ add_library(p2e_runtime STATIC
   runtime/common/src/fps.c
   runtime/common/src/gameplay.c
   runtime/common/src/math.c
+  runtime/common/src/mixer.c
   runtime/common/src/pak.c
   runtime/common/src/player2d.c
   runtime/common/src/render.c

@@ -379,6 +379,7 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
     int axis, active;
     float last[3] = {0.0f, 0.0f, 0.0f}, sine[3] = {0.0f, 0.0f, 0.0f}, cosine[3] = {1.0f, 1.0f, 1.0f};
     w->input = *input;
+    ++w->sound_steps; /* sounds are timed in steps, so that no platform reads its device */
     if (w->game && w->game->save_cooldown > 0.0f) w->game->save_cooldown -= dt;
     if (w->next_scene != P2E_NONE) return; /* waiting for the platform to switch */
     if (w->pending_scene != P2E_NONE) { /* fading out: gameplay is frozen */
@@ -462,6 +463,7 @@ void p2e_world_transforms(P2eWorld *w) { p2e_update_transforms(w); }
 void p2e_view_update(P2eWorld *w, float dt)
 {
     w->time += dt;
+    ++w->sound_steps;
 #if P2E_FEATURE_SKINNING
     p2e_skins_advance(w, dt); /* clips are presentation: no snapshot carries them */
 #endif

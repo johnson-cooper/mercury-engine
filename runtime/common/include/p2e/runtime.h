@@ -15,6 +15,10 @@ extern "C" {
 #define P2E_CANVAS_HEIGHT 448
 #define P2E_MAX_QUADS_PER_DRAW 64u
 #define P2E_MAX_SOUND_EVENTS 8u
+/* Full volume of a sound request or a volume bus. */
+#define P2E_GAIN_ONE 4096u
+#define P2E_BUS_EFFECTS 0u
+#define P2E_BUS_MUSIC 1u
 
 /* DualShock 2 button bits, as libpad orders them. */
 #define P2E_PAD_SELECT 0x0001u
@@ -148,6 +152,14 @@ typedef struct P2eAnimationState {
 #define P2E_SCRIPTS_RULES 1u
 #define P2E_SCRIPTS_VIEW 2u
 
+/* A sound a script or the game asked for. The gains are the request's volume
+ * times each side of its pan, in P2E_GAIN_ONE units. */
+typedef struct P2eSoundRequest {
+    uint32_t sound; /* PAK entry */
+    uint16_t left, right;
+    uint32_t priority; /* 0 to 255, higher matters more; 32 bits leave no padding */
+} P2eSoundRequest;
+
 struct P2eActorSet;
 struct P2eView;
 struct P2eBehaviour;
@@ -171,10 +183,14 @@ typedef struct P2eWorld {
     uint32_t collected, collectibles;
 
     /* For the platform, after updating: scene to switch to (or P2E_NONE), and
-     * sound entries to start. The platform resets sound_count once handled. */
+     * sounds to start and volumes to change (p2e/mixer.h). The platform resets
+     * sound_count, sound_steps and bus_set once handled. */
     uint32_t next_scene;
-    uint32_t sounds[P2E_MAX_SOUND_EVENTS];
+    P2eSoundRequest sounds[P2E_MAX_SOUND_EVENTS];
     uint32_t sound_count;
+    uint32_t sound_steps;   /* fixed steps run since the platform last mixed */
+    uint16_t bus_volume[2]; /* asked for, by P2E_BUS_* */
+    uint8_t bus_set;        /* a bit for each entry of bus_volume to apply */
 
     /* Gameplay: see p2e/game.h. */
     P2eGame *game;         /* may be NULL */

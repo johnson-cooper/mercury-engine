@@ -37,6 +37,12 @@ static void play(const Playback *batch)
 {
     if (batch->key_off) sceSdSetSwitch(CORE | SD_SWITCH_KOFF, batch->key_off);
     for (unsigned i = 0; i <= EFFECT_VOICES; ++i) {
+        if (!(batch->set_volume & (1u << i))) continue;
+        unsigned v = SD_VOICE(CORE, i);
+        sceSdSetParam(v | SD_VPARAM_VOLL, batch->volume[i].left);
+        sceSdSetParam(v | SD_VPARAM_VOLR, batch->volume[i].right);
+    }
+    for (unsigned i = 0; i <= EFFECT_VOICES; ++i) {
         if (!(batch->key_on & (1u << i))) continue;
         unsigned v = SD_VOICE(CORE, i);
         sceSdSetAddr(v | SD_VADDR_SSA, batch->voice[i].address);
@@ -57,6 +63,11 @@ static void *dispatch(int command, void *data, int size)
         stream_status(&reply.status);
 #endif
         reply.status.iop_free = QueryTotalFreeMemSize();
+        for (unsigned i = 0; i <= EFFECT_VOICES; ++i) {
+            unsigned v = SD_VOICE(CORE, i);
+            reply.status.volume[i].left = sceSdGetParam(v | SD_VPARAM_VOLL);
+            reply.status.volume[i].right = sceSdGetParam(v | SD_VPARAM_VOLR);
+        }
 #if P2E_FEATURE_MUSIC_STREAM
     } else if (command == AUDIO_STREAM && size == sizeof(StreamRequest)) {
         stream_set(data);
@@ -95,7 +106,7 @@ int _start(int argc, char **argv)
     sceSdSetParam(CORE | SD_PARAM_MVOLR, 0x3fff);
     for (unsigned i = 0; i <= EFFECT_VOICES; ++i) {
         unsigned v = SD_VOICE(CORE, i);
-        unsigned volume = i ? 0x2800 : 0x1800;
+        unsigned volume = i ? EFFECT_LEVEL : MUSIC_LEVEL;
         sceSdSetParam(v | SD_VPARAM_VOLL, volume);
         sceSdSetParam(v | SD_VPARAM_VOLR, volume);
         // Instant attack and release; full level until ADPCM end or KOFF. Decay
