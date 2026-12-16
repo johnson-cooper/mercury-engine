@@ -1,11 +1,17 @@
 /* First-person character: an upright capsule that walks, climbs small steps,
  * jumps and slides along walls. The entity position is the eye. */
+#include <float.h>
 #include <math.h>
 #include "internal.h"
+#include "p2e/query.h"
 
 #define PITCH_LIMIT 1.4f
 #define FALL_LIMIT 30.0f /* units below the spawn point that count as fallen out */
 #define GROUND_NORMAL 0.6f
+/* Overlap the upward clearance check allows, so that a wall being touched
+ * or a ceiling that just fits does not count as a blocker. Far below the
+ * smallest radius the loader accepts. */
+#define SKIN 0.001f
 
 static void look(P2eWorld *w, const P2eFpsPlayer *p)
 {
@@ -45,9 +51,8 @@ void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p)
     p2e_play_sound(w, p->hurt_sound);
 }
 
-/* Keeps the body out of walls and ceilings. The lower sphere starts above the
- * step height, so low ledges are left to the ground test. */
-static void slide(P2eWorld *w, const P2eFpsPlayer *p)
+/* Resolve existing penetration (e.g. a moving door) before sweeping. */
+static void separate(P2eWorld *w, const P2eFpsPlayer *p)
 {
     float *position = w->entities[p->entity].position;
     const float low = p->step_height + p->radius, high = p->height - p->radius;
@@ -73,24 +78,100 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p)
     }
 }
 
-static void ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded)
+/* First blocker for either sample. Negative means fail closed. */
+static float body_fraction(const P2eWorld *w, const P2eFpsPlayer *p, const float delta[3], float radius,
+                           float n[3])
+{
+    const float *position = w->entities[p->entity].position;
+    const float low = p->step_height + p->radius, high = p->height - p->radius;
+    float fraction = 1.0f;
+    int sphere, k;
+    for (sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
+        const float height = (sphere ? high : low) - p->eye_height;
+        const float center[3] = {position[0], position[1] + height, position[2]};
+        P2eQueryHit hit;
+        const P2eQueryResult result = p2e_query_sphere(w, center, delta, radius, P2E_QUERY_ALL, &hit);
+        if (result == P2E_QUERY_INVALID) return -1.0f;
+        if (result == P2E_QUERY_HIT && hit.fraction < fraction) {
+            fraction = hit.fraction;
+            for (k = 0; k < 3; k++) n[k] = hit.normal[k];
+        }
+    }
+    return fraction;
+}
+
+/* Sweep both existing body samples, leaving the step below the lower one
+ * for ground(). Recast the remaining slide after each contact. If all three
+ * passes are used, keep the last tested position and discard the remainder. */
+static void slide(P2eWorld *w, const P2eFpsPlayer *p, float delta[3])
+{
+    float *position = w->entities[p->entity].position;
+    int pass, k;
+    for (pass = 0; pass < 3; pass++) {
+        float fraction, n[3] = {0}, into;
+        if (delta[0] == 0.0f && delta[1] == 0.0f && delta[2] == 0.0f) return;
+        fraction = body_fraction(w, p, delta, p->radius, n);
+        if (fraction < 0.0f) return;
+        for (k = 0; k < 3; k++) position[k] += delta[k] * fraction;
+        if (fraction >= 1.0f) return;
+
+        /* A steep face is a wall. Project horizontally so pressing into it
+         * cannot convert forward motion into a climb. */
+        if (n[1] < GROUND_NORMAL && n[1] > -GROUND_NORMAL) {
+            into = (delta[0] * n[0] + delta[2] * n[2]) / (n[0] * n[0] + n[2] * n[2]);
+            if (into < 0.0f) {
+                delta[0] -= into * n[0];
+                delta[2] -= into * n[2];
+            }
+        } else if (n[1] < 0.0f && w->player.rise > 0.0f) {
+            w->player.rise = 0.0f;
+        }
+        /* Gravity still slides down a steep face. */
+        into = delta[0] * n[0] + delta[1] * n[1] + delta[2] * n[2];
+        if (into < 0.0f) {
+            for (k = 0; k < 3; k++) delta[k] -= into * n[k];
+        }
+        for (k = 0; k < 3; k++) delta[k] *= 1.0f - fraction;
+    }
+}
+
+/* Snap to walkable ground below, or step up onto it. Return zero, leaving
+ * the position alone, if the body does not fit up there. A walker already
+ * squeezed under something rises only as far as it can, provided that is no
+ * lower than from_y, its height before this substep. */
+static int ground(P2eWorld *w, const P2eFpsPlayer *p, int was_grounded, int squeezed, float from_y)
 {
     static const float down[3] = {0.0f, -1.0f, 0.0f};
     float *position = w->entities[p->entity].position;
     const float feet = position[1] - p->eye_height;
-    /* From step height above the feet; while walking, also reach a step below. */
-    const float reach = p->step_height + (was_grounded ? p->step_height : 0.02f);
-    float origin[3], normal[3], t;
+    /* Reconstructing the bottom of the lower sphere after a capped fall
+     * can round below its contact. Lift the start by a few float ULPs,
+     * keeping the same lower endpoint. */
+    const float margin = 2.0f * FLT_EPSILON * (fabsf(position[1]) + p->height);
+    const float reach = margin + p->step_height + (was_grounded ? p->step_height : 0.02f);
+    const P2eQueryFilter walkable = {P2E_QUERY_ALL, GROUND_NORMAL};
+    P2eQueryHit hit;
+    float origin[3], target;
     w->player.grounded = 0;
-    if (w->player.rise > 0.0f) return;
+    if (w->player.rise > 0.0f) return 1;
     origin[0] = position[0];
-    origin[1] = feet + p->step_height;
+    origin[1] = feet + p->step_height + margin;
     origin[2] = position[2];
-    t = p2e_world_raycast(w, origin, down, reach, normal);
-    if (t < 0.0f || normal[1] < GROUND_NORMAL) return;
-    position[1] = origin[1] - t + p->eye_height;
+    if (p2e_query_ray(w, origin, down, reach, walkable, &hit) != P2E_QUERY_HIT) return 1;
+    target = origin[1] - reach * hit.fraction + p->eye_height;
+    if (target > position[1]) {
+        const float up[3] = {0.0f, target - position[1], 0.0f};
+        float n[3];
+        const float fraction = body_fraction(w, p, up, p->radius - SKIN, n);
+        if (fraction < 1.0f) {
+            target = position[1] + up[1] * fraction;
+            if (fraction < 0.0f || !squeezed || target < from_y - SKIN) return 0;
+        }
+    }
+    position[1] = target;
     w->player.rise = 0.0f;
     w->player.grounded = 1;
+    return 1;
 }
 
 void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput *input)
@@ -100,7 +181,8 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
     const uint32_t held = input->buttons, pressed = held & ~w->previous_buttons;
     float side = input->left_x, ahead = -input->left_y, length, vx, vz, sine, cosine, travel;
     const float unit = p->radius * 0.5f;
-    int steps, i;
+    float mx, mz;
+    int steps, i, squeezed = 0, retries = 0;
     if (held & P2E_PAD_LEFT) side = -1.0f;
     if (held & P2E_PAD_RIGHT) side = 1.0f;
     if (held & P2E_PAD_UP) ahead = 1.0f;
@@ -133,16 +215,39 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, float dt, const P2eInput
 
     travel = sqrtf(vx * vx + vz * vz) * dt;
     if (fabsf(s->rise * dt) > travel) travel = fabsf(s->rise * dt);
-    steps = (int)(travel / unit) + 1; /* short enough that nothing is skipped */
-    if (steps > 32) steps = 32;
+    steps = travel >= 32.0f * unit ? 32 : (int)(travel / unit) + 1;
+    separate(w, p);
+    mx = vx;
+    mz = vz;
     for (i = 0; i < steps; i++) {
-        const int was_grounded = s->grounded;
-        const float part = dt / (float)steps;
-        position[0] += vx * part;
-        position[2] += vz * part;
-        position[1] += s->rise * part;
-        slide(w, p);
-        ground(w, p, was_grounded);
+        const uint8_t was_grounded = s->grounded;
+        const float part = dt / (float)steps, rise = s->rise;
+        float delta[3] = {mx * part, rise * part, mz * part};
+        const float before[3] = {position[0], position[1], position[2]};
+        int k, held_back;
+        slide(w, p, delta);
+        if (ground(w, p, was_grounded, squeezed, before[1])) continue;
+
+        /* The step does not fit, so undo the substep. If standing still would
+         * be refused too, a door or a lift has already squeezed the walker:
+         * take the substep again, allowing for that. Otherwise the step is a
+         * wall: take it again one axis at a time to slide along it, with at
+         * most two retries per tick. */
+        for (k = 0; k < 3; k++) position[k] = before[k];
+        held_back = !squeezed && !ground(w, p, was_grounded, 0, before[1]);
+        for (k = 0; k < 3; k++) position[k] = before[k];
+        s->grounded = was_grounded;
+        s->rise = rise;
+        if (held_back) {
+            squeezed = 1;
+        } else if (++retries > 2) {
+            s->rise = 0.0f;
+            break;
+        } else {
+            mx = retries == 1 ? vx : 0.0f;
+            mz = retries == 1 ? 0.0f : vz;
+        }
+        i--;
     }
     if (position[1] < s->spawn3[1] - FALL_LIMIT) p2e_fps_respawn(w, p);
 }

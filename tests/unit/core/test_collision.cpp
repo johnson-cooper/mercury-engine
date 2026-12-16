@@ -1,6 +1,5 @@
 // Collision fixtures: rays, sphere push-out, slopes, corners and fast movement
-// through thin walls. They record what the code does today; NOTE and BUG mark
-// behaviour a refactor should not change by accident, and might change on purpose.
+// through thin walls. NOTE marks intentional legacy behaviour.
 #include <array>
 #include <cstring>
 #include <memory>
@@ -8,6 +7,9 @@
 
 #include "areas.hpp"
 #include "harness.hpp"
+#include "mesh.hpp"
+#include "p2e/query.h"
+#include <limits>
 
 namespace {
 
@@ -151,6 +153,224 @@ void rays(const fs::path& dir)
     }
 }
 
+constexpr P2eQueryFilter all{P2E_QUERY_ALL, -1}, triangles{P2E_QUERY_STATIC, -1}, boxes{P2E_QUERY_BOX, -1};
+
+// M-023 uses exact face order and planes, including degenerate inputs.
+// Use the real grid cooker without mesh import or vertex reordering.
+struct Geometry {
+    struct Scene {
+        P2eSceneHeader header{};
+        P2eCollider boxes[2]{};
+    } scene;
+    P2eMat4 matrices[3]{};
+    uint8_t visible[3]{1, 1, 1};
+    P2ePakEntry entry{};
+    P2ePak pak{};
+    p2e::Bytes blob;
+    P2eWorld w{};
+    P2eQueryHit h{};
+
+    Geometry()
+    {
+        scene.header.collision = P2E_NONE;
+        scene.header.section[P2E_SEC_COLLIDER].offset = offsetof(Scene, boxes);
+        for (auto& m : matrices) p2e_mat4_identity(&m);
+        w.scene = &scene.header;
+        w.matrices = matrices;
+        w.visible = visible;
+        w.pak = &pak;
+    }
+    void grid(const std::vector<p2e::Triangle>& faces)
+    {
+        blob = p2e::collisionBlob(faces);
+        scene.header.collision = 0;
+        pak.entries = &entry;
+        pak.data = blob.data();
+        pak.size = blob.size();
+        entry.size = static_cast<uint32_t>(blob.size());
+    }
+    P2eQueryResult sweep(V start, V delta, float radius)
+    {
+        return p2e_query_sphere(&w, start.data(), delta.data(), radius, P2E_QUERY_ALL, &h);
+    }
+    P2eQueryResult segment(V a, V b, P2eQueryFilter filter = all)
+    {
+        return p2e_query_segment(&w, a.data(), b.data(), filter, &h);
+    }
+};
+
+void queryBoundaries()
+{
+    Geometry g;
+    auto& count = g.scene.header.section[P2E_SEC_COLLIDER].count;
+    count = 1;
+    g.scene.boxes[0] = {1, {4098, 0, 0}, {2, 2, 2}};
+    for (const float radius : {0.05f, 0.3f}) {
+        const float x = 4096 - radius;
+        CHECK(g.sweep({x, 0, 0}, {1, 0, 0}, radius) == P2E_QUERY_HIT);
+        CHECK(near(g.h.fraction, (4096 - x) - radius, 1e-8f) && near(g.h.normal, {-1, 0, 0}));
+        CHECK(g.sweep({x, 0, 0}, {}, radius) == P2E_QUERY_MISS);
+    }
+    g.scene.boxes[0] = {1, {0.5f, 0, 0}, {0.5f, 1, 200}};
+    CHECK(g.segment({-1e-7f, 0, 0}, {1e-7f, 0, 100}) == P2E_QUERY_HIT && near(g.h.fraction, 0.5f));
+    CHECK(g.sweep({std::nextafter(-0.5f, -1.0f), 0, 0}, {2.38418579e-7f, 0, 100}, 0.5f) == P2E_QUERY_HIT);
+    CHECK(near(g.h.fraction, 0.25f) && near(g.h.normal, {-1, 0, 0}));
+    CHECK(g.segment({0, 1, 0}, {0, 0, 0}) == P2E_QUERY_HIT && g.h.fraction == 0 && near(g.h.normal, {0, 1, 0}));
+    CHECK(g.segment({0.5f, 0, 0}, {0.5f, -2, 0}) == P2E_QUERY_HIT && near(g.h.normal, {}));
+
+    const V tiny{1e-24f, 0, 0}, start{-2, 0, 0};
+    CHECK(g.segment({}, {0, 1e-24f, 0}) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&g.w, start.data(), tiny.data(), 3, boxes, &g.h) == P2E_QUERY_INVALID);
+    CHECK(g.sweep({-0.25f, 0, 0}, {-1e-24f, 0, 0}, 0.5f) == P2E_QUERY_INVALID);
+    CHECK(g.sweep({0.25f, 0, 0}, {}, 1e-24f) == P2E_QUERY_INVALID);
+    CHECK(g.sweep({0.25f, 0, 0}, {}, 1e-9f) == P2E_QUERY_HIT);
+    g.scene.boxes[0].center[0] = 1e12f;
+    CHECK(g.segment({}, {1, 0, 0}) == P2E_QUERY_INVALID);
+    count = 0;
+    g.grid({{0, 0, 0, 10000, 0, 0, 0, 0, 10000}});
+    CHECK(g.sweep({5000.04f, 1, 5000.04f}, {0, -2, 0}, 0.05f) == P2E_QUERY_MISS);
+    CHECK(g.sweep({5000.02f, 1, 5000.02f}, {0, -2, 0}, 0.05f) == P2E_QUERY_HIT);
+    CHECK(g.h.fraction > 0.475f && g.h.fraction < 0.5f && g.h.normal[0] > 0.3f);
+    CHECK(g.segment({3, 0.2f, 4}, {1, 0, 1}) == P2E_QUERY_HIT && g.h.fraction == 1);
+    for (const float sign : {-1.0f, 1.0f}) {
+        const V above{1, sign * 5e-7f, 1};
+        CHECK(g.sweep(above, {0, sign, 0}, 0.5f) == P2E_QUERY_MISS);
+        CHECK(g.sweep(above, {0, -sign, 0}, 0.5f) == P2E_QUERY_HIT && near(g.h.normal, {0, sign, 0}));
+        CHECK(g.sweep({1, 0, 1}, {0, sign, 0}, 0.5f) == P2E_QUERY_HIT && near(g.h.normal, {0, -sign, 0}));
+    }
+    g.grid({{0, 0, 0, 1, 0, 0, 2, 0, 0}});
+    CHECK(g.sweep({1, 1, 0}, {0, -2, 0}, 0.5f) == P2E_QUERY_MISS);
+    CHECK(g.sweep({1, 0, 0}, {}, 0.5f) == P2E_QUERY_MISS);
+    g.grid({{0, -1e12f, 0, 0, 1e12f, 0, 0, 0, 20}});
+    CHECK(g.sweep({-0.25f, 0, 2}, {1, 0, 0}, 0.5f) == P2E_QUERY_INVALID);
+    CHECK(g.sweep({-0.25f, 0, 2}, {}, 0.5f) == P2E_QUERY_INVALID);
+    g.grid({{-125, 3, -119, 129, 3, -119, -125, 3, 135}, {-0.4f, 0, -0.4f, 0.4f, 0, -0.4f, 0, 0, 0.4f}});
+    CHECK(g.segment({-2.6e9f, 2.6e5f, -2.88e9f}, {2.6e9f, -2.6e5f, 2.88e9f}) == P2E_QUERY_INVALID);
+    CHECK(g.segment({-65000, 6.5f, -65536}, {65000, -6.5f, 65536}) == P2E_QUERY_HIT && near(g.h.fraction, 0.5f));
+    g.grid({{1e6f, 0, 0, 1e6f, 0, 1, 1e6f, 1, 0}});
+    CHECK(g.segment({}, {1, 0, 0}) == P2E_QUERY_INVALID);
+}
+
+void tieNormals()
+{
+    Geometry g;
+    const V a{-1, 1, 0}, b{1, -1, 0}, d{0.70710677f, -0.70710677f, 0};
+    float n[3];
+    g.grid({{0, -2, -2, 0, 2, -2, 0, 0, 2}, {-2, 0, -2, 2, 0, -2, 0, 0, 2}});
+    CHECK(near(p2e_world_raycast(&g.w, a.data(), d.data(), 3, n), std::sqrt(2.0f)) && near(n, {0, 1, 0}));
+    CHECK(g.segment(a, b) == P2E_QUERY_HIT && g.h.index == 0 && near(g.h.normal, {-1, 0, 0}));
+    g.scene.header.section[P2E_SEC_COLLIDER].count = 2;
+    g.scene.boxes[0] = {1, {1, 0, 0}, {1, 2, 2}};
+    g.scene.boxes[1] = {2, {0, -1, 0}, {2, 1, 2}};
+    CHECK(g.segment(a, b) == P2E_QUERY_HIT && g.h.type == P2E_QUERY_BOX && g.h.index == 1);
+    g.scene.header.collision = P2E_NONE;
+    CHECK(near(p2e_world_raycast(&g.w, a.data(), d.data(), 3, n), std::sqrt(2.0f)) && near(n, {0, 1, 0}));
+    CHECK(g.segment(a, b) == P2E_QUERY_HIT && g.h.index == 1 && near(g.h.normal, {-1, 0, 0}));
+}
+
+void casts(const fs::path& dir)
+{
+    Level l(dir, "casts");
+    l.floor();
+    l.solid({1, 1, 1}, {2, 2, 2});
+    l.box({-4, 1, 1}, {2, 2, 2});
+    l.box({1, 1, 1}, {2, 2, 2});
+    l.box({-8, 1, 1}, {2, 2, 2}).enabled = false;
+    l.build();
+    P2eQueryHit h{};
+    const auto segment = [&](V a, V b, P2eQueryFilter f) {
+        return p2e_query_segment(&l.w, a.data(), b.data(), f, &h);
+    };
+    const V a{-30, 1, 1}, b{30, 1, 1}, d{2, 0, 0}, zero{};
+    CHECK(segment(a, b, all) == P2E_QUERY_HIT && h.type == P2E_QUERY_BOX && h.index == 2);
+    CHECK(near(h.fraction, 25.0f / 60) && near(h.normal, {-1, 0, 0}));
+    CHECK(p2e_query_ray(&l.w, a.data(), d.data(), 25, boxes, &h) == P2E_QUERY_HIT);
+    CHECK(h.cells == 0 && h.candidates == 2 && near(h.fraction, 1));
+    CHECK(segment(a, b, triangles) == P2E_QUERY_HIT && h.type == P2E_QUERY_STATIC && h.index >= 12 && h.index < 24);
+    const auto triangle = h.index;
+    CHECK(near(h.fraction, 0.5f) && near(h.normal, {-1, 0, 0}));
+    CHECK(segment(a, {0, 1, 1}, triangles) == P2E_QUERY_HIT && h.index == triangle && near(h.fraction, 1));
+    CHECK(segment(b, a, all) == P2E_QUERY_HIT && h.type == P2E_QUERY_BOX && h.index == 3);
+    CHECK(near(h.normal, {1, 0, 0}));
+    CHECK(segment({1, 1, 1}, b, triangles) == P2E_QUERY_HIT && near(h.fraction, 1.0f / 29));
+    CHECK(segment({1, 1, 1}, b, boxes) == P2E_QUERY_HIT && h.fraction == 0 && near(h.normal, zero));
+    CHECK(segment(a, b, {0, -1}) == P2E_QUERY_MISS && !h.cells && !h.candidates);
+    CHECK(segment(a, b, {8, -1}) == P2E_QUERY_INVALID);
+    CHECK(segment(a, a, all) == P2E_QUERY_INVALID);
+    CHECK(segment(a, b, {P2E_QUERY_ALL, 1.01f}) == P2E_QUERY_INVALID);
+    CHECK(segment(a, {0, std::numeric_limits<float>::infinity(), 0}, all) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&l.w, a.data(), d.data(), -1, all, &h) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&l.w, a.data(), zero.data(), 1, all, &h) == P2E_QUERY_INVALID);
+    CHECK(p2e_query_ray(&l.w, zero.data(), d.data(), 0, triangles, &h) == P2E_QUERY_HIT && h.fraction == 0);
+    CHECK(segment({-0.0001f, 1, 1}, {0.0001f, 1, 1}, triangles) == P2E_QUERY_HIT && near(h.fraction, 0.5f));
+
+    // Grid starts at (-20,-20), size 2. A vertical cast on a corner visits
+    // all four cells. A cast along a grid line visits both adjacent columns.
+    CHECK(segment({0, 4, 0}, {0, -1, 0}, triangles) == P2E_QUERY_HIT && h.cells == 4 && near(h.fraction, 0.4f));
+    CHECK(segment({0, 1, -30}, {0, 1, 30}, triangles) == P2E_QUERY_HIT && h.cells == 42 && near(h.fraction, 0.5f));
+    CHECK(segment({-20, 1, -20}, {-20, -1, -20}, triangles) == P2E_QUERY_HIT && h.cells == 1);
+    CHECK(segment({-21, 1, -20}, {-21, 1, 20}, triangles) == P2E_QUERY_MISS && !h.cells);
+    CHECK(segment({-30, 1, -30}, {30, 1, 30}, triangles) == P2E_QUERY_HIT && near(h.fraction, 0.5f));
+    CHECK(h.cells == 61); // 21 diagonal cells and two neighbours at each of 20 corners
+    CHECK(segment({30, 1, 30}, {-30, 1, -30}, triangles) == P2E_QUERY_HIT && h.cells == 61);
+}
+
+void traversalCost(const fs::path& dir)
+{
+    for (const int side : {40, 254}) {
+        Level l(dir, side == 40 ? "room" : "field");
+        l.floor(static_cast<float>(side));
+        l.solid({0, 1, 0}, {2, 2, 2});
+        l.build();
+        const auto* grid = static_cast<const P2eCollisionHeader*>(p2e_pak_blob(l.w.pak, l.w.scene->collision));
+        // Endpoints outside opposite corners. The old clipped rectangle
+        // visited the entire grid and tested exactly every index in the blob.
+        const V a{-150, 1, -150}, b{150, 1, 150};
+        P2eQueryHit hit{};
+        CHECK(p2e_query_segment(&l.w, a.data(), b.data(), triangles, &hit) == P2E_QUERY_HIT);
+        CHECK(near(hit.fraction, 149.0f / 300));
+        CHECK(hit.cells <= 2 * (grid->columns + grid->rows));
+        CHECK(hit.candidates < grid->index_count);
+        std::printf("  %ux%u diagonal: cells %u -> %u, candidates %u -> %u\n", grid->columns, grid->rows,
+                    grid->columns * grid->rows, hit.cells, grid->index_count, hit.candidates);
+    }
+}
+
+void sweeps(const fs::path& dir)
+{
+    Level l(dir, "sweeps");
+    l.solid({0, 0, 0}, {2, 2, 2});
+    l.box({0, 0, 0}, {2, 2, 2});
+    l.build();
+    P2eQueryHit hit{};
+    for (const auto mask : {P2E_QUERY_BOX, P2E_QUERY_STATIC}) {
+        const auto sweep = [&](V start, V delta, float radius = 0.5f) {
+            return p2e_query_sphere(&l.w, start.data(), delta.data(), radius, mask, &hit);
+        };
+        for (const float side : {-1.0f, 1.0f}) {
+            const V inward{-side, 0, 0}, outward{side, 0, 0}, touch{1.5f * side, 0, 0};
+            CHECK(sweep({side * 100, 0, 0}, {-side * 200, 0, 0}) == P2E_QUERY_HIT);
+            CHECK(hit.type == mask && near(hit.fraction, 98.5f / 200) && near(hit.normal, outward));
+            CHECK(sweep({side * 2.5f, 0, 0}, inward) == P2E_QUERY_HIT && near(hit.fraction, 1));
+            CHECK(sweep(touch, inward) == P2E_QUERY_HIT && hit.fraction == 0 && near(hit.normal, outward));
+            CHECK(sweep(touch, outward) == P2E_QUERY_MISS);
+            CHECK(sweep(touch, {0, 0, 1}) == P2E_QUERY_MISS);
+            CHECK(sweep(touch, {}) == P2E_QUERY_HIT && hit.fraction == 0);
+            CHECK(sweep({1.25f * side, 0, 0}, inward) == P2E_QUERY_HIT && hit.fraction == 0);
+            CHECK(sweep({1.25f * side, 0, 0}, outward) == P2E_QUERY_MISS);
+        }
+        // Outside the face: rounded edge, vertex, and a near miss inside
+        // the expanded AABB. The centre line never enters the static grid.
+        CHECK(sweep({-3, 0, -1.3f}, {6, 0, 0}) == P2E_QUERY_HIT);
+        CHECK(near(hit.fraction, 1.6f / 6) && near(hit.normal, {-0.8f, 0, -0.6f}));
+        CHECK(sweep({-3, 1.3f, -1.3f}, {6, 0, 0}) == P2E_QUERY_HIT);
+        CHECK(near(hit.fraction, (2 - std::sqrt(0.07f)) / 6) && near(hit.normal, {-std::sqrt(0.28f), 0.6f, -0.6f}));
+        CHECK(sweep({-3, 1.4f, -1.4f}, {6, 0, 0}) == P2E_QUERY_MISS);
+        CHECK(sweep({}, {}) == (mask == P2E_QUERY_BOX ? P2E_QUERY_HIT : P2E_QUERY_MISS));
+        CHECK(sweep({}, {}, 0) == P2E_QUERY_INVALID);
+    }
+}
+
 void spheres(const fs::path& dir)
 {
     Level l(dir, "spheres");
@@ -208,7 +428,7 @@ struct Walked {
 };
 
 // Walks +x from x = -3 onto a ramp that starts at x = 0 and rises at `degrees`.
-Walked slope(const fs::path& dir, float degrees, int frames)
+Walked slope(const fs::path& dir, float degrees, int frames, bool drop = false)
 {
     const std::string name = "slope" + std::to_string(static_cast<int>(degrees)) + "_" + std::to_string(frames);
     Level l(dir, name.c_str());
@@ -218,11 +438,11 @@ Walked slope(const fs::path& dir, float degrees, int frames)
     p2e::writeFileAtomic(dir / (name + ".obj"), obj);
     l.floor();
     l.solid({0, 0, 0}, {1, 1, 1}, l.project.importAsset(dir / (name + ".obj")));
-    l.player({-3, 0, 0});
+    l.player(drop ? V{2, 5, 0} : V{-3, 0, 0});
     l.build();
     float lowest = 0;
     for (int i = 0; i < frames; i++) {
-        l.walk(1, 1, 0);
+        l.walk(1, drop ? 0.0f : 1.0f, 0);
         lowest = std::min(lowest, l.feet());
     }
     return {l.position()[0], l.feet(), l.w.player.grounded != 0, lowest};
@@ -238,15 +458,15 @@ void slopes(const fs::path& dir)
     }
     // A normal below 0.6 (steeper than about 53 degrees) is not ground: the walker
     // does not get past the foot of such a slope.
-    // BUG: at 55 and 60 degrees it sinks into the floor there, by up to 12 cm.
-    // ground() takes the nearest surface under the feet, rejects its normal and
-    // does not look past it to the floor.
+    // The steep ramp must not hide the supporting floor behind it.
     for (const float degrees : {55.0f, 60.0f, 70.0f}) {
         const Walked at = slope(dir, degrees, 600);
         CHECK(std::fabs(at.x) < 0.1f);
-        CHECK(at.lowest > -0.2f);
-        CHECK(degrees < 65 ? at.lowest < -0.02f : near(at.lowest, 0));
+        CHECK(at.grounded && near(at.lowest, 0) && near(at.feet, 0));
     }
+    // A fall onto a steep face must slide downhill instead of hanging in midair.
+    const Walked landed = slope(dir, 60, 120, true);
+    CHECK(landed.x < 0.1f && landed.grounded && near(landed.feet, 0) && near(landed.lowest, 0));
 }
 
 void corners(const fs::path& dir)
@@ -282,18 +502,147 @@ void corners(const fs::path& dir)
 }
 
 // A wall 2 cm thick at x = 0; the walker starts 3 units to one side and pushes at it.
-float rush(const fs::path& dir, const char* name, float radius, float dt, int frames, float from = -3)
+float rush(const fs::path& dir, const char* name, float radius, float dt, int frames, float from = -3, bool box = false)
 {
     Level l(dir, name);
     l.floor();
-    l.solid({0, 1.5f, 0}, {0.02f, 3, 6});
+    if (box) l.box({0, 1.5f, 0}, {0.02f, 3, 6});
+    else l.solid({0, 1.5f, 0}, {0.02f, 3, 6});
     p2e::FpsPlayer p;
     p.moveSpeed = 100; // the most the cooker allows
     p.radius = radius;
     l.player({from, 0, 0}, p);
     l.build();
-    l.walk(frames, from < 0 ? 1.0f : -1.0f, 0, dt);
+    const float side = from < 0 ? -1.0f : 1.0f;
+    const V touching{side * (radius + 0.01f), 1, 0}, inward{-side, 0, 0};
+    P2eQueryHit hit{};
+    CHECK(p2e_query_sphere(&l.w, touching.data(), inward.data(), radius, P2E_QUERY_ALL, &hit) == P2E_QUERY_HIT);
+    CHECK(near(hit.fraction, 0) && near(hit.normal, {side, 0, 0}));
+    l.walk(frames, -side, 0, dt);
     return l.position()[0];
+}
+
+void support(const fs::path& dir)
+{
+    p2e::FpsPlayer p;
+    p.radius = 0.05f;
+    p.height = 1.8f;
+    p.eyeHeight = 1.65f;
+    p.stepHeight = 0.3f;
+    p.moveSpeed = 100;
+    p.gravity = 0;
+    for (const float dt : {1.0f / 60, 0.2f}) {
+        Level l(dir, dt < 0.1f ? "translated" : "translated-capped");
+        l.box({4096.01f, 1, 0}, {0.02f, 2, 4});
+        l.player({4096 - p.radius, 0, 0}, p);
+        l.build();
+        l.walk(1, 1, 0, dt);
+        // 4096.01f - 0.01f rounds one float below 4096.
+        const float face = 4096.01f - 0.01f;
+        CHECK(l.position()[0] <= 4096 - p.radius && near(l.position()[0], face - p.radius, 0.00025f));
+    }
+    p.gravity = 200;
+    p.maxFall = 100;
+    for (int i = 0; i < 6; i++) {
+        Level l(dir, ("support" + std::to_string(i)).c_str());
+        if (i % 2) l.box({0, -0.5f, 0}, {20, 1, 20});
+        else l.floor(64);
+        p.stepHeight = i < 4 ? 0.3f : 0.0f;
+        l.player({0, i < 4 ? 2.0f : 0.0f, 0}, p);
+        l.build();
+        if (i < 2) l.w.player.rise = -60;
+        for (int frame = 0; frame < (i < 2 ? 2 : 120); frame++) {
+            l.walk(1, 0, 0, i < 2 ? 0.2f : 1.0f / 60);
+            CHECK(l.feet(p) >= -0.001f);
+            if (i < 2 || i >= 4 || frame == 119)
+                CHECK(l.w.player.grounded && l.w.player.rise == 0 && near(l.feet(p), 0));
+        }
+    }
+    Level l(dir, "low-ceiling");
+    l.box({0, -0.5f, 0}, {20, 1, 20});
+    l.box({1, 0.1f, 0}, {2, 0.2f, 4});
+    l.box({0, 2.3f, 0}, {20, 1, 20});
+    p = {};
+    p.gravity = 0;
+    l.player({-0.1f, 0, 0}, p);
+    l.build();
+    l.w.player.grounded = 1;
+    for (int i = 0; i < 4; i++) {
+        l.walk(1, 1, 0);
+        CHECK(l.position()[0] < 0 && l.w.player.grounded && near(l.feet(p), 0));
+        CHECK(l.feet(p) + p.height <= 1.8f);
+    }
+}
+
+// The body check on upward ground correction must stop a step that does not
+// fit without holding a walker that is already squeezed, or merely touching.
+void clearance(const fs::path& dir)
+{
+    p2e::FpsPlayer p; // 1.7 tall
+    const auto room = [&](const char* name, float ceiling) {
+        auto l = std::make_unique<Level>(dir, name);
+        l->box({0, -0.5f, 0}, {20, 1, 20});
+        l->box({0, ceiling + 0.5f, 0}, {20, 1, 20});
+        return l;
+    };
+    {
+        // A ceiling exactly as high as the walker.
+        auto l = room("exact-fit", p.height);
+        l->player({0, 0, 0}, p);
+        l->build();
+        l->walk(60, 1, 0);
+        CHECK(l->position()[0] > 3 && l->w.player.grounded && near(l->feet(p), 0));
+    }
+    {
+        // A box lowered into the walker's head, as by a closing door.
+        auto l = room("crushed", 1.6f);
+        l->player({0, 0, 0}, p);
+        l->build();
+        l->walk(60, 1, 0);
+        CHECK(l->position()[0] > 3 && l->feet(p) > -0.11f);
+        l->walk(60, -1, 0);
+        CHECK(std::fabs(l->position()[0]) < 0.5f);
+    }
+    {
+        // The floor raised under a walker, as by a lift, so that the head
+        // never presses on anything but the walker cannot be lifted clear.
+        auto l = room("lifted", 1.61f);
+        l->player({0, -0.1f, 0}, p);
+        l->build();
+        l->w.player.grounded = 1;
+        l->walk(60, 1, 0);
+        CHECK(l->position()[0] > 3 && l->w.player.grounded && l->feet(p) > -0.11f);
+    }
+    {
+        // Pushing diagonally into a step under a low ceiling slides along it.
+        auto l = room("step-slide", 1.8f);
+        l->box({1, 0.1f, 0}, {2, 0.2f, 18});
+        l->player({-0.1f, 0, 0}, p);
+        l->build();
+        l->walk(60, 0.7f, 0.7f);
+        CHECK(l->position()[0] < 0 && l->position()[2] > 2 && l->w.player.grounded && near(l->feet(p), 0));
+    }
+    {
+        // Falling onto a step with no room to stand must not pin the walker.
+        auto l = room("step-fall", 1.8f);
+        l->box({1, 0.1f, 0}, {2, 0.2f, 18});
+        l->player({0.5f, 0.05f, 0}, p);
+        l->build();
+        l->walk(30, 0, 0);
+        l->walk(60, -1, 0);
+        CHECK(l->position()[0] < -2 && l->w.player.grounded && near(l->feet(p), 0));
+    }
+    // Walls turned off the grid axes, under a ceiling that just fits.
+    for (const float turn : {17.0f, 30.0f, 61.0f}) {
+        auto l = room(("turned" + std::to_string(static_cast<int>(turn))).c_str(), p.height);
+        l->solid({0, 0.8f, -2}, {12, 1.6f, 0.5f}, p2e::kBuiltinCube, {0, turn, 0});
+        l->player({0, 0, 0}, p);
+        l->build();
+        l->walk(60, 0, -1); // into it
+        const float x = l->position()[0];
+        l->walk(60, 0, -1);
+        CHECK(std::fabs(l->position()[0] - x) > 0.5f && l->w.player.grounded && near(l->feet(p), 0));
+    }
 }
 
 void thinWalls(const fs::path& dir)
@@ -301,15 +650,15 @@ void thinWalls(const fs::path& dir)
     // The fastest walker is held, from either side, at the platforms' 1/60 s step.
     CHECK(near(rush(dir, "fast", 0.3f, 1.0f / 60, 20), -0.31f, 0.01f));
     CHECK(near(rush(dir, "fast-back", 0.3f, 1.0f / 60, 20, 3), 0.31f, 0.01f));
-    // NOTE: at most 32 sub-steps, so past about radius x 32 units in one update
-    // they are longer than the radius and a wall can be crossed.
+    // Even when the 32 substeps exceed the radius, sweep the whole motion.
     CHECK(near(rush(dir, "long-step", 0.3f, 0.1f, 3), -0.31f, 0.01f));
-    CHECK(rush(dir, "longer-step", 0.3f, 0.2f, 20) > 3);
-    CHECK(rush(dir, "longer-step-back", 0.3f, 0.2f, 20, 3) < -3);
-    // BUG: the thinnest body the cooker allows (radius 0.05) crosses at 1/60 s, but
-    // only from one side: which face of the wall is pushed from first decides.
+    CHECK(near(rush(dir, "longer-step", 0.3f, 0.2f, 20), -0.31f, 0.01f));
+    CHECK(near(rush(dir, "longer-step-back", 0.3f, 0.2f, 20, 3), 0.31f, 0.01f));
+    // Minimum radius against both geometry classes.
     CHECK(near(rush(dir, "needle", 0.05f, 1.0f / 60, 20), -0.06f, 0.01f));
-    CHECK(rush(dir, "needle-back", 0.05f, 1.0f / 60, 20, 3) < -3);
+    CHECK(near(rush(dir, "needle-back", 0.05f, 1.0f / 60, 20, 3), 0.06f, 0.01f));
+    CHECK(near(rush(dir, "box", 0.05f, 1.0f / 60, 20, -3, true), -0.06f, 0.01f));
+    CHECK(near(rush(dir, "box-back", 0.05f, 1.0f / 60, 20, 3, true), 0.06f, 0.01f));
 
     // 2D: tiles 8 px wide against the fastest player the cooker allows.
     Level l(dir, "tiles");
@@ -350,8 +699,15 @@ void thinWalls(const fs::path& dir)
 void collisionTests(const fs::path& dir)
 {
     rays(dir);
+    casts(dir);
+    queryBoundaries();
+    tieNormals();
+    traversalCost(dir);
+    sweeps(dir);
     spheres(dir);
     slopes(dir);
     corners(dir);
     thinWalls(dir);
+    support(dir);
+    clearance(dir);
 }
