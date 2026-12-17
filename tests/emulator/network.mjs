@@ -1,7 +1,9 @@
-// The PS2 build of the arena against the dedicated server, over PCSX2's emulated
-// Ethernet adapter. Run from the repository root with this worktree's private
-// instance stopped:
-//   node tests/emulator/network.mjs <p2cook> <netplay_arena_server> <netplay_arena_desktop> [LAN IPv4]
+// The PS2 builds of the arena and of the co-op role-playing game against their
+// dedicated servers, over PCSX2's emulated Ethernet adapter. Run from the
+// repository root with this worktree's private instance stopped:
+//   node tests/emulator/network.mjs <p2cook> <netplay_arena_server> <netplay_arena_desktop>
+//        <netplay_rpg_server> <netplay_rpg_desktop> [LAN IPv4]
+// P2E_NETWORK_ONLY=arena or coop runs one game's checks.
 //
 // The console's datagrams go to a relay on this computer's private LAN address
 // (PCSX2's Sockets backend does not reach 127.0.0.1), which hands them to the
@@ -19,10 +21,14 @@ import {EMU_DIR, RUN_FILE, readJson} from '../../tools/emulator/lib.mjs';
 import {setIni, superblock} from './card.mjs';
 import {stageRuntime} from './stage.mjs';
 
-const [cook, serverExe, desktopExe, given] = process.argv.slice(2);
-assert(cook && serverExe && desktopExe,
-       'Usage: node tests/emulator/network.mjs <p2cook> <arena server> <arena desktop client> [LAN IPv4]');
-for (const file of [cook, serverExe, desktopExe]) assert(existsSync(file), `${file} is not built`);
+const [cook, serverExe, desktopExe, rpgServerExe, rpgDesktopExe, given] = process.argv.slice(2);
+assert(cook && serverExe && desktopExe && rpgServerExe && rpgDesktopExe,
+       'Usage: node tests/emulator/network.mjs <p2cook> <arena server> <arena desktop client> ' +
+       '<rpg server> <rpg desktop client> [LAN IPv4]');
+for (const file of [cook, serverExe, desktopExe, rpgServerExe, rpgDesktopExe])
+  assert(existsSync(file), `${file} is not built`);
+const only = process.env.P2E_NETWORK_ONLY;
+assert(!only || only === 'arena' || only === 'coop', 'P2E_NETWORK_ONLY is arena or coop');
 
 const privateAddress = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
 const lans = Object.entries(networkInterfaces())
@@ -42,36 +48,46 @@ mkdirSync('runtime/ps2/build', {recursive: true});
 const root = resolve(mkdtempSync('runtime/ps2/build/network-'));
 console.log(root);
 
-/* --- The build: the arena template with the network feature ----------------- */
+/* --- The builds: two templates with the network feature --------------------- */
 
-const project = join(root, 'project'), stage = join(root, 'stage');
-execFileSync(cook, ['new', project, 'Foundry Circuit', 'arena'], {stdio: 'ignore'});
-const manifest = join(project, 'project.p2proj');
-const settings = JSON.parse(readFileSync(manifest));
-assert(!settings.features.includes('network'), 'A new project must not have the network');
-settings.features.push('network');
-writeFileSync(manifest, JSON.stringify(settings, null, 2));
-stageRuntime(stage, project);
-const yaml = join(stage, 'ps2.yaml');
-execFileSync(cook, ['ps2yaml', manifest, 'runtime/ps2/staged.yaml', yaml]);
-const text = readFileSync(yaml, 'utf8');
-assert(text.includes('P2E_FEATURE_NETWORK=1]') && text.includes('ldflags: ['));
-const wraps = ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_predict_command',
-  'p2e_predict_reconcile', 'p2e_predict_show', 'p2e_interpolate_push', 'p2e_interpolate_advance',
-  'p2e_interpolate_write'];
-writeFileSync(yaml, text.replace('P2E_FEATURE_NETWORK=1]', 'P2E_FEATURE_NETWORK=1, P2E_PROFILE=1]')
-  .replace('ldflags: [', `ldflags: [${wraps.map(w => `"-Wl,--wrap=${w}", `).join('')}`));
-copyFileSync('tests/emulator/network.c', join(stage, 'ps2/ee/network_test.c'));
-copyFileSync('tools/netplay/arena_tool.h', join(stage, 'ps2/ee/arena_tool.h'));
-const build = spawnSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8'});
-if (build.error) throw build.error;
-const output = (build.stdout ?? '') + (build.stderr ?? '');
-writeFileSync(join(root, 'build.log'), output);
-assert.equal(build.status, 0, `PS2Build failed: ${join(root, 'build.log')}`);
-assert.doesNotMatch(output, /\bwarning:/i);
-const bin = join(stage, 'build/bin'), elf = join(bin, 'game.elf'), pak = join(bin, 'GAME.PAK');
-const config = join(bin, 'NETWORK.CFG');
-execFileSync(cook, ['cook', manifest, pak], {stdio: 'ignore'});
+// `sources` are copied into the console's code, the first as its test driver.
+function build(folder, title, template, sources, wraps) {
+  const project = join(root, folder + 'project'), stage = join(root, folder + 'stage');
+  execFileSync(cook, ['new', project, title, template], {stdio: 'ignore'});
+  const manifest = join(project, 'project.p2proj');
+  const settings = JSON.parse(readFileSync(manifest));
+  assert(!settings.features.includes('network'), 'A new project must not have the network');
+  settings.features.push('network');
+  writeFileSync(manifest, JSON.stringify(settings, null, 2));
+  stageRuntime(stage, project);
+  const yaml = join(stage, 'ps2.yaml');
+  execFileSync(cook, ['ps2yaml', manifest, 'runtime/ps2/staged.yaml', yaml]);
+  const text = readFileSync(yaml, 'utf8');
+  assert(text.includes('P2E_FEATURE_NETWORK=1') && text.includes('ldflags: ['));
+  writeFileSync(yaml, text.replace('P2E_FEATURE_NETWORK=1', 'P2E_FEATURE_NETWORK=1, P2E_PROFILE=1')
+    .replace('ldflags: [', `ldflags: [${wraps.map(w => `"-Wl,--wrap=${w}", `).join('')}`));
+  copyFileSync(sources[0], join(stage, 'ps2/ee/network_test.c'));
+  for (const header of sources.slice(1)) copyFileSync(header, join(stage, 'ps2/ee', basename(header)));
+  const run = spawnSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8'});
+  if (run.error) throw run.error;
+  const output = (run.stdout ?? '') + (run.stderr ?? '');
+  writeFileSync(join(root, folder + 'build.log'), output);
+  assert.equal(run.status, 0, `PS2Build failed: ${join(root, folder + 'build.log')}`);
+  assert.doesNotMatch(output, /\bwarning:/i);
+  const bin = join(stage, 'build/bin'), pak = join(bin, 'GAME.PAK');
+  execFileSync(cook, ['cook', manifest, pak], {stdio: 'ignore'});
+  return {project, manifest, settings, bin, pak, elf: join(bin, 'game.elf'), config: join(bin, 'NETWORK.CFG')};
+}
+
+const arena = build('', 'Foundry Circuit', 'arena', ['tests/emulator/network.c', 'tools/netplay/arena_tool.h'],
+  ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_predict_command',
+   'p2e_predict_reconcile', 'p2e_predict_show', 'p2e_interpolate_push', 'p2e_interpolate_advance',
+   'p2e_interpolate_write']);
+const coop = build('coop-', 'The Quiet Bell', 'rpg',
+  ['tests/emulator/network_rpg.c', 'tools/netplay/rpg_bot.h', 'tools/netplay/rpg_tool.h'],
+  ['network_held', 'network_frame', 'audio_update', 'profile_frame']);
+const {project, manifest, settings, pak} = arena;
+let running = arena; // whose ELF the console boots
 
 // The same game with one thing moved: other content, which the server refuses.
 const otherPak = join(root, 'OTHER.PAK');
@@ -178,15 +194,15 @@ async function until(pattern, seconds, from = 0) {
 const state = (name, seconds, from) => until(new RegExp(`P2E net state=${name} `), seconds, from);
 // Not execFileSync: that would hold up the relay, and every datagram in it, for
 // as long as the capture takes.
-async function picture(name) {
-  await delay(700);
+async function picture(name, settle = 700) {
+  await delay(settle);
   const capture = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
     'tests/emulator/capture.ps1', '-ProcessId', String(readJson(RUN_FILE).pid), '-Out', join(root, name + '.png')],
     {stdio: ['ignore', 'ignore', 'inherit']});
   const [code] = await once(capture, 'exit');
   assert.equal(code, 0, `No picture ${name}`);
 }
-const writeConfig = lines => writeFileSync(config, `server=${lan}\r\nport=${relayPort}\r\n${lines}`);
+const writeConfig = lines => writeFileSync(running.config, `server=${lan}\r\nport=${relayPort}\r\n${lines}`);
 
 // One boot with its own memory card folder and network settings in the emulator.
 // `configure` writes NETWORK.CFG before the console starts.
@@ -205,7 +221,7 @@ async function console_(name, ethernet, configure, body) {
     rmSync(emulog, {force: true});
     log = '';
     configure();
-    instance('launch', '--elf', elf);
+    instance('launch', '--elf', running.elf);
     await body();
     assert.doesNotMatch(read(), /P2E (ERROR|CRASH|scripts unresolved)/);
   } finally {
@@ -224,7 +240,7 @@ async function console_(name, ethernet, configure, body) {
 
 const numbers = line => Object.fromEntries([...line.matchAll(/(\w+)=(\d+)\b/g)].map(m => [m[1], Number(m[2])]));
 const stateLines = result => result.split(/\r?\n/).filter(l => /^(final tick|actor \d|vars|entities)/.test(l));
-const results = {elf_bytes: statSync(elf).size};
+const results = {elf_bytes: statSync(arena.elf).size, coop_elf_bytes: statSync(coop.elf).size};
 
 // A match to its result, and the console's final state against the server's.
 async function match(name, pictures, players = 2) {
@@ -281,9 +297,120 @@ async function match(name, pictures, players = 2) {
   relay.up = relay.down = relay.dropped = 0;
 }
 
-try {
+/* --- The co-op role-playing game -------------------------------------------- */
+
+const coopLines = text => text.split(/\r?\n/)
+  .map(l => l.match(/(?:final tick|vars|items|quests|equipped|dialogue|entities) .*/)?.[0].trimEnd()).filter(Boolean);
+async function said(record, pattern, seconds) {
+  const deadline = Date.now() + seconds * 1000;
+  while (!pattern.test(record.output)) {
+    assert(Date.now() < deadline, `No ${pattern} within ${seconds} s:\n${record.output.slice(-2000)}`);
+    await delay(100);
+  }
+}
+
+// One game to its ending. The player who sits first picks the combat rules: the
+// console's traveller takes real time, the desktop one is told. With `rejoin`
+// the desktop player is stopped in the vault and another takes the seat.
+async function party(name, {consoleFirst, rules, rejoin}) {
+  const resultFile = join(root, name + '.result.txt');
+  const portFile = join(root, `port-${++serverRuns}`);
+  const game = start(rpgServerExe, ['--pak', coop.pak, '--port', '0', '--port-file', portFile, '--join', '0',
+    '--result', resultFile, '--after-result', '900'], name + '-server');
+  for (let i = 0; i < 100 && !existsSync(portFile); i++) await delay(100);
+  relay.server = Number(readFileSync(portFile, 'utf8'));
+  let desktops = 0;
+  const desktop = () => start(rpgDesktopExe, ['--pak', coop.pak, '--port', String(relay.server), '--pattern', 'bot',
+    '--rules', rules, '--result', join(root, `${name}-desktop-${desktops + 1}.result.txt`)],
+    `${name}-desktop-${++desktops}`);
+  let other;
+  if (consoleFirst) {
+    await state('waiting', 60);
+    other = desktop();
+  } else {
+    other = desktop();
+    await said(game, /seat 1 taken/, 30);
+  }
+  await state('playing', 60);
+  const from_ = {down: relay.downBytes, up: relay.upBytes, at: Date.now()};
+
+  const taken = new Set();
+  let rejoined = !rejoin, done = null;
+  const deadline = Date.now() + 480000;
+  while (!done) {
+    for (const [, shot] of read().matchAll(/P2E nettest shot (\w+)/g)) {
+      if (taken.has(shot)) continue;
+      taken.add(shot);
+      await picture(`${name}-${shot}`, 0);
+      if (shot === 'vault' && !rejoined) {
+        rejoined = true;
+        const seat = consoleFirst ? 2 : 1;
+        const before = game.output.length;
+        await stop(other);
+        await said({get output() { return game.output.slice(before); }}, new RegExp(`seat ${seat} free`), 20);
+        await delay(3000); // the console plays on alone
+        taken.add('away'); // photographed here, while the seat is empty
+        await picture(`${name}-away`, 0);
+        other = desktop();
+        await said({get output() { return game.output.slice(before); }}, new RegExp(`seat ${seat} taken`), 20);
+      }
+    }
+    assert.doesNotMatch(log, /P2E (ERROR|CRASH|scripts unresolved)/, log.slice(-2000));
+    done = read().match(/P2E nettest end slot=.+/)?.[0];
+    assert(Date.now() < deadline, `The party did not finish:\n${game.output.slice(-2000)}\n${log.slice(-2000)}`);
+    await delay(200);
+  }
+  const seconds = (Date.now() - from_.at) / 1000;
+  const rate = {down: Math.round((relay.downBytes - from_.down) / seconds),
+                up: Math.round((relay.upBytes - from_.up) / seconds)};
+  assert.equal(await game.done, 0, game.output);
+  assert.equal(await other.done, 0, other.output);
+
+  const server_ = coopLines(readFileSync(resultFile, 'utf8'));
+  const block = log.slice(log.indexOf('P2E nettest final'), log.indexOf('P2E nettest end '));
+  const client = coopLines(block);
+  assert.equal(server_.length, 7, server_.join('\n'));
+  assert.deepEqual(client, server_, `console:\n${client.join('\n')}\nserver:\n${server_.join('\n')}`);
+  assert.deepEqual(coopLines(readFileSync(join(root, `${name}-desktop-${desktops}.result.txt`), 'utf8')), server_);
+  const cost = numbers(log.match(/P2E nettest cost=match .+/)[0]);
+  const memory = numbers(log.match(/P2E mem .+/g).at(-1));
+  const end = numbers(done);
+  const net = numbers(log.match(/P2E net state=playing .+/g).at(-1));
+  const seats = game.output.split(/\r?\n/).filter(l => /^(seat|slot|snapshot bytes|step us)/.test(l));
+  results[name] = {rules, console_slot: end.slot, state: client, cost, memory, end, net, rate, seconds, seats,
+                   relay: {up: relay.up, down: relay.down, dropped: relay.dropped, largest: relay.largest}};
+  console.log(name, client.join(' | '));
+  console.log(name, 'cost', cost, 'end', end, 'memory', memory, 'bytes/s', rate);
+  console.log(name, seats.join('\n'));
+  assert.equal(end.slot, consoleFirst ? 0 : 1);
+  assert(cost.frames > 1800 && cost.sounds > 0 && end.loads >= 2);
+  assert.equal(cost.late, 0, 'late frames outside a scene load');
+  relay.up = relay.down = relay.dropped = 0;
+}
+
+async function coopChecks(dhcp) {
+  running = coop;
   let address = '';
-  const dhcp = () => writeConfig('ip=dhcp\r\n');
+  await console_('coop', true, dhcp, async () => {
+    address = (await until(/P2E net address=(\d+\.\d+\.\d+\.\d+)/, 60))[1];
+    await party('coop', {consoleFirst: true, rules: 'real'});
+  });
+  // The console sits second, turns are taken, datagrams are lost and late, and
+  // the other player leaves and comes back.
+  const fixed = () => writeConfig(
+    `ip=${address}\r\nnetmask=255.255.255.0\r\ngateway=${address.replace(/\d+$/, '1')}\r\n`);
+  await console_('coop-turns', true, fixed, async () => {
+    relay.loss = 10;
+    relay.delay = 40;
+    relay.jitter = 20;
+    await party('coop-turns', {consoleFirst: false, rules: 'turns', rejoin: true});
+    assert(results['coop-turns'].relay.dropped > 50);
+  });
+  running = arena;
+}
+
+async function arenaChecks(dhcp) {
+  let address = '';
   await console_('match', true, dhcp, async () => {
     address = (await until(/P2E net address=(\d+\.\d+\.\d+\.\d+)/, 60))[1];
     await match('match', true);
@@ -336,11 +463,11 @@ try {
   });
 
   // No settings file, then nobody listening, then a server with other content.
-  await console_('settings', true, () => rmSync(config, {force: true}), async () => {
+  await console_('settings', true, () => rmSync(arena.config, {force: true}), async () => {
     await state('bad-config', 60);
     assert.match(log, /P2E net config error="there is no NETWORK\.CFG beside GAME\.PAK"/);
     await picture('bad-config');
-    writeFileSync(config, 'server=\r\n');
+    writeFileSync(arena.config, 'server=\r\n');
     await until(/P2E net config error="line 1: set server to the server's address"/, 20);
     await picture('no-server-set');
     writeConfig('ip=dhcp\r\n');
@@ -357,6 +484,12 @@ try {
     await picture('no-adapter');
   });
 
+}
+
+try {
+  const dhcp = () => writeConfig('ip=dhcp\r\n');
+  if (only !== 'arena') await coopChecks(dhcp);
+  if (only !== 'coop') await arenaChecks(dhcp);
   results.largest_datagram = relay.largest;
   writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
   console.log(`PASS network: pictures and results.json in ${root}`);

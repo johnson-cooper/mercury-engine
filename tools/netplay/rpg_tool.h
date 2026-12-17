@@ -3,6 +3,7 @@
 #ifndef P2E_NETPLAY_RPG_TOOL_H
 #define P2E_NETPLAY_RPG_TOOL_H
 
+#include <math.h>
 #include <stdio.h>
 
 #include "p2e/netparty.h"
