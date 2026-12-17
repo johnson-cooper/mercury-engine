@@ -62,6 +62,18 @@ and the stages with their YAML, compiler output, ELF, PAK and emulator logs.
 The [staging recipe](BUILD_SYSTEM.md#feature-selection-for-staged-exports)
 describes the flags. Measurements are [in the memory budgets](MEMORY_BUDGETS.md#ps2-feature-builds-m-005).
 
+## Particles, sky and decals
+
+`node tests/emulator/effects.mjs <p2cook> <mercury-engine>`, with the private instance set up and
+stopped, writes its own scene: a sky, an alpha, an additive and a canvas emitter at 512
+particles together, and a mark that a script places on a wall with a hitscan. The emitters move
+along paths and leave unchanging particles behind, so that the picture stops changing. The check
+requires the console's picture to match the editor's, that the same comparison would notice a
+missing sky, particles or mark, that the memory figures do not move, and that the particles cost
+under 2 ms of EE time a frame, with three loads: the scene above, 512 large ones over the sides
+of the view and 512 on the canvas. The host tests are `core.particles`, `core.sky`,
+`core.decals` and `document`.
+
 ## Combined Windows emulator suite
 
 From the repository root, set up the private instance once, stop it and run

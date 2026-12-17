@@ -356,6 +356,7 @@ void overlays(Editor& e, const Frame& f, ImDrawList* draw, const float camera[2]
         if (entity.mover)
             draw->AddLine(f.toScreen(p[0], p[1]), f.toScreen(p[0] + entity.mover->offset[0], p[1] + entity.mover->offset[1]),
                           IM_COL32(255, 180, 60, 220), 2);
+        if (entity.particles) draw->AddCircle(f.toScreen(p[0], p[1]), 5.0f, IM_COL32(255, 150, 60, 220), 0, 2.0f);
         if (entity.id == e.selected) {
             draw->AddRect(lo, hi, IM_COL32(255, 230, 60, 255), 0, 0, 2.0f);
             if (entity.tilemap && e.tool != Tool::Select) {
@@ -524,6 +525,10 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
         } else if (c && selected && entity->mesh) { // the triangles are the mesh: outline its bounds
             const float zero[3] = {0, 0, 0}, half[3] = {0.5f, 0.5f, 0.5f};
             if (entity->mesh->mesh == kBuiltinCube) box(m, zero, half, IM_COL32(90, 220, 255, 220), width);
+            if (entity->mesh->mesh == kBuiltinQuad) {
+                const float flat[3] = {half[0], half[1], 0};
+                box(m, zero, flat, IM_COL32(90, 220, 255, 220), width);
+            }
         }
         if (const auto& s = entity->sector) {
             const ImU32 color = IM_COL32(190, 150, 255, selected ? 255 : 170);
@@ -546,6 +551,35 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
             const float to[3] = {at[0] + v->offset[0], at[1] + v->offset[1], at[2] + v->offset[2]};
             if (selected) line(at, to, IM_COL32(230, 120, 255, 255), 2.0f);
         }
+        if (const auto& p = entity->particles) { // the emitter, and where a selected one throws
+            const ImU32 color = IM_COL32(255, 150, 60, selected ? 255 : 170);
+            for (int axis = 0; axis < 3; axis++) {
+                float a[3] = {at[0], at[1], at[2]}, b[3] = {at[0], at[1], at[2]};
+                a[axis] -= 0.12f;
+                b[axis] += 0.12f;
+                line(a, b, color, width);
+            }
+            if (selected) {
+                float up[3] = {m[4], m[5], m[6]};
+                float side[3] = {m[0], m[1], m[2]}, front[3] = {m[8], m[9], m[10]};
+                for (float* v : {up, side, front}) {
+                    const float length = std::sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
+                    for (int k = 0; k < 3; k++) v[k] /= length > 0 ? length : 1;
+                }
+                const float reach = std::clamp(p->speed * p->lifetime, 0.3f, 3.0f), angle = p->spread * kPi / 180;
+                float previous[3] = {0, 0, 0};
+                for (int step = 0; step <= 24; step++) {
+                    const float turn = step * 2.0f * kPi / 24;
+                    float point[3];
+                    for (int k = 0; k < 3; k++)
+                        point[k] = at[k] + reach * (up[k] * std::cos(angle) +
+                                                    (side[k] * std::cos(turn) + front[k] * std::sin(turn)) * std::sin(angle));
+                    if (step) line(previous, point, color, 1.0f);
+                    if (step && step % 6 == 0) line(at, point, color, 1.0f);
+                    std::copy(point, point + 3, previous);
+                }
+            }
+        }
         if (const auto& l = entity->light) {
             const ImU32 color = IM_COL32(l->color[0], l->color[1], l->color[2], 255);
             const float radius = selected ? l->range : 0.2f;
@@ -562,6 +596,16 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
             }
         }
     }
+}
+
+// Stopped views run the particle emitters, and nothing else, so that they can
+// be seen. A change to the scene starts them again.
+void preview(P2eWorld* world, float dt)
+{
+    static float owed = 0;
+    constexpr float kStep = 1.0f / 60.0f;
+    owed = std::min(owed + dt, kStep * 4);
+    for (; owed >= kStep; owed -= kStep) p2e_particles_preview(world);
 }
 
 } // namespace
@@ -584,7 +628,10 @@ void drawViewport(Editor& e, float dt)
     }
     P2eWorld* world = e.preview.mutableWorld();
     // Outside Play the Scene view has every sector; the Game view what the console starts with.
-    if (!e.playing) p2e_sector_show_all(world, !e.gameView);
+    if (!e.playing) {
+        p2e_sector_show_all(world, !e.gameView);
+        preview(world, dt);
+    }
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     const ImVec2 origin(cursor.x + (available.x - size.x) * 0.5f, cursor.y);
     const float camera[2] = {world->camera[0], world->camera[1]};

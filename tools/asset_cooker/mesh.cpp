@@ -468,6 +468,46 @@ std::vector<Vertex> cubeVertices()
     return out;
 }
 
+std::vector<Vertex> quadVertices()
+{
+    // The front face of the cube, at z = 0.
+    std::vector<Vertex> out = cubeVertices();
+    out.resize(6);
+    for (auto& v : out) v.position[2] = 0;
+    return out;
+}
+
+std::vector<Vertex> skySphereVertices()
+{
+    constexpr int kAround = 24, kDown = 12;
+    constexpr float kPi = 3.14159265358979f;
+    // Column `i` of `kAround` and row `j` of `kDown`. The seam is behind (+z),
+    // where the last column repeats the first's place with the other edge of the image.
+    const auto at = [](int i, int j) {
+        Vertex v;
+        v.uv = {float(i) / kAround, float(j) / kDown};
+        const float around = (v.uv[0] - 0.5f) * 2 * kPi, down = v.uv[1] * kPi;
+        const float ring = j == 0 || j == kDown ? 0.0f : std::sin(down);
+        v.position = {ring * std::sin(around), std::cos(down), -ring * std::cos(around)};
+        for (int k = 0; k < 3; k++) v.normal[k] = -v.position[k];
+        return v;
+    };
+    std::vector<Vertex> out;
+    for (int j = 0; j < kDown; j++) {
+        for (int i = 0; i < kAround; i++) {
+            // Counter-clockwise from inside. A pole has one triangle a column,
+            // and takes the middle of it for its place in the image.
+            Vertex a = at(i, j), b = at(i, j + 1), c = at(i + 1, j + 1), d = at(i + 1, j);
+            if (j == 0) a.uv[0] = (a.uv[0] + d.uv[0]) * 0.5f;
+            if (j == kDown - 1) b.uv[0] = (b.uv[0] + c.uv[0]) * 0.5f;
+            if (j != kDown - 1) out.insert(out.end(), {a, b, c});
+            else out.insert(out.end(), {a, b, d});
+            if (j != 0 && j != kDown - 1) out.insert(out.end(), {a, c, d});
+        }
+    }
+    return out;
+}
+
 std::vector<Vertex> loadMesh(const fs::path& file, const std::string& name, std::vector<std::string>& warnings, Surfaces* surfaces)
 {
     std::string extension = file.extension().string();

@@ -71,6 +71,36 @@ const P2eCamera *p2e_active_camera(const P2eWorld *w);
 void p2e_rotate_quat(float q[4], int axis, float radians);
 void p2e_quat_mul(float out[4], const float a[4], const float b[4]); /* out = a*b; out may alias */
 
+/* Particles (particles.c), only with P2E_FEATURE_PARTICLES. */
+#if P2E_FEATURE_PARTICLES
+typedef struct P2eParticle {
+    float position[3], velocity[3];
+    uint16_t age, life; /* steps */
+} P2eParticle;
+typedef struct P2eEmitterState {
+    uint32_t random;      /* the generator */
+    uint32_t owed;        /* the fraction of a birth, 16.16 */
+    uint16_t live, asked; /* living, and asked for by scripts since the last step */
+    uint16_t first;       /* of the particle pool; the living are [first, first + live) */
+    uint8_t started, on;
+    /* Where this emitter's streams are written when it is drawn. */
+    uint32_t positions, colors; /* offsets into the stream buffer */
+} P2eEmitterState;
+struct P2eParticles {
+    P2eEmitterState emitter[P2E_MAX_EMITTERS];
+    P2eParticle *pool;
+    uint8_t *streams;
+};
+size_t p2e_particles_memory(const P2eSceneHeader *scene);
+void p2e_particles_init(P2eWorld *w, uint8_t *arena);
+void p2e_particles_update(P2eWorld *w); /* one step, after the final transforms */
+/* The emitter of `entity` or of anything below it starts over when enabled. */
+void p2e_particles_reset(P2eWorld *w, uint32_t entity);
+/* Fills emitter `index`'s streams and `draw`; 0 if it has nothing to show.
+ * `view` is used by world emitters, the view's size and camera by canvas ones. */
+int p2e_particles_streams(const P2eWorld *w, uint32_t index, const P2eMat4 *view, P2eParticleDraw *draw);
+#endif
+
 /* Gameplay (gameplay.c). */
 size_t p2e_gameplay_memory(const P2eSceneHeader *scene);
 void p2e_gameplay_init(P2eWorld *w, uint8_t *arena);

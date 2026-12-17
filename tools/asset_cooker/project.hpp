@@ -19,6 +19,9 @@ constexpr Id kBuiltinCube = 1;
 constexpr Id kBuiltinChecker = 2;
 constexpr Id kBuiltinBadge = 3;
 constexpr Id kBuiltinFont = 4;
+constexpr Id kBuiltinQuad = 5; // 1 by 1 in the XY plane, facing +Z: decals
+// Not an asset of the project: the cooker's own mesh for a scene's sky.
+constexpr Id kBuiltinSkySphere = 6;
 
 struct Transform3D {
     std::array<float, 3> position{0, 0, 0};
@@ -169,6 +172,25 @@ struct Sector {
     std::array<float, 3> half{8, 4, 8}; // metres
     float margin = 4;
 };
+// A particle emitter (C21): squares facing the camera, born at the entity
+// within `spread` degrees of its up direction. Lengths are metres, or canvas
+// pixels on a 2D entity; `gravity` pulls down.
+struct ParticleEmitter {
+    Id texture = 0;                              // none is plain white
+    int maximum = 64;                            // living particles, 1..256
+    float rate = 20;                             // births per second; 0: only bursts
+    int burst = 0;                               // born at once when it starts
+    float lifetime = 1, lifetimeVariation = 0.2f; // seconds
+    float speed = 1, speedVariation = 0.2f;
+    float spread = 20;                           // degrees from up, 0..180
+    float gravity = 0;                           // downward acceleration
+    float startSize = 0.2f, endSize = 0.2f;      // side of the square
+    Color startColor{255, 255, 255, 255}, endColor{255, 255, 255, 0};
+    bool additive = false; // otherwise alpha blending
+    bool emitting = true;  // at the start
+};
+// The defaults for an entity on the canvas, in pixels.
+ParticleEmitter canvasEmitter();
 struct KeyframeAnimation {
     bool loop = true, autoplay = true;
     std::vector<Keyframe> keys;
@@ -199,6 +221,7 @@ struct Entity {
     std::optional<KeyframeAnimation> keyframes;
     std::optional<Skin> skin;
     std::optional<Sector> sector;
+    std::optional<ParticleEmitter> particles;
     std::string joint; // of the parent's skin: the entity is attached to it
     std::string tag;    // scripts find and spawn entities by tag
     std::string prefab; // on the root of a prefab instance: its file
@@ -217,6 +240,13 @@ struct Environment {
     float fogStart = 0, fogEnd = 0; // no fog unless end > start
 };
 
+// The panorama around the camera in 3D: its width once around, its height from
+// straight up to straight down. No texture is no sky: the clear colour.
+struct Sky {
+    Id texture = 0;
+    Color tint{255, 255, 255, 255}; // alpha is not used
+};
+
 struct Scene {
     Environment environment;
     std::string name = "Main";
@@ -228,6 +258,7 @@ struct Scene {
     bool navigation = false;
     // How many sectors are in memory at once, 1..P2E_MAX_SECTOR_SLOTS.
     int residentSectors = P2E_DEFAULT_SECTOR_SLOTS;
+    Sky sky;
 
     Entity* find(Id id);
     const Entity* find(Id id) const;
@@ -279,6 +310,7 @@ enum Feature : unsigned {
     kFeatureMmce = 1 << 5,
     kFeatureSkinning = 1 << 6, // the bit of P2E_MODULE_SKINNING
     kFeatureSectors = 1 << 7,  // the bit of P2E_MODULE_SECTORS
+    kFeatureParticles = 1 << 8, // the bit of P2E_MODULE_PARTICLES
 };
 struct FeatureInfo {
     Feature bit;
@@ -296,9 +328,10 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureMmce, "mmce", "MMCE boot", "Starting the game from an MMCE device", 0},
     {kFeatureSkinning, "skinning", "Skeletal animation", "Skinned glTF characters and their clips, skinned on the CPU", kFeature3D},
     {kFeatureSectors, "sectors", "World sectors", "Parts of a 3D scene whose meshes and textures are loaded near the camera", kFeature3D},
+    {kFeatureParticles, "particles", "Particles", "Particle emitters, in 3D and on the canvas", 0},
 };
 inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
-                                         kFeatureSkinning | kFeatureSectors;
+                                         kFeatureSkinning | kFeatureSectors | kFeatureParticles;
 // The set with everything its members need added.
 unsigned resolveFeatures(unsigned features);
 // The set after turning one feature on or off, keeping it consistent.

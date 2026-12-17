@@ -47,6 +47,8 @@ struct SceneUse {
     int sectorSlots = 0;
     std::size_t groupBytes = 0, sceneTextureBytes = 0, slotBytes = 0, slotTextureBytes = 0;
     std::vector<CookedSector> sectors;
+    // Particle emitters (C21) and the most particles they hold.
+    std::uint32_t emitters = 0, particles = 0;
 };
 
 enum class Severity { Advice, Warning, Error };
@@ -70,6 +72,7 @@ struct BudgetReport {
     std::size_t loadedBytes = 0, streamedBytes = 0; // held in memory at once; left in the file
     std::size_t residentBytes = 0; // the part that stays in memory
     std::size_t sectorTextureBytes = 0; // the sector slots' share of that scene's GS memory
+    std::uint32_t emitters = 0, particles = 0; // of the scene with the most particles
     bool fits() const; // no errors
 };
 

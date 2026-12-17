@@ -67,7 +67,8 @@ script without calling `destroy`.
 - **Events and timers**: `p2e_send`, `p2e_timer`, `p2e_cancel_timer`.
 - **Scenes**: `p2e_load_scene` with a scene reference. A scene's **Fade** setting fades out and in.
 - **Presentation**: [sounds](#sound), keyframe animations, sprite sheet clips,
-  [skeletal animation](#skeletal-animation).
+  [skeletal animation](#skeletal-animation), [particles](#particles),
+  [marks on surfaces](#marks-on-surfaces).
 
 ## Sound
 
@@ -393,6 +394,8 @@ until it is fixed.
 | Save slots | 3 | Out-of-range requests do nothing |
 | Sound requests in a frame, effect voices | 8, 16 | By priority: see [Sound](#sound) |
 | Loops in a scene | 8 | A start returns 0 |
+| Particle emitters, their maxima together | 16 and 512 a scene | The cook fails |
+| Particles of one emitter | 256 | A full emitter gives no birth |
 | Entities holding a path | 8 | `P2E_PATH_FULL` |
 | Turns in a path, open search entries | 64 and 4096 | The path status says which |
 
@@ -578,6 +581,102 @@ after it has stopped being wanted.
 
 With two players, each machine loads for its own camera, and the server too: rules that act in a
 part of a level the server's camera is far from will find it disabled.
+
+## Particles
+
+A **Particle emitter** component throws small squares that face the camera: smoke, sparks, dust,
+rain. It works on 3D entities, in metres, and on 2D entities, in canvas pixels (+y down). The
+project needs the **Particles** feature.
+
+| Setting | Meaning |
+|---|---|
+| Texture, Start and End color, Start and End size | What a particle looks like at birth and at death; it changes evenly between. No texture is plain white |
+| Additive | Adds light, for fire and sparks; otherwise alpha blended, for smoke |
+| Maximum | How many may live at once, 1 to 256. A full emitter gives no birth |
+| Rate | Births a second, up to 200. 0 leaves only bursts |
+| Burst at start | Born at once when the emitter starts, if it emits at start |
+| Lifetime, Speed, each with +/- | Each particle takes a value in that range |
+| Spread | The widest angle from the entity's up direction, 0 to 180 degrees |
+| Gravity | Pulls down when positive, up when negative |
+
+Once born, a particle keeps its own place: a moving emitter leaves a trail. There is no collision.
+The entity's scale does not change particles. A disabled emitter, and one in a sector that is not
+loaded, has none; enabling it starts it over. Particles are not saved and not sent to the other
+player, and the same inputs give the same particles.
+
+| Call | Does |
+|---|---|
+| `p2e_emit(w, entity, count)` | Asks for `count` particles at the end of this step; returns how many there is room for |
+| `p2e_emission(w, entity, on)` | Turns births at the emitter's rate on or off; the living stay |
+| `p2e_particle_count(w, entity)` | How many are alive or asked for |
+
+```c
+/* A burst of sparks where this entity is hit, from an emitter with rate 0. */
+static void sparks(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    if (e->name == P2E_EVENT_DAMAGED) p2e_emit(w, self->entity, 24);
+}
+
+P2E_REGISTER({.name = "sparks", .event = sparks});
+```
+
+World particles are fogged and drawn with the blended meshes, farthest emitter first; particles
+of one emitter are not sorted among themselves, which shows with large alpha-blended ones of
+different colours. Canvas particles lie over the world and under the HUD. The editor's Scene view
+shows world particles, not canvas ones. In PCSX2, 512 particles cost about 1.5 ms of EE time a
+frame; what the GS takes to fill large ones on a console is not measured. Keep large
+transparent particles few.
+
+## Sky
+
+A scene's **Sky** setting (select nothing, then look under the clear color) is a panorama around
+the camera in 3D: the image's width goes once around and its height from straight up to straight
+down (an equirectangular picture, for example 512x256). The middle of the image is ahead of a
+camera that looks along -Z. The sky turns with the view and never moves with it, is not lit or
+fogged, and hides nothing at any distance. **Tint** multiplies it. It needs a camera and the 3D
+feature, and costs its texture in GS memory and about 75 KiB for its sphere. Use an **Auto** or
+indexed [texture format](ASSET_PIPELINE.md#texture-formats) for a large one.
+
+## Marks on surfaces
+
+A decal is a flat square laid on a surface: a bullet hole, a scorch mark, a painted arrow. Use
+the built-in **Quad** mesh (1 by 1, facing +Z) with an alpha-blended or additive material, or a
+cutout one. Placed by hand, turn it to face out of the wall and lift it a little off it.
+
+From a script, `p2e_place_on_surface(w, entity, point, normal, lift)` puts an entity at `point`,
+its front along `normal`, lifted by `lift` metres; its scale stays. With `p2e_hitscan` and a pool
+of disabled quads, that marks where shots land:
+
+```c
+/* On the player: square fires, and the oldest of eight marks is used again. */
+static void gun(P2eWorld *w, P2eScript *self, float dt)
+{
+    float origin[3], direction[3];
+    uint32_t mark, tag = p2e_hash("mark");
+    P2eShot shot;
+    (void)dt;
+    if (!(p2e_pressed(w) & P2E_PAD_SQUARE) || !p2e_aim(w, origin, direction)) return;
+    if (p2e_hitscan(w, origin, direction, 60.0f, p2e_player(w), &shot) != P2E_QUERY_HIT || shot.target != P2E_NONE)
+        return;
+    mark = p2e_spawn(w, tag);
+    if (mark == P2E_NONE) { /* all in use: free them one by one, oldest first */
+        uint32_t n = 0, i = P2E_NONE, at = (uint32_t)self->state.i[0];
+        while ((i = p2e_find(w, tag, i)) != P2E_NONE) {
+            if (n++ == at % 8u) mark = i;
+        }
+        self->state.i[0]++;
+    }
+    if (mark != P2E_NONE) p2e_place_on_surface(w, mark, shot.point, shot.normal, 0.02f);
+}
+
+P2E_REGISTER({.name = "gun", .update = gun});
+```
+
+The GS depth buffer holds 16 bits, so a mark too close to its wall flickers or vanishes at a
+distance. One depth step at distance d is about d squared / (65535 x near): with the camera's
+near distance at 0.1 m that is 2 cm at 11 m and 6 cm at 20 m. Lift by at least that, or raise the
+near distance. There is no projection onto the geometry and no clipping: a mark near a corner
+hangs over it.
 
 ## Prefabs
 

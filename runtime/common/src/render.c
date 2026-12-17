@@ -410,14 +410,38 @@ static uint32_t level_of(const P2eWorld *w, const P2eMeshInstance *m, const floa
     return mesh;
 }
 
+/* An entry of the blended list that is an emitter, not a mesh instance. */
+#define EMITTER_ENTRY 0x80000000u
+#if P2E_FEATURE_PARTICLES
+#define MAX_ENTRIES (MAX_BLENDED + P2E_MAX_EMITTERS)
+#else
+#define MAX_ENTRIES MAX_BLENDED
+#endif
+
 typedef struct MeshPass {
     const P2eWorld *w;
     const P2eRenderer *r;
     Frustum frustum;
     uint32_t culled, count;
-    uint32_t blended[MAX_BLENDED], blended_mesh[MAX_BLENDED];
-    float far_first[MAX_BLENDED];
+    uint32_t blended[MAX_ENTRIES], blended_mesh[MAX_ENTRIES];
+    float far_first[MAX_ENTRIES];
 } MeshPass;
+
+/* Keeps the blended list farthest first. */
+static void blend_later(MeshPass *p, uint32_t what, uint32_t mesh, const float *sphere)
+{
+    const float *v = p->frustum.v;
+    const float depth = -(v[2] * sphere[0] + v[6] * sphere[1] + v[10] * sphere[2] + v[14]);
+    uint32_t at = p->count++;
+    for (; at > 0 && p->far_first[at - 1u] < depth; at--) {
+        p->blended[at] = p->blended[at - 1u];
+        p->blended_mesh[at] = p->blended_mesh[at - 1u];
+        p->far_first[at] = p->far_first[at - 1u];
+    }
+    p->blended[at] = what;
+    p->blended_mesh[at] = mesh;
+    p->far_first[at] = depth;
+}
 
 #if P2E_FEATURE_SKINNING
 /* Poses and skins an instance that is about to be drawn. */
@@ -477,18 +501,38 @@ static void draw_range(MeshPass *p, uint32_t first, uint32_t end, int known_insi
         } else if (!(meshes[m].flags & (P2E_MAT_BLEND | P2E_MAT_ADDITIVE)) || p->count >= MAX_BLENDED) {
             draw_instance(p, &meshes[m], mesh);
         } else { /* opaque now, blended later, farthest first */
-            const float depth = -(v[2] * sphere[0] + v[6] * sphere[1] + v[10] * sphere[2] + v[14]);
-            uint32_t at = p->count++;
-            for (; at > 0 && p->far_first[at - 1u] < depth; at--) {
-                p->blended[at] = p->blended[at - 1u];
-                p->blended_mesh[at] = p->blended_mesh[at - 1u];
-                p->far_first[at] = p->far_first[at - 1u];
-            }
-            p->blended[at] = m;
-            p->blended_mesh[at] = mesh;
-            p->far_first[at] = depth;
+            blend_later(p, m, mesh, sphere);
         }
     }
+}
+
+/* The sphere around the camera, before everything else: it turns with the view
+ * and never moves with it, and as it writes no depth its radius hides nothing.
+ * The radius only keeps it between the near and far planes. */
+static void draw_sky(const P2eWorld *w, const P2eRenderer *r, const P2eView *view)
+{
+    const P2eSky *sky = (const P2eSky *)p2e_section(w->scene, P2E_SEC_SKY);
+    P2eMat4 camera, around;
+    P2eMeshDraw draw;
+    uint8_t color[4];
+    float radius = view->near_z * 4.0f;
+    if (!p2e_count(w->scene, P2E_SEC_SKY) || !p2e_mat4_inverse_affine(&camera, &view->view)) return;
+    if (radius > view->far_z * 0.95f) radius = view->far_z * 0.95f;
+    if (radius < view->far_z * 0.5f) radius = view->far_z * 0.5f;
+    p2e_mat4_identity(&around);
+    around.m[0] = around.m[5] = around.m[10] = radius;
+    around.m[12] = camera.m[12];
+    around.m[13] = camera.m[13];
+    around.m[14] = camera.m[14];
+    memcpy(color, sky->color, 3);
+    color[3] = 255;
+    draw.mesh = sky->mesh;
+    draw.texture = sky->texture;
+    draw.flags = P2E_MAT_SKY | P2E_MAT_NO_FOG;
+    draw.world = &around;
+    draw.color = color;
+    draw.positions = draw.normals = draw.bounds = NULL;
+    r->draw_mesh(r->ctx, &draw);
 }
 
 static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView *view)
@@ -498,6 +542,9 @@ static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView
     const P2eCluster *clusters = (const P2eCluster *)p2e_section(s, P2E_SEC_CLUSTER);
     MeshPass p;
     uint32_t c, m;
+#if P2E_FEATURE_PARTICLES
+    P2eParticleDraw particles[P2E_MAX_EMITTERS];
+#endif
     p.w = w;
     p.r = r;
     p.culled = p.count = 0;
@@ -509,6 +556,7 @@ static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView
     p.frustum.near_z = view->near_z;
     p.frustum.far_z = view->far_z;
     r->set_view(r->ctx, view);
+    draw_sky(w, r, view);
     for (c = 0; c < p2e_count(s, P2E_SEC_CLUSTER); c++) {
         const float *box = w->cluster_boxes + 6u * c;
         const uint32_t first = clusters[c].first, end = first + clusters[c].count;
@@ -528,7 +576,27 @@ static uint32_t draw_view(const P2eWorld *w, const P2eRenderer *r, const P2eView
         }
     }
     if (!p2e_count(s, P2E_SEC_CLUSTER)) draw_range(&p, 0, p2e_count(s, P2E_SEC_MESH), 0);
-    for (m = 0; m < p.count; m++) draw_instance(&p, &meshes[p.blended[m]], p.blended_mesh[m]);
+#if P2E_FEATURE_PARTICLES
+    /* Each emitter takes its place among the blended meshes, as one. */
+    if (w->particles && r->draw_particles) {
+        const P2eEmitter *emitters = (const P2eEmitter *)p2e_section(s, P2E_SEC_EMITTER);
+        for (m = 0; m < p2e_count(s, P2E_SEC_EMITTER); m++) {
+            if (emitters[m].flags & P2E_EMITTER_CANVAS) continue;
+            if (p2e_particles_streams(w, m, &view->view, &particles[m]) &&
+                classify(&p.frustum, particles[m].bounds) != OUTSIDE)
+                blend_later(&p, EMITTER_ENTRY | m, 0, particles[m].bounds);
+        }
+    }
+#endif
+    for (m = 0; m < p.count; m++) {
+#if P2E_FEATURE_PARTICLES
+        if (p.blended[m] & EMITTER_ENTRY) {
+            r->draw_particles(r->ctx, &particles[p.blended[m] & ~EMITTER_ENTRY]);
+            continue;
+        }
+#endif
+        draw_instance(&p, &meshes[p.blended[m]], p.blended_mesh[m]);
+    }
     return p.culled;
 }
 
@@ -570,6 +638,37 @@ static uint32_t draw_meshes(const P2eWorld *w, const P2eRenderer *r)
     return active_camera(w, &view) ? draw_view(w, r, &view) : 0;
 }
 
+#if P2E_FEATURE_PARTICLES
+/* Canvas particles lie over every item of the world and under whatever of the
+ * HUD follows: after the last item that is not in screen space, or at the end
+ * of a list without one. */
+static uint32_t particle_place(const P2eSceneHeader *s)
+{
+    const P2eSprite *sprites = (const P2eSprite *)p2e_section(s, P2E_SEC_SPRITE);
+    const P2eText *texts = (const P2eText *)p2e_section(s, P2E_SEC_TEXT);
+    const uint32_t *items = (const uint32_t *)p2e_section(s, P2E_SEC_DRAW);
+    uint32_t i;
+    for (i = p2e_count(s, P2E_SEC_DRAW); i > 0; i--) {
+        const uint32_t index = P2E_DRAW_INDEX(items[i - 1u]), kind = P2E_DRAW_KIND(items[i - 1u]);
+        if (kind == P2E_DRAW_TILEMAP) return i;
+        if (!((kind == P2E_DRAW_SPRITE ? sprites[index].flags : texts[index].flags) & P2E_SCREEN_SPACE)) return i;
+    }
+    return p2e_count(s, P2E_SEC_DRAW);
+}
+
+static void draw_canvas_particles(const P2eWorld *w, const P2eRenderer *r, Batch *b)
+{
+    const P2eEmitter *emitters = (const P2eEmitter *)p2e_section(w->scene, P2E_SEC_EMITTER);
+    P2eParticleDraw draw;
+    uint32_t i;
+    for (i = 0; i < p2e_count(w->scene, P2E_SEC_EMITTER); i++) {
+        if (!(emitters[i].flags & P2E_EMITTER_CANVAS) || !p2e_particles_streams(w, i, NULL, &draw)) continue;
+        flush(b);
+        r->draw_particles(r->ctx, &draw);
+    }
+}
+#endif
+
 uint32_t p2e_world_draw(const P2eWorld *w, const P2eRenderer *r)
 {
     const P2eSceneHeader *s = w->scene;
@@ -586,11 +685,18 @@ uint32_t p2e_world_draw(const P2eWorld *w, const P2eRenderer *r)
     batch.color = NULL;
     batch.width = w->view_size[0];
     batch.height = w->view_size[1];
+#if P2E_FEATURE_PARTICLES
+    const uint32_t particles = w->particles && r->draw_particles ? particle_place(s) : P2E_NONE;
+    if (particles == 0) draw_canvas_particles(w, r, &batch);
+#endif
     for (i = 0; i < p2e_count(s, P2E_SEC_DRAW); i++) {
         const uint32_t index = P2E_DRAW_INDEX(items[i]);
         if (P2E_DRAW_KIND(items[i]) == P2E_DRAW_SPRITE) draw_sprite_item(w, &batch, &sprites[index]);
         else if (P2E_DRAW_KIND(items[i]) == P2E_DRAW_TILEMAP) draw_tilemap_item(w, &batch, &maps[index]);
         else draw_text_item(w, &batch, &texts[index]);
+#if P2E_FEATURE_PARTICLES
+        if (i + 1u == particles) draw_canvas_particles(w, r, &batch);
+#endif
     }
     if (w->fade > 0.0f) {
         const uint8_t black[4] = {0, 0, 0, (uint8_t)(w->fade * 255.0f + 0.5f)};

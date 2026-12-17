@@ -1,4 +1,4 @@
-/* Cooked data format, version 12. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 13. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -16,7 +16,7 @@
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
 #define P2E_SKIN_MAGIC P2E_FOURCC('P', '2', 'S', 'K')
-#define P2E_FORMAT_VERSION 12u
+#define P2E_FORMAT_VERSION 13u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -25,8 +25,9 @@
 #define P2E_MODULE_MUSIC_STREAM (1u << 3)
 #define P2E_MODULE_SKINNING (1u << 6) /* 4 and 5 are save and MMCE: capabilities, not content */
 #define P2E_MODULE_SECTORS (1u << 7)
+#define P2E_MODULE_PARTICLES (1u << 8)
 #define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM | P2E_MODULE_SKINNING | \
-                         P2E_MODULE_SECTORS)
+                         P2E_MODULE_SECTORS | P2E_MODULE_PARTICLES)
 
 /* PS2 ELF section checked by CLI export, in uint32_t little-endian words:
  * magic, supported PAK version, supported content module bits. */
@@ -79,6 +80,13 @@
 #define P2E_MAX_SECTOR_SLOTS 4u  /* resident sectors: 1 to this */
 #define P2E_DEFAULT_SECTOR_SLOTS 2u
 #define P2E_MAX_SECTOR_EXTENT 100000.0f /* of a half size or margin, metres */
+/* Particles (C21). */
+#define P2E_MAX_EMITTERS 16u             /* per scene */
+#define P2E_MAX_EMITTER_PARTICLES 256u   /* per emitter */
+#define P2E_MAX_PARTICLES 512u           /* per scene, the maxima added up */
+#define P2E_MAX_PARTICLE_LIFE 36000u     /* steps of 1/60 s: ten minutes */
+#define P2E_MAX_PARTICLE_RATE (200u << 16) /* births per step, 16.16: 12000 a second */
+#define P2E_MAX_PARTICLE_VALUE 100000.0f /* of a speed, a size or a gravity */
 /* Surfaces whose normal has at least this y are walkable: the first-person
  * movement and the navigation grid share the limit (about 53 degrees). */
 #define P2E_GROUND_NORMAL 0.6f
@@ -309,8 +317,43 @@ enum {
     P2E_SEC_SKIN_EVENT,   /* P2eSkinEvent, in the order of the instances */
     P2E_SEC_SOCKET,       /* P2eSocket, by ascending entity */
     P2E_SEC_SECTOR,       /* P2eSector, at most P2E_MAX_SECTORS; 3D scenes only */
+    P2E_SEC_EMITTER,      /* P2eEmitter, by ascending entity */
+    P2E_SEC_SKY,          /* at most one P2eSky; 3D only */
     P2E_SEC_COUNT
 };
+
+#define P2E_EMITTER_ADDITIVE 1u /* otherwise source over */
+#define P2E_EMITTER_EMITTING 2u /* emits from the start, its burst first */
+#define P2E_EMITTER_CANVAS 4u   /* a 2D entity's: particles are canvas pixels, +y down */
+
+/* A particle emitter (C21): squares that face the camera, born at the entity
+ * within `spread` radians of its up direction. Its particles keep their own
+ * positions once born. Times are steps of 1/60 s and the rate is births per
+ * step in 16.16 fixed point, so that births and deaths are counted alike on
+ * every machine. Lengths are metres, or canvas pixels with P2E_EMITTER_CANVAS;
+ * `gravity` pulls down (towards -y in the world, +y on the canvas). Size and
+ * colour go from the value at birth, [0], to the value at death, [1]. */
+typedef struct P2eEmitter {
+    uint32_t entity, texture, flags; /* texture: a scene entry, or P2E_NONE for white */
+    uint32_t seed;                   /* of its generator; not 0 */
+    uint16_t max, burst;             /* 1..P2E_MAX_EMITTER_PARTICLES; burst at most max */
+    uint32_t rate;
+    uint16_t life, life_vary;        /* at least 1; a particle lives life +/- life_vary */
+    float speed, speed_vary;         /* units a second */
+    float spread;                    /* radians from up, 0..pi */
+    float gravity;                   /* units a second squared */
+    float size[2];                   /* the side of the square */
+    uint8_t color[2][4];             /* 255 is 1.0 */
+} P2eEmitter;
+
+/* The panorama around the camera (C21): a sphere drawn before everything else,
+ * without light or fog and writing no depth. `mesh` is that sphere, of radius 1
+ * and textured so that the image's width goes once around and its height from
+ * straight up to straight down, the image's middle towards -z. */
+typedef struct P2eSky {
+    uint32_t mesh, texture; /* scene entries */
+    uint8_t color[4];       /* tint; alpha is not used */
+} P2eSky;
 
 /* A part of a 3D scene whose meshes and textures are in memory only near the
  * camera (C20). The entity and everything below it is its content; sectors do
@@ -376,6 +419,7 @@ typedef struct P2eCamera {
 #define P2E_MAT_ADDITIVE 8u     /* source added, no depth write, drawn after opaque */
 #define P2E_MAT_DOUBLE_SIDED 16u /* otherwise back faces are not drawn */
 #define P2E_MAT_NO_FOG 32u
+#define P2E_MAT_SKY 64u /* of a draw, never cooked: no depth write, image clamped top and bottom */
 
 typedef struct P2eMeshInstance {
     uint32_t entity, mesh, texture; /* mesh/texture are entry table indices */
@@ -601,13 +645,13 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 280);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 296);
 P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
 P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
 P2E_STATIC_ASSERT(nav_grid, sizeof(P2eNavGrid) == 16 && P2E_SEC_NAV == 23);
-P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 264);
-P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 272);
-P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 276);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 280);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 288);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 292);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
@@ -639,5 +683,7 @@ P2E_STATIC_ASSERT(skin_instance, sizeof(P2eSkinInstance) == 28);
 P2E_STATIC_ASSERT(skin_event, sizeof(P2eSkinEvent) == 12 && P2E_SEC_SKIN_EVENT == 25);
 P2E_STATIC_ASSERT(socket_record, sizeof(P2eSocket) == 8 && P2E_SEC_SOCKET == 26);
 P2E_STATIC_ASSERT(sector_record, sizeof(P2eSector) == 32 && P2E_SEC_SECTOR == 27);
+P2E_STATIC_ASSERT(emitter_record, sizeof(P2eEmitter) == 60 && P2E_SEC_EMITTER == 28);
+P2E_STATIC_ASSERT(sky_record, sizeof(P2eSky) == 12 && P2E_SEC_SKY == 29);
 
 #endif

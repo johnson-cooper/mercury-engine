@@ -23,6 +23,9 @@ void printBudget(const p2e::BudgetReport& r)
     std::printf("Loaded data  %7zu KiB of %u KiB (resident and the largest scene)\n", r.loadedBytes / 1024, P2E_MAX_PAK_BYTES / 1024);
     std::printf("GAME.PAK     %7zu KiB, %zu KiB of it streamed\n", r.pakBytes / 1024, r.streamedBytes / 1024);
     std::printf("Scene arena  %7zu KiB of %u KiB\n", r.arenaBytes / 1024, P2E_ARENA_BYTES / 1024);
+    if (r.particles)
+        std::printf("Particles    %7u of %u in %u of %u emitters (the maxima of one scene)\n", r.particles, P2E_MAX_PARTICLES,
+                    r.emitters, P2E_MAX_EMITTERS);
     std::printf("\nFirst frame of each scene (calculated):\n");
     for (const auto& s : r.scenes)
         std::printf("  %-36s %6u tris in view, %5u quads, %4u texture switches, %.1f screens of 2D\n", s.path.c_str(), s.visibleTriangles,

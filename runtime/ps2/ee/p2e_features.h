@@ -23,6 +23,9 @@
 #ifndef P2E_FEATURE_SECTORS
 #define P2E_FEATURE_SECTORS P2E_FEATURE_3D
 #endif
+#ifndef P2E_FEATURE_PARTICLES
+#define P2E_FEATURE_PARTICLES 1
+#endif
 #ifndef P2E_MMCE
 #define P2E_MMCE 1
 #endif

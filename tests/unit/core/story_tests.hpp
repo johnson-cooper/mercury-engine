@@ -278,7 +278,7 @@ static void storyTests()
     const auto scene = p2e::loadScene(project);
     const auto source = StoryJson::parse(p2e::readFile(project.root / "data/game.p2data"));
     const auto gamePak = p2e::cook(project, scene);
-    const auto golden = p2e::readFile(fixture / "GAME12.PAK");
+    const auto golden = p2e::readFile(fixture / "GAME13.PAK");
     CHECK(golden.size() == gamePak.pak.size() && !std::memcmp(golden.data(), gamePak.pak.data(), golden.size()));
     storyCookerLimits(project, scene, source);
     storyPakMutations(gamePak);

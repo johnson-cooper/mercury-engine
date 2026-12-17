@@ -131,6 +131,15 @@ void p2e_activate(P2eWorld *w, uint32_t entity);
 /* Activates the first disabled entity with `tag`: a pool. P2E_NONE if all are in use. */
 uint32_t p2e_spawn(P2eWorld *w, uint32_t tag);
 void p2e_despawn(P2eWorld *w, uint32_t entity);
+/* Puts an entity on a surface: at `point` (world), its front (+Z, the face of
+ * the built-in Quad) along `normal`, lifted off along it by `lift` metres. Its
+ * top keeps to +Y; on a floor or a ceiling it points to -Z. The scale stays. A
+ * parent is allowed for, as of the last transform update; a parent with unequal
+ * or negative scale skews the result. Sets local position and rotation, which
+ * take effect with the next transform update. Returns 0, changing nothing, for
+ * an entity out of range, a normal of no length, a negative lift or a value
+ * that is not finite. */
+int p2e_place_on_surface(P2eWorld *w, uint32_t entity, const float point[3], const float normal[3], float lift);
 
 /* --- Collision, between entities that have triggers ------------------------ */
 int p2e_overlap(const P2eWorld *w, uint32_t a, uint32_t b);
@@ -380,6 +389,19 @@ int p2e_skin_set_speed(P2eWorld *w, uint32_t entity, float speed);
  * them in `event`, `name` being p2e_hash of the event's name and `target` the
  * entity, at the end of the step in which the playing clip passed their time. */
 int p2e_skin_root_motion(const P2eWorld *w, uint32_t entity, float out[3]);
+
+/* --- Particles (the `particles` feature) ---------------------------------- */
+/* For an entity with a Particle emitter component. A disabled or unloaded
+ * emitter has no particles and ignores these calls; enabling it starts it over,
+ * with its own settings. Particles are not saved. */
+/* Asks for `count` particles, born at the end of this step where the entity
+ * then is. Returns how many there is room for: the emitter's maximum is never
+ * passed. */
+uint32_t p2e_emit(P2eWorld *w, uint32_t entity, uint32_t count);
+/* Turns emission at the emitter's rate on or off. Living particles stay. */
+void p2e_emission(P2eWorld *w, uint32_t entity, int on);
+/* The living particles, and those asked for in this step. */
+uint32_t p2e_particle_count(const P2eWorld *w, uint32_t entity);
 
 #ifdef __cplusplus
 }

@@ -268,6 +268,51 @@ static void sectorFields(const fs::path& dir)
     CHECK(d.scene.residentSectors == 3 && e->sector && e->sector->half[2] == 5 && e->sector->margin == 6);
 }
 
+// The Particle emitter component is added, undone, redone and saved.
+static void particleFields(const fs::path& dir)
+{
+    p2e::createProject(dir, "Particles");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    const p2e::Id smoke = d.add(p2e::NewEntity::Empty, 0);
+    d.scene.find(smoke)->particles.emplace();
+    d.touch();
+    d.commit();
+    d.scene.find(smoke)->particles->maximum = 200;
+    d.scene.find(smoke)->particles->additive = true;
+    d.scene.find(smoke)->particles->endColor = {10, 20, 30, 40};
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.find(smoke)->particles->maximum == 64 && !d.scene.find(smoke)->particles->additive);
+    d.undo();
+    CHECK(!d.scene.find(smoke)->particles);
+    d.redo();
+    d.redo();
+    d.save();
+    d.open(dir / "project.p2proj");
+    const p2e::Entity* e = d.scene.find(smoke);
+    CHECK(e->particles && e->particles->maximum == 200 && e->particles->additive && e->particles->emitting &&
+          e->particles->endColor[1] == 20 && e->particles->endColor[3] == 40);
+}
+
+// The scene's Sky setting is undone and saved.
+static void skySetting(const fs::path& dir)
+{
+    p2e::createProject(dir, "Sky");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    d.scene.sky = {p2e::kBuiltinChecker, {1, 2, 3, 255}};
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.sky.texture == 0 && d.scene.sky.tint[0] == 255);
+    d.redo();
+    d.save();
+    d.open(dir / "project.p2proj");
+    CHECK(d.scene.sky.texture == p2e::kBuiltinChecker && d.scene.sky.tint[2] == 3);
+}
+
 // A format 1 project is upgraded on open, once, keeping the old file.
 static void migration(const fs::path& dir)
 {
@@ -492,6 +537,8 @@ int main()
     migration(dir / "migration");
     animationFields(dir / "animation");
     sectorFields(dir / "sectors");
+    particleFields(dir / "particles");
+    skySetting(dir / "sky");
     extensions(dir / "extensions-test");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);

@@ -37,13 +37,16 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
 {
     const P2eSceneHeader *s = (const P2eSceneHeader *)p2e_pak_blob(pak, scene_entry);
     const size_t n = s->section[P2E_SEC_ENTITY].count;
-    return P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) + P2E_ROUND_UP(n * sizeof(float)) +
-           P2E_ROUND_UP(n) + cache_memory(s) + skin_memory(s) + p2e_gameplay_memory(s) +
+    size_t total = P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) +
+                   P2E_ROUND_UP(n * sizeof(float)) + P2E_ROUND_UP(n) + cache_memory(s) + skin_memory(s) +
+                   p2e_gameplay_memory(s);
 #if P2E_FEATURE_SECTORS
-           p2e_sectors_memory(s);
-#else
-           0;
+    total += p2e_sectors_memory(s);
 #endif
+#if P2E_FEATURE_PARTICLES
+    total += p2e_particles_memory(s);
+#endif
+    return total;
 }
 
 size_t p2e_pak_world_memory(const P2ePak *pak)
@@ -319,6 +322,13 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
 #if P2E_FEATURE_SECTORS
     p2e_sectors_init(w, at + skin_memory(s) + p2e_gameplay_memory(s)); /* all unloaded */
 #endif
+#if P2E_FEATURE_PARTICLES
+    p2e_particles_init(w, at + skin_memory(s) + p2e_gameplay_memory(s)
+#if P2E_FEATURE_SECTORS
+                              + p2e_sectors_memory(s)
+#endif
+    );
+#endif
     init_bounds(w);
 #if P2E_FEATURE_SKINNING
     init_skins(w, at);
@@ -535,6 +545,9 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         p2e_update_transforms(w);
     }
 #endif
+#if P2E_FEATURE_PARTICLES
+    p2e_particles_update(w); /* born where the emitters now are */
+#endif
     w->previous_buttons = input->buttons;
 }
 
@@ -563,6 +576,9 @@ void p2e_view_update(P2eWorld *w, float dt)
         p2e_sectors_update(w);
         p2e_update_transforms(w);
     }
+#endif
+#if P2E_FEATURE_PARTICLES
+    p2e_particles_update(w); /* presentation: no snapshot carries them */
 #endif
 }
 

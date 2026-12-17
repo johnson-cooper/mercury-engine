@@ -231,6 +231,14 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         use.slotBytes = cookedScene.slotBytes();
         use.slotTextureBytes = cookedScene.slotTextureBytes();
         use.sectors = cookedScene.sectors;
+        const auto* emitters = reinterpret_cast<const P2eEmitter*>(reinterpret_cast<const std::uint8_t*>(header) +
+                                                                    header->section[P2E_SEC_EMITTER].offset);
+        use.emitters = header->section[P2E_SEC_EMITTER].count;
+        for (std::uint32_t i = 0; i < use.emitters; i++) use.particles += emitters[i].max;
+        if (use.particles > report.particles) {
+            report.particles = use.particles;
+            report.emitters = use.emitters;
+        }
 
         P2eWorld world;
         if (p2e_world_init(&world, &pak, cookedScene.entry, arena.data(), arena.size() * 16) != P2E_OK)
