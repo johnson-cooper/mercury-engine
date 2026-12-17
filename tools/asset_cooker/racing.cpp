@@ -238,7 +238,8 @@ struct Cell {
 
 // A solid with eight corners: the bottom four then the top four, both going
 // round the same way. `top` and `side` colour it, `end` its front and back.
-void solid(Obj& o, const std::array<Vec3, 8>& p, const Cell& side, const Cell& top, const Cell& end, bool bottom = false)
+void solid(Obj& o, const std::array<Vec3, 8>& p, const Cell& side, const Cell& top, const Cell& end, bool bottom = false,
+           bool ends = true)
 {
     Vec3 middle{0, 0, 0};
     for (const Vec3& v : p)
@@ -251,21 +252,21 @@ void solid(Obj& o, const std::array<Vec3, 8>& p, const Cell& side, const Cell& t
     };
     face(top, 4, 5, 6, 7);
     if (bottom) face(side, 0, 1, 2, 3);
-    face(end, 4, 5, 1, 0); // front, -z
+    if (ends) face(end, 4, 5, 1, 0); // front, -z
     face(side, 5, 6, 2, 1);
-    face(end, 6, 7, 3, 2);
+    if (ends) face(end, 6, 7, 3, 2);
     face(side, 7, 4, 0, 3);
 }
 
 // A box from `lo` to `hi`, the top narrowed by `inset` and pushed by `lean` along z.
 void block(Obj& o, const Vec3& lo, const Vec3& hi, const Cell& side, const Cell& top, const Cell& end, float inset = 0,
-           float lean = 0, bool bottom = false)
+           float lean = 0, bool bottom = false, bool ends = true)
 {
     solid(o,
           {Vec3{lo[0], lo[1], lo[2]}, {hi[0], lo[1], lo[2]}, {hi[0], lo[1], hi[2]}, {lo[0], lo[1], hi[2]},
            {lo[0] + inset, hi[1], lo[2] + inset + lean}, {hi[0] - inset, hi[1], lo[2] + inset + lean},
            {hi[0] - inset, hi[1], hi[2] - inset + lean}, {lo[0] + inset, hi[1], hi[2] - inset + lean}},
-          side, top, end, bottom);
+          side, top, end, bottom, ends);
 }
 
 // The car faces -z; its origin is half a metre above the road.
@@ -416,12 +417,13 @@ std::string gantryMesh()
     Obj o;
     const float reach = kWall + kWallThick + 0.5f;
     for (const float x : {-reach, reach}) block(o, {x - 0.35f, -0.4f, -0.35f}, {x + 0.35f, 6.6f, 0.35f}, kPole, kDark, kPole);
-    block(o, {-reach, 5.3f, -0.3f}, {reach, 6.4f, 0.3f}, kDark, kDark, kDark, 0, 0, true);
+    // The squares are the beam's front and back: a face behind them would show through on the console.
+    block(o, {-reach, 5.3f, -0.3f}, {reach, 6.4f, 0.3f}, kDark, kDark, kDark, 0, 0, true, false);
     const int squares = 16;
-    for (const float side : {-0.31f, 0.31f})
+    for (const float side : {-0.3f, 0.3f})
         for (int k = 0; k < squares; k++) {
             const float a = -reach + 2 * reach * k / squares, b = -reach + 2 * reach * (k + 1) / squares;
-            kChequer.quad(o, {a, 6.35f, side}, {b, 6.35f, side}, {b, 5.35f, side}, {a, 5.35f, side}, {0, 0, side});
+            kChequer.quad(o, {a, 6.4f, side}, {b, 6.4f, side}, {b, 5.3f, side}, {a, 5.3f, side}, {0, 0, side});
         }
     return o.text();
 }

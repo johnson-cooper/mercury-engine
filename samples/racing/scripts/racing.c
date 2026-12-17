@@ -404,7 +404,7 @@ static void car_update(P2eWorld *w, P2eScript *self, float dt)
     if (c->recovery) c->recovery--;
     if (c->stall) {
         if (!--c->stall && var(w, V_STATE) == STATE_RACE && !s->finish_steps) p2e_vehicle_control(w, self->entity, 1);
-    } else if (!c->recovery && s->control && s->brake == 0.0f && fabsf(c->speed) - fabsf(speed) > KNOCK_SPEED &&
+    } else if (!c->recovery && s->control && !s->finish_steps && s->brake == 0.0f && fabsf(c->speed) - fabsf(speed) > KNOCK_SPEED &&
                !beside_a_car(w, s)) {
         p2e_vehicle_control(w, self->entity, 0);
         c->stall = STALL;
