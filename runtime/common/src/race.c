@@ -48,6 +48,14 @@ void p2e_race_init(P2eWorld *w)
         v->along[i + 1u] = v->along[i] + sqrtf(x * x + z * z);
         p2e_track_direction(v->point[(i + v->points - 1u) % v->points], at, next, v->direction[i]);
     }
+    for (i = 0; i < v->points; i++) { /* the turn from one leg into the next */
+        const float *before = v->point[(i + v->points - 1u) % v->points], *at = v->point[i],
+                    *next = v->point[(i + 1u) % v->points];
+        const float ax = at[0] - before[0], az = at[2] - before[2], bx = next[0] - at[0], bz = next[2] - at[2];
+        const float in = sqrtf(ax * ax + az * az), out = sqrtf(bx * bx + bz * bz);
+        const float turn = fabsf(atan2f(ax * bz - az * bx, ax * bx + az * bz));
+        v->radius[i] = turn < 0.05f ? 0.0f : (in < out ? in : out) / turn;
+    }
 }
 
 static float level_distance2(const float a[3], const float b[3])

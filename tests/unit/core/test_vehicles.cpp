@@ -435,6 +435,10 @@ static void scripted(const fs::path& dir)
     const float at = run.state(id).position[2];
     run.step(30);
     CHECK(run.state(id).position[2] == at);
+    // Activated again, it is back on its start with a new race.
+    p2e_activate(&run.w, run.index(id));
+    CHECK(std::fabs(run.state(id).position[2]) < 0.01f && run.state(id).velocity[2] == 0 && run.state(id).throttle == 0);
+    CHECK(run.state(id).control && run.state(id).race_steps == 0);
 }
 
 static void walls(const fs::path& dir)

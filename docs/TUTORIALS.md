@@ -284,6 +284,23 @@ Start from a first-person project.
 
 The **PS2 Budget** window counts the emitters and particles of the largest scene.
 
+## A race
+
+Start from a first-person project with the **Vehicles** feature on, and delete its player.
+
+1. **Ground and walls**: large cube meshes with mesh colliders.
+2. **A car**: add a cube, scale it to 1.4 x 0.7 x 2.2, set it on the ground (y = 0.5) facing -Z,
+   delete any collider and **Add component > Vehicle**. It is driven by the pad.
+3. **Track points**: add empty entities on the ground around the lap and give each a **Track
+   point**; they number themselves in the order you add them. Tick **Checkpoint** on a few, so that
+   no shortcut skips them all. Point 0 is the line: put the car just behind it. Set **Laps** in the
+   scene settings.
+4. **The camera**: select the camera and **Add component > Chase camera**; it follows the pad's
+   car. Press **Play** and drive with the arrows or WASD.
+5. **Opponents**: copy the car and set **Driver** to Computer, with a **Skill** between 0.6 and 1.
+6. **A countdown**: put the script in [vehicles and races](GAMEPLAY.md#vehicles-and-races) on any
+   entity. Show `p2e_vehicle(w, car)->lap` and `place` in a Text from another.
+
 ## Menus
 
 A menu is a scene with **Text** entities. Create two enabled labels, New Game

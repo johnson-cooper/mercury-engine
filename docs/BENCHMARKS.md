@@ -222,3 +222,21 @@ cost is `update_us` plus `submit_us`, less the same scene without emitters (151 
 
 That is about 3.2 us for a particle in the world and 1.7 us on the canvas, so no count within
 the limit of 512 costs 2 ms; the cooker has no warning below the limit. A console may differ.
+
+## Arcade vehicles (PCSX2, `tests/emulator/vehicles.mjs`)
+
+2026-12-16, PCSX2 software GS, retail memory, NTSC. Emulator figures, not a console's. Eight
+computer-driven cars race two laps of a test track of 11 points inside box walls (72 static
+collision triangles), followed by a chase camera. Averages of the profile reports from frame 600
+to 1800, against the same scene with the cars as plain meshes.
+
+| | `update_us` | Whole frame's EE work |
+|---|---|---|
+| Without vehicles | 50 us | 239 us |
+| 8 vehicles racing | 473 us | 637 us |
+
+So eight cars cost 423 us, about 53 us each, and no frame was late. A level with many more
+collision triangles near the cars costs more for each sweep. The finishing order and lap counts
+matched the desktop's; lap times differed by at most one step in 743 (0.13%), since the EE's
+floating point rounds differently.
+

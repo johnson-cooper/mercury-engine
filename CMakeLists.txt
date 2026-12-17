@@ -164,6 +164,10 @@ add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-ho
 add_executable(p2e_skin_dump tests/unit/skin_dump.c)
 target_link_libraries(p2e_skin_dump PRIVATE p2e_runtime)
 
+# Host half of the PCSX2 vehicle check (tests/emulator/vehicles.mjs).
+add_executable(p2e_race_dump tests/unit/race_dump.c)
+target_link_libraries(p2e_race_dump PRIVATE p2e_runtime)
+
 # Host half of the PCSX2 animation check (tests/emulator/anim.mjs): it runs the
 # same behaviours as the console.
 add_executable(p2e_anim_dump tests/unit/anim_dump.c tests/emulator/anim.c)

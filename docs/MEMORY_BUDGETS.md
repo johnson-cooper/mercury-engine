@@ -457,6 +457,26 @@ indexed.
 
 A decal is an ordinary mesh instance.
 
+## Arcade vehicles (M-046)
+
+Sizes of the runtime template (`staged.yaml`, PS2Build, gcc), 2026-12-16, the three built in
+folders with paths of equal length. `game.elf` includes debug information; the sections are what
+is loaded. **Stripped** is the same file without symbols and debug data.
+
+| Build | `game.elf` | stripped | .text | .data | .rodata | .bss |
+|---|---|---|---|---|---|---|
+| Before M-046 (`ee5241d`) | 2,463,252 | 633,200 | 336,664 | 269,092 | 21,896 | 10,811,620 |
+| `vehicles` on (default) | 2,606,824 | 651,248 | 354,520 | 269,092 | 22,056 | 10,811,620 |
+| `vehicles` off | 2,464,108 | 633,200 | 336,672 | 269,092 | 21,912 | 10,811,620 |
+
+Off, no vehicle, race, driver or chase symbol is linked and nothing is reserved.
+
+A scene with vehicles or a track takes 5,120 bytes of its arena, fixed when it loads, whatever
+their number: 120 bytes of state for each of 8 cars and the 128 track points with their gate
+directions, lengths and turn radii. A chase camera alone takes nothing. In the PAK a vehicle is 56 bytes, a
+track point 12 and a chase camera 20, and every scene header grew by 28 bytes. Nothing is
+allocated while the race runs.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

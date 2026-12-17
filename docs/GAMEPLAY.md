@@ -678,6 +678,116 @@ near distance at 0.1 m that is 2 cm at 11 m and 6 cm at 20 m. Lift by at least t
 near distance. There is no projection onto the geometry and no clipping: a mark near a corner
 hangs over it.
 
+## Vehicles and races
+
+Arcade cars, a track with laps and a camera that follows. The project needs the **Vehicles**
+feature, which needs 3D. Without it none of this is linked.
+
+### A car
+
+A **Vehicle** component goes on a 3D entity. The entity's mesh and children are the body,
+facing -Z. A scene has at most 8.
+
+| Setting | Meaning | Default |
+|---|---|---|
+| Driver | Pad, Computer or Script; one vehicle at most is driven by the pad | Pad |
+| Top speed, Reverse speed | m/s; top speed 1 to 100 | 30, 8 |
+| Acceleration, Braking, Coasting drag | m/s every second | 12, 30, 4 |
+| Steering, Left at top speed | Degrees a second, and the share of it left at top speed. Nothing turns at rest | 120, 0.5 |
+| Grip, Handbrake grip | How fast sideways speed dies, a second | 8, 1.5 |
+| Collision radius | The one sphere that collides, 0.1 to 10 m | 0.9 |
+| Ride height | How far the entity is carried above the ground | 0.5 |
+| Skill | Scales the computer driver's speed, 0.1 to 1 | 0.8 |
+
+The pad drives with cross (accelerate), square (brake, then reverse), the left stick or D-pad
+(steer) and circle (handbrake). In the editor's Play, W or Up also accelerates, S or Down also
+brakes and Space is the handbrake.
+
+A car is one sphere that drives on the ground, tilts with it, falls under gravity off a ledge
+and slides along walls, losing its speed into them. A surface within about 53 degrees of level is
+ground; steeper is wall. Ramps and curbs up to about 0.4 of the radius are driven up. There are
+no jumps (a car leaving a ramp falls from where it left), no rolling down a slope at rest, no
+suspension and no tyre model. Cars push each other apart and exchange speed along the line
+between them. No speed the settings allow takes a car through a wall.
+
+Give the car and its children no colliders: the radius is its collision. What holds a car in the
+hierarchy may move it aside but not turn, scale or move it, and a car cannot also be a player,
+mover, spin, keyframe animation, camera or socket. A car that falls 50 m below where it was
+authored is put back: on the track if the scene has one, else where it started.
+
+A car that is disabled, or a child of a [sector](#world-sectors) that is not loaded, stands as it
+is, with its race state, and goes on when it is back. That includes a computer driver, so keep
+racing cars out of sectors.
+
+### A track
+
+A **Track point** component marks a point along the lap: its **Number** (0 is the start and
+finish line), a **Half width**, and whether it is a **Checkpoint**. Point 0 is always one. Put the
+points on the ground. A track has 3 to 128 points numbered without gaps or repeats, and 2 to 32
+checkpoints; until it does, the editor shows the scene and a build is refused. The number of
+**Laps** (1 to 99, default 3) is a scene setting. The Scene view draws the gates, the line along
+the points and the direction of each gate.
+
+A checkpoint is a gate across the track, as wide as twice the half width and 4 m up and down.
+The movement of a step is tested against it, so speed cannot skip it, and only crossing it
+forwards counts. A lap counts when every checkpoint was crossed in order and then the line; a
+missed one means no lap. Cars start behind the line, so their first crossing counts nothing.
+
+### The computer driver
+
+It steers for a place a little way along the points, slows for the turns it can see coming and,
+if it went past a checkpoint without crossing it, turns back for it. Standing still with the
+throttle on for a second, it reverses; after 6 s without getting a metre further it is put back
+on the track where it last got on. It does not steer around obstacles or other cars, so keep the
+line between points clear of them. It drives by where the points are: give a tight turn several
+points. The same inputs give the same race on the same build.
+
+### A chase camera
+
+A **Chase camera** component on an entity with a Camera: the entity it **Follows**, its
+**Distance** behind, **Height** and **Stiffness** (how fast it catches up, a second). It looks
+over what it follows, and comes closer rather than pass through a wall. The camera entity has no
+parent. The Game view shows it where it will start.
+
+### Scripts
+
+| Call | Does |
+|---|---|
+| `p2e_vehicle(w, entity)` | The car's state: position, velocity, heading, controls, `lap`, `checkpoint` (the next one), `place`, `lap_steps`, `last_lap_steps`, `best_lap_steps`, `finish_steps`, `wrong_way`. NULL if not a car |
+| `p2e_vehicle_drive(w, entity, throttle, brake, steer, handbrake)` | The controls of a script-driven car, held until changed; steer -1 is left |
+| `p2e_vehicle_control(w, entity, on)` | Takes control from the driver or gives it back; without it the car coasts to a stop |
+| `p2e_vehicle_speed(w, entity)` | Forward speed in m/s, negative when reversing |
+| `p2e_race_laps(w)`, `p2e_race_checkpoints(w)` | Of the scene's track, 0 without one |
+
+Times are in steps of 1/60 s. A car's race clock starts at the first step it has control, so a
+countdown is a timer that gives control back. The car's own entity receives
+`P2E_EVENT_CHECKPOINT` (value: the checkpoint, 0 for the line), `P2E_EVENT_LAP` (laps done) and
+`P2E_EVENT_FINISH` (place).
+
+```c
+/* A 3 s countdown: put this on any entity of the race scene. */
+static void control(P2eWorld *w, int on)
+{
+    uint32_t e;
+    for (e = 0; e < p2e_entity_count(w); e++) p2e_vehicle_control(w, e, on);
+}
+static void hold(P2eWorld *w, P2eScript *self)
+{
+    control(w, 0);
+    p2e_timer(w, self->entity, p2e_hash("go"), 3.0f, 0);
+}
+static void go(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    (void)self;
+    if (e->name == p2e_hash("go")) control(w, 1);
+}
+
+P2E_REGISTER({.name = "countdown", .start = hold, .event = go});
+```
+
+The race is not saved. In PCSX2 eight computer cars cost about 0.4 ms of EE time a frame
+(emulator figure; [benchmarks](BENCHMARKS.md#arcade-vehicles-pcsx2-testsemulatorvehiclesmjs)).
+
 ## Prefabs
 
 Right-click an entity and choose **Save as prefab**; **Add > Prefab** places instances. An instance

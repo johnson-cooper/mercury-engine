@@ -38,15 +38,8 @@ static void along_track(const struct P2eVehicles *v, float distance, float out[3
 /* The speed the turn at `point` can be taken at. */
 static float corner_speed(const struct P2eVehicles *v, uint32_t point, const P2eVehicle *r)
 {
-    const float *before = v->point[(point + v->points - 1u) % v->points], *at = v->point[point],
-                *after = v->point[(point + 1u) % v->points];
-    const float ax = at[0] - before[0], az = at[2] - before[2], bx = after[0] - at[0], bz = after[2] - at[2];
-    const float in = sqrtf(ax * ax + az * az), out = sqrtf(bx * bx + bz * bz);
-    const float turn = fabsf(atan2f(ax * bz - az * bx, ax * bx + az * bz));
-    float radius, reach;
-    if (turn < 0.05f) return r->top_speed;
-    radius = (in < out ? in : out) / turn;
-    reach = radius * r->steer_rate;
+    const float reach = v->radius[point] * r->steer_rate;
+    if (v->radius[point] <= 0.0f) return r->top_speed;
     /* v / radius = the steering rate left at speed v. */
     return CORNER_MARGIN * reach / (1.0f + reach * (1.0f - r->steer_at_speed) / r->top_speed);
 }

@@ -78,6 +78,7 @@ struct P2eVehicles {
     uint32_t count, points, checkpoints; /* 0 points: no track */
     uint8_t gate[P2E_MAX_CHECKPOINTS];   /* the point of each checkpoint */
     float along[P2E_MAX_TRACK_POINTS + 1u]; /* track length from point 0; [points] is a lap */
+    float radius[P2E_MAX_TRACK_POINTS];     /* of the turn at each point, 0 where straight */
     float point[P2E_MAX_TRACK_POINTS][3];
     float direction[P2E_MAX_TRACK_POINTS][3]; /* of the gate there, horizontal */
     P2eVehicleState state[P2E_MAX_VEHICLES];

@@ -1,14 +1,17 @@
-# M-046 progress
+# M-046 progress and report
 
 Base: `ee5241d`. Branch: `johnson-cooper/mercury-vehicles`.
 
-## Done
-- Commit 1: PAK 14, the `vehicles` feature (module bit 9), Vehicle/Track point/Chase camera components and
-  the laps setting through JSON, cooker and loader; vehicle movement (`runtime/common/src/vehicle.c`);
-  `core.vehicles` tests; GAME14 fixtures and `inspect_pak14.py`. MSVC Release without warnings, 39/39 CTest.
+## Commits
+- `328f5b8` vehicle movement, PAK 14, the `vehicles` feature, loader and cooker checks, fixtures.
+- `dc2a263` track and race rules.
+- `b96d3b3` chase camera.
+- `5be5c7e` computer driver.
+- `2bbb75f` editor.
+- Next commit: PCSX2 check, host dump tool, docs, turn radii worked out once.
 
-## Next
-- Track and race rules, chase camera, computer driver (one commit each), editor, ASan, PCSX2 check, docs, report.
+## Still to do
+- ASan build and CTest, then `tests/emulator/suite.ps1` once on the finished code.
 
 ## Uncommitted
 - Nothing after each commit.

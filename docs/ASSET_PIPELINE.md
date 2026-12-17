@@ -150,6 +150,13 @@ so the figures to keep down are the largest sector's and the number of slots. Th
 and `p2cook budget` show each part, and the cooker refuses to export a scene whose resident data,
 scene group and slots, or textures, do not fit.
 
+The PAK version is 14. A scene with [vehicles](GAMEPLAY.md#vehicles-and-races) holds three more
+tables: vehicles (56 bytes each), track points (12, in number order, with the lap count in the
+scene header) and chase cameras (20). The console checks every count, offset, index and value in
+them when the PAK is opened, and refuses them in a build without the feature. A PAK is recooked,
+not migrated: cook and build the runtime with the same engine version. Projects without vehicles
+cook the same content as before.
+
 Properties: output is deterministic; only referenced assets are packed; missing references and
 hierarchy cycles fail the cook; a project over the GS texture, SPU2 sample or loaded-data
 limit previews in the editor but cannot be exported.
