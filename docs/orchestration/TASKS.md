@@ -506,6 +506,36 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   relaxing what it checks. Found by M-050, reproduced by it on `40d9f5c` (R-073).
 - Evidence: R-075. PCSX2 only.
 
+### M-055 Match lifecycle, lobby and server configuration
+- Status: in-progress
+- Priority: 4
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-055-brief.md`.
+- Depends on: M-051
+- Acceptance: a server-owned match lifecycle (waiting, ready, countdown, playing, results, next
+  map in a rotation) that another game can reuse, ready by an ordinary button, stated join, leave
+  and reconnect behaviour, a server configuration file, a bounded server log with tick and
+  bandwidth percentiles, shown by desktop and PS2 clients; three matches in a row on the PS2
+  client in PCSX2.
+
+### M-056 Network racing
+- Status: planned
+- Priority: 4
+- Agent: worker
+- Depends on: M-055, M-047, M-049
+- Acceptance: two to four players race the Racing template through the server, which alone
+  decides positions, laps and results; vehicles are predicted and others interpolated under a
+  stated policy (D-032, C22); the lifecycle of M-055 starts and ends the race; a PS2 client in
+  PCSX2 finishes a race with scripted rivals over an impaired link.
+
+### M-057 Server export and multi-client playtest
+- Status: planned
+- Priority: 4
+- Agent: worker
+- Depends on: M-055
+- Acceptance: `p2cook` and the editor export a dedicated server for a project, separate from the
+  game export, with its configuration file and a README; the editor starts a server and several
+  clients for a playtest. No credentials in projects or logs.
+
 ### M-039 Arena replication
 - Status: done
 - Priority: 3
