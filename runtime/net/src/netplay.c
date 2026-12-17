@@ -244,7 +244,13 @@ unsigned p2e_netplay_message(const P2eNetPlay *play, const char *detail,
     case P2E_NETPLAY_WAITING: first = "CONNECTED"; second = "WAITING FOR THE OTHER PLAYERS"; break;
     case P2E_NETPLAY_SERVER_GONE: first = "THE SERVER STOPPED ANSWERING"; second = server; break;
     case P2E_NETPLAY_SCENE_CHANGED: first = "THE SERVER CHANGED SCENE"; break;
-    default: return 0; /* playing */
+    default:
+        /* Playing: the match's own state is what there is to say, until play begins. */
+        if (play->game.match && play->game.match->seen && play->game.match->info.state != P2E_NETMATCH_PLAYING) {
+            p2e_netmatch_text(&play->game.match->info, play->session.player_slot, lines[0], P2E_NETPLAY_LINE);
+            return lines[0][0] ? 1u : 0u;
+        }
+        return 0;
     }
     snprintf(lines[n++], P2E_NETPLAY_LINE, "%s", first);
     if (second) snprintf(lines[n++], P2E_NETPLAY_LINE, "%s", second);

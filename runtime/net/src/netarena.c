@@ -689,9 +689,11 @@ static P2eNetAction play_receive(void *self, P2eWorld *world, P2eNetClient *sess
     static P2eNetWorldSnapshot snapshot;
     P2eNetArenaClient *client = (P2eNetArenaClient *)self;
     const P2eNetAction action = p2e_net_client_receive_world(session, now_ms, peer, data, length, &snapshot);
-    /* Tick 0 is the server waiting for players: nothing to follow yet. */
-    if (action == P2E_NET_DELIVERED && (client->link.have_snapshot || snapshot.next_tick))
+    if (action != P2E_NET_DELIVERED) return action;
+    /* Tick 0 is a server that has not begun: nothing to follow yet, but its match is told. */
+    if (client->link.have_snapshot || snapshot.next_tick)
         p2e_netarena_client_snapshot(client, world, &snapshot, &session->snapshot_ack);
+    else take_match(client, &snapshot);
     return action;
 }
 

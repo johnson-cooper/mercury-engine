@@ -6,7 +6,11 @@
 //       [--frames n] [--ticks n] [--screenshot file.bmp] [--result path]
 //
 // Keyboard: W A S D walk, arrows look, space jumps, J or left control fires,
-// Q or tab swaps weapons, return restarts a finished match. It has no sound.
+// Q or tab swaps weapons, return is ready (Start). The window title shows the match's state:
+// waiting, press ready, countdown, playing, results. It follows the server to its next map.
+// It has no sound.
+#include <string>
+
 #include "script.h"
 
 #include <SDL3/SDL_main.h>
@@ -19,6 +23,7 @@ namespace {
 
 P2eNetClient session;
 P2eNetArenaClient client;
+P2ePak pak;
 P2eWorld world;
 Wire wire;
 ArenaHunt hunt;
@@ -86,6 +91,17 @@ P2eNetInputSample heldAt(const Options& o, const Display& display, uint32_t fram
         return held;
     }
     if (!o.pattern) return liveInput(display);
+    // A scripted player is ready when asked, as a person would be, and otherwise waits for play.
+    if (client.match.seen && client.match.info.state != P2E_NETMATCH_PLAYING) {
+        static unsigned readyTicks = 0;
+        const P2eNetMatchInfo& m = client.match.info;
+        if (m.state == P2E_NETMATCH_READY && !((m.ready >> world.view_slot) & 1u) && !readyTicks) readyTicks = 12;
+        if (readyTicks) {
+            --readyTicks;
+            held.buttons = P2E_PAD_START;
+        }
+        return held;
+    }
     if (!strcmp(o.pattern, "hunt")) return arena_hunt(&world, world.view_slot, &hunt);
     if (!strcmp(o.pattern, "walk")) held.buttons = (frame / 60u) % 2u ? P2E_PAD_DOWN : P2E_PAD_UP;
     return held;
@@ -93,13 +109,17 @@ P2eNetInputSample heldAt(const Options& o, const Display& display, uint32_t fram
 
 const char* status()
 {
+    static char text[160];
     if (client.link.status == P2E_NETGAME_SCENE_CHANGED) return "Scene changed";
     if (session.phase == P2E_NET_EXPIRED) return "Server gone";
     if (session.phase == P2E_NET_REJECTED)
         return session.reason == P2E_NET_CONTENT_MISMATCH ? "Rejected (different content)" : "Rejected (server full)";
     if (session.phase != P2E_NET_ESTABLISHED) return "Connecting";
     if (!client.link.have_snapshot) return "Waiting for a player";
-    return session.player_slot ? "Playing as player 2" : "Playing as player 1";
+    char line[64] = "";
+    if (client.match.seen) p2e_netmatch_text(&client.match.info, session.player_slot, line, sizeof line);
+    snprintf(text, sizeof text, "Playing as player %u%s%s", session.player_slot + 1u, line[0] ? " | " : "", line);
+    return text;
 }
 
 int finish(const Options& options)
@@ -119,7 +139,7 @@ int run(const Options& options, Display& display)
 {
     uint64_t nextTick = 0, nextDraw = 0;
     uint32_t inputs = 0, frames = 0;
-    const char* lastStatus = "";
+    std::string lastStatus;
     for (;;) {
         SDL_Event event;
         while (SDL_PollEvent(&event))
@@ -131,13 +151,21 @@ int run(const Options& options, Display& display)
             receive(now);
             p2e_net_client_poll(&session, now / 1000u, wire_send, &wire);
         }
+        if (client.want_scene != P2E_NONE) {
+            // The next map of the rotation: load it as the server's snapshots say, then carry on.
+            if (p2e_world_init(&world, &pak, client.want_scene, host_arena(), P2E_ARENA_BYTES) != P2E_OK ||
+                p2e_netarena_client_entered(&client, &world) != P2E_OK) {
+                fprintf(stderr, "error: cannot load the scene the server moved to\n");
+                return 1;
+            }
+        }
         const char* state = status();
-        if (strcmp(lastStatus, state)) {
+        if (lastStatus != state) {
             char title[128];
             snprintf(title, sizeof title, "Mercury Arena | %s", state);
             SDL_SetWindowTitle(display.window, title);
             fprintf(stdout, "%s\n", state);
-            lastStatus = state;
+            lastStatus = state; // a copy: the text is rebuilt
         }
 
         const bool reachedTick = options.ticks && client.link.have_snapshot && client.link.next_tick >= options.ticks;
@@ -192,7 +220,6 @@ int main(int argc, char** argv)
         fprintf(stderr, "error: cannot read the script %s\n", options.script);
         return 1;
     }
-    P2ePak pak;
     if (!host_pak(&pak, options.pak)) return 1;
     const auto result = p2e_netarena_client_init(&client, &world, &pak, host_arena(), P2E_ARENA_BYTES,
                                                  options.actors[0], p2e_behaviours, p2e_behaviour_count);
