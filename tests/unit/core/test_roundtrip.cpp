@@ -403,8 +403,9 @@ void features(const fs::path& dir)
     CHECK(p2e::withFeature(p2e::kAllFeatures, p2e::kFeatureAudio, false) ==
           (p2e::kAllFeatures & ~(p2e::kFeatureAudio | p2e::kFeatureMusicStream)));
     CHECK(p2e::withFeature(0, p2e::kFeatureMusicStream, true) == (p2e::kFeatureAudio | p2e::kFeatureMusicStream));
-    CHECK(p2e::withFeature(0, p2e::kFeatureNetwork, true) == (p2e::kFeature3D | p2e::kFeatureNetwork));
-    CHECK(!(p2e::withFeature(p2e::kAllFeatures, p2e::kFeature3D, false) & p2e::kFeatureNetwork));
+    // Networking needs no 3D: a 2D game's client stays without it.
+    CHECK(p2e::withFeature(0, p2e::kFeatureNetwork, true) == p2e::kFeatureNetwork);
+    CHECK(p2e::withFeature(p2e::kAllFeatures, p2e::kFeature3D, false) & p2e::kFeatureNetwork);
 
     project.features = p2e::kFeature3D | p2e::kFeatureSave;
     p2e::saveProject(project);
@@ -479,6 +480,9 @@ void buildFile()
         const bool network = on & p2e::kFeatureNetwork;
         CHECK(has(network ? "P2E_FEATURE_NETWORK=1" : "P2E_FEATURE_NETWORK=0"));
         CHECK(has("ps2/net/*.c") == network && has("net/src/netplay.c") == network);
+        CHECK(has("net/src/netparty.c") == network);
+        CHECK(has("net/src/netarena.c") == (network && (on & p2e::kFeature3D)));
+        CHECK(has("net/src/predict.c") == (network && (on & p2e::kFeature3D)));
         CHECK(has("common/include, net/include") == network && has("libs: [ps2ip, netman, graph") == network);
         CHECK(has("dev9, netman, smap") == network);
     }

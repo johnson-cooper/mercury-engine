@@ -363,7 +363,8 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureParticles, "particles", "Particles", "Particle emitters, in 3D and on the canvas", 0},
     {kFeatureVehicles, "vehicles", "Vehicles", "Arcade cars, tracks with laps and a camera that follows them", kFeature3D},
     {kFeatureNetwork, "network", "Network",
-     "The game is a client of a dedicated first-person arena server, over the Ethernet adapter", kFeature3D},
+     "The game is a client of a dedicated server, over the Ethernet adapter: the first-person arena's or a two-player 2D game's",
+     0},
 };
 inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
                                          kFeatureSkinning | kFeatureSectors | kFeatureParticles | kFeatureVehicles |
