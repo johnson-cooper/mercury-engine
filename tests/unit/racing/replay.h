@@ -218,7 +218,7 @@ static inline P2eInput racing_input(RacingReplay *r, const P2eWorld *w)
         if (r->since == 90u) in.buttons = P2E_PAD_CROSS;
         break;
     case RK_COUNTDOWN:
-        if (r->since == 110u) r->shot = "start";
+        if (r->since == 40u) r->shot = "start";
         break;
     case RK_RACE:
         racing_drive(r, w, &in);
