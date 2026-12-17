@@ -8,6 +8,8 @@
  *   netmask=255.255.255.0   required with a fixed address
  *   gateway=192.168.1.1     optional with a fixed address
  *   actor=a11e4a0000000002  optional: the second player's entity ID, hex
+ *   actor3=a11e4a0000000003 optional: the third's
+ *   actor4=a11e4a0000000004 optional: the fourth's
  *
  * No I/O: the caller reads the file. */
 #ifndef P2E_NETCONFIG_H
@@ -31,7 +33,7 @@ typedef struct P2eNetConfig {
     P2eUdpEndpoint server;
     uint8_t dhcp;
     uint8_t address[4], netmask[4], gateway[4]; /* zero with DHCP */
-    uint64_t actor;                             /* 0: the arena template's */
+    uint64_t actor, actor3, actor4;             /* 0: the arena template's */
 } P2eNetConfig;
 
 /* Returns 1 and fills *config, or 0 with a short message naming the line.

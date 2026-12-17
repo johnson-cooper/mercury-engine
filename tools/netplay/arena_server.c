@@ -1,10 +1,10 @@
 /* Dedicated server of the arena (contract C14), built with the arena template's
- * script. It alone runs the rules; up to two people join, drones take the other
+ * script. It alone runs the rules; one to four people join, drones take the other
  * sides.
  *
- *   netplay_arena_server --pak GAME.PAK [--actor <second player's ID, hex>]
+ *   netplay_arena_server --pak GAME.PAK [--actor <player 2's ID, hex> [...3, ...4]]
  *     [--address 127.0.0.1] [--port 47800, 0 = any] [--port-file <path>]
- *     [--players 1|2] [--ticks N, 0 = no limit] [--loss percent] [--seed S]
+ *     [--players 1..4] [--ticks N, 0 = no limit] [--loss percent] [--seed S]
  *     [--result <path>] [--join seconds, 30, 0 = for ever] [--after-result N]
  *
  * It starts simulating once that many players are established. At the tick
@@ -45,7 +45,9 @@ static void publish(uint64_t now_us)
     if (!p2e_netarena_server_snapshot(&game, &snapshot)) return;
     for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
         const uint64_t before = wire.sent_bytes;
-        p2e_net_server_send_world(&session, now_us / 1000u, i, &snapshot, wire_send, &wire);
+        const uint32_t sequence = session.slots[i].next_sequence;
+        if (p2e_net_server_send_world(&session, now_us / 1000u, i, &snapshot, wire_send, &wire) == P2E_NET_SENT)
+            p2e_netarena_server_sent(&game, i, sequence, snapshot.next_tick);
         if (wire.sent_bytes - before > largest_snapshot) largest_snapshot = (uint32_t)(wire.sent_bytes - before);
     }
 }
@@ -65,7 +67,7 @@ static void receive(uint64_t now_us)
         if (p2e_net_server_receive_input(&session, now_us / 1000u, game.tick, &peer, data, length,
                                          wire_send, &wire, &slot, &input) == P2E_NET_DELIVERED) {
             sync_slots();
-            p2e_netarena_server_input(&game, slot, &input);
+            p2e_netarena_server_input(&game, slot, &input, &session.slots[slot].input_ack);
         }
     }
 }
@@ -86,6 +88,10 @@ static void report(FILE *out, uint64_t us)
             (unsigned long)game.omitted_entities, (unsigned long)game.scene_changes);
     fprintf(out, "step us average %.1f worst %lu over %lu ticks\n",
             steps ? (double)step_total_us / steps : 0.0, (unsigned long)step_worst_us, (unsigned long)steps);
+    fprintf(out, "shots %lu rewound %lu limited %lu at most %lu ticks, boxes followed %lu omitted %lu\n",
+            (unsigned long)game.lag.stats.shots, (unsigned long)game.lag.stats.rewound,
+            (unsigned long)game.lag.stats.limited, (unsigned long)game.lag.stats.most_ticks,
+            (unsigned long)game.lag.count, (unsigned long)game.lag.stats.omitted);
     write_wire(out, &wire, &at_start, &at_finish, us);
     fprintf(out, "state bytes slot %lu + %lu, server %lu + %lu, arena %lu\n",
             (unsigned long)sizeof(P2eNetSlot), (unsigned long)sizeof(P2eNetGameSlot),
@@ -120,7 +126,7 @@ int main(int argc, char **argv)
     host_begin();
     if (!parse_options(&o, argc, argv, NETPLAY_ARENA_SERVER)) {
         fprintf(stderr, "usage: netplay_arena_server --pak <GAME.PAK> [--actor <hex id>] [--address a.b.c.d]\n"
-                        "       [--port n] [--port-file path] [--players 1|2] [--ticks n] [--loss percent]\n"
+                        "       [--port n] [--port-file path] [--players 1..4] [--ticks n] [--loss percent]\n"
                         "       [--seed n] [--result path] [--join seconds] [--after-result ticks]\n");
         return NETPLAY_EXIT_USAGE;
     }
@@ -129,6 +135,8 @@ int main(int argc, char **argv)
     config.arena = host_arena();
     config.arena_size = P2E_ARENA_BYTES;
     config.guest_id = o.actors[0];
+    config.more_ids[0] = o.actor_count > 1 ? o.actors[1] : P2E_NETARENA_TEMPLATE_THIRD;
+    config.more_ids[1] = o.actor_count > 2 ? o.actors[2] : P2E_NETARENA_TEMPLATE_FOURTH;
     config.behaviours = p2e_behaviours;
     config.behaviour_count = p2e_behaviour_count;
     config.players = o.players;

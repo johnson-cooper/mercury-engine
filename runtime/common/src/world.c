@@ -536,18 +536,19 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         if (player) p2e_player2d_update(w, player, &w->player, dt, input, pressed);
         else p2e_fps_update(w, fps, &w->player, dt, input, pressed);
     }
-    if (actors && p2e_enabled(w, actors->slots[1].entity)) {
-        const P2eActorSlot *slot = &actors->slots[1];
+    for (i = 1; actors && i < actors->count; i++) {
+        const P2eActorSlot *slot = &actors->slots[i];
+        if (!p2e_enabled(w, slot->entity)) continue;
         if (player) {
             P2ePlayer other = *player;
             other.entity = slot->entity;
             other.jump_sound = other.hurt_sound = P2E_NONE;
-            p2e_player2d_update(w, &other, &actors->secondary, dt, &slot->input, slot->pressed);
+            p2e_player2d_update(w, &other, &actors->others[i - 1u], dt, &slot->input, slot->pressed);
         } else {
             P2eFpsPlayer other = *fps;
             other.entity = slot->entity;
             other.jump_sound = other.hurt_sound = P2E_NONE;
-            p2e_fps_update(w, &other, &actors->secondary, dt, &slot->input, slot->pressed);
+            p2e_fps_update(w, &other, &actors->others[i - 1u], dt, &slot->input, slot->pressed);
         }
     }
     if (active || actors) p2e_update_transforms(w);
@@ -699,14 +700,15 @@ P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *w, uint64_t second_id)
     actors->slots[0].entity_id = p2e_pak_entity_id(w->pak, w->scene_entry, first);
     actors->slots[1].entity = second;
     actors->slots[1].entity_id = second_id;
+    actors->count = 2;
     if (player) {
-        memcpy(actors->secondary.spawn, w->entities[second].position, sizeof actors->secondary.spawn);
+        memcpy(actors->others[0].spawn, w->entities[second].position, sizeof actors->others[0].spawn);
     } else {
         P2eFpsPlayer other = *fps;
         other.entity = second;
         w->entities[second].flags |= P2E_ENTITY_ENABLED;
         p2e_update_transforms(w);
-        p2e_fps_init(w, &other, &actors->secondary);
+        p2e_fps_init(w, &other, &actors->others[0]);
     }
     w->actors = actors;
     /* Normalize the world_init sentinel (~0u) to the logical 16-bit pad.
@@ -715,6 +717,33 @@ P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *w, uint64_t second_id)
     w->previous_buttons &= UINT16_MAX;
     actors->slots[0].input.buttons = w->previous_buttons;
     actors->slots[1].input.buttons = UINT16_MAX;
+    return P2E_OK;
+}
+
+P2eResult p2e_actors_add(P2eActorSet *actors, P2eWorld *w, uint64_t id)
+{
+    const P2eFpsPlayer *fps;
+    P2eFpsPlayer other;
+    uint32_t entity, i;
+    if (!actors || !w || actors->world != w || w->actors != actors || !w->scene || !w->pak ||
+        w->next_scene != P2E_NONE || actors->tick) return P2E_ERR_FORMAT;
+    fps = fps_of(w);
+    if (!fps) return P2E_ERR_FORMAT;
+    if (actors->count >= P2E_ACTOR_SLOTS) return P2E_ERR_LIMIT;
+    entity = p2e_pak_entity_index(w->pak, w->scene_entry, id);
+    if (entity == P2E_NONE || w->entities[entity].parent >= 0 || !eligible_first_person(w, entity))
+        return P2E_ERR_FORMAT;
+    for (i = 0; i < actors->count; i++)
+        if (actors->slots[i].entity == entity) return P2E_ERR_FORMAT;
+    other = *fps;
+    other.entity = entity;
+    w->entities[entity].flags |= P2E_ENTITY_ENABLED;
+    p2e_update_transforms(w);
+    p2e_fps_init(w, &other, &actors->others[actors->count - 1u]);
+    actors->slots[actors->count].entity = entity;
+    actors->slots[actors->count].entity_id = id;
+    actors->slots[actors->count].input.buttons = UINT16_MAX;
+    ++actors->count;
     return P2E_OK;
 }
 
@@ -728,21 +757,24 @@ static int valid_input(const P2eInput *input)
 P2eResult p2e_actors_step(P2eActorSet *actors, P2eWorld *w, const P2eActorCommand *commands, uint32_t count)
 {
     const P2eInput neutral = {0};
-    const P2eInput *inputs[P2E_ACTOR_SLOTS] = {NULL, NULL};
+    const P2eInput *inputs[P2E_ACTOR_SLOTS] = {NULL};
     uint32_t i;
-    if (count > P2E_ACTOR_SLOTS) return P2E_ERR_LIMIT;
+    if (count > (actors && actors->count ? actors->count : P2E_ACTOR_SLOTS)) return P2E_ERR_LIMIT;
     if (!actors || !w || actors->world != w || !w->scene || !w->pak || (!player_of(w) && !fps_of(w)) ||
         w->next_scene != P2E_NONE || w->previous_buttons != actors->slots[0].input.buttons ||
         actors->scene_id != w->pak->entries[w->scene_entry].asset_id || (count && !commands) ||
-        actors->slots[0].entity != p2e_player(w) || actors->slots[1].entity == p2e_player(w) ||
-        actors->slots[1].entity >= p2e_entity_count(w)) return P2E_ERR_FORMAT;
+        actors->slots[0].entity != p2e_player(w) || actors->count < 2 || actors->count > P2E_ACTOR_SLOTS)
+        return P2E_ERR_FORMAT;
+    for (i = 1; i < actors->count; i++)
+        if (actors->slots[i].entity == p2e_player(w) || actors->slots[i].entity >= p2e_entity_count(w))
+            return P2E_ERR_FORMAT;
     for (i = 0; i < count; i++) {
         const P2eActorCommand *cmd = &commands[i];
-        if (cmd->tick != actors->tick || cmd->slot >= P2E_ACTOR_SLOTS || inputs[cmd->slot] ||
+        if (cmd->tick != actors->tick || cmd->slot >= actors->count || inputs[cmd->slot] ||
             !valid_input(&cmd->input)) return P2E_ERR_FORMAT;
         inputs[cmd->slot] = &cmd->input;
     }
-    for (i = 0; i < P2E_ACTOR_SLOTS; i++) {
+    for (i = 0; i < actors->count; i++) {
         P2eActorSlot *slot = &actors->slots[i];
         const P2eInput *input = inputs[i] ? inputs[i] : &neutral;
         slot->pressed = input->buttons & ~slot->input.buttons;

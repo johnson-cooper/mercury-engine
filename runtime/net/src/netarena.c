@@ -6,6 +6,8 @@
 #include <string.h>
 
 #define PI 3.14159265f
+/* The buttons the protocol carries. */
+#define BUTTONS 0xfcf9u
 
 P2E_STATIC_ASSERT(netarena_indices, P2E_MAX_ENTITIES <= UINT16_MAX);
 P2E_STATIC_ASSERT(netarena_vars, P2E_NET_WORLD_VARS <= P2E_VARS);
@@ -42,24 +44,37 @@ int16_t p2e_netarena_angle(float radians)
     return (int16_t)rounded(radians / PI * 32767.0f, 32767.0f);
 }
 
+/* What the codec takes. */
+static float held_coordinate(float value)
+{
+    if (value != value) return 0.0f;
+    return value > P2E_NET_COORDINATE_MAX ? P2E_NET_COORDINATE_MAX
+           : value < -P2E_NET_COORDINATE_MAX ? -P2E_NET_COORDINATE_MAX : value;
+}
+
 /* --- Shared ---------------------------------------------------------------- */
 
 static const void *section(const P2eSceneHeader *s, int which) { return (const uint8_t *)s + s->section[which].offset; }
 
 static int has(const uint8_t *mask, uint32_t i) { return (mask[i / 8u] >> (i % 8u)) & 1; }
 
-/* Every entity that is not on the 2D canvas and not one of the two actors. */
-static void choose_replicated(const P2eWorld *w, uint32_t first, uint32_t second, uint8_t *mask)
+static void unlisted(uint8_t *mask, uint32_t i)
+{
+    if (i < P2E_MAX_ENTITIES) mask[i / 8u] &= (uint8_t)~(1u << (i % 8u));
+}
+
+/* Every entity that is not on the 2D canvas and not an actor. */
+static void choose_replicated(const P2eWorld *w, uint8_t *mask)
 {
     const P2eSceneHeader *s = w->scene;
     uint32_t i;
     memset(mask, 0, P2E_NETARENA_MASK_BYTES);
-    for (i = 0; i < p2e_entity_count(w); ++i)
-        if (i != first && i != second) mask[i / 8u] |= (uint8_t)(1u << (i % 8u));
+    for (i = 0; i < p2e_entity_count(w); ++i) mask[i / 8u] |= (uint8_t)(1u << (i % 8u));
+    for (i = 0; i < p2e_actor_count(w); ++i) unlisted(mask, p2e_actor_entity(w, i));
 #define CANVAS(which, type)                                                               \
     for (i = 0; i < s->section[which].count; ++i) {                                       \
         const uint32_t entity = ((const type *)section(s, which))[i].entity;               \
-        mask[entity / 8u] &= (uint8_t)~(1u << (entity % 8u));                             \
+        unlisted(mask, entity);                                                           \
     }
     CANVAS(P2E_SEC_SPRITE, P2eSprite)
     CANVAS(P2E_SEC_TEXT, P2eText)
@@ -70,6 +85,22 @@ static void choose_replicated(const P2eWorld *w, uint32_t first, uint32_t second
 
 /* --- Server ---------------------------------------------------------------- */
 
+static int judge(void *context, const P2eWorld *w, uint32_t slot, const float origin[3], const float direction[3],
+                 float reach, uint32_t ignore, P2eShot *shot)
+{
+    P2eNetArenaServer *server = (P2eNetArenaServer *)context;
+    const uint32_t behind = slot < server->players ? server->slots[slot].lag : 0u;
+    return p2e_lag_hitscan(&server->lag, w, server->tick, behind, origin, direction, reach, ignore, shot);
+}
+
+/* The entity of actor `i`, or P2E_NONE: with one player no set is bound and the
+ * second body stays as authored. */
+static uint32_t actor_entity(const P2eNetArenaServer *server, unsigned i)
+{
+    if (!i) return p2e_player(&server->world);
+    return i == 1 ? server->guest : p2e_actor_entity(&server->world, i);
+}
+
 static P2eResult enter(P2eNetArenaServer *server, uint32_t scene)
 {
     P2eWorld *w = &server->world;
@@ -77,14 +108,36 @@ static P2eResult enter(P2eNetArenaServer *server, uint32_t scene)
     if (result != P2E_OK) return result;
     server->unbound_scripts = p2e_world_bind(w, server->behaviours, server->behaviour_count, &server->game);
     w->script_roles = P2E_SCRIPTS_RULES;
+    w->shot_judge = judge;
+    w->shot_context = server;
+    p2e_lag_reset(&server->lag);
     if (!w->scene->section[P2E_SEC_FPS_PLAYER].count) return P2E_ERR_FORMAT;
+    /* A scene entered puts every actor somewhere else. */
+    {
+        unsigned i;
+        for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+            ++server->serial[i];
+            server->warps[i] = 0;
+        }
+    }
     server->guest = p2e_pak_entity_index(server->pak, scene, server->guest_id);
     if (server->guest == P2E_NONE) return P2E_ERR_FORMAT;
     if (server->players > 1) {
+        uint32_t i;
         result = p2e_actors_bind(&server->actors, w, server->guest_id);
+        for (i = 2; i < server->players && result == P2E_OK; ++i)
+            result = p2e_actors_add(&server->actors, w, server->more_ids[i - 2u]);
         if (result != P2E_OK) return result;
     }
-    choose_replicated(w, p2e_player(w), server->guest, server->replicated);
+    choose_replicated(w, server->replicated);
+    /* The second body is an actor's even when nobody is in it, and so are the
+     * other people's, whom clients bind whether or not they play. */
+    unlisted(server->replicated, server->guest);
+    {
+        unsigned i;
+        for (i = 0; i < P2E_ACTOR_SLOTS - 2u; ++i)
+            unlisted(server->replicated, p2e_pak_entity_index(server->pak, scene, server->more_ids[i]));
+    }
     return P2E_OK;
 }
 
@@ -97,6 +150,7 @@ P2eResult p2e_netarena_server_init(P2eNetArenaServer *server, const P2eNetArenaC
     server->arena = config->arena;
     server->arena_size = config->arena_size;
     server->guest_id = config->guest_id;
+    memcpy(server->more_ids, config->more_ids, sizeof server->more_ids);
     server->behaviours = config->behaviours;
     server->behaviour_count = config->behaviour_count;
     server->players = config->players;
@@ -109,10 +163,19 @@ void p2e_netarena_server_slot(P2eNetArenaServer *server, unsigned slot, uint32_t
     if (server && slot < server->players) p2e_netgame_slot_session(&server->slots[slot], session);
 }
 
-void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input)
+void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input,
+                               const P2eNetWindow *ack)
 {
-    if (server && input && slot < server->players)
-        p2e_netgame_slot_input(&server->slots[slot], server->tick, input);
+    P2eNetInput believed;
+    if (!server || !input || slot >= server->players) return;
+    believed = *input;
+    believed.view_lag = p2e_lag_claim(&server->lag, slot, input, ack);
+    p2e_netgame_slot_input(&server->slots[slot], server->tick, &believed);
+}
+
+void p2e_netarena_server_sent(P2eNetArenaServer *server, unsigned slot, uint32_t sequence, uint32_t next_tick)
+{
+    if (server && slot < server->players) p2e_lag_sent(&server->lag, slot, sequence, next_tick);
 }
 
 static P2eResult change_scene(P2eNetArenaServer *server)
@@ -153,6 +216,7 @@ P2eResult p2e_netarena_server_step(P2eNetArenaServer *server)
     ++server->tick;
     server->world.sound_count = 0;
     p2e_save_service(&server->world, NULL); /* no storage on this server */
+    p2e_lag_record(&server->lag, &server->world, server->tick);
     server->status = change_scene(server);
     return server->status;
 }
@@ -174,15 +238,27 @@ int p2e_netarena_server_snapshot(P2eNetArenaServer *server, P2eNetWorldSnapshot 
     memset(snapshot, 0, sizeof *snapshot);
     snapshot->scene_id = server->pak->entries[w->scene_entry].asset_id;
     snapshot->next_tick = server->tick;
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
-        const uint32_t entity = i ? server->guest : p2e_player(w);
-        const P2ePlayerState *state = i ? &server->actors.secondary : &w->player;
+    snapshot->actor_count = (uint8_t)(server->players < 2 ? 2 : server->players);
+    for (i = 0; i < snapshot->actor_count; ++i) {
+        const uint32_t entity = actor_entity(server, i);
+        const P2ePlayerState *state = i ? &server->actors.others[i - 1u] : &w->player;
         P2eNetWorldActor *actor = &snapshot->actors[i];
-        for (k = 0; k < 3; ++k) actor->position[k] = p2e_netarena_fine(w->entities[entity].position[k]);
+        for (k = 0; k < 3; ++k) actor->position[k] = held_coordinate(w->entities[entity].position[k]);
         if (i < server->players) {
+            const uint32_t buttons = server->players > 1 ? server->actors.slots[i].input.buttons
+                                                         : w->previous_buttons;
             actor->yaw = p2e_netarena_angle(state->yaw);
             actor->pitch = p2e_netarena_angle(state->pitch);
+            actor->rise = held_coordinate(state->rise);
+            actor->buttons = (uint16_t)(buttons & BUTTONS);
+            actor->flags = (uint8_t)((state->grounded ? P2E_NET_ACTOR_GROUNDED : 0u) |
+                                     (w->visible[entity] && p2e_enabled(w, entity) ? P2E_NET_ACTOR_ACTIVE : 0u));
+            if (state->warps != server->warps[i]) {
+                server->warps[i] = state->warps;
+                ++server->serial[i];
+            }
         }
+        actor->serial = server->serial[i];
     }
     for (i = 0; i < P2E_NET_WORLD_VARS; ++i) snapshot->var[i] = server->game.var[i];
     for (i = 0; i < p2e_entity_count(w); ++i) {
@@ -222,8 +298,17 @@ P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, c
     if (result != P2E_OK) return result;
     client->link.pak = pak;
     client->link.scene_id = client->actors.scene_id;
-    choose_replicated(world, client->actors.slots[0].entity, client->actors.slots[1].entity, client->replicated);
+    choose_replicated(world, client->replicated);
     return P2E_OK;
+}
+
+P2eResult p2e_netarena_client_add(P2eNetArenaClient *client, P2eWorld *world, uint64_t id)
+{
+    P2eResult result;
+    if (!client || !world || client->actors.world != world) return P2E_ERR_FORMAT;
+    result = p2e_actors_add(&client->actors, world, id);
+    if (result == P2E_OK) choose_replicated(world, client->replicated);
+    return result;
 }
 
 void p2e_netarena_client_reset(P2eNetArenaClient *client)
@@ -234,11 +319,15 @@ void p2e_netarena_client_reset(P2eNetArenaClient *client)
     memset(&client->link, 0, sizeof client->link);
     client->link.pak = pak;
     client->link.scene_id = client->actors.scene_id;
+    p2e_predict_reset(&client->predict);
+    p2e_interpolate_reset(&client->interpolate);
 }
 
-void p2e_netarena_client_slot(const P2eNetArenaClient *client, P2eWorld *world, unsigned slot)
+void p2e_netarena_client_slot(P2eNetArenaClient *client, P2eWorld *world, unsigned slot)
 {
-    if (client && world && slot < P2E_ACTOR_SLOTS) world->view_slot = (uint8_t)slot;
+    if (!client || !world || slot >= p2e_actor_count(world)) return;
+    client->slot = (uint8_t)slot;
+    world->view_slot = (uint8_t)slot;
 }
 
 static int names_a_scene(const P2ePak *pak, uint64_t id)
@@ -249,18 +338,43 @@ static int names_a_scene(const P2ePak *pak, uint64_t id)
     return 0;
 }
 
+static const P2eNetWorldSnapshot *newest(const P2eNetArenaClient *client)
+{
+    return &client->interpolate.ring[client->interpolate.newest];
+}
+
+/* The world at the render clock. One's own actor is predicted: only whether it
+ * is there comes from the newest snapshot. */
+static void draw_state(P2eNetArenaClient *client, P2eWorld *world)
+{
+    const P2eNetWorldSnapshot *from, *to, *latest = newest(client);
+    float fraction;
+    P2eEntity *own;
+    if (!p2e_interpolate_around(&client->interpolate, &from, &to, &fraction)) return;
+    p2e_interpolate_write(world, client->replicated, from, to, fraction, client->slot);
+    own = &world->entities[client->actors.slots[client->slot].entity];
+    own->flags = (own->flags & ~P2E_ENTITY_ENABLED) |
+                 (client->slot < latest->actor_count &&
+                          (latest->actors[client->slot].flags & P2E_NET_ACTOR_ACTIVE)
+                      ? P2E_ENTITY_ENABLED : 0u);
+}
+
 int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
                                  const P2eNetWorldSnapshot *snapshot, const P2eNetWindow *ack)
 {
-    const P2eEntity *authored;
     uint32_t i;
     unsigned k;
     if (!client || !world || !snapshot || client->link.status != P2E_NETGAME_RUNNING ||
-        client->actors.world != world || snapshot->count > P2E_NET_WORLD_ENTITIES) return 0;
+        client->actors.world != world || snapshot->count > P2E_NET_WORLD_ENTITIES || !snapshot->actor_count ||
+        snapshot->actor_count > P2E_NET_WORLD_ACTORS) return 0;
     if (!p2e_netgame_client_newer(&client->link, snapshot->next_tick)) return 0;
     if (snapshot->scene_id != client->link.scene_id) {
         if (names_a_scene(client->link.pak, snapshot->scene_id)) client->link.status = P2E_NETGAME_SCENE_CHANGED;
         else ++client->link.mismatched;
+        return 0;
+    }
+    if (snapshot->actor_count > p2e_actor_count(world)) {
+        ++client->link.mismatched;
         return 0;
     }
     for (k = 0; k < snapshot->count; ++k) {
@@ -271,32 +385,58 @@ int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
         }
     }
 
+    p2e_interpolate_push(&client->interpolate, snapshot);
     for (i = 0; i < P2E_NET_WORLD_VARS; ++i) client->game.var[i] = snapshot->var[i];
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
-        const P2eNetWorldActor *actor = &snapshot->actors[i];
-        P2eEntity *entity = &world->entities[client->actors.slots[i].entity];
-        P2ePlayerState *state = i ? &client->actors.secondary : &world->player;
-        for (k = 0; k < 3; ++k) entity->position[k] = (float)actor->position[k] / 256.0f;
-        state->yaw = (float)actor->yaw / 32767.0f * PI;
-        state->pitch = (float)actor->pitch / 32767.0f * PI;
-        p2e_look_rotation(entity->rotation, state->yaw, state->pitch);
-    }
-    authored = (const P2eEntity *)section(world->scene, P2E_SEC_ENTITY);
-    for (i = 0; i < p2e_entity_count(world); ++i)
-        if (has(client->replicated, i)) world->entities[i] = authored[i];
-    for (i = 0; i < snapshot->count; ++i) {
-        const P2eNetWorldEntity *from = &snapshot->entities[i];
-        P2eEntity *entity = &world->entities[from->index];
-        entity->flags = (entity->flags & ~P2E_ENTITY_ENABLED) | (from->flags & P2E_ENTITY_ENABLED);
-        for (k = 0; k < 3; ++k) entity->position[k] = (float)from->position[k] / 64.0f;
-        for (k = 0; k < 4; ++k) entity->rotation[k] = (float)from->rotation[k] / 32767.0f;
-    }
-    p2e_world_transforms(world);
     p2e_netgame_client_advance(&client->link, snapshot->next_tick, ack);
+    /* Predict against the level as the server now has it, then draw again. */
+    p2e_interpolate_write(world, client->replicated, snapshot, snapshot, 0.0f, P2E_NONE);
+    p2e_world_transforms(world);
+    if (client->slot < snapshot->actor_count)
+        p2e_predict_reconcile(&client->predict, world, client->slot, &snapshot->actors[client->slot],
+                              snapshot->next_tick, client->link.input_tick);
+    draw_state(client, world);
+    p2e_predict_show(&client->predict, world, client->slot, 0);
+    p2e_world_transforms(world);
     return 1;
+}
+
+P2eNetAction p2e_netarena_client_send(P2eNetArenaClient *client, P2eWorld *world, P2eNetClient *session,
+                                      uint64_t now_ms, const P2eNetInputSample *held, P2eNetSend send,
+                                      void *context)
+{
+    uint32_t tick;
+    P2eNetAction result;
+    if (!client || !world || !held) return P2E_NET_IGNORED;
+    tick = client->link.input_tick;
+    /* How far behind this command what is on screen lies: the server judges a
+     * shot there. */
+    client->link.view_lag = 0;
+    if (client->interpolate.count) {
+        const uint32_t seen = client->interpolate.render +
+                              (client->interpolate.part >= P2E_INTERPOLATE_PARTS / 2u ? 1u : 0u);
+        const uint32_t behind = tick - seen;
+        if (behind < UINT32_C(0x80000000))
+            client->link.view_lag = (uint8_t)(behind > UINT8_MAX ? UINT8_MAX : behind);
+    }
+    result = p2e_netgame_client_send(&client->link, session, now_ms, held, send, context);
+    /* The clock moves when a command is made, sent or not. */
+    if (client->link.input_tick != tick)
+        p2e_predict_command(&client->predict, world, client->slot, tick, held);
+    return result;
 }
 
 void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world)
 {
-    if (client && world && client->link.have_snapshot) p2e_view_update(world, 1.0f / 60.0f);
+    if (!client || !world || !client->link.have_snapshot) return;
+    p2e_interpolate_advance(&client->interpolate);
+    draw_state(client, world);
+    p2e_predict_show(&client->predict, world, client->slot, 1);
+    p2e_view_update(world, 1.0f / 60.0f);
+}
+
+void p2e_netarena_client_authority(P2eNetArenaClient *client, P2eWorld *world)
+{
+    if (!client || !world || !client->link.have_snapshot) return;
+    p2e_interpolate_write(world, client->replicated, newest(client), newest(client), 0.0f, P2E_NONE);
+    p2e_world_transforms(world);
 }

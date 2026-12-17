@@ -109,6 +109,20 @@ struct Arena {
         guest.trigger = Trigger{TriggerKind::Script, {0.32f, 0.52f}};
         guest.trigger->halfDepth = 0.32f;
 
+        // The third and fourth players, off unless a match has that many.
+        const struct { const char* name; Id id; Vec3 at; float yaw; } others[] = {
+            {"Third player", kArenaThirdId, {-7, 1.5f, -2}, -90},
+            {"Fourth player", kArenaFourthId, {7, 1.5f, -2}, 90}};
+        for (const auto& o : others) {
+            Entity& other = object(o.name, o.at);
+            other.id = o.id;
+            other.transform3d->rotation = {0, o.yaw, 0};
+            other.enabled = false;
+            other.camera = Camera{64, 0.15f, 32};
+            other.trigger = Trigger{TriggerKind::Script, {0.32f, 0.52f}};
+            other.trigger->halfDepth = 0.32f;
+        }
+
         box("Foundry floor", {0, -0.15f, 0}, {20, 0.3f, 20}, floor, neutral);
         box("Ceiling", {0, 5.5f, 0}, {20, 0.4f, 20}, panel, {95, 120, 145, 255});
         for (float sign : {-1.0f, 1.0f}) {
@@ -159,9 +173,9 @@ struct Arena {
             pickup.script->target = model;
         }
 
-        // Bodies by which the two players of a match see each other, with a
+        // Bodies by which the players of a match see each other, with a
         // visor to show which way they look.
-        const Color bodies[] = {{110, 236, 214, 255}, {214, 255, 122, 255}};
+        const Color bodies[] = {{110, 236, 214, 255}, {214, 255, 122, 255}, {255, 150, 214, 255}, {150, 190, 255, 255}};
         for (const Color& color : bodies) {
             Entity& body = box("Player body", {0, 1.5f, 0}, {0.62f, 1.0f, 0.62f}, drone, color, false);
             body.enabled = false;
@@ -184,7 +198,18 @@ struct Arena {
         label("Scores", 270, 18, "YOU {v0}  A {v1} B {v2} C {v3}", 11, neutral, "arena-score");
         label("Scores, first player", 270, 18, "YOU {v0}  P2 {v1} B {v2} C {v3}", 11, neutral, "arena-score-1", false);
         label("Scores, second player", 270, 18, "P1 {v0}  YOU {v1} B {v2} C {v3}", 11, neutral, "arena-score-2", false);
+        // Among three or more, the other sides are people too, so nobody is "B".
+        label("Scores, first of several", 270, 18, "P1  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-1-all",
+              false);
+        label("Scores, second of several", 270, 18, "P2  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-2-all",
+              false);
+        label("Scores, third player", 270, 18, "P3  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-3", false);
+        label("Scores, fourth player", 270, 18, "P4  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-4", false);
         label("Health", 27, 395, "HP {v4}", 17, ice, "arena-hp");
+        label("Health, third player", 27, 395, "HP {v29}", 17, ice, "arena-hp-3", false);
+        label("Health, fourth player", 27, 395, "HP {v38}", 17, ice, "arena-hp-4", false);
+        label("Pulse, third player", 138, 396, "PULSE / {v30}", 16, ice, "arena-launcher-3", false);
+        label("Pulse, fourth player", 138, 396, "PULSE / {v39}", 16, ice, "arena-launcher-4", false);
         label("Health, second player", 27, 395, "HP {v17}", 17, ice, "arena-hp-2", false);
         label("Arc", 138, 396, "ARC / INF", 16, amber, "arena-rifle");
         label("Pulse", 138, 396, "PULSE / {v5}", 16, ice, "arena-launcher", false);

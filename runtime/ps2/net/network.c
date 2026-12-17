@@ -139,6 +139,12 @@ static const char *start_client(P2eWorld *world)
                                  p2e_behaviours, p2e_behaviour_count) != P2E_OK)
         return net.config_ok && net.config.actor ? "NETWORK.CFG actor= names no second player of this scene"
                                                  : "A network game needs a scene with two first-person players";
+    // The third and fourth players, in a scene that has them. A server with
+    // more players than were bound here is refused snapshot by snapshot.
+    const uint64_t third = net.config_ok && net.config.actor3 ? net.config.actor3 : P2E_NETARENA_TEMPLATE_THIRD;
+    const uint64_t fourth = net.config_ok && net.config.actor4 ? net.config.actor4 : P2E_NETARENA_TEMPLATE_FOURTH;
+    if (p2e_netarena_client_add(&net.client, world, third) == P2E_OK)
+        p2e_netarena_client_add(&net.client, world, fourth);
     p2e_netplay_init(&net.play, &net.client, world, &host, GetTimerSystemTime());
     p2e_netplay_server(&net.play, net.config_ok ? &net.config.server : NULL);
     return NULL;

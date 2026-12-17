@@ -53,9 +53,9 @@ static const P2ePlayerState *actor_state(const P2eWorld *w, uint32_t slot, uint3
         *entity = p->entity;
         return &w->player;
     }
-    if (slot >= P2E_ACTOR_SLOTS || !w->actors) return NULL;
+    if (!w->actors || slot >= w->actors->count) return NULL;
     *entity = w->actors->slots[slot].entity;
-    return &w->actors->secondary;
+    return &w->actors->others[slot - 1u];
 }
 
 int p2e_actor_aim(const P2eWorld *w, uint32_t slot, float origin[3], float direction[3])
@@ -88,6 +88,7 @@ int p2e_actor_place(P2eWorld *w, uint32_t slot, const float eye[3], float yaw)
     s->pitch = 0.0f;
     s->rise = 0.0f;
     s->grounded = 0;
+    ++s->warps;
     p2e_look_rotation(w->entities[entity].rotation, s->yaw, s->pitch);
     return 1;
 }
@@ -103,6 +104,7 @@ void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s)
     s->pitch = 0.0f;
     s->rise = 0.0f;
     s->grounded = 0;
+    ++s->warps;
     look(w, p, s);
     p2e_play_sound(w, p->hurt_sound);
 }
@@ -306,4 +308,16 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, float
         i--;
     }
     if (position[1] < s->spawn3[1] - FALL_LIMIT) p2e_fps_respawn(w, p, s);
+}
+
+void p2e_actor_move(P2eWorld *w, uint32_t slot, const P2eInput *input, uint32_t pressed)
+{
+    uint32_t entity = 0;
+    P2ePlayerState *s;
+    P2eFpsPlayer p;
+    if (!input || !(s = (P2ePlayerState *)actor_state(w, slot, &entity)) || !p2e_enabled(w, entity)) return;
+    p = *(const P2eFpsPlayer *)p2e_section(w->scene, P2E_SEC_FPS_PLAYER);
+    p.entity = entity;
+    p.jump_sound = p.hurt_sound = P2E_NONE;
+    p2e_fps_update(w, &p, s, 1.0f / 60.0f, input, pressed);
 }

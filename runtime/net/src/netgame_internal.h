@@ -9,6 +9,8 @@
 void p2e_netgame_slot_session(P2eNetGameSlot *slot, uint32_t session);
 /* Queue a delivered INPUT against the next tick to simulate. */
 void p2e_netgame_slot_input(P2eNetGameSlot *slot, uint32_t next_tick, const P2eNetInput *input);
+/* A wire sample as the runtime takes it. */
+void p2e_netgame_input(const P2eNetInputSample *sample, P2eInput *input);
 /* The held state of a held slot for `tick`, by the repeat and neutral rules. */
 void p2e_netgame_slot_command(P2eNetGameSlot *slot, uint32_t tick, P2eInput *input);
 /* Whether a snapshot of `next_tick` is newer than the last taken; counts a

@@ -56,7 +56,9 @@ const yaml = join(stage, 'ps2.yaml');
 execFileSync(cook, ['ps2yaml', manifest, 'runtime/ps2/staged.yaml', yaml]);
 const text = readFileSync(yaml, 'utf8');
 assert(text.includes('P2E_FEATURE_NETWORK=1]') && text.includes('ldflags: ['));
-const wraps = ['network_held', 'network_frame', 'audio_update', 'profile_frame'];
+const wraps = ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_predict_command',
+  'p2e_predict_reconcile', 'p2e_predict_show', 'p2e_interpolate_push', 'p2e_interpolate_advance',
+  'p2e_interpolate_write'];
 writeFileSync(yaml, text.replace('P2E_FEATURE_NETWORK=1]', 'P2E_FEATURE_NETWORK=1, P2E_PROFILE=1]')
   .replace('ldflags: [', `ldflags: [${wraps.map(w => `"-Wl,--wrap=${w}", `).join('')}`));
 copyFileSync('tests/emulator/network.c', join(stage, 'ps2/ee/network_test.c'));
@@ -84,7 +86,14 @@ const otherPak = join(root, 'OTHER.PAK');
 
 /* --- The relay -------------------------------------------------------------- */
 
-const relay = {server: 0, loss: 0, up: 0, down: 0, dropped: 0, largest: 0, flows: new Map()};
+// delay and jitter are milliseconds added to each way; jitter reorders.
+const relay = {server: 0, loss: 0, delay: 0, jitter: 0, up: 0, down: 0, dropped: 0, largest: 0, downBytes: 0,
+               upBytes: 0, flows: new Map()};
+const later = send => {
+  const ms = relay.delay + (relay.jitter ? chance() * relay.jitter / 100 : 0);
+  if (!ms) return send();
+  setTimeout(() => { try { send(); } catch { /* the sockets are closing */ } }, ms);
+};
 let seed = 0x4d333438;
 const chance = () => {
   seed ^= seed << 13; seed >>>= 0; seed ^= seed >>> 17; seed ^= seed << 5; seed >>>= 0;
@@ -103,14 +112,17 @@ front.on('message', (bytes, peer) => {
     flow.on('message', reply => {
       if (chance() < relay.loss) return void relay.dropped++;
       relay.down++;
-      front.send(reply, peer.port, peer.address);
+      relay.downBytes += reply.length;
+      later(() => front.send(reply, peer.port, peer.address));
     });
     relay.flows.set(key, flow);
   }
   relay.largest = Math.max(relay.largest, bytes.length);
   if (chance() < relay.loss) return void relay.dropped++;
   relay.up++;
-  flow.send(bytes, relay.server, '127.0.0.1');
+  relay.upBytes += bytes.length;
+  const to = relay.server;
+  later(() => flow.send(bytes, to, '127.0.0.1'));
 });
 front.bind(0, lan);
 await once(front, 'listening');
@@ -136,9 +148,9 @@ async function stop(record) {
   if (record) await record.done;
 }
 let serverRuns = 0;
-async function server(name, {pakFile = pak, result, afterResult} = {}) {
+async function server(name, {pakFile = pak, result, afterResult, players = 2} = {}) {
   const portFile = join(root, `port-${++serverRuns}`);
-  const args = ['--pak', pakFile, '--port', '0', '--port-file', portFile, '--players', '2', '--join', '0'];
+  const args = ['--pak', pakFile, '--port', '0', '--port-file', portFile, '--players', String(players), '--join', '0'];
   if (result) args.push('--result', result, '--after-result', String(afterResult));
   const record = start(serverExe, args, name);
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await delay(100);
@@ -164,10 +176,15 @@ async function until(pattern, seconds, from = 0) {
   }
 }
 const state = (name, seconds, from) => until(new RegExp(`P2E net state=${name} `), seconds, from);
+// Not execFileSync: that would hold up the relay, and every datagram in it, for
+// as long as the capture takes.
 async function picture(name) {
   await delay(700);
-  execFileSync('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', 'tests/emulator/capture.ps1',
-    '-ProcessId', String(readJson(RUN_FILE).pid), '-Out', join(root, name + '.png')]);
+  const capture = spawn('powershell', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File',
+    'tests/emulator/capture.ps1', '-ProcessId', String(readJson(RUN_FILE).pid), '-Out', join(root, name + '.png')],
+    {stdio: ['ignore', 'ignore', 'inherit']});
+  const [code] = await once(capture, 'exit');
+  assert.equal(code, 0, `No picture ${name}`);
 }
 const writeConfig = lines => writeFileSync(config, `server=${lan}\r\nport=${relayPort}\r\n${lines}`);
 
@@ -198,7 +215,7 @@ async function console_(name, ethernet, configure, body) {
     writeFileSync(join(root, name + '.console.log'), log);
     for (const record of [...children]) await stop(record);
     relay.server = 0;
-    relay.loss = 0;
+    relay.loss = relay.delay = relay.jitter = 0;
   }
   console.log('PASS', name);
 }
@@ -210,21 +227,33 @@ const stateLines = result => result.split(/\r?\n/).filter(l => /^(final tick|act
 const results = {elf_bytes: statSync(elf).size};
 
 // A match to its result, and the console's final state against the server's.
-async function match(name, pictures) {
+async function match(name, pictures, players = 2) {
   const resultFile = join(root, name + '.result.txt');
-  const game = await server(name + '-server', {result: resultFile, afterResult: 900});
+  const game = await server(name + '-server', {result: resultFile, afterResult: 900, players});
   await state('waiting', 60);
-  if (pictures) await picture('waiting');
-  const other = opponent(game, name + '-desktop');
+  const shot = label => picture(name === 'match' ? label : `${name}-${label}`);
+  if (pictures && players === 2) await shot('waiting');
+  const others = [];
+  for (let i = 1; i < players; i++) others.push(opponent(game, `${name}-desktop-${i}`));
   await state('playing', 30);
+  const from_ = {down: relay.downBytes, up: relay.upBytes, at: Date.now()};
   if (pictures) {
-    await delay(6000);
-    await picture('playing');
+    await delay(4000);
+    await shot('playing');
+    await delay(3000);
+    await shot('playing-later');
   }
   const done = await until(/P2E nettest end winner=(\d+) side=(\d+)/, 420);
+  // Payload through the relay, for this console alone; the server runs on a
+  // little after the result, which is in the time too.
+  const seconds = (Date.now() - from_.at) / 1000;
+  const rate = {down: Math.round((relay.downBytes - from_.down) / seconds),
+                up: Math.round((relay.upBytes - from_.up) / seconds)};
   assert.equal(await game.done, 0, game.output);
-  await stop(other);
-  if (pictures) await picture('after-result');
+  for (const other of others) await stop(other);
+  if (pictures) await shot('after-result');
+  // What the server had of the console's commands: slot 0, which joined first.
+  const commands = numbers((game.output.match(/^slot 0 .+/m)?.[0] ?? '').replace(/(\w+) (\d+)/g, '$1=$2'));
   const server_ = stateLines(readFileSync(resultFile, 'utf8'));
   // The console prints its lines one by one, among the emulator's prefixes.
   const block = log.slice(log.indexOf('P2E nettest final'), done.index);
@@ -234,10 +263,19 @@ async function match(name, pictures) {
   const cost = numbers(log.match(/P2E nettest cost=match .+/)[0]);
   const memory = numbers(log.match(/P2E mem .+/g).at(-1));
   const net = numbers(log.match(/P2E net state=playing .+/g).at(-1));
-  results[name] = {winner: Number(done[1]), side: Number(done[2]), state: client, cost, memory, net,
+  const feel = numbers(log.match(/P2E nettest feel=match .+/)[0]);
+  const predicted = numbers(log.match(/P2E nettest predicted .+/)[0]);
+  assert.equal(client.filter(l => /^actor /.test(l)).length, players);
+  assert.equal(predicted.actors, players);
+  assert(predicted.commands > 300 && predicted.reconciled > 30 && predicted.overflow === 0);
+  assert(commands.applied > 300 && commands.neutral < 60, `commands missing at the server: ${game.output}`);
+  results[name] = {winner: Number(done[1]), side: Number(done[2]), state: client, cost, feel, predicted, rate,
+                   commands,
+                   memory, net, players,
                    relay: {up: relay.up, down: relay.down, dropped: relay.dropped, largest: relay.largest}};
   console.log(name, client.join(' | '));
-  console.log(name, 'cost', cost, 'memory', memory);
+  console.log(name, 'cost', cost, 'feel', feel, 'memory', memory);
+  console.log(name, 'predicted', predicted, 'bytes/s', rate, 'server slot', commands);
   assert(cost.frames > 600 && cost.sounds > 0 && net.datagrams > 100);
   assert.equal(cost.late, 0, 'late frames while connected');
   relay.up = relay.down = relay.dropped = 0;
@@ -251,13 +289,25 @@ try {
     await match('match', true);
   });
 
-  // A fixed address, and a tenth of all datagrams dropped each way.
+  // A fixed address, a tenth of all datagrams dropped each way and the rest
+  // late: 40 to 60 ms each way, out of order among themselves.
   const fixed = () => writeConfig(
     `ip=${address}\r\nnetmask=255.255.255.0\r\ngateway=${address.replace(/\d+$/, '1')}\r\n`);
   await console_('loss', true, fixed, async () => {
     relay.loss = 10;
-    await match('loss', false);
+    relay.delay = 40;
+    relay.jitter = 20;
+    await match('loss', true);
     assert(results.loss.relay.dropped > 50);
+    assert(results.loss.net.rtt >= 5, 'the delay reached the console');
+  });
+
+  // Three desktop clients and the console: four people.
+  await console_('four', true, dhcp, async () => {
+    relay.loss = 5;
+    relay.delay = 30;
+    relay.jitter = 10;
+    await match('four', true, 4);
   });
 
   // The server stops in the middle of a match and another one starts.

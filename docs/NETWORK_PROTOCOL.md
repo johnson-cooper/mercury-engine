@@ -1,9 +1,13 @@
 # Mercury network protocol
 
-Version 1.0 wire contract for the bounded codec, the handshake, the two-actor game messages and the
-arena's world snapshot. This initial
-version is for a controlled LAN. Session identifiers and content fingerprints do not
-provide authentication or integrity.
+Version 2.0 wire contract for the bounded codec, the handshake, the two-actor game messages and the
+arena's world snapshot. This version is for a controlled LAN. Session identifiers and content
+fingerprints do not provide authentication or integrity.
+
+2.0 replaces 1.0 (M-049): the arena's WORLD_SNAPSHOT carries two to four actors with what a
+client needs to predict its own, and 48 variables, and INPUT says how far behind its tick the
+sender was looking. The other messages differ only in the version byte. A 2.0 server
+[refuses 1.0](#version-1).
 
 ## Datagram framing
 
@@ -16,10 +20,10 @@ or by checking the transport's truncation indication. See [UDP Usage Guidelines]
 Integers are unsigned and little-endian. Offsets are byte offsets from the start of the
 datagram. Load and store bytes explicitly and allow unaligned input.
 
-| Offset | Bytes | Field | Version 1.0 value or rule |
+| Offset | Bytes | Field | Version 2.0 value or rule |
 |---:|---:|---|---|
 | 0 | 4 | Magic | Bytes `4d 45 52 43` (ASCII `MERC`) |
-| 4 | 1 | Major | 1 |
+| 4 | 1 | Major | 2 |
 | 5 | 1 | Minor | 0 |
 | 6 | 1 | Kind | Message table below |
 | 7 | 1 | Flags | Bit 0 is ACK_VALID. Bits 1–7 are zero |
@@ -49,7 +53,7 @@ the two-actor game profile derives it from the cooked data as specified below.
 | 5 | READY | Client → server | Nonzero | Zero bytes, ACK_VALID optional |
 | 6 | INPUT | Client → server | Nonzero | 48 bytes, ACK_VALID optional |
 | 7 | SNAPSHOT | Server → client | Nonzero | 44 bytes, ACK_VALID optional |
-| 8 | WORLD_SNAPSHOT | Server → client | Nonzero | 173 + 18 × count bytes, count 0–48, ACK_VALID optional |
+| 8 | WORLD_SNAPSHOT | Server → client | Nonzero | 208 + 24 × actors + 18 × count bytes, 1–4 actors, count 0–48, ACK_VALID optional |
 
 Nonces must be nonzero. WELCOME player slots are 0–15, with a lower cap enforced by the
 server's configured player capacity. Simulation Hz is 1–60, and snapshot Hz is 1 through
@@ -60,7 +64,10 @@ reason identifiers outside these tables are rejected. A zero content fingerprint
 ### Two-actor gameplay messages
 
 INPUT contains the newest command tick as u32 at offset 0, the sample count as u8 at
-offset 4, and three reserved zero bytes. The count is 1 through 4. Four ten-byte sample
+offset 4, `view_lag` as u8 at offset 5 and two reserved zero bytes. The count is 1 through 4.
+`view_lag` is how many ticks before the newest command tick lay the state the sender had on
+screen, 0 for no claim; only the arena server reads it ([lag compensation](#lag-compensation)),
+and the two-actor client sends 0. Four ten-byte sample
 positions follow at offset 8. Sample `i` is for `newest_tick - i` modulo 2³². Positions
 beyond the count are zero. Within a sample, offsets 0, 2, 4, 6 and 8 hold the u16 held-button
 mask followed by signed i16 left x, left y, right x and right y. The mask allows bits in
@@ -87,7 +94,7 @@ schedule uses 15 Hz. Use a gameplay fingerprint made with FNV-1a-64 over the ASC
 the first game profile from generic handshake fixtures using the raw content hash.
 
 The client selects a fresh nonce per attempt and retries the same HELLO with a bounded
-deadline and increasing intervals. The server accepts exactly version 1.0 and compares
+deadline and increasing intervals. The server accepts exactly version 2.0 and compares
 content before creating a pending session. The pending table is bounded and expires.
 A repeat HELLO from the same endpoint with the same nonce and fingerprint reuses the
 pending reply and session ID. A client only accepts WELCOME or REJECT from its configured
@@ -95,8 +102,15 @@ endpoint for its outstanding nonce, and verifies the fingerprint in WELCOME. The
 confirms the session on READY from the bound endpoint with the assigned ID. READY begins
 established sequencing and the server may acknowledge it with ACK_ONLY. The client can
 retry READY with a new sequence at bounded intervals until one is acknowledged. A duplicate
-WELCOME must preserve the existing sequence counters. Packets from unsupported versions get
-no response and the client times out. Rate and expiry policy belong to the session implementation.
+WELCOME must preserve the existing sequence counters. Rate and expiry policy belong to the
+session implementation.
+
+### Version 1
+
+A 1.0 HELLO (44 bytes, otherwise well formed) is answered with a 40-byte 1.0 REJECT that echoes
+its nonce, with reason 1, content mismatch, so that a 1.0 client says at once that the server
+will not take it. No state is kept for it. Every other datagram of an unsupported version gets no
+response, and the client times out. A 2.0 client meeting a 1.0 server gets no answer.
 
 ### Arena world snapshot
 
@@ -105,19 +119,33 @@ and answers with WORLD_SNAPSHOT (kind 8) instead of SNAPSHOT, at 15 Hz. Its fing
 FNV-1a-64 over the ASCII bytes `MERCURY-FPS-1` followed by the PAK content hash in little-endian
 order, so a client of one profile cannot join a server of the other.
 
+The server simulates at 60 Hz. It has one to four players; a client binds the arena template's
+second, third and fourth players by their entity IDs, or those its settings name.
+
 | Body offset | Bytes | Field |
 |---:|---:|---|
 | 0 | 4 | Next simulation tick, u32 |
 | 4 | 8 | Scene asset ID, u64, nonzero |
-| 12 | 16 | Actor 0 |
-| 28 | 16 | Actor 1 |
-| 44 | 128 | Game variables 0–31, i32 each |
-| 172 | 1 | Entry count, u8, at most 48 |
-| 173 | 18 × count | Entity entries |
+| 12 | 1 | Actor count `a`, u8, 1 to 4. The arena server sends 2 to 4 |
+| 13 | 1 | Entry count, u8, at most 48 |
+| 14 | 2 | Zero |
+| 16 | 24 × a | Actors, in player-slot order |
+| 16 + 24a | 192 | Game variables 0–47, i32 each |
+| 208 + 24a | 18 × count | Entity entries |
 
-An actor is its position as three i32 in 1/256 world unit, then yaw and pitch as i16 fractions of
-pi (32767 is pi). -32768 is rejected in both angles. The actors are in player-slot order; a client
-knows their entities from the scene and the second actor's ID.
+| Actor offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 12 | Position, three IEEE 754 single-precision values, x, y, z |
+| 12 | 4 | Vertical speed, the same |
+| 16 | 4 | Yaw and pitch as i16 fractions of pi (32767 is pi). -32768 is rejected |
+| 20 | 2 | Buttons held by the command last applied, the INPUT mask |
+| 22 | 1 | Flags. Bit 0 is grounded, bit 1 is present; the other bits are zero |
+| 23 | 1 | Serial: it changes when the actor respawns, is put elsewhere or the scene is entered again |
+
+The position and speed are sent as they are so that a client's prediction starts from the
+server's exact state. A value that is not finite or is beyond ±131072 is rejected. A client
+refuses a snapshot with more actors than it has bound, and treats the players past the count as
+absent. The largest datagram, four actors and 48 entries, is 1196 bytes.
 
 | Entry offset | Bytes | Field |
 |---:|---:|---|
@@ -128,7 +156,7 @@ knows their entities from the scene and the second actor's ID.
 | 10 | 8 | Local rotation quaternion, four i16 in 1/32767. -32768 is rejected, as is all zero |
 
 The server sends each entity whose enabled flag, position or rotation differs from the authored
-scene, leaving out the two actors and entities on the 2D canvas (sprites, text, tilemaps and 2D
+scene, leaving out the actors and entities on the 2D canvas (sprites, text, tilemaps and 2D
 players). A client puts every other such entity back to its authored state, so any one snapshot is
 complete and a lost one costs nothing. If more than 48 differ, the server sends the lowest indices
 and counts the rest. A client rejects an entry that names an entity it does not replicate.
@@ -137,6 +165,37 @@ Positions beyond ±511.98 units are clamped in an entity entry.
 An established client with no command to send, while it waits for the other player or after a
 scene it cannot follow, sends ACK_ONLY once a second so that the server does not expire its
 slot. This uses the message as defined; a server needs nothing for it.
+
+### Prediction, interpolation and lag compensation
+
+These are how the arena's two ends use the messages; only `view_lag` is on the wire for them.
+
+**Prediction.** A client runs its own actor's movement from each command it sends, with the
+runtime's controller and collision. On a snapshot it takes its actor's state and runs again the
+commands from the snapshot's next tick on (at most 64 kept), by the server's repeat rule where
+one is missing. A difference up to 1 unit and 0.5 radians is blended away (15% of what is left
+each tick); a larger one, a respawn or a new scene is taken at once. Every rule stays the
+server's.
+
+**Interpolation.** Other actors and replicated entities are drawn 8 ticks (133 ms) behind the
+newest snapshot, between the two snapshots around that moment; the render clock never passes the
+newest one. Nothing is blended across a changed serial, across appearing or disappearing, or over
+more than 0.4 units a tick.
+
+### Lag compensation
+
+The server remembers which snapshot tick each recent WORLD_SNAPSHOT sequence to a slot carried.
+For an INPUT with a nonzero `view_lag` and a valid ACK that names one of them, of tick `A`, the
+moment seen is `newest_tick - view_lag` held to `[A - 16, A]`, and the command looks back from
+its own tick to that. Without such an ACK it looks back nothing. When a person's rifle fires, the
+server rewinds by that much, at most **30 ticks (500 ms)**, over 64 ticks of history of the
+moving boxes and targets, posed as a client draws them. A target that has died, respawned or been
+put elsewhere since is not hit at its old place. Level geometry, and boxes that nobody can shoot,
+block both where they are now and where they were, so a shot never passes a wall that stood
+between. Projectiles and drones are not compensated.
+
+A player whose delay and lead together come to more than the limit (a round trip above about
+300 ms, with the 133 ms of interpolation) has to lead a moving target by the remainder.
 
 ## Established sequence handling
 
@@ -177,7 +236,7 @@ See the [PS2Build networking guide](https://ps2build.dev/guide/architecture/netw
 Nonce `0x0123456789abcdef` and fingerprint `0x1122334455667788` encode as 44 bytes.
 
 ```text
-4d 45 52 43 01 00 01 00 00 00 00 00 00 00 00 00
+4d 45 52 43 02 00 01 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 10 00 00 00 ef cd ab 89
 67 45 23 01 88 77 66 55 44 33 22 11
 ```
@@ -185,17 +244,19 @@ Nonce `0x0123456789abcdef` and fingerprint `0x1122334455667788` encode as 44 byt
 ## Golden WORLD_SNAPSHOT
 
 Session `0x84030201`, sequence 5, acknowledging 4 and 3. Next tick `0x40302010`, scene
-`0x0123456789abcdef`; actor 0 at (1, 1.5, -2) with yaw pi and pitch -pi; actor 1 with the extreme
-positions `INT32_MAX`, `INT32_MIN` and 1; variable 0 is 7 and variable 31 is -2; one entry for
-entity 2047, enabled, at (1, -1, 511.98) with rotation (0, 1, 0, -1). The values exercise the
-encoding and are not a physical state. It is 219 bytes, checked in `tests/unit/net/test_net.c`.
+`0x0123456789abcdef`; two actors and one entity. Actor 0 at (1, 1.5, -2), vertical speed -3, yaw
+pi and pitch -pi, up and cross held, grounded and present, serial 7. Actor 1 at (131072, -131072,
+1/256), serial 255. Variable 0 is 7 and variable 47 is -2; the entry is for entity 2047, enabled,
+at (1, -1, 511.98) with rotation (0, 1, 0, -1). The values exercise the encoding and are not a
+physical state. It is 302 bytes, checked in `tests/unit/net/test_net.c`.
 
 ```text
-4d 45 52 43 01 00 08 01 01 02 03 84 05 00 00 00
-04 00 00 00 01 00 00 00 bf 00 00 00 10 20 30 40
-ef cd ab 89 67 45 23 01 00 01 00 00 80 01 00 00
-00 fe ff ff ff 7f 01 80 ff ff ff 7f 00 00 00 80
-01 00 00 00 02 80 00 40 07 00 00 00 00 00 00 00
+4d 45 52 43 02 00 08 01 01 02 03 84 05 00 00 00
+04 00 00 00 01 00 00 00 12 01 00 00 10 20 30 40
+ef cd ab 89 67 45 23 01 02 01 00 00 00 00 80 3f
+00 00 c0 3f 00 00 00 c0 00 00 40 c0 ff 7f 01 80
+10 40 03 07 00 00 00 48 00 00 00 c8 00 00 80 3b
+00 00 00 00 02 80 00 40 00 00 00 ff 07 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
@@ -203,6 +264,10 @@ ef cd ab 89 67 45 23 01 00 01 00 00 80 01 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-00 00 00 00 fe ff ff ff 01 ff 07 01 00 40 00 c0
-ff ff 7f 00 00 ff 7f 00 00 01 80
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 fe ff ff ff ff 07 01 00
+40 00 c0 ff ff 7f 00 00 ff 7f 00 00 01 80
 ```

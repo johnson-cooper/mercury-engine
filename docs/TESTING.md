@@ -75,15 +75,17 @@ talks to a relay in Node on the LAN address, and the relay talks to the server o
 the system blocks Node from listening, the check cannot run.
 
 It builds the arena with the Network feature and a test driver that plays with the scripted
-hunter, then boots five times: a match against the desktop client to its result, where the
+hunter, then boots six times: a match against the desktop client to its result, where the
 console's final positions, variables and entity hash must equal the server's and no frame may be
-late while connected; the same with a fixed address and a tenth of the datagrams dropped each
-way; a server stopped mid-match and replaced; no settings file, an unfinished one, no server and
+late while connected; the same with a fixed address, a tenth of the datagrams dropped each way
+and 40 to 60 ms of delay; a match of four with three desktop clients, over a lossy, delaying
+link; a server stopped mid-match and replaced; no settings file, an unfinished one, no server and
 a server with other game data; and Ethernet switched off. It sets PCSX2's `EthEnable` and
 `InterceptDHCP` for each boot and restores the settings file. Leave `EthEnable` off in the
 private instance otherwise: with it on, the disc run of the `sectors` check showed one late
 frame, with or without this feature (M-048). Pictures, logs and `results.json`
-(frame cost, EE memory and IOP free, emulator figures) stay in
+(frame cost, prediction and interpolation cost, correction sizes, bytes per second, EE memory and
+IOP free, emulator figures) stay in
 `runtime/ps2/build/network-*`. The pictures and logs show the LAN address: do not publish them.
 
 `features.mjs` checks that a build without the feature links nothing of lwIP or the network

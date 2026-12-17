@@ -10,7 +10,7 @@ namespace {
 
 constexpr p2e::Id secondId = 0x12345678abcdef01ull;
 constexpr float dt = 1.0f / 60.0f;
-static_assert(P2E_ACTOR_SLOTS == 2);
+static_assert(P2E_ACTOR_SLOTS == 4);
 
 const P2eBehaviour observer = {
     "observe", nullptr,
@@ -74,7 +74,7 @@ struct Game {
             s.put(slot.input);
             s.put(slot.pressed);
         }
-        const auto& p = actors.secondary;
+        const auto& p = actors.others[0];
         s.put(p.velocity);
         s.put(p.spawn);
         s.put(p.coyote);
@@ -125,7 +125,7 @@ void bindings(const P2ePak& pak, const p2e::Scene& scene)
     CHECK(p2e_actors_bind(&a, &g.w, secondId) == P2E_ERR_FORMAT);
     g.start(pak, pak.header->startup_scene);
     g.bind();
-    CHECK(!a.tick && !a.secondary.grounded);
+    CHECK(!a.tick && !a.others[0].grounded);
     g.step(P2E_PAD_SQUARE, P2E_PAD_CROSS);
     CHECK(!a.slots[0].pressed && !a.slots[1].pressed && !g.game.request);
 }
@@ -146,6 +146,8 @@ void commands(const P2ePak& pak)
     };
     CHECK(p2e_actors_step(&a, &g.w, nullptr, 1) == P2E_ERR_FORMAT);
     CHECK(p2e_actors_step(&a, &g.w, &primary, 3) == P2E_ERR_LIMIT);
+    // A 2D game stays at two.
+    CHECK(a.count == 2 && p2e_actors_add(&a, &g.w, secondId) == P2E_ERR_FORMAT && a.count == 2);
     CHECK(g.captureAll().bytes == before.bytes);
     reject({a.tick, 0, secondary.input});
     reject({a.tick, 2, {}});
@@ -164,11 +166,11 @@ void commands(const P2ePak& pak)
     reject(bad);
 
     CHECK(p2e_actors_step(&a, &g.w, &secondary, 1) == P2E_OK);
-    CHECK(g.w.player.velocity[0] == 0 && a.secondary.velocity[0] > 0);
+    CHECK(g.w.player.velocity[0] == 0 && a.others[0].velocity[0] > 0);
     CHECK(a.slots[1].pressed == P2E_PAD_RIGHT && !g.w.input.buttons);
     primary.tick = a.tick;
     CHECK(p2e_actors_step(&a, &g.w, &primary, 1) == P2E_OK);
-    CHECK(g.w.player.velocity[0] < 0 && a.secondary.velocity[0] == 0);
+    CHECK(g.w.player.velocity[0] < 0 && a.others[0].velocity[0] == 0);
     CHECK(!a.slots[1].input.buttons && !a.slots[1].pressed);
     CHECK(p2e_actors_step(&a, &g.w, nullptr, 0) == P2E_OK);
     CHECK(!g.w.input.buttons && !a.slots[0].input.buttons && !a.slots[1].input.buttons);
@@ -190,7 +192,7 @@ void lateBind(const P2ePak& pak)
         const std::uint32_t expected = (P2E_PAD_CROSS | P2E_PAD_SQUARE) & ~held;
         CHECK(g.actors.slots[0].pressed == expected && g.game.var[1] == static_cast<int>(expected));
         CHECK(g.w.player.velocity[1] < 0);
-        CHECK(!g.actors.slots[1].pressed && g.actors.secondary.velocity[1] >= 0);
+        CHECK(!g.actors.slots[1].pressed && g.actors.others[0].velocity[1] >= 0);
     }
 }
 
@@ -352,9 +354,9 @@ void gameplay(const P2ePak& pak)
     g.bind();
     auto& a = g.actors;
     for (int i = 0; i < 60; i++) g.step();
-    CHECK(g.w.player.grounded && a.secondary.grounded && g.pos(1)[1] == 369);
+    CHECK(g.w.player.grounded && a.others[0].grounded && g.pos(1)[1] == 369);
     g.step(P2E_PAD_RIGHT, P2E_PAD_LEFT | P2E_PAD_CROSS | P2E_PAD_SQUARE);
-    CHECK(g.pos(0)[0] > 80 && g.pos(1)[0] < 160 && g.w.player.grounded && !a.secondary.grounded);
+    CHECK(g.pos(0)[0] > 80 && g.pos(1)[0] < 160 && g.w.player.grounded && !a.others[0].grounded);
     CHECK(g.game.var[0] == P2E_PAD_RIGHT && g.game.var[1] == P2E_PAD_RIGHT);
     CHECK(!g.game.request && !g.w.sound_count);
     g.step(P2E_PAD_RIGHT | P2E_PAD_CROSS | P2E_PAD_SQUARE, P2E_PAD_CROSS);
@@ -366,7 +368,7 @@ void gameplay(const P2ePak& pak)
     p2e_save_service(&g.w, &storage);
     CHECK(g.game.status == P2E_SAVE_OK && store.writes == 1);
     for (int i = 0; i < 65; i++) g.step();
-    CHECK(g.w.player.grounded && a.secondary.grounded && g.game.var[2] == 127);
+    CHECK(g.w.player.grounded && a.others[0].grounded && g.game.var[2] == 127);
 
     g.w.sound_count = 0;
     g.pos(1)[0] = 7 * 32 + 16;
@@ -376,7 +378,7 @@ void gameplay(const P2ePak& pak)
     g.pos(1)[0] = 21 * 32;
     g.pos(1)[1] = 369;
     for (int i = 0; i < 30; i++) g.step(0, P2E_PAD_RIGHT);
-    CHECK(g.pos(1)[0] == 22 * 32 - 10 && !a.secondary.velocity[0] && g.w.camera[0] == 0);
+    CHECK(g.pos(1)[0] == 22 * 32 - 10 && !a.others[0].velocity[0] && g.w.camera[0] == 0);
     g.pos(0)[0] = 7 * 32 + 16;
     g.pos(0)[1] = 10 * 32 + 16;
     g.step();
@@ -387,7 +389,7 @@ void gameplay(const P2ePak& pak)
     g.pos(1)[0] = 11 * 32 + 16;
     g.pos(1)[1] = 13 * 32;
     g.step();
-    CHECK(g.pos(1)[0] == 160 && g.pos(1)[1] == a.secondary.spawn[1]);
+    CHECK(g.pos(1)[0] == 160 && g.pos(1)[1] == a.others[0].spawn[1]);
     CHECK(g.w.camera[0] == 40 * 32 - 320 && g.w.sound_count == 1);
     g.pos(0)[0] = 32;
     p2e_hurt_player(&g.w);

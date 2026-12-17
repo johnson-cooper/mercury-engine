@@ -424,6 +424,8 @@ Project createPlatformerProject(const std::filesystem::path& folder, const std::
 // The authored ID of its second player, off in single player: a server and its
 // clients name it.
 inline constexpr Id kArenaGuestId = 0xa11e4a0000000002ull;
+inline constexpr Id kArenaThirdId = 0xa11e4a0000000003ull;
+inline constexpr Id kArenaFourthId = 0xa11e4a0000000004ull;
 Project createArenaProject(const std::filesystem::path& folder, const std::string& name);
 // The Quiet Bell: a small role-playing game with a village, a dungeon and two sets of combat rules.
 Project createRpgProject(const std::filesystem::path& folder, const std::string& name);

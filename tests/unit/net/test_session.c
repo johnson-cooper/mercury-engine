@@ -194,7 +194,7 @@ static void test_validation(void)
     CHECK(p2e_net_client_start(&client, &host, NONCE, CONTENT, 0));
     hello = poll_client(&client, 0);
     invalid = hello;
-    invalid.bytes[4] = 2;
+    invalid.bytes[4] = 3;
     drop_server(&server, 1, player, invalid);
     --hello.length;
     drop_server(&server, 1, player, hello);
@@ -808,8 +808,40 @@ static void test_keepalive(void)
     CHECK(!server.slots[0].session);
 }
 
+/* A 1.0 client is told, in 1.0, that this server is not for it, and nothing
+ * else of its version is answered. */
+static void test_old_version(void)
+{
+    P2eNetServer server, before;
+    Link link = {.destination = player};
+    Datagram hello, answer, bad;
+    static const uint8_t old[44] = {'M', 'E', 'R', 'C', 1, 0, 1, 0, [24] = 16, [28] = 1, 2, 3, 4, 5, 6, 7, 8,
+                                    [36] = 9, 9, 9, 9, 9, 9, 9, 9};
+    static const uint8_t refused[40] = {'M', 'E', 'R', 'C', 1, 0, 3, 0, [24] = 12, [28] = 1, 2, 3, 4, 5, 6, 7, 8, 1};
+    static const unsigned damage[] = {0, 4, 5, 6, 24, 25, 26, 27};
+    unsigned i;
+    CHECK(p2e_net_server_init(&server, 2, CONTENT, 60, 15));
+    memcpy(&before, &server, sizeof before);
+    memcpy(hello.bytes, old, sizeof old);
+    hello.length = sizeof old;
+    answer = reply(&server, 1, player, hello);
+    CHECK(answer.length == sizeof refused && !memcmp(answer.bytes, refused, sizeof refused));
+    CHECK(!memcmp(&before, &server, sizeof before));
+    for (i = 0; i < sizeof damage / sizeof damage[0]; ++i) {
+        bad = hello;
+        bad.bytes[damage[i]] ^= 2;
+        drop_server(&server, 1, player, bad);
+    }
+    bad = hello;
+    --bad.length;
+    drop_server(&server, 1, player, bad);
+    CHECK(p2e_net_server_receive(&server, 1, 0, &player, hello.bytes, hello.length, enqueue, &link) ==
+          P2E_NET_SENT && link.calls == 1);
+}
+
 int main(void)
 {
+    test_old_version();
     test_keepalive();
     test_game_receive_windows();
     test_game_input();

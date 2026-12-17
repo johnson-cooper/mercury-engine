@@ -3,8 +3,8 @@
 #include <stdio.h>
 #include <string.h>
 
-enum { K_SERVER, K_PORT, K_IP, K_NETMASK, K_GATEWAY, K_ACTOR, KEYS };
-static const char *const names[KEYS] = {"server", "port", "ip", "netmask", "gateway", "actor"};
+enum { K_SERVER, K_PORT, K_IP, K_NETMASK, K_GATEWAY, K_ACTOR, K_ACTOR3, K_ACTOR4, KEYS };
+static const char *const names[KEYS] = {"server", "port", "ip", "netmask", "gateway", "actor", "actor3", "actor4"};
 
 static int blank(char c) { return c == ' ' || c == '\t' || c == '\r'; }
 
@@ -99,7 +99,9 @@ static const char *apply(P2eNetConfig *config, int key, const char *value, size_
         if (!address(value, length, config->gateway)) return "gateway is not an IPv4 address";
         break;
     default:
-        if (!actor_id(value, length, &config->actor)) return "actor is an entity ID in hex";
+        if (!actor_id(value, length, key == K_ACTOR ? &config->actor : key == K_ACTOR3 ? &config->actor3
+                                                                                   : &config->actor4))
+            return "actor is an entity ID in hex";
         break;
     }
     return NULL;

@@ -20,14 +20,14 @@ static Wire wire, at_start, at_finish; /* marks around the stepped ticks */
 static unsigned established(void)
 {
     unsigned i, count = 0;
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i) count += session.slots[i].established != 0;
+    for (i = 0; i < P2E_NETGAME_PLAYERS; ++i) count += session.slots[i].established != 0;
     return count;
 }
 
 static void sync_slots(void)
 {
     unsigned i;
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i)
+    for (i = 0; i < P2E_NETGAME_PLAYERS; ++i)
         p2e_netgame_server_slot(&game, i, session.slots[i].established ? session.slots[i].session : 0);
 }
 
@@ -36,7 +36,7 @@ static void publish(uint64_t now_us)
     P2eNetSnapshot snapshot;
     unsigned i;
     if (!p2e_netgame_server_snapshot(&game, &snapshot)) return;
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i)
+    for (i = 0; i < P2E_NETGAME_PLAYERS; ++i)
         p2e_net_server_send(&session, now_us / 1000u, i, &snapshot, wire_send, &wire);
 }
 
@@ -63,18 +63,18 @@ static void receive(uint64_t now_us)
 static void report(FILE *out, uint64_t us)
 {
     P2eNetSnapshot snapshot;
-    int32_t position[P2E_ACTOR_SLOTS][2];
-    uint64_t ids[P2E_ACTOR_SLOTS];
+    int32_t position[P2E_NETGAME_PLAYERS][2];
+    uint64_t ids[P2E_NETGAME_PLAYERS];
     unsigned i;
     if (p2e_netgame_server_snapshot(&game, &snapshot)) {
-        for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+        for (i = 0; i < P2E_NETGAME_PLAYERS; ++i) {
             ids[i] = snapshot.actors[i].entity_id;
             position[i][0] = snapshot.actors[i].x;
             position[i][1] = snapshot.actors[i].y;
         }
         write_state(out, snapshot.next_tick, ids, position);
     }
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+    for (i = 0; i < P2E_NETGAME_PLAYERS; ++i) {
         const P2eNetGameSlotCounters *c = &game.slots[i].count;
         fprintf(out, "slot %u accepted %lu duplicate %lu old %lu early %lu applied %lu repeated %lu neutral %lu\n",
                 i, (unsigned long)c->accepted, (unsigned long)c->duplicate, (unsigned long)c->old,
@@ -133,7 +133,7 @@ int main(int argc, char **argv)
     if (game.unbound_scripts)
         fprintf(stderr, "warning: %lu scripts have no behaviour in this server and do nothing\n",
                 (unsigned long)game.unbound_scripts);
-    if (!p2e_net_server_init(&session, P2E_ACTOR_SLOTS, p2e_netgame_fingerprint(&pak),
+    if (!p2e_net_server_init(&session, P2E_NETGAME_PLAYERS, p2e_netgame_fingerprint(&pak),
                              P2E_NETGAME_SIMULATION_HZ, P2E_NETGAME_SNAPSHOT_HZ)) return 1;
     wire_seed(&wire, &o, 0);
     if (p2e_udp_open(&wire.socket, &o.address) != P2E_UDP_OK ||

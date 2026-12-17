@@ -1,4 +1,4 @@
-/* Mercury 1.0 handshake and game message delivery for controlled peers. No
+/* Mercury 2.0 handshake and game message delivery for controlled peers. No
  * authentication or socket I/O. */
 #ifndef P2E_SESSION_H
 #define P2E_SESSION_H
@@ -92,6 +92,7 @@ typedef struct P2eNetSlot {
     uint64_t nonce, last_ms;
     uint32_t session, server_tick, next_sequence; /* session zero means free */
     P2eNetWindow received;
+    P2eNetWindow input_ack; /* ACK of the last delivered INPUT */
     P2eUdpEndpoint peer;
     uint8_t established, sequence_wrapped; /* has sent UINT32_MAX at least once */
 } P2eNetSlot;

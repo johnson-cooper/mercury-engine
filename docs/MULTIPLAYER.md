@@ -1,8 +1,9 @@
-# Two-player netplay
+# Netplay
 
-There are two hosted games: the two-actor 2D game below, and the
-[first-person arena](#first-person-arena). Both are one dedicated server and two clients. The
-clients are desktop programs; the arena also has a [PlayStation 2 client](#playstation-2-client).
+There are two hosted games: the two-actor 2D game below, for two players, and the
+[first-person arena](#first-person-arena), for two to four. Both are one dedicated server and its
+clients. The clients are desktop programs; the arena also has a
+[PlayStation 2 client](#playstation-2-client).
 
 `netplay_desktop` is a standalone SDL3 and OpenGL client built with
 `P2E_BUILD_EDITOR=ON`. Build the normal desktop configuration to get the
@@ -88,9 +89,9 @@ unverified for this client.
 ## First-person arena
 
 `netplay_arena_server` is the dedicated server built with the arena template's script. It alone
-runs the rules. `netplay_arena_desktop` draws the match with the editor's renderer. Two people take
-the first two sides and drones the other two; the first to five wins. Each person sees the other as
-a box with a visor.
+runs the rules. `netplay_arena_desktop` draws the match with the editor's renderer. Two, three or
+four people take the first sides and drones the rest; the first to five wins. Each person sees the
+others as boxes with visors. The score line names your seat and lists the four sides' scores.
 
 Cook the arena with `p2cook` and start the server, then one client per player, each in its own
 terminal. These are the paths of a Windows Release build.
@@ -103,8 +104,9 @@ build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --port
 build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --port 47800
 ```
 
-The programs default to 127.0.0.1; use `--address` for another. The server waits 30 seconds for
-both players. The title shows the connection state and which player you are.
+The programs default to 127.0.0.1; use `--address` for another. For three or four, give the server
+`--players 3` or `--players 4` and start that many clients. The server waits 30 seconds for the
+players. The title shows the connection state and which player you are.
 
 | Action | Keyboard | Pad (`--pad N`) |
 |---|---|---|
@@ -117,7 +119,8 @@ both players. The title shows the connection state and which player you are.
 
 The keyboard is read only while the client's window has focus. There is no mouse look.
 
-**Server options.** `--players 1` starts with one person against three drones. `--ticks N` stops
+**Server options.** `--players` is 1 to 4, 2 if not given; 1 starts with one person against three
+drones. `--ticks N` stops
 after N ticks, and `--result path` writes the final state and counters. `--after-result N` stops
 N ticks after somebody has won, instead of waiting for Start. `--join seconds` is how long to
 wait for the players (30; 0 is for ever). `--loss percent` with `--seed` drops datagrams for
@@ -127,30 +130,44 @@ testing.
 `--script file` replays input as the 2D client does. `--ticks N` exits after the server's tick N,
 and `--screenshot file.bmp` saves that last picture.
 
-**Content.** Both clients need the server's PAK. The second player is the template's "Second
-player" entity; a project that renames or rebuilds it passes `--actor <hex id>` to all three.
+**Content.** All clients need the server's PAK. The players after the first are the template's
+"Second player", "Third player" and "Fourth player" entities; a project that rebuilds them passes
+`--actor <hex id>` for each, in that order, to the server and every client. A project made before
+four players has only the second: it plays two.
+
+**Feel.** Your own movement and look answer at once: the client [predicts](NETWORK_PROTOCOL.md#prediction-interpolation-and-lag-compensation)
+them and corrects itself from the server's snapshots. The other players and what moves are drawn
+between snapshots, 133 ms behind the newest. The server judges a rifle shot against what the
+shooter was looking at, up to 500 ms back, and never through a wall. Everything else is the
+server's and takes a round trip: firing, hits, damage, pickups and score.
 
 **Limits.**
 
 - The desktop client has no audio. Its views ask for their shot sounds, and jump and movement
   sounds are not replicated at all.
-- No prediction and no lag compensation: the camera follows the server, so it lags by the round
-  trip, and a shot is judged against the server's world.
+- Only the rifle is lag compensated. A pulse bolt leaves from where the server has you and meets
+  others where the server has them: lead a moving target.
+- Above about 300 ms of round trip a shot is judged less far back than what you saw.
+- A shot can hit you a moment after you have reached cover, as the shooter saw you before it.
 - Players pass through each other.
 - A client does not run keyframe animations or spins; it shows what snapshots carry.
 - Up to 48 changed entities fit a snapshot. The arena used 11 at most in the runs made.
 - A change to another scene stops the client. A restart of the match does not.
 
-The CTest `netarena` runs the server and two scripted clients over an impaired in-process link to
-the score limit and compares their final scores and entities with the server's. Human play, pads,
-and two computers have not been tried.
+The CTest `netarena` runs the server with two, three and four scripted clients over an impaired
+in-process link to the score limit and compares their final scores and entities with the server's.
+It also measures prediction, interpolation and shots that were on target in the shooter's view.
+Human play, pads, and two computers have not been tried.
+
+**Bandwidth** (UDP payload, from that test): each client takes 6.8 KB/s with two players, 8.2 with
+three and 8.6 with four, and sends about 4.5 to 4.9 KB/s.
 
 ## PlayStation 2 client
 
 A build of the arena with the **Network** feature joins the same dedicated server as one of its
-two players, over the console's Ethernet adapter. The server stays authoritative and the
-protocol is the one the desktop client speaks. The console can play against a desktop client or
-a second console. It has been run in PCSX2 only; **no real console has been tried**.
+two to four players, over the console's Ethernet adapter. The server stays authoritative and the
+protocol is the one the desktop client speaks. The console can play against desktop clients and
+other consoles. It has been run in PCSX2 only; **no real console has been tried**.
 
 A game built with the feature is a client and nothing else: it has no offline play.
 
@@ -193,7 +210,7 @@ ip=dhcp
 | `ip` | `dhcp` (the default), or the console's fixed address |
 | `netmask` | Required with a fixed address |
 | `gateway` | For a fixed address, to reach a server on another network |
-| `actor` | Hex entity ID of the second player, if the project changed the template's |
+| `actor`, `actor3`, `actor4` | Hex entity IDs of the second, third and fourth players, if the project changed the template's |
 
 `#` starts a comment. The file is at most 1024 bytes. An unknown or repeated key or a bad value
 is said on screen with its line.
@@ -219,8 +236,8 @@ computer's LAN address: the Sockets device does not reach 127.0.0.1.
 | Getting an address / No address from DHCP | Start asks again |
 | Connecting / No answer from the server | Nothing answered for 5 seconds |
 | The server refused this game | It runs other game data |
-| The server is full | Both places are taken |
-| Connected, waiting for the other player | The match starts when both are there |
+| The server is full | Every place is taken |
+| Connected, waiting for the other players | The match starts when all are there |
 | The server stopped answering | Nothing for 3 seconds. Start connects again |
 | The server changed scene | The client stays in one scene |
 
@@ -229,12 +246,12 @@ as on the desktop. A link that drops for a moment and returns needs nothing.
 
 ### Behaviour and limits
 
-- Held input goes out at 60 Hz and snapshots are applied as they arrive. The frame never waits:
+- Held input goes out at 60 Hz. Prediction, interpolation and lag compensation are as for the
+  desktop client, above. The frame never waits:
   the socket is nonblocking, at most 64 datagrams are taken a frame, and anything malformed or
   unexpected is dropped by the protocol's rules.
 - Sounds the views ask for are played. Jump and movement sounds are not replicated.
-- No prediction and no lag compensation yet, so the view lags by the round trip.
-- Only the arena's kind of scene: two first-person players. Others stop at start with a message.
+- Only the arena's kind of scene: first-person players. Others stop at start with a message.
 - Starting a game from a launcher that keeps its own network stack running (ps2link) is not
   supported.
 
