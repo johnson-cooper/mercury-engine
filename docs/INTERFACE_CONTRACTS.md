@@ -649,8 +649,8 @@ the authored scene. A client puts every other 3D entity back to its authored sta
 single snapshot is complete and a lost one costs nothing. More than 48 differing entities is
 counted and reported, and the lowest indices are sent. Each client is told its slot by WELCOME.
 
-The content fingerprint of this profile is FNV-1a-64 over `MERCURY-FPS-1` and the PAK content
-hash. Input, timing lead, sessions, repeat and neutral rules are those of the two-actor game.
+The content fingerprint of this profile is FNV-1a-64 over `MERCURY-FPS-2` (`MERCURY-FPS-1` before
+M-055) and the PAK content hash. Input, timing lead, sessions, repeat and neutral rules are those of the two-actor game.
 
 **Seats and handshakes (M-051).** A HELLO reserves a seat until its READY or for 10 s. When
 every seat nobody sits in is reserved, a HELLO from a new endpoint is answered with a WELCOME
@@ -659,6 +659,23 @@ the run's secret, top bit set); its READY within 10 s takes the seat. REJECT for
 therefore means that every seat has a client, or that the endpoint holds a session of another
 attempt. The host sets `P2eNetServer.secret` to a value a stranger cannot guess. This is not
 authentication.
+
+**Match lifecycle (M-055).** The server owns it: waiting, ready check, countdown, playing,
+results, then the next map (`p2e/netmatch.h`; bounded, no allocation, no game rules). WORLD_SNAPSHOT
+body bytes 14 to 17 are the match block: byte 14 state (low nibble: 0 waiting, 1 ready check, 2
+countdown, 3 playing, 4 results) and seats (high nibble, 1 to 4); byte 15 seated mask (low nibble)
+and ready mask (high nibble, a subset of seated, zero outside the ready check); bytes 16 and 17
+seconds left, u16 LE. A snapshot with state above 4, seats above 4 or ready not seated is
+rejected. Largest datagram 1198 bytes; the header stays 2.0. Ready is an ordinary Start or Cross
+held by a seated seat, read from INPUT. A client that receives a snapshot naming another scene of
+its PAK leaves its scene and enters that one (`p2e_netarena_client_entered` after
+`p2e_world_init`); an unknown scene is counted as mismatched and ignored. Replicated variable 47 is
+the arena's mode word (bit 16 hosted, bit 17 playing, bits 0 to 7 score limit).
+`P2eNetPlayGame.match` exposes `P2eNetMatchView`. A leave in the countdown stops it; a leave in
+play keeps the seat for `rejoin` seconds (3 to 3600, default 15), then frees it and removes the
+body. Server settings: a `key=value` file of at most 4096 bytes (`p2e/srvconfig.h`), flags win,
+an error names the line; the log is two files of at most half the cap each. The co-op game has
+no lifecycle.
 
 **Client.** The desktop client draws the arena with the editor's renderer, from a keyboard or
 pad, and has the scripted-input mode of the 2D client.

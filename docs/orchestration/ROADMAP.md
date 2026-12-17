@@ -81,7 +81,7 @@ working.
 | P1 | Input actions, stable entities, queries, UI, save schema, gameplay modules; transport, codec, server skeleton; early LAN | Done on desktop and PCSX2 (R-055). Open: console tests, PS2 networking in the runtime (M-013), prefabs beyond 0.1.0 |
 | P2 | Materials and animation, navigation and AI, audio, streaming; RPG and FPS slices; arena replication | Done on desktop and PCSX2 (M-032 to M-045, R-068). Audio not heard; nothing on a console |
 | P3 | Vehicles and tracks, racing slice; authoritative deathmatch and co-op; impairment tests | Done on desktop and PCSX2. M-046 and M-047 (racing slice) done (R-069, R-070); M-048 (PS2 client, PCSX2 only) done (R-071); M-049 (prediction, lag compensation, four players) done (R-072); M-050 (co-op role-playing) done (R-073); M-051 (stress and impairment) done (R-074). M-052 (late frame by phase) done (R-075). The worker's full suite on the same code passed 52/52; M-053 and M-054 are follow-ups |
-| P4 | Authoring tools, lobby and server export, streaming refinement, hardware matrix, network racing | M-055 (lobby, match lifecycle, server configuration) running; M-056 network racing and M-057 server export planned; editor authoring and streaming tasks to come |
+| P4 | Authoring tools, lobby and server export, streaming refinement, hardware matrix, network racing | M-055 (lobby, match lifecycle, server configuration) done (R-076); M-056 network racing and M-057 server export planned; editor authoring and streaming tasks to come |
 | P5 | Remaining genre templates, split screen, advanced streaming, research | Planned |
 
 ## P2 order

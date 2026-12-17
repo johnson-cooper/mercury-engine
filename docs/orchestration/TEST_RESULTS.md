@@ -932,3 +932,34 @@ Claude worker `3534e6e..5145fc5` from `0bbc68c`; coordinator review; merged here
   again: the merged code is the worker's code, and the records have changed since only.
 - Not run: console, other ROMs' file server priority, a drive's real seek time, the IOP's other
   threads, the reader under a busy higher thread.
+
+### R-076 M-055 match lifecycle, lobby and server configuration, 2026-12-17
+
+Claude worker `ee98443..30bb116` from `3561cb6`; coordinator review; merged as `2d70ff0`.
+
+- Built: server-owned lifecycle (`netmatch`: waiting, ready check, countdown, playing, results,
+  next map), ready by an ordinary Start or Cross read from INPUT, rotation of up to eight maps,
+  score and time limits, `--config` file (`srvconfig`, 4096 bytes, errors name the line), bounded
+  server log (`serverlog.h`) with tick p50/p95/p99/worst, bandwidth and memory every `stats`
+  seconds. WORLD_SNAPSHOT body prefix 16 to 18 bytes (match block); header stays 2.0; arena
+  fingerprint `MERCURY-FPS-2`; largest datagram 1198 bytes. Second arena map, "Cooling Yard".
+  Desktop, bot and PS2 clients follow scene changes and show the lifecycle. A Windows fault found
+  by the worker: the log in text mode could pass its cap; now binary, covered by CTest `serverlog`.
+- Review: no host setting, firewall or adapter change; no address committed (the one match in the
+  added lines is a sample `192.168.1.10` in a parser test); no shell, command or script from the
+  config (a plain log and pak path only); the log carries no addresses.
+- Worker: MSVC Release no warnings; CTest 47/47; ASan on the net tests, and the ASan server with
+  two ASan bots for 55 s (6 matches), no report; `hostile.mjs` PASS; `soak.mjs --minutes 5` PASS
+  (both games, 13 stretches, 0 state mismatches). Short runs needed `--rejoin 6` and outages capped
+  at 40% of a stretch; the 30-minute plan is unchanged.
+- Here, on the merge: MSVC Release no warnings; CTest 47/47; ASan (Debug) 44/44; `hostile.mjs`
+  with the ASan servers PASS (`build/tmp/m055-hostile/report.json`); PCSX2 `network.mjs` PASS
+  coop, coop-turns, match, loss, four, restart, settings, lobby, adapter (`network-IOnlST`);
+  `lobby` alone (`network-pf0aBf`): matches 1, 2, 3 on maps 1, 2, 1, 4,200 frames, 0 late, 2 scene
+  loads of 50.05 ms, work avg 1.6 ms and worst 5.3 ms, heap 12,572 unchanged from first to last
+  load, 7.5 KB/s down and 4.6 KB/s up; `arena.mjs` (the changed template) 0 late frames;
+  EthEnable false afterwards. `suite.ps1` not run: only `runtime/net` and `runtime/ps2/net`
+  changed under `runtime/`.
+- Not run: a 30-minute lifecycle soak; the console's long run (`P2E_NETWORK_SOAK`) with the
+  lifecycle; a real-UDP CTest of `--config`; console; a real network or a second computer; a
+  person playing; macOS; Linux. Emulator results are not hardware results.

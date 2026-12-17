@@ -338,3 +338,20 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   same SIF server, D-029).
 - The test delay (`P2E_MUSIC_DELAY_MS`) and the trace live in `tests/emulator/sectors_timing.c`
   and are put in with `--wrap`; no game carries them.
+
+## D-039 M-055 the match lifecycle lives in runtime/net (2026-12-17)
+
+- `netmatch` is a bounded state machine with no game rules: the server steps it each tick and the
+  world only while playing; a game supplies LOAD_MAP, BEGIN, FINISH, TIME_UP events. Racing
+  (M-056) reuses it. Not chosen: lifecycle in the arena script (every game would copy it, and a
+  client could not tell which state the server is in).
+- Ready is an ordinary button on the existing INPUT path, so there is no new message kind; the
+  state travels as 2 more bytes in the WORLD_SNAPSHOT body prefix and the header stays 2.0. The
+  arena fingerprint string is bumped (`MERCURY-FPS-2`) so an older arena peer is refused at the
+  handshake, not misread. Not chosen: a new message kind or wire 2.1 (more code on the console
+  for no gain).
+- The configuration file is data only: numbers, an IPv4 address, flags and two plain paths;
+  nothing from it reaches a shell. The log has no addresses and two files bound its size.
+- Map numbers in `rotation` are ordinal (the startup scene, then PAK order): scene IDs are not
+  stable across a re-cook.
+- `tools/asset_cooker/staging.cpp` (outside the worker's list) got one source added; accepted.

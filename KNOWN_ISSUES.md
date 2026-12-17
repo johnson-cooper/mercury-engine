@@ -125,6 +125,11 @@
 - A network silence longer than the server keeps a seat (arena 15 s, co-op 5 s) needs Start on
   the PS2; the desktop clients do not reconnect and must be restarted. A flood that fills a
   socket's buffers loses real datagrams too.
+- Match lifecycle (M-055): a late joiner is seated and spectates until the script's own respawn
+  (about 2 s); a reconnecting client takes a free seat like a new one and is refused as full while
+  all are held; map numbers in `rotation` are ordinal (1 is the startup scene, then PAK order);
+  with one seat the HUD reads "N OF 1". It has run on desktop and in PCSX2 only, 5 minutes of
+  soak, never 30, and never with a person.
 - Network play has no authentication: someone who knows a player's address, port and session
   number can stop that player being heard until they join again.
 - A changed `NETWORK.CFG` is read again only while the game is showing that it cannot use it;

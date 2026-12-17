@@ -507,7 +507,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-075. PCSX2 only.
 
 ### M-055 Match lifecycle, lobby and server configuration
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-055-brief.md`.
 - Depends on: M-051
@@ -516,6 +516,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   and reconnect behaviour, a server configuration file, a bounded server log with tick and
   bandwidth percentiles, shown by desktop and PS2 clients; three matches in a row on the PS2
   client in PCSX2.
+- Evidence: R-076. PCSX2 and desktop only; no 30-minute lifecycle soak.
 
 ### M-056 Network racing
 - Status: planned

@@ -78,10 +78,8 @@ D-035).
 **M-051 is done** (R-074: long and hostile network runs; D-037).
 **M-052 is done** (R-075: the music reader runs below the ROM's file server; D-038). Its full
 suite (52/52) ran on the code that is merged, so it is P3's phase-end suite.
-**Running now:** M-055 (match lifecycle, lobby, server configuration; brief
-`tasks/M-055-brief.md`), one Claude worker. On its report: review, merge, build, CTest, ASan,
-emulator check, contracts from its report, record. Then M-056 (network racing) and M-057 (server
-export). M-053 (prediction replay cost) and M-054
+**M-055 is done** (R-076: match lifecycle, lobby, server configuration; D-039; arena fingerprint
+MERCURY-FPS-2). Next: M-056 (network racing), then M-057 (server export). M-053 (prediction replay cost) and M-054
 (console receives nothing for seconds; repeat it first with the new reader priority) are
 follow-ups of P3.
 Disk on `E:` had 16 GB free on 2026-12-17, after the compiled output of the worktrees for M-040,

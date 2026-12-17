@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Arena server: a match lifecycle (ready check, countdown, results, next map), a rotation of
+  up to eight maps, score and time limits, a `--config` file, and a bounded log with tick time,
+  bandwidth and memory figures. The arena template has a second map, *Cooling Yard*. Desktop,
+  bot and PS2 clients follow the server's map changes and show the match state. Arenas built
+  before this change cannot join one built after it (the fingerprint changed); the co-op game is
+  unchanged. Checked on desktop and in PCSX2 only.
 - Fixed: a game that streams music from a disc could drop a frame when a line was printed or a
   file call made while the music's read was seeking, for example just after a world sector
   loaded. The music reader now runs below the ROM's file server. Measured in PCSX2 only.

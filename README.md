@@ -66,7 +66,8 @@ with movement prediction and lag-compensated rifle shots
 through by two in co-op ([co-op](docs/MULTIPLAYER.md#co-op-role-playing-game)). A client can be
 the desktop program or a PS2 build with the Network feature, which has been run in PCSX2 only,
 never on a console. Both games have run for 30 minutes over a deliberately bad link on one
-computer.
+computer. The arena server runs a ready check, countdown, results and a map rotation, with a
+configuration file and a bounded log (checked on desktop and in PCSX2).
 
 **3D**: OBJ and glTF/GLB models, including ones with several textures; skinned glTF characters with animation clips, blending, clip
 events, joint attachments and root motion, skinned on the CPU; a VU1 renderer with lighting and fog; baked light; levels of detail and
