@@ -1,0 +1,117 @@
+# Temporary M-052 trace of the IOP stream reader (base 0bbc68c), not for a game:
+# when each open, seek-read and device wait began and how long it took, printed once
+# from the voice thread after 24 s, on a disc boot only. git apply, run sectors.mjs
+# with P2E_STALL_TRACE=1, then revert. Match its clock to the EE's with the
+# 'P2E trace music_started_us' line.
+diff --git a/runtime/ps2/iop/imports.inc b/runtime/ps2/iop/imports.inc
+index 113386f..7f2564b 100644
+--- a/runtime/ps2/iop/imports.inc
++++ b/runtime/ps2/iop/imports.inc
+@@ -51,6 +51,10 @@ I_read
+ I_lseek
+ ioman_IMPORTS_end
+ 
++stdio_IMPORTS_start
++I_printf
++stdio_IMPORTS_end
++
+ sysclib_IMPORTS_start
+ I_memcpy
+ sysclib_IMPORTS_end
+diff --git a/runtime/ps2/iop/irx_imports.h b/runtime/ps2/iop/irx_imports.h
+index a3f22cb..6db103b 100644
+--- a/runtime/ps2/iop/irx_imports.h
++++ b/runtime/ps2/iop/irx_imports.h
+@@ -7,4 +7,5 @@
+ #include <thsemap.h>
+ #include <ioman.h>
+ #include <sysclib.h>
++#include <stdio.h>
+ #endif
+diff --git a/runtime/ps2/iop/stream.c b/runtime/ps2/iop/stream.c
+index 9a70562..c2216b7 100644
+--- a/runtime/ps2/iop/stream.c
++++ b/runtime/ps2/iop/stream.c
+@@ -30,6 +30,29 @@ static unsigned now(void)
+     return clock.lo;
+ }
+ 
++// TEMPORARY M-052 trace
++static struct { unsigned t0, t1; int kind, value; } tr[512];
++static unsigned trn, tr_origin, tr_dumped;
++static unsigned tr_begin(int kind, int value)
++{
++    unsigned i = trn++ % 512;
++    tr[i].kind = kind; tr[i].value = value; tr[i].t0 = now(); tr[i].t1 = tr[i].t0;
++    return i;
++}
++static void tr_end(unsigned i) { tr[i].t1 = now(); }
++static unsigned tr_us(unsigned t) { unsigned d = t - tr_origin; return d / 36864 * 1000 + d % 36864 * 1000 / 36864; }
++static void tr_dump(void)
++{
++    if (!tr_origin || tr_dumped || request.path[0] != 'c' || now() - tr_origin < 36864u * 1000u * 24u) return;
++    tr_dumped = 1;
++    printf("IOPTRACE begin\n");
++    for (unsigned n = trn > 512 ? trn - 512 : 0; n < trn; ++n) {
++        unsigned i = n % 512;
++        printf("IOPTRACE kind=%d value=%d at_us=%u us=%u\n", tr[i].kind, tr[i].value, tr_us(tr[i].t0), tr_us(tr[i].t1) - tr_us(tr[i].t0));
++    }
++    printf("IOPTRACE end\n");
++}
++
+ // The cooked flags loop the whole sample; in the ring only its two ends do.
+ static int write_half(unsigned half, unsigned char *data)
+ {
+@@ -111,6 +134,7 @@ static void voice_thread(void *arg)
+         WaitSema(state);
+         step();
+         SignalSema(state);
++        tr_dump();
+     }
+ }
+ 
+@@ -154,9 +178,13 @@ static void reader_thread(void *arg)
+         }
+ 
+         unsigned filled = 0, ends = 0, at = position;
++        unsigned w = tr_begin(1, (int)slot);
+         WaitSema(device);
++        tr_end(w);
+         if (fd < 0) {
++            unsigned o = tr_begin(3, 0);
+             fd = open(mine.path, FIO_O_RDONLY);
++            tr_end(o);
+             if (fd >= 0) count_handle(&counters.opens);
+             if (fd >= 0 && lseek(fd, mine.offset + at, 0) != (int)(mine.offset + at)) {
+                 if (close(fd) >= 0) count_handle(&counters.closes);
+@@ -166,7 +194,10 @@ static void reader_thread(void *arg)
+         while (fd >= 0 && filled < STREAM_HALF) {
+             unsigned bytes = STREAM_HALF - filled;
+             if (bytes > mine.size - at) bytes = mine.size - at;
+-            if (read(fd, slots[slot] + filled, bytes) != (int)bytes) break;
++            unsigned r = tr_begin(2, (int)(at / 2048));
++            int got = read(fd, slots[slot] + filled, bytes);
++            tr_end(r);
++            if (got != (int)bytes) break;
+             filled += bytes;
+             at += bytes;
+             if (at == mine.size) {
+@@ -204,6 +235,7 @@ void stream_set(const StreamRequest *next)
+ {
+     WaitSema(state);
+     request = *next;
++    if (!tr_origin) { tr_origin = now(); printf("IOPTRACE origin\n"); }
+     request.path[STREAM_PATH - 1] = 0;
+     ++generation;
+     produced = consumed = 0;
+diff --git a/runtime/ps2/staged.yaml b/runtime/ps2/staged.yaml
+index b12644f..a826284 100644
+--- a/runtime/ps2/staged.yaml
++++ b/runtime/ps2/staged.yaml
+@@ -22,5 +22,5 @@ targets:
+     sources: [ps2/iop/audio.c, ps2/iop/stream.c]
+     imports_lst: ps2/iop/imports.inc
+     include_dirs: [ps2/iop]
+-    headers: [libsd, sifcmd, threadman, sysmem, ioman, sysclib]
++    headers: [libsd, sifcmd, threadman, sysmem, ioman, sysclib, stdio]
+     cflags: [-Wall, -Wextra, -std=c99]

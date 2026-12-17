@@ -158,6 +158,22 @@ frames, frame work percentiles and EE and IOP memory over the run. Its `server_g
 each time the console said the server had stopped answering, with the datagrams the relay had
 passed to it in the 3 s before: none for a silence the plan made.
 
+## World sectors: the music's timing
+
+On a disc, whether a sector load can disturb a frame depends on where the music's reads fall
+against the loads, so one passing run shows one phase. Two settings of `sectors.mjs` move and
+show it. Both build their own ELF, so no `game.elf` may be given.
+
+- `P2E_MUSIC_DELAY_MS=<0 to 1000>` holds the first frame back after the music starts. A change
+  to how the console reads or prints is checked with 0, 50, 100 and 200.
+- `P2E_STALL_TRACE=1` times on the EE every stdout write, file read, SIF call and drawing step,
+  and prints the frames around a late one as `P2E trace` lines in `disc.log`. The calls
+  themselves move the phase a little, so a delay that was late without it may not be with it.
+
+The code of both is `tests/emulator/sectors_timing.c`, put in place with the linker's `--wrap`.
+A game carries none of it. To see the IOP's side too, `tests/emulator/sectors_iop_trace.patch`
+(temporary, never committed to `runtime/`) times the music reader's own file calls.
+
 ## Particles, sky and decals
 
 `node tests/emulator/effects.mjs <p2cook> <mercury-engine>`, with the private instance set up and
