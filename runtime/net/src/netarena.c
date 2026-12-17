@@ -14,7 +14,7 @@ P2E_STATIC_ASSERT(netarena_vars, P2E_NET_WORLD_VARS <= P2E_VARS);
 
 uint64_t p2e_netarena_fingerprint(const P2ePak *pak)
 {
-    static const char profile[] = "MERCURY-FPS-1";
+    static const char profile[] = "MERCURY-FPS-2";
     uint64_t hash = UINT64_C(14695981039346656037);
     unsigned i;
     for (i = 0; i < sizeof profile - 1u; ++i) hash = (hash ^ (uint8_t)profile[i]) * UINT64_C(1099511628211);
