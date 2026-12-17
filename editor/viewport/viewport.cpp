@@ -400,6 +400,18 @@ void drag2D(Editor& e, Id dragging, float zoom)
     e.doc.touch();
 }
 
+// Whether the pad drives a vehicle of this scene, so the keys drive too.
+bool padDriven(const P2eWorld* world)
+{
+    if (!world) return false;
+    const P2eSceneHeader* s = world->scene;
+    const auto* cars = reinterpret_cast<const P2eVehicle*>(reinterpret_cast<const std::uint8_t*>(s) +
+                                                           s->section[P2E_SEC_VEHICLE].offset);
+    for (std::uint32_t i = 0; i < s->section[P2E_SEC_VEHICLE].count; i++)
+        if (cars[i].driver == P2E_DRIVER_PAD) return true;
+    return false;
+}
+
 void step(Editor& e, float dt)
 {
     P2eWorld* world = e.preview.mutableWorld();
@@ -408,15 +420,9 @@ void step(Editor& e, float dt)
     constexpr float kStep = 1.0f / 60.0f;
     e.accumulator = std::min(e.accumulator + dt, kStep * 4);
     const P2eWorld* playing = e.preview.world();
-    bool driving = false;
-    if (playing) {
-        const P2eSceneHeader* s = playing->scene;
-        const auto* cars = reinterpret_cast<const P2eVehicle*>(reinterpret_cast<const std::uint8_t*>(s) +
-                                                               s->section[P2E_SEC_VEHICLE].offset);
-        for (std::uint32_t i = 0; i < s->section[P2E_SEC_VEHICLE].count; i++) driving |= cars[i].driver == P2E_DRIVER_PAD;
-    }
     const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput,
-                                        playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count, driving);
+                                        playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count,
+                                        padDriven(playing));
     const FileStorage saves(e.doc.project.root / ".build" / "saves");
     while (e.accumulator >= kStep) {
         p2e_world_update(world, kStep, &input);
@@ -448,7 +454,8 @@ void toolbar(Editor& e)
             const P2eWorld* world = e.preview.world();
             ImGui::TextDisabled(world && world->scene->section[P2E_SEC_FPS_PLAYER].count
                                     ? "WASD move, arrows look, Space jumps, E uses, F is R1, Esc stops"
-                                    : "Arrows/WASD move, Space jumps, Esc stops");
+                                : padDriven(world) ? "Arrows/WASD drive, Space is the handbrake, Esc stops"
+                                                   : "Arrows/WASD move, Space jumps, Esc stops");
         }
         return;
     }
