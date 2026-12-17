@@ -292,3 +292,13 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   an input screen in the runtime.
 - Private emulator instances keep Ethernet off (`setup` and `suite.ps1` set it); the network
   checks turn it on for their own runs.
+
+## D-035 M-049 prediction and four-player choices (2026-12-17)
+
+- Wire 2.0 replaces 1.0 without keeping it: nothing released speaks either.
+- Only movement and looking are predicted. Shots, damage, pickups and score wait for the server.
+- Only a person's rifle ray is lag compensated, at most 30 ticks (500 ms). Drones and pulse
+  bolts are judged in the present.
+- Others are drawn 8 ticks behind the newest snapshot, two snapshot intervals.
+- The third and fourth players' counters are packed into shared variables, since the 64
+  variables are a fixed limit. The view reads none of the packed ones.

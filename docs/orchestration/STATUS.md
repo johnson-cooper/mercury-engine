@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-17. Synced with code at: `09d2c90`
+As of 2026-12-17. Synced with code at: `b08593a`
 
 | | |
 |---|---|
 | Phase | P3 of the general-purpose engine; P2 closed with R-068 ([roadmap](ROADMAP.md)) |
-| Active milestone | P3: M-049 prediction and lag compensation. M-013 awaits console Ethernet validation |
+| Active milestone | P3: M-050 network co-op role-playing slice. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-049 (Claude) |
+| Workers running | M-050 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -55,6 +55,7 @@ As of 2026-12-17. Synced with code at: `09d2c90`
 | M-046 | Arcade vehicles, tracks, chase camera, computer driver (PAK 14) | R-069 |
 | M-047 | Racing template, Sunspur Circuit | R-070 |
 | M-048 | PS2 network client, checked in PCSX2 only | R-071 |
+| M-049 | Prediction, interpolation, lag compensation, four players | R-072 |
 
 ## Since the last release, in short
 

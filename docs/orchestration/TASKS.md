@@ -447,18 +447,19 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-071. Emulator only: not called working on a console.
 
 ### M-049 Deathmatch feel: prediction and lag compensation
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-049-brief.md`.
 - Depends on: M-048
 - Acceptance: the client predicts its own movement and reconciles, other players are
   interpolated, shots are judged with bounded, validated rewinding, and 2 to 4 players finish a
   match over an impaired link; correction sizes and bandwidth per client are reported.
+- Evidence: R-072. Scripted players; emulator only.
 
 ### M-050 Network co-op role-playing slice
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-050-brief.md`.
 - Depends on: M-048
 - Acceptance: two players in one world, enemies, loot and quests decided by the server, and a
   stated reconnect policy; finished by scripted clients on the desktop, with a PS2 client in

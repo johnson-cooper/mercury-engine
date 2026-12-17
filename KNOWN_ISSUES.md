@@ -109,7 +109,15 @@
 - The PS2 network client has never run on a console or a real network. A build with the Network
   feature is only a client of the arena server: it has no offline play, and another game needs a
   server built with its own rules.
-- There is no prediction: your own movement waits for the server.
+- Network play predicts movement and looking only: muzzle flash, hit marker, damage, pickups
+  and score wait for the server. Only rifle shots are lag compensated.
+- A predicted player meets moving colliders where they are drawn, about 130 ms in the past, so a
+  moving door or platform would cause corrections. The arena template has none.
+- A PS2 client that cannot bind a third or fourth player (a wrong `actor3=` or `actor4=`) in a
+  match of three or four only keeps saying that it waits for the other players.
+- Prediction runs every unanswered command again after each snapshot. In the arena one call took
+  up to 4.2 ms of EE time with 40 to 60 ms of added delay (emulator); longer delays or a heavier
+  level cost more and have not been measured.
 - A changed `NETWORK.CFG` is read again only while the game is showing that it cannot use it;
   otherwise restart. The server address is IPv4 only. ps2link's own network stack is not
   supported.

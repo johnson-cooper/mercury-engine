@@ -408,8 +408,11 @@ when the movement solver reaches its work limit.
 
 ## Actor input and simulation boundary (C3/C5)
 
-Implemented for two 2D actors in `runtime/common/include/p2e/actors.h` (M-009). Input
-configuration and 3D actor binding are still to come.
+`runtime/common/include/p2e/actors.h` holds up to four actors (`P2E_ACTOR_SLOTS`; M-009,
+M-049). `p2e_actors_bind` binds two, 2D or first person; `p2e_actors_add` binds a third and
+fourth, first person only, before the first step. The 2D game and its messages stay at two
+(`P2E_NETGAME_PLAYERS`). `p2e_actor_move` is one actor's movement and collision for one step,
+without sounds, triggers or scripts.
 
 The platform owns wall-clock pacing and maps its devices into the existing logical pad buttons
 and axes. An authoritative tick accepts one command per active actor slot for that tick. Commands
@@ -603,10 +606,18 @@ Same results on desktop and PS2 for the same inputs.
 
 ## Arena replication (C14, implemented)
 
-Two desktop clients play the arena against the dedicated server. The server alone simulates.
-No PAK or save change. The two-actor 2D game and its messages stay as they are. The PS2 client came later (C23). No
-client prediction and no lag compensation: the camera follows the server's position
-and angles, and a shot is judged against the server's world.
+Two to four clients play the arena against the dedicated server; bots fill the other sides.
+The server alone decides the game. No PAK or save change. The two-actor 2D game and its
+messages stay at two players. The PS2 client is C23.
+
+**Feel (M-049).** A client predicts its own actor's movement and looking with
+`p2e_actor_move`, from the commands the server has not applied, and reconciles with each
+snapshot (`p2e/predict.h`, 64 commands). Other actors and replicated entities are drawn 8 ticks
+behind the newest snapshot (`p2e/interpolate.h`). A person's rifle ray (`p2e_actor_hitscan`) is
+judged against the boxes as the shooter saw them (`p2e/lagcomp.h`): the server holds the claimed
+`view_lag` to what the datagram's ACK allows and rewinds at most 30 ticks. Geometry and boxes
+that cannot be shot block both as they were and as they are (`p2e_hitscan_posed`). Every rule
+stays the server's.
 
 **Actors.** `p2e_actors_bind` also accepts a first-person scene. The second actor is an authored
 root entity named by ID, with a trigger box; binding enables it, and it moves with the primary's
@@ -625,16 +636,13 @@ single-player result line stays the same. A view picks the camera with `p2e_set_
 change `p2e_scale`, which is not replicated, to hide its own player's body.
 
 **Server.** `netplay_arena_server` is the dedicated server built with the arena's script, host
-only. It runs the rules with up to two humans in slots 0 and 1; bots fill the other sides.
+only. It runs the rules with up to four humans in slots 0 to 3; bots fill the other sides.
 
-**Wire.** A new message kind 8, WORLD_SNAPSHOT, at 15 Hz, at most `P2E_NET_MAX_BYTES`. All
-little-endian, reserved bytes zero, validated like the other kinds:
-
-- next tick u32, scene asset ID u64;
-- two actor entries: position 3 x i32 in 1/256 unit, yaw and pitch i16 as fractions of pi;
-- variables 0..31 as i32;
-- a u8 count, at most 48, then per entity: u16 dense index, u8 flags (bit 0 enabled), a zero
-  byte, position 3 x i16 in 1/64 unit, rotation quaternion 4 x i16 in 1/32767.
+**Wire.** Version 2.0, the version byte of every message; a 1.0 HELLO is answered with a 1.0
+REJECT. WORLD_SNAPSHOT (kind 8), at 15 Hz and at most `P2E_NET_MAX_BYTES`, carries 1 to 4 actor
+entries with the state a client can replay from, variables 0 to 47 and at most 48 entities;
+INPUT byte 5 is `view_lag`. The layout is in [the network protocol](NETWORK_PROTOCOL.md). The
+arena's projectile mailbox is variables 48 to 63.
 
 The server sends each non-actor 3D entity whose enabled flag, position or rotation differs from
 the authored scene. A client puts every other 3D entity back to its authored state, so any
@@ -1088,20 +1096,20 @@ obstacles. A chase camera has no parent. See D-032.
 **Feature.** `network` (bit 10) in the project's list; needs `3d`; not in `kDefaultFeatures`,
 so new and older projects lack it. Not a PAK module: `P2E_MODULE_*`, the ELF marker and the
 cooked PAK are the same either way. Staging states `P2E_FEATURE_NETWORK` 0 or 1 and only with
-1 adds `ps2/net/*.c`, `net/src/{codec,window,session,netgame,netarena,netplay,netconfig}.c`,
+1 adds `ps2/net/*.c`, `net/src/{codec,window,session,netgame,netarena,netplay,predict,interpolate,lagcomp,netconfig}.c`,
 `net/include`, libraries `ps2ip, netman` and modules `dev9, netman, smap`.
 
 **Settings.** `NETWORK.CFG` beside `GAME.PAK`, at most 1,024 bytes, `key=value` with `server`
-(required), `port`, `ip` (`dhcp` or fixed), `netmask`, `gateway`, `actor`; `p2e/netconfig.h`
+(required), `port`, `ip` (`dhcp` or fixed), `netmask`, `gateway`, `actor`, `actor3`, `actor4`; `p2e/netconfig.h`
 parses it and any unknown, repeated or bad entry refuses the file.
 
-**Client.** A build with the feature is a client of its startup scene, which has two
-first-person players; it has no offline play. `p2e/netplay.h` holds the states and messages
+**Client.** A build with the feature is a client of its startup scene, which has two to
+four first-person players; it has no offline play. `p2e/netplay.h` holds the states and messages
 over `p2e/session.h` and `p2e/netarena.h`: no sockets, clocks or allocation. The caller reports
 adapter, link and address and supplies open, close, send and nonblocking receive. On PS2 the
 main thread alone calls it, at priority 96 so that lwIP's and NetMan's threads run;
 `network_tick` replaces `p2e_world_update`, only views run and scene changes are not followed.
 At most 64 datagrams are taken a frame.
 
-**Session.** Wire 1.0 is unchanged. A client with no command to send sends ACK_ONLY once a
+**Session.** Wire 2.0 (C14). A client with no command to send sends ACK_ONLY once a
 second; every new attempt uses a new source port and nonce.

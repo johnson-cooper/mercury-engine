@@ -5,8 +5,12 @@
 - **Network** feature (3D, off unless you turn it on): a PS2 build of the arena joins the
   dedicated server over the console's Ethernet adapter as one of its two players. Settings go in
   `NETWORK.CFG` beside the game, and the screen says what is wrong when it cannot connect.
-  Checked in PCSX2 only, never on a console or a real network. There is no prediction yet, so
-  your own movement waits for the server. The feature adds lwIP's license to exports.
+  Checked in PCSX2 only, never on a console or a real network. The feature adds lwIP's license
+  to exports.
+- Network arena for two to four players, with your own movement predicted, other players drawn
+  smoothly and rifle shots judged against what the shooter saw (up to half a second back). The
+  wire protocol is now 2.0; rebuild the server and clients together. New call
+  `p2e_actor_hitscan`. No person has played it over a network.
 - New template, **Racing**: *Sunspur Circuit*, three laps against three computer drivers, with a
   countdown, lap times, position, results and a saved best lap. Edit `data/track.txt` and run
   `p2cook racetrack` to change the circuit. Checked in PCSX2 with replayed input; no person has

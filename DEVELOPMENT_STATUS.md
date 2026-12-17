@@ -21,8 +21,8 @@ real pad.** Emulator results are not hardware results.
 | Arena shooter sample | A full match from scripted input matches between desktop and PCSX2; not played by a person |
 | Dialogue, inventory, quests | Tested on desktop; a scripted quest with memory card save and load matches in PCSX2 |
 | Role-playing sample | Finished by replay under both combat rule sets, same lines on desktop and PCSX2; not played by a person |
-| Networked arena (desktop) | Server and two clients tested on one machine, with simulated loss; no second computer, no gamepad |
-| PS2 network client (arena) | In PCSX2 a match against the server ends in the same state, also with a tenth of datagrams lost; server restart and each setup fault are reported; no late frame (R-071). No console, no real network, no prediction |
+| Networked arena (desktop) | Server and two to four clients tested on one machine, with simulated loss and delay: prediction, interpolation and rewound rifle shots (R-072); no second computer, no gamepad, no person playing |
+| PS2 network client (arena) | In PCSX2 a match against the server ends in the same state, also with a tenth of datagrams lost; server restart and each setup fault are reported; no late frame (R-071). Predicted play with added loss and delay, and a four-player match, also with no late frame (R-072). No console, no real network |
 | Menus: d-pad focus and activation | Tested on desktop; driven by injected input in PCSX2 (R-053) |
 | TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
 | Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. Windowed desktop client checked by scripted input, not played by a person (R-054). The PS2 client is above, emulator only. Retail Ethernet pending |

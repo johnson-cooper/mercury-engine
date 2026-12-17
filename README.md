@@ -60,9 +60,9 @@ font or your own TrueType fonts, with wrapping and alignment.
 arena shooter with two weapons and bots, a small role-playing game with a village, a dungeon
 and real-time or turn-based combat, and a three-lap race against computer drivers.
 
-**Two players over a network**: the arena template runs on a dedicated server with two
-clients. A client can be the desktop program or a PS2 build with the Network feature, which has
-been run in PCSX2 only, never on a console. There is no prediction yet. See
+**Two to four players over a network**: the arena template runs on a dedicated server, with
+movement prediction and lag-compensated rifle shots. A client can be the desktop program or a
+PS2 build with the Network feature, which has been run in PCSX2 only, never on a console. See
 [netplay](docs/MULTIPLAYER.md#first-person-arena).
 
 **3D**: OBJ and glTF/GLB models, including ones with several textures; skinned glTF characters with animation clips, blending, clip

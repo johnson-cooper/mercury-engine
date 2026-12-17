@@ -841,3 +841,24 @@ Claude worker `495b55b..c739f8e`; coordinator review; merged `00ac1f8`; no code 
   console; a real network or second computer; a physical pad; link loss in the emulator (CTest
   covers it against a fake network); a network build with sectors or streamed music; macOS;
   Linux.
+
+### R-072 M-049 prediction, lag compensation, four players, 2026-12-17
+
+Claude worker `856f391..a415aec` from `76670cc`; coordinator review; merged `ab57937`; no code
+fault found.
+
+- Worker: MSVC Release, no warnings; CTest and ASan 42/42; full suite 52/52 on its finished
+  code, output `runtime/ps2/build/suite-m049` in its worktree. Its logs, read here as UTF-16,
+  flag only the deliberate failure cases. Host figures over an impaired in-process link are in
+  `tasks/M-049-progress.md`: rewound shots on target in the shooter's view 40 of 40 (1 of 40
+  without rewinding); 2, 3 and 4 players finish a match.
+- Here, on the merge: MSVC Release, no warnings; CTest 42/42; ASan 39/39 (no editor).
+- Here, `network` in PCSX2 on the merge: two players; two with 10% loss and 40 to 60 ms added;
+  four with 5% loss and 30 to 40 ms; each to its result with the console in the server's final
+  state; restart, settings and no-adapter cases passed. 0 late frames of 2,057, 1,965 and 2,071.
+  Frame work 1.58 to 1.77 ms average, 7.4 ms worst; prediction 180 to 298 us average, 4.2 ms
+  worst; interpolation 43 to 56 us average. Corrections 2 of 358, 9 of 300 and 1 of 343
+  snapshots, at most 0.35 units, none snapped. Console download 5.3 to 7.0 KB/s. Four-player
+  pictures looked at.
+- Not run: the full suite on the merge (it is the worker's code); console; a real network or a
+  second computer; more than one console at once; a person playing; macOS; Linux.
