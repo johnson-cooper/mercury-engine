@@ -71,6 +71,9 @@ floors.
 
 **Effects**: particle emitters in 2D and 3D, up to 512 particles a scene.
 
+**Vehicles**: arcade cars driven by the pad, the computer or a script; tracks with checkpoints,
+laps and lap times; a chase camera. [How to set them up](docs/GAMEPLAY.md).
+
 **Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables,
 save games, health, hit detection, first-person pathfinding, and dialogue, inventory and quests
 edited in the editor. No memory is allocated at run time.
@@ -233,7 +236,7 @@ mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
 ```
 
-For `p2cook export`, use PS2Build to build a PAK 13 runtime with the project's
+For `p2cook export`, use PS2Build to build a PAK 14 runtime with the project's
 features and scripts linked in. Keep the ELF's section
 table and `.p2e_pak` compatibility section. CLI export checks the PAK version and
 required content modules before writing a folder or ISO. You can recook existing

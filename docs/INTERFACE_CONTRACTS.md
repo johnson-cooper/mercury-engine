@@ -1022,7 +1022,7 @@ particles lie over the world and under the HUD, and the editor's Scene view does
 Random numbers, ages, birth counts and colours are integers; positions and velocities are floats
 and may differ in the last bits between console and computer.
 
-## C22 Arcade vehicles and tracks (planned, M-046)
+## C22 Arcade vehicles and tracks (implemented, M-046)
 
 The base of the racing slice (specification sections 6 and 12). A new feature, `vehicles`
 (module bit 9, needs `3d`): off, it is not linked and reserves nothing. PAK version 14; other
@@ -1072,3 +1072,13 @@ checkpoint order, shortcuts and backwards driving, a computer driver finishing l
 and cooker checks, and undo and saving in the editor. In PCSX2 a computer-driven race on a test
 track: the same finishing order and lap counts as the desktop, lap times compared, pictures
 against the editor, no late frame, the measured cost of 8 vehicles and unchanged memory figures.
+
+As built: the script calls are `p2e_vehicle` (the whole state), `p2e_vehicle_drive`,
+`p2e_vehicle_control`, `p2e_vehicle_speed`, `p2e_race_laps` and `p2e_race_checkpoints`; the events
+are `P2E_EVENT_CHECKPOINT`, `P2E_EVENT_LAP` and `P2E_EVENT_FINISH`. PAK 14 adds the sections
+`P2E_SEC_VEHICLE`, `P2E_SEC_TRACK_POINT` and `P2E_SEC_CHASE_CAMERA` and the scene's lap count.
+A track needs 3 points and 2 checkpoints; gates reach 4 m above and below their point. Brake wins
+over throttle. A car 50 m below where it was authored is put back. At most one vehicle is the
+pad's. What holds a vehicle may not turn, scale or move, and a vehicle carries no colliders. A
+vehicle in an unloaded or disabled sector stands still. The computer driver does not avoid
+obstacles. A chase camera has no parent. See D-032.

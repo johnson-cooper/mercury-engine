@@ -258,3 +258,15 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   the fog evenly on screen and the editor by distance. Recorded in KNOWN_ISSUES, not fixed.
 - P2 is closed on the full suite of the M-045 code, which includes the two M-044 fixes, and a
   benchmark run with no regression (R-068).
+
+## D-032 M-046 accepted limits (2026-12-16)
+
+- The computer driver follows the track points and does not steer around walls, objects or other
+  cars. A track has to keep the line between points clear. Not chosen: avoidance, which no
+  planned slice needs yet.
+- A vehicle in an unloaded or disabled sector stands still and keeps its race state.
+- No jumps, suspension or tyre model: a car leaving a ramp falls.
+- A track needs 3 points and 2 checkpoints. An unfinished one blocks a build and cooks as no
+  track, so the scene can still be viewed while it is made.
+- Where a car is on the track is judged by the nearest leg, not the nearest point, and a car put
+  back goes to the last point behind it.

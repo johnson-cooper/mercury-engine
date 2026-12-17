@@ -416,16 +416,17 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-068. Merged `8ae20ac`.
 
 ### M-046 Arcade vehicles and tracks
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker (Codex weekly limit). Contract C22, brief `tasks/M-046-brief.md`.
 - Depends on: M-045
 - Acceptance: contract C22 and its proof, on the desktop and in PCSX2.
+- Evidence: R-069. Merged `3a1e794`, review fixes `380f8fd` and `843040b`.
 
 ### M-047 Racing slice
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-047-brief.md`.
 - Depends on: M-046
 - Acceptance: a racing template with an original track: countdown, the player's arcade car,
   computer opponents, checkpoints, lap timer, position, results and a saved best lap; finished by

@@ -774,3 +774,25 @@ holds the worker's code unchanged.
   Result `build/p2-close-bench.json`.
 - Not run: console, macOS, Linux, two computers, anyone listening to the audio. GS fill time of
   large transparent particles (PCSX2 does not model it).
+
+### R-069 M-046 arcade vehicles, tracks and chase camera, 2026-12-16
+
+Claude worker `328f5b8..7b9a94a` from `ee5241d`; coordinator review; merged `3a1e794`; review
+fixes `380f8fd`, `843040b`.
+
+- Worker: MSVC Release, no warnings; CTest and ASan 39/39; full suite 50/50 on `32801dd`, output
+  `runtime/ps2/build/suite-m046` in its worktree (its later commits changed documentation only).
+  Its logs, read here as UTF-16, flag only deliberate failure cases.
+- Review found four faults in the worker's code. Each had a CTest check that failed before its
+  fix: brake held at rest with reverse speed 0 crept the car forwards; a computer driver with a
+  long stretch between checkpoints turned round after one; a car half way along a long leg was
+  taken for being on another part of the track 16 m away; a stuck car was put back at the
+  nearest point, which could be past what stopped it.
+- After the fixes, here: MSVC Release, no warnings; CTest 39/39 and ASan 36/36 (no editor) on
+  `380f8fd`; on `843040b`, which only shortens the track search, the vehicle, golden, replay,
+  headless and document tests and the ASan vehicle tests again. `inspect_pak14.py` passed.
+- Here, `vehicles` in PCSX2 on `843040b`: 8 computer cars, 2 laps, the desktop's finishing
+  order, lap times within 0.13%, picture mean 2.07 against the editor, no late frame. 8 vehicles
+  cost 439 us of EE time a frame (471 us on `380f8fd`; the worker measured 406 and 423 us).
+- Not run: the full suite on the review fixes (they are in the vehicle code only); console; a
+  physical pad in Play; keyboard driving by an automated test; macOS; Linux.

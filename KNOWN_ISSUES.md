@@ -1,5 +1,8 @@
 # Known issues
 
+- The computer driver follows the track points and does not steer around walls, objects or other
+  cars: something on its line can stop it for good.
+- Vehicles have no jumps, suspension or tyre model, and do not roll down slopes on their own.
 - With fog, a very large triangle is fogged evenly across the screen on the console and by
   distance in the editor, so the two pictures differ. Split large floors and walls.
 - Nothing has run on a console: cache coherence, PAL, pad removal and loading from USB are unverified.
