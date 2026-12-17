@@ -237,6 +237,17 @@ target_link_libraries(netplay_rpg_server PRIVATE p2e_netgame p2e_udp_host)
 if(WIN32)
   target_link_libraries(netplay_rpg_server PRIVATE winmm)
 endif()
+# Scripted clients with no window, for the long and hostile runs
+# (tools/netplay/soak.mjs, hostile.mjs).
+add_executable(netplay_arena_bot tools/netplay/bot.c ${arena_script})
+add_executable(netplay_rpg_bot tools/netplay/bot.c ${rpg_script})
+target_compile_definitions(netplay_rpg_bot PRIVATE BOT_PARTY)
+foreach(game arena rpg)
+  target_link_libraries(netplay_${game}_bot PRIVATE p2e_netgame p2e_udp_host)
+  if(WIN32)
+    target_link_libraries(netplay_${game}_bot PRIVATE winmm)
+  endif()
+endforeach()
 add_executable(p2e_netarena_tests tests/unit/net/test_netarena.cpp ${arena_script})
 target_include_directories(p2e_netarena_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netarena_tests PRIVATE p2e_netgame p2e_cooker)
@@ -298,7 +309,7 @@ endforeach()
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
-      netplay_rpg_server netplay_rpg_desktop p2e_netparty_tests
+      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot p2e_netparty_tests
       p2e_netgame_tests p2e_netarena_tests p2e_netplay_tests p2e_netconfig_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
