@@ -62,9 +62,15 @@ function inspect(stage, elf, features) {
   check(ee, has('sectors') && has('music-stream'), 'audio_reader_lock');
   check(ee, has('particles'), 'p2e_particles_init', 'p2e_particles_memory', 'p2e_particles_streams');
   check(ee, has('particles') && has('3d'), 'mesh_particles');
-  check(ee, has('vehicles'), 'p2e_vehicles_init', 'p2e_vehicles_update', 'p2e_race_update', 'p2e_driver_controls',
-        'p2e_chase_update');
+  // A network client never simulates, so the linker drops what only an update
+  // of the world reaches.
+  if (!has('network'))
+    check(ee, has('vehicles'), 'p2e_vehicles_init', 'p2e_vehicles_update', 'p2e_race_update', 'p2e_driver_controls',
+          'p2e_chase_update');
   check(ee, has('save'), 'card_init', 'boot_load_card_modules', 'mcInit', 'g_libmc_internal_data');
+  // Off, nothing of lwIP or the network modules is linked.
+  check(ee, has('network'), 'network_init', 'p2e_netplay_frame', 'p2e_udp_open', 'lwip_sendto', 'ps2ipInit',
+        'NetManInit', 'renderer_message');
   assert.equal(commands.some(c => c.file.endsWith('.vcl')), has('3d'));
   assert.equal(existsSync(join(out, 'bin/p2audio.irx')), has('audio'));
   if (has('audio')) {
@@ -77,6 +83,7 @@ function inspect(stage, elf, features) {
   if (has('audio')) expected.push('libsd', 'p2audio');
   if (has('mmce')) expected.push('mmceman', 'sio2man', 'padman');
   if (has('mmce') && has('save')) expected.push('mcman', 'mcserv');
+  if (has('network')) expected.push('dev9', 'netman', 'smap');
   const generated = readdirSync(join(out, 'generated')).filter(f => f.endsWith('_irx.c'));
   assert.deepEqual(generated.sort(), expected.map(m => m + '_irx.c').sort());
   const embedded = [...ee.keys()].filter(k => k.endsWith('_irx') && !k.startsWith('size_'));
@@ -148,6 +155,17 @@ assert(rows.full.bss - rows.noparticle.bss >= 1024); // the corner table of the 
 assert.equal(rows.full.bss, rows.novehicle.bss); // vehicles are only in a scene's arena
 assert(rows.full.load > rows.novehicle.load);
 assert(rows.resident.free > rows.full.free);
+// The network, which no case above has. Built and inspected only: it needs a
+// scene with two players, which tests/emulator/network.mjs runs.
+{
+  const features = [...all, 'network'];
+  const stage = join(root, 'network_');
+  stageRuntime(stage);
+  const elf = build(stage, project(stage, features));
+  rows.network = inspect(stage, elf, features);
+  console.log('network', rows.network);
+  assert(rows.network.load > rows.full.load && rows.network.irx > rows.full.irx);
+}
 writeFileSync(join(root, 'sizes.json'), JSON.stringify(rows, null, 2));
 
 // A card is present in run(). The disabled backend must still report NO_DEVICE.
