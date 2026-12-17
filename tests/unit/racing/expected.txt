@@ -1,0 +1,5 @@
+order=0123 laps=3333
+car=0 lap1=1418 lap2=1325 lap3=1325 finish=4068
+car=1 lap1=1451 lap2=1363 lap3=1363 finish=4177
+car=2 lap1=1517 lap2=1424 lap3=1425 finish=4366
+car=3 lap1=1593 lap2=1493 lap3=1493 finish=4579

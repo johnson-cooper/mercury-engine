@@ -421,6 +421,12 @@ Project createArenaProject(const std::filesystem::path& folder, const std::strin
 // The Quiet Bell: a small role-playing game with a village, a dungeon and two sets of combat rules.
 Project createRpgProject(const std::filesystem::path& folder, const std::string& name);
 Project createFirstPersonProject(const std::filesystem::path& folder, const std::string& name);
+// Sunspur Circuit: a three-lap race against three computer drivers.
+Project createRacingProject(const std::filesystem::path& folder, const std::string& name);
+// Makes the road, walls, track points, scenery and grid of a racing project's
+// startup scene again from its data/track.txt. Only what is below the entity
+// "Track (generated)" is replaced; the cars and the menu camera are moved.
+void rebuildRacingTrack(const std::filesystem::path& projectFile);
 // Still scenes that each stress one part of the runtime, for measuring.
 Project createBenchmarkProject(const std::filesystem::path& folder, const std::string& name);
 Scene starterScene();
