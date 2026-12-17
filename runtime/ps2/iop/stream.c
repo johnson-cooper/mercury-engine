@@ -243,10 +243,14 @@ static int semaphore(void)
 
 int stream_init(void)
 {
-    // Above the RPC thread so effects cannot delay a refill; the reader is
-    // below it and spends its time blocked in the storage drivers.
+    // Voice above the RPC thread so effects cannot delay a refill. The reader
+    // is below every server: a disc read does not give up the processor while
+    // the drive works, and the ROM's file server, at 96, carries out the EE's
+    // file calls and printed lines. Above it, a read that had to seek held a
+    // frame for as long as the seek took (M-052). Eight slots are seconds of
+    // music, so the reader can wait its turn.
     static iop_thread_t voice = {TH_C, 0, voice_thread, 2048, 22};
-    static iop_thread_t reader = {TH_C, 0, reader_thread, 8192, 40};
+    static iop_thread_t reader = {TH_C, 0, reader_thread, 8192, 120};
     state = semaphore();
     device = semaphore();
     voice_id = CreateThread(&voice);

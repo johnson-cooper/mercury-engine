@@ -19,6 +19,9 @@ import {fields, wav} from './streams.mjs';
 
 let [cook, editor, elf] = process.argv.slice(2);
 assert(cook && editor, 'Usage: node tests/emulator/sectors.mjs <p2cook> <mercury-engine> [game.elf]');
+const musicDelay = Number(process.env.P2E_MUSIC_DELAY_MS ?? 0), trace = process.env.P2E_STALL_TRACE === '1';
+assert(Number.isInteger(musicDelay) && musicDelay >= 0 && musicDelay <= 1000, 'P2E_MUSIC_DELAY_MS is 0 to 1000');
+assert(!elf || (!musicDelay && !trace), 'The timing settings build their own ELF');
 const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {encoding: 'utf8'});
 assert.equal(JSON.parse(instance('status')).running, false, 'Stop the private instance first');
 const log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
@@ -29,11 +32,30 @@ console.log(root);
 if (!elf) {
   const stage = join(root, 'stage');
   stageRuntime(stage);
-  copyFileSync('runtime/ps2/staged.yaml', join(stage, 'ps2.yaml'));
+  const yaml = readFileSync('runtime/ps2/staged.yaml', 'utf8');
+  writeFileSync(join(stage, 'ps2.yaml'), timing(stage, yaml));
   const built = execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: stage, encoding: 'utf8'});
   writeFileSync(join(root, 'build.log'), built);
   assert.doesNotMatch(built, /\bwarning:/i, 'The build has warnings');
   elf = join(stage, 'build/bin/game.elf');
+}
+
+// Test settings (sectors_timing.c): a delayed music start moves the music's reads
+// against the loads, and the trace says what a late frame waited for.
+function timing(stage, yaml) {
+  const defines = [], wraps = [];
+  if (musicDelay || trace) wraps.push('audio_scene');
+  if (musicDelay) defines.push('P2E_TEST_MUSIC_DELAY_US=' + musicDelay * 1000);
+  if (trace) {
+    defines.push('P2E_TEST_STALL_TRACE');
+    wraps.push('sectors_update', 'renderer_frame', 'memory_report', 'probe_update', 'audio_update',
+      'fioWrite', 'fioRead', 'sceSifCallRpc');
+  }
+  if (!defines.length) return yaml;
+  copyFileSync('tests/emulator/sectors_timing.c', join(stage, 'ps2/ee/sectors_timing.c'));
+  assert(yaml.includes('debug: true') && yaml.includes('ldflags: ['), 'Update the flags for the current template');
+  return yaml.replace('debug: true', `debug: true\n    defines: [${defines.join(', ')}]`)
+    .replace('ldflags: [', 'ldflags: [' + wraps.map(w => `"-Wl,--wrap=${w}", `).join(''));
 }
 
 // --- The level ----------------------------------------------------------------
