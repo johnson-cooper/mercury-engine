@@ -652,6 +652,14 @@ counted and reported, and the lowest indices are sent. Each client is told its s
 The content fingerprint of this profile is FNV-1a-64 over `MERCURY-FPS-1` and the PAK content
 hash. Input, timing lead, sessions, repeat and neutral rules are those of the two-actor game.
 
+**Seats and handshakes (M-051).** A HELLO reserves a seat until its READY or for 10 s. When
+every seat nobody sits in is reserved, a HELLO from a new endpoint is answered with a WELCOME
+the server keeps nothing for (the session ID is derived from the endpoint, seat, second and
+the run's secret, top bit set); its READY within 10 s takes the seat. REJECT for capacity
+therefore means that every seat has a client, or that the endpoint holds a session of another
+attempt. The host sets `P2eNetServer.secret` to a value a stranger cannot guess. This is not
+authentication.
+
 **Client.** The desktop client draws the arena with the editor's renderer, from a keyboard or
 pad, and has the scripted-input mode of the 2D client.
 
@@ -1134,7 +1142,8 @@ each seat taken. `var[30]` (`P2E_PARTY_LEAD_VAR`) is who holds the menu, talk or
 branch on these; single player behaves as before.
 
 **Seats.** A seat silent for 5 s is free and its body leaves the level; whoever joins next takes
-it and the whole state. With nobody seated no tick passes. Nothing is saved.
+it and the whole state. With nobody seated no tick passes. Nothing is saved. The 5 s is for a
+seated client; a reservation by HELLO is as in C14.
 
 **Runtime calls.** `p2e_actor_menu_update`, `p2e_actor_inside` and `P2eWorld.follow` (the
 entity a 2D client's camera follows, plus one). Layout and message details are in

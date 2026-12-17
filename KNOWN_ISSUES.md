@@ -115,9 +115,18 @@
   moving door or platform would cause corrections. The arena template has none.
 - A PS2 client that cannot bind a third or fourth player (a wrong `actor3=` or `actor4=`) in a
   match of three or four only keeps saying that it waits for the other players.
-- Prediction runs every unanswered command again after each snapshot. In the arena one call took
-  up to 4.2 ms of EE time with 40 to 60 ms of added delay (emulator); longer delays or a heavier
-  level cost more and have not been measured.
+- Prediction runs every unanswered command again after each snapshot. In two 30-minute arena
+  runs over a bad link one frame's prediction took up to 14 ms of EE time and the frame's work up
+  to 16.1 of 16.7 ms (emulator). No frame was late, but a heavier level or a console could miss
+  one (M-053).
+- In one of those two runs the PS2 client twice received nothing for 5 to 11 s, showed that the
+  server was gone and rejoined after Start. The second run and the co-op run did not. The cause
+  is not known (M-054).
+- A network silence longer than the server keeps a seat (arena 15 s, co-op 5 s) needs Start on
+  the PS2; the desktop clients do not reconnect and must be restarted. A flood that fills a
+  socket's buffers loses real datagrams too.
+- Network play has no authentication: someone who knows a player's address, port and session
+  number can stop that player being heard until they join again.
 - A changed `NETWORK.CFG` is read again only while the game is showing that it cannot use it;
   otherwise restart. The server address is IPv4 only. ps2link's own network stack is not
   supported.

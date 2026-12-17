@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- A dedicated server's seats can no longer all be held by join requests that are never
+  finished, which kept real players out. Both networked games have now run for 30 minutes over
+  a deliberately bad link and under hostile traffic, on one computer, with the PS2 side in PCSX2
+  only. Rebuild the servers; the wire protocol has not changed.
 - Two-player co-op for the role-playing template, *The Quiet Bell*, on the new dedicated server
   `netplay_rpg_server`. The bag, quest and level are shared and each player has their own health;
   a downed player can be helped up, and either can drop out and rejoin. The desktop client or a
