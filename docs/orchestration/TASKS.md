@@ -519,9 +519,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-076. PCSX2 and desktop only; no 30-minute lifecycle soak.
 
 ### M-056 Network racing
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-056-brief.md`.
 - Depends on: M-055, M-047, M-049
 - Acceptance: two to four players race the Racing template through the server, which alone
   decides positions, laps and results; vehicles are predicted and others interpolated under a
