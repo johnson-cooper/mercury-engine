@@ -5,16 +5,16 @@
  *   netplay_arena_server --pak GAME.PAK [--actor <second player's ID, hex>]
  *     [--address 127.0.0.1] [--port 47800, 0 = any] [--port-file <path>]
  *     [--players 1|2] [--ticks N, 0 = no limit] [--loss percent] [--seed S]
- *     [--result <path>]
+ *     [--result <path>] [--join seconds, 30, 0 = for ever] [--after-result N]
  *
  * It starts simulating once that many players are established. At the tick
- * limit it repeats the final snapshot for a second, prints and exits. */
+ * limit, or N ticks after a winner with --after-result, it repeats the final
+ * snapshot for a second, prints and exits. */
 #include "host.h"
 
 #include "arena_tool.h"
 #include "p2e/netarena.h"
 
-#define JOIN_US (30u * 1000000u)
 #define KEEPALIVE_US (1000000u / P2E_NETGAME_SNAPSHOT_HZ)
 #define LINGER_US 1000000u
 
@@ -114,13 +114,14 @@ int main(int argc, char **argv)
     P2eUdpEndpoint local;
     P2eResult result;
     uint64_t now, start, next_step = 0, next_keepalive, finish = 0, stepped_from = 0, dropped_ticks = 0;
+    uint32_t last_tick = 0;
     int started = 0;
 
     host_begin();
     if (!parse_options(&o, argc, argv, NETPLAY_ARENA_SERVER)) {
         fprintf(stderr, "usage: netplay_arena_server --pak <GAME.PAK> [--actor <hex id>] [--address a.b.c.d]\n"
                         "       [--port n] [--port-file path] [--players 1|2] [--ticks n] [--loss percent]\n"
-                        "       [--seed n] [--result path]\n");
+                        "       [--seed n] [--result path] [--join seconds] [--after-result ticks]\n");
         return NETPLAY_EXIT_USAGE;
     }
     if (!host_pak(&pak, o.pak)) return 1;
@@ -154,6 +155,7 @@ int main(int argc, char **argv)
     printf("listening on %u.%u.%u.%u:%u for %lu players\n", local.address[0], local.address[1], local.address[2],
            local.address[3], local.port, (unsigned long)o.players);
 
+    last_tick = o.ticks;
     start = next_keepalive = host_us();
     for (;;) {
         unsigned ran = 0;
@@ -166,7 +168,7 @@ int main(int argc, char **argv)
                 started = 1;
                 stepped_from = next_step = now;
                 at_start = wire;
-            } else if (now - start >= JOIN_US) {
+            } else if (o.join && now - start >= (uint64_t)o.join * 1000000u) {
                 fprintf(stderr, "error: only %u of %lu players joined\n", established(), (unsigned long)o.players);
                 return 1;
             }
@@ -185,7 +187,10 @@ int main(int argc, char **argv)
                 return 1;
             }
             next_step += NETPLAY_TICK_US;
-            if (o.ticks && game.tick == o.ticks) {
+            if (o.after_result && game.game.var[ARENA_WINNER_VAR] &&
+                (!last_tick || last_tick > game.tick + o.after_result))
+                last_tick = game.tick + o.after_result;
+            if (last_tick && game.tick == last_tick) {
                 finish = now + LINGER_US;
                 at_finish = wire;
                 next_keepalive = now;

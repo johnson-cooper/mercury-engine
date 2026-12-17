@@ -180,6 +180,23 @@ P2eNetAction p2e_net_client_send(P2eNetClient *client, uint64_t now_ms, const P2
     return result;
 }
 
+P2eNetAction p2e_net_client_keepalive(P2eNetClient *client, uint64_t now_ms,
+                                      P2eNetSend send, void *context)
+{
+    P2eNetPacket packet = {0};
+    P2eNetAction result;
+    if (!client || !send) return P2E_NET_IGNORED;
+    if (client_expired(client, now_ms)) client->phase = P2E_NET_EXPIRED;
+    if (client->phase != P2E_NET_ESTABLISHED) return P2E_NET_IGNORED;
+    packet.kind = P2E_NET_ACK_ONLY;
+    packet.session = client->session;
+    packet.sequence = client->next_sequence;
+    packet.ack = client->received;
+    result = emit(&packet, &client->peer, send, context);
+    if (result == P2E_NET_SENT) advance(&client->next_sequence, &client->sequence_wrapped);
+    return result;
+}
+
 int p2e_net_server_init(P2eNetServer *server, unsigned capacity, uint64_t fingerprint,
                         unsigned simulation_hz, unsigned snapshot_hz)
 {

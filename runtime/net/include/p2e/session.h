@@ -82,6 +82,11 @@ P2eNetAction p2e_net_client_receive_world(P2eNetClient *client, uint64_t now_ms,
  * P2E_NET_SEND_FAILED also for input the codec refuses. */
 P2eNetAction p2e_net_client_send(P2eNetClient *client, uint64_t now_ms, const P2eNetInput *input,
                                  P2eNetSend send, void *context);
+/* Send one ACK_ONLY once established, for a client with nothing else to say:
+ * the server drops a silent one after P2E_NET_IDLE_MS. As p2e_net_client_send
+ * otherwise. */
+P2eNetAction p2e_net_client_keepalive(P2eNetClient *client, uint64_t now_ms,
+                                      P2eNetSend send, void *context);
 
 typedef struct P2eNetSlot {
     uint64_t nonce, last_ms;

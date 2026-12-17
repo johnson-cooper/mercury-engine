@@ -785,8 +785,32 @@ static void test_client_receipts(void)
     CHECK(client.sequence_wrapped && !client.next_sequence);
 }
 
+/* A silent but established client keeps its slot with ACK_ONLY. */
+static void test_keepalive(void)
+{
+    P2eNetClient client;
+    P2eNetServer server;
+    Link link = {.destination = host};
+    Datagram d;
+    CHECK(p2e_net_client_start(&client, &host, NONCE, CONTENT, 0));
+    CHECK(p2e_net_client_keepalive(&client, 0, enqueue, &link) == P2E_NET_IGNORED && !link.calls);
+    establish(&client, &server);
+    CHECK(p2e_net_client_keepalive(&client, 10000, NULL, &link) == P2E_NET_IGNORED);
+    CHECK(p2e_net_client_keepalive(&client, 10000, enqueue, &link) == P2E_NET_SENT && link.calls == 1);
+    d = take(&link);
+    CHECK(decode(d).kind == P2E_NET_ACK_ONLY && decode(d).session == client.session && decode(d).ack.valid);
+    link.destination = player;
+    CHECK(p2e_net_server_receive(&server, 10000, 0, &player, d.bytes, d.length, enqueue, &link) ==
+          P2E_NET_CONSUMED);
+    p2e_net_server_expire(&server, 10000 + P2E_NET_IDLE_MS - 1u);
+    CHECK(server.slots[0].established);
+    p2e_net_server_expire(&server, 10000 + P2E_NET_IDLE_MS);
+    CHECK(!server.slots[0].session);
+}
+
 int main(void)
 {
+    test_keepalive();
     test_game_receive_windows();
     test_game_input();
     test_game_snapshot();
