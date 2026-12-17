@@ -168,6 +168,11 @@ async function session(name, index) {
                                 up_bytes_s: rate('up'), down_bytes_s: rate('down')};
     });
     result.ok &&= s.mismatches.length === mismatchesBefore;
+    // What the relay did to this stretch's datagrams, both ways, all clients.
+    result.relay = {};
+    for (const key of ['datagrams', 'lost', 'duplicated', 'held'])
+      result.relay[key] = Object.keys(after).reduce((sum, id) =>
+        sum + ['up', 'down'].reduce((n, way) => n + after[id][way][key] - (before[id]?.[way][key] ?? 0), 0), 0);
     s.stretches.push(result);
     console.log(`${new Date().toISOString().slice(11, 19)} ${name} ${stretch.name} ${result.ok ? 'ok' : 'FAILED'} ` +
                 Object.entries(result.clients).map(([id, c]) => `${id}=${c.state}/${c.matched}`).join(' '));
@@ -213,6 +218,7 @@ for (const s of results) {
                           mismatch_count: s.mismatches.length, deaths: died, memory: s.memory,
                           server_runs: s.serverRuns.map(r => r.stats),
                           matched: Object.fromEntries([...s.bots.values()].map(b => [b.id, b.matched])),
+                          clients_last: Object.fromEntries([...s.bots.values()].map(b => [b.id, b.alive ?? ''])),
                           relay: {largest: s.relay.largest, overflow: s.relay.overflow}};
 }
 writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2));
