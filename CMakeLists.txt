@@ -208,8 +208,13 @@ target_link_libraries(p2e_udp_tests PRIVATE p2e_udp_host Threads::Threads)
 add_test(NAME udp COMMAND p2e_udp_tests)
 
 # The two-player game over the protocol, and its programs. Desktop hosts only.
+# netconfig and netplay are the console client's settings and states, tested here.
+add_executable(p2e_netconfig_tests runtime/net/src/netconfig.c tests/unit/net/test_netconfig.c)
+target_include_directories(p2e_netconfig_tests PRIVATE runtime/net/include)
+add_test(NAME netconfig COMMAND p2e_netconfig_tests)
+
 add_library(p2e_netgame STATIC ${net_test_sources} runtime/net/src/session.c runtime/net/src/netgame.c
-  runtime/net/src/netarena.c)
+  runtime/net/src/netarena.c runtime/net/src/netplay.c)
 target_include_directories(p2e_netgame PUBLIC runtime/net/include)
 target_link_libraries(p2e_netgame PUBLIC p2e_runtime)
 foreach(side server client)
@@ -230,6 +235,11 @@ target_include_directories(p2e_netarena_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netarena_tests PRIVATE p2e_netgame p2e_cooker)
 add_test(NAME netarena COMMAND p2e_netarena_tests)
 set_tests_properties(netarena PROPERTIES TIMEOUT 180)
+add_executable(p2e_netplay_tests tests/unit/net/test_netplay.cpp runtime/net/src/netconfig.c ${arena_script})
+target_include_directories(p2e_netplay_tests PRIVATE tools/netplay)
+target_link_libraries(p2e_netplay_tests PRIVATE p2e_netgame p2e_cooker)
+add_test(NAME netplay_client_states COMMAND p2e_netplay_tests)
+set_tests_properties(netplay_client_states PROPERTIES TIMEOUT 180)
 add_executable(p2e_netgame_tests tests/unit/net/test_netgame.cpp)
 target_link_libraries(p2e_netgame_tests PRIVATE p2e_netgame p2e_cooker)
 add_test(NAME netgame COMMAND p2e_netgame_tests)
@@ -276,7 +286,7 @@ endforeach()
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
-      p2e_netgame_tests p2e_netarena_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
+      p2e_netgame_tests p2e_netarena_tests p2e_netplay_tests p2e_netconfig_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
     endif()

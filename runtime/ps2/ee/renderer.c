@@ -681,6 +681,100 @@ static void draw_notice(const char *message, int ok)
     }
 }
 
+#if P2E_FEATURE_NETWORK
+// The network's messages: the game need not contain a font, and unlike the
+// notices above they name addresses and file settings.
+enum { MESSAGE_LINES = 3, MESSAGE_CHARS = 50, ADVANCE = 12, LINE_HEIGHT = 22, MESSAGE_Y = 298 /* below the middle of the screen */ };
+static char message_text[MESSAGE_LINES][MESSAGE_CHARS + 1];
+static unsigned message_lines;
+
+void renderer_message(const char *lines, unsigned stride, unsigned count)
+{
+    message_lines = count < MESSAGE_LINES ? count : MESSAGE_LINES;
+    for (unsigned i = 0; i < message_lines; ++i) snprintf(message_text[i], sizeof message_text[i], "%s", lines + i * stride);
+}
+
+// Five by seven cells, a row a byte, the left column in bit 4. NULL: a space.
+static const unsigned char *glyph(char c)
+{
+    static const char known[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:=-/()'";
+    static const unsigned char cells[sizeof known - 1][7] = {
+        {14, 17, 17, 31, 17, 17, 17}, // A
+        {30, 17, 17, 30, 17, 17, 30}, // B
+        {14, 17, 16, 16, 16, 17, 14}, // C
+        {30, 17, 17, 17, 17, 17, 30}, // D
+        {31, 16, 16, 30, 16, 16, 31}, // E
+        {31, 16, 16, 30, 16, 16, 16}, // F
+        {14, 17, 16, 23, 17, 17, 14}, // G
+        {17, 17, 17, 31, 17, 17, 17}, // H
+        {14,  4,  4,  4,  4,  4, 14}, // I
+        { 7,  2,  2,  2,  2, 18, 12}, // J
+        {17, 18, 20, 24, 20, 18, 17}, // K
+        {16, 16, 16, 16, 16, 16, 31}, // L
+        {17, 27, 21, 21, 17, 17, 17}, // M
+        {17, 17, 25, 21, 19, 17, 17}, // N
+        {14, 17, 17, 17, 17, 17, 14}, // O
+        {30, 17, 17, 30, 16, 16, 16}, // P
+        {14, 17, 17, 17, 21, 18, 13}, // Q
+        {30, 17, 17, 30, 20, 18, 17}, // R
+        {15, 16, 16, 14,  1,  1, 30}, // S
+        {31,  4,  4,  4,  4,  4,  4}, // T
+        {17, 17, 17, 17, 17, 17, 14}, // U
+        {17, 17, 17, 17, 17, 10,  4}, // V
+        {17, 17, 17, 21, 21, 21, 10}, // W
+        {17, 17, 10,  4, 10, 17, 17}, // X
+        {17, 17, 10,  4,  4,  4,  4}, // Y
+        {31,  1,  2,  4,  8, 16, 31}, // Z
+        {14, 17, 19, 21, 25, 17, 14}, // 0
+        { 4, 12,  4,  4,  4,  4, 14}, // 1
+        {14, 17,  1,  2,  4,  8, 31}, // 2
+        {31,  2,  4,  2,  1, 17, 14}, // 3
+        { 2,  6, 10, 18, 31,  2,  2}, // 4
+        {31, 16, 30,  1,  1, 17, 14}, // 5
+        { 6,  8, 16, 30, 17, 17, 14}, // 6
+        {31,  1,  2,  4,  8,  8,  8}, // 7
+        {14, 17, 17, 14, 17, 17, 14}, // 8
+        {14, 17, 17, 15,  1,  2, 12}, // 9
+        { 0,  0,  0,  0,  0, 12, 12}, // .
+        { 0,  0,  0,  0, 12,  4,  8}, // ,
+        { 0, 12, 12,  0, 12, 12,  0}, // :
+        { 0,  0, 31,  0, 31,  0,  0}, // =
+        { 0,  0,  0, 31,  0,  0,  0}, // -
+        { 0,  1,  2,  4,  8, 16,  0}, // /
+        { 2,  4,  8,  8,  8,  4,  2}, // (
+        { 8,  4,  2,  2,  2,  4,  8}, // )
+        {12,  4,  8,  0,  0,  0,  0}, // '
+    };
+    const char *at = strchr(known, c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+    return c && at ? cells[at - known] : NULL;
+}
+
+static void draw_message(void)
+{
+    if (!message_lines || !reserve(8)) return;
+    unsigned widest = 0;
+    for (unsigned i = 0; i < message_lines; ++i)
+        if (strlen(message_text[i]) > widest) widest = strlen(message_text[i]);
+    const unsigned width = widest * ADVANCE, height = message_lines * LINE_HEIGHT;
+    reg(GS_REG_TEST, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
+    reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 1));
+    reg(GS_REG_PRIM, GIF_PRIM_SPRITE);
+    reg(GS_REG_RGBAQ, GS_SET_RGBAQ(16, 16, 24, 128, 0x3f800000));
+    notice_box(WIDTH / 2 - width / 2 - 12, MESSAGE_Y - 12, width + 24, height + 14);
+    for (unsigned i = 0; i < message_lines; ++i) {
+        const unsigned x0 = WIDTH / 2 - strlen(message_text[i]) * ADVANCE / 2, y0 = MESSAGE_Y + i * LINE_HEIGHT;
+        for (unsigned k = 0; message_text[i][k]; ++k) {
+            const unsigned char *rows = glyph(message_text[i][k]);
+            if (!rows || !reserve(2 * 35 + 1)) continue;
+            reg(GS_REG_RGBAQ, GS_SET_RGBAQ(232, 232, 240, 128, 0x3f800000));
+            for (unsigned y = 0; y < 7; ++y)
+                for (unsigned x = 0; x < 5; ++x)
+                    if (rows[y] & (16u >> x)) notice_box(x0 + k * ADVANCE + x * 2, y0 + y * 2, 2, 2);
+        }
+    }
+}
+#endif
+
 #if P2E_FEATURE_PARTICLES
 // Canvas particles: one sprite each with its own colour, over the frame as
 // every 2D item is. Additive ones change the blend equation and put it back.
@@ -779,6 +873,9 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
         int notice = profile_notice();
         if (notice) draw_notice(notice > 0 ? "PERF SAVED" : "PERF FAILED", notice > 0);
     }
+#endif
+#if P2E_FEATURE_NETWORK
+    draw_message();
 #endif
     finish();
     if (error) return error;

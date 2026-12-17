@@ -169,6 +169,8 @@ typedef struct Options {
     uint32_t actor_count, ticks, loss, wait;
     uint32_t frames, pad; /* desktop only: pad is a one-based enumeration index */
     uint32_t players;     /* arena server only */
+    uint32_t join;        /* arena server only: seconds to wait for players, 0 for ever */
+    uint32_t after_result; /* arena server only: ticks to run on after a winner, then stop */
     const char *screenshot;
 } Options;
 
@@ -217,6 +219,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     o->address.port = NETPLAY_PORT;
     o->seed = 1;
     o->wait = o->players = P2E_ACTOR_SLOTS;
+    o->join = 30;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     for (i = 1; i < argc; i += 2) {
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
@@ -261,6 +264,12 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--players")) {
             if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number) || !number) return 0;
             o->players = (uint32_t)number;
+        } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--join")) {
+            if (!parse_number(value, 10, 86400, &number)) return 0;
+            o->join = (uint32_t)number;
+        } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--after-result")) {
+            if (!parse_number(value, 10, UINT32_C(0x7fffffff), &number) || !number) return 0;
+            o->after_result = (uint32_t)number;
         } else return 0;
     }
     if (desktop && o->pad && (o->script || o->pattern)) return 0;

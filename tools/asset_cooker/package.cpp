@@ -46,6 +46,43 @@ std::string crlf(const std::string& text)
     return out;
 }
 
+constexpr const char* kNetworkReadme = R"(
+NETWORK.CFG holds the network settings. Set server= to the address of the
+dedicated server before you start the game, and keep the file beside GAME.PAK.
+A disc cannot be edited: set it before the image is made. The console needs a
+network adapter.
+)";
+
+// lwIP's COPYING: the EE network stack of a game with the network feature.
+constexpr const char* kLwipNotice = R"(
+==== lwIP (BSD) ====
+
+Copyright (c) 2001-2004 Swedish Institute of Computer Science.
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification,
+are permitted provided that the following conditions are met:
+
+1. Redistributions of source code must retain the above copyright notice,
+   this list of conditions and the following disclaimer.
+2. Redistributions in binary form must reproduce the above copyright notice,
+   this list of conditions and the following disclaimer in the documentation
+   and/or other materials provided with the distribution.
+3. The name of the author may not be used to endorse or promote products
+   derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE AUTHOR ``AS IS'' AND ANY EXPRESS OR IMPLIED
+WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT
+SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL,
+EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT
+OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS
+INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN
+CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING
+IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
+OF SUCH DAMAGE.
+)";
+
 std::string readme(const GamePackage& game)
 {
     return crlf(game.title + R"(
@@ -66,7 +103,7 @@ with; an export is not by itself a test on your console.
 
 LICENSES.TXT holds the licenses of the software linked into GAME.ELF. Ship it
 with the game.
-)");
+)" + (game.network ? kNetworkReadme : ""));
 }
 
 std::string licenses(const GamePackage& game)
@@ -81,6 +118,7 @@ std::string licenses(const GamePackage& game)
         out += "\nThe PS2SDK license text was not found on the machine that exported this game.\n"
                "Add it before giving the game to anyone: it is in the licenses folder of PS2Build.\n";
     for (const auto& [name, file] : game.notices) out += "\n==== " + name + " ====\n\n" + slurp(file);
+    if (game.network) out += kLwipNotice;
     return crlf(out);
 }
 
@@ -88,6 +126,8 @@ void check(const GamePackage& game)
 {
     for (const auto* file : {&game.elf, &game.pak})
         if (!fs::is_regular_file(*file)) throw std::runtime_error("Missing " + show(*file));
+    if (game.network && !game.networkFile.empty() && !fs::is_regular_file(game.networkFile))
+        throw std::runtime_error("Missing " + show(game.networkFile));
 }
 
 std::uint16_t readLE16(const std::uint8_t* p)
@@ -261,6 +301,20 @@ std::vector<std::pair<std::string, fs::path>> findSdkNotices()
     return {};
 }
 
+std::string networkTemplate()
+{
+    return crlf(R"(# Network settings. The game reads this file, beside GAME.PAK, when it starts.
+# server: the IPv4 address of the dedicated server.
+server=
+port=47800
+# ip=dhcp asks your router for an address. For a fixed one, use instead:
+#   ip=192.168.1.50
+#   netmask=255.255.255.0
+#   gateway=192.168.1.1
+ip=dhcp
+)");
+}
+
 void exportFolder(const GamePackage& game, const fs::path& out)
 {
     check(game);
@@ -280,19 +334,25 @@ void exportFolder(const GamePackage& game, const fs::path& out)
     copy(game.pak, "GAME.PAK");
     write("README.TXT", readme(game));
     write("LICENSES.TXT", licenses(game));
+    if (!game.network) return;
+    if (!game.networkFile.empty()) copy(game.networkFile, "NETWORK.CFG");
+    else if (!fs::exists(out / "NETWORK.CFG")) write("NETWORK.CFG", networkTemplate());
 }
 
 void exportIso(const GamePackage& game, const fs::path& iso)
 {
     check(game);
     // In the order ISO 9660 wants them: by name.
-    std::array<Entry, 5> files{{
+    std::vector<Entry> files{
         {"GAME.ELF;1", {}, game.elf},
         {"GAME.PAK;1", {}, game.pak},
         {"LICENSES.TXT;1", licenses(game), {}},
         {"README.TXT;1", readme(game), {}},
         {"SYSTEM.CNF;1", "BOOT2 = cdrom0:\\GAME.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n", {}},
-    }};
+    };
+    if (game.network)
+        files.insert(files.begin() + 3, {"NETWORK.CFG;1", game.networkFile.empty() ? networkTemplate() : std::string(),
+                                         game.networkFile});
     // Sectors 0-15 empty, then the volume descriptor, its terminator, the two
     // path tables and the root directory.
     constexpr std::uint32_t kDescriptor = 16, kPathLittle = 18, kPathBig = 19, kRoot = 20;

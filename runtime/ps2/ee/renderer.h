@@ -23,6 +23,11 @@ typedef struct {
 const char *renderer_init(void);
 enum { WARNING_SILENT, WARNING_SAVE, WARNING_LOAD };
 void renderer_warning(unsigned kind);
+#if P2E_FEATURE_NETWORK
+// Lines of text over every following frame, `stride` bytes apart; none with a
+// count of 0. Letters, digits and a little punctuation.
+void renderer_message(const char *lines, unsigned stride, unsigned count);
+#endif
 // Between frames, once the scene's group is loaded: put its textures in GS
 // memory in place of the previous scene's, and check its meshes.
 const char *renderer_scene(const P2ePak *pak, uint32_t scene_entry);

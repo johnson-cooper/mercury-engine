@@ -822,6 +822,9 @@ draws for. `p2e_scale` returns an entity's local scale, which is not replicated;
 uses it to keep a player's own body out of their camera. Put view entities after rules entities in
 the scene so they show what the same step did.
 
+The [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client) is the same split: a build with the
+Network feature runs only the views, on what the server sends.
+
 ## Foundry Circuit
 
 The `arena` template copies [arena.c](../samples/arena/scripts/arena.c) into the new project.

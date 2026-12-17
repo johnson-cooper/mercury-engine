@@ -28,6 +28,9 @@ install(DIRECTORY ${PROJECT_SOURCE_DIR}/runtime/common ${PROJECT_SOURCE_DIR}/run
   DESTINATION ${data}/runtime COMPONENT p2e
   PATTERN build EXCLUDE
   PATTERN .ps2build EXCLUDE)
+# The network client a build takes with the network feature; not the desktop socket.
+install(DIRECTORY ${PROJECT_SOURCE_DIR}/runtime/net/include ${PROJECT_SOURCE_DIR}/runtime/net/src
+  DESTINATION ${data}/runtime/net COMPONENT p2e)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/samples/ DESTINATION samples COMPONENT p2e)
 install(FILES ${PROJECT_SOURCE_DIR}/LICENSE ${PROJECT_SOURCE_DIR}/README.md ${PROJECT_SOURCE_DIR}/THIRD_PARTY_NOTICES.md DESTINATION . COMPONENT p2e)
 install(DIRECTORY ${PROJECT_SOURCE_DIR}/docs/ DESTINATION docs COMPONENT p2e

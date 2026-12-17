@@ -85,6 +85,23 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
     stageSources(runtime / "common" / "include", stage_ / "common" / "include");
     stageSources(runtime / "common" / "src", stage_ / "common" / "src");
     stageSources(runtime / "ps2", stage_ / "ps2");
+    // The client and lwIP's configuration only with the network feature. The
+    // settings file sits beside the PAK, where the game looks for it: the
+    // project's network.cfg, or a template to fill in, which is then kept.
+    network_ = (project.features & kFeatureNetwork) != 0;
+    networkFile_.clear();
+    if (network_) {
+        stageSources(runtime / "net" / "include", stage_ / "net" / "include");
+        stageSources(runtime / "net" / "src", stage_ / "net" / "src");
+        if (fs::is_regular_file(project.root / "network.cfg")) {
+            networkFile_ = project.root / "network.cfg";
+            stageFile(networkFile_, out_ / "NETWORK.CFG");
+        } else if (!fs::exists(out_ / "NETWORK.CFG")) {
+            writeFileAtomic(out_ / "NETWORK.CFG", networkTemplate());
+        }
+    } else {
+        fs::remove_all(stage_ / "net");
+    }
     // The build file leaves out what the project switched off. PS2Build's
     // earlier outputs are not reused across a change of flags or targets.
     const std::string yaml = stagedBuildFile(readFile(runtime / "ps2" / "staged.yaml"), project.features);
@@ -146,7 +163,9 @@ void BuildManager::poll(const Log& log)
 bool BuildManager::package(const Log& log)
 {
     try {
-        const GamePackage game{out_ / "game.elf", out_ / "GAME.PAK", title_, findSdkNotices()};
+        GamePackage game{out_ / "game.elf", out_ / "GAME.PAK", title_, findSdkNotices()};
+        game.network = network_;
+        game.networkFile = networkFile_;
         if (game.notices.empty())
             log("warning: PS2Build's license files were not found; add the PS2SDK notices yourself before sharing the game.");
         if (export_.iso) exportIso(game, export_.destination);

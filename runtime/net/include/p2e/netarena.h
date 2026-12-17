@@ -89,6 +89,9 @@ typedef struct P2eNetArenaClient {
 P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, const P2ePak *pak,
                                    void *arena, size_t arena_size, uint64_t guest_id,
                                    const P2eBehaviour *behaviours, uint32_t behaviour_count);
+/* Forget the last session before a new attempt: the command clock, the
+ * snapshot history and a scene change. The world stays as last received. */
+void p2e_netarena_client_reset(P2eNetArenaClient *client);
 /* The slot WELCOME gave: whose eyes the views draw for. */
 void p2e_netarena_client_slot(const P2eNetArenaClient *client, P2eWorld *world, unsigned slot);
 /* Take a delivered WORLD_SNAPSHOT and write it into the world: the variables,

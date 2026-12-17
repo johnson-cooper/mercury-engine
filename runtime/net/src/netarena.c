@@ -226,6 +226,16 @@ P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, c
     return P2E_OK;
 }
 
+void p2e_netarena_client_reset(P2eNetArenaClient *client)
+{
+    const P2ePak *pak;
+    if (!client) return;
+    pak = client->link.pak;
+    memset(&client->link, 0, sizeof client->link);
+    client->link.pak = pak;
+    client->link.scene_id = client->actors.scene_id;
+}
+
 void p2e_netarena_client_slot(const P2eNetArenaClient *client, P2eWorld *world, unsigned slot)
 {
     if (client && world && slot < P2E_ACTOR_SLOTS) world->view_slot = (uint8_t)slot;

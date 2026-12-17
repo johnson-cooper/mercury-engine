@@ -1,6 +1,9 @@
 #ifndef PS2_BOOT_H
 #define PS2_BOOT_H
 
+#include <stddef.h>
+#include "p2e_features.h"
+
 // Start-up from the device that holds the ELF (argv[0]).
 //   mass:, massN:  reset the IOP, load the embedded USB storage drivers.
 //   mc0:, mc1:     reset the IOP, load the console's ROM memory card drivers.
@@ -22,6 +25,11 @@ int boot_load_card_modules(void);
 // For the error screen and log. Valid even when boot_start failed.
 const char *boot_elf_path(void);
 const char *boot_pak_path(void);
+#if P2E_FEATURE_NETWORK
+// The file `name` beside GAME.PAK, as boot_open_pak opens it. 0 if the path
+// does not fit.
+int boot_sibling(const char *name, char *out, size_t size);
+#endif
 // GAME.PAK with its device and directory, for code that does not share the
 // SDK's working directory: the IOP music stream. NULL if it does not fit.
 const char *boot_pak_full_path(void);

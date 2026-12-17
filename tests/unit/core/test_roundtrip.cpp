@@ -339,7 +339,7 @@ void projectFiles(const fs::path& dir)
     {
         const auto& [formatVersion, budget, features, root, name, gameId, startupScene, assets] = loaded;
         CHECK(formatVersion == p2e::kProjectVersion);
-        CHECK(features == p2e::kAllFeatures);
+        CHECK(features == p2e::kDefaultFeatures);
         CHECK(budget == project.budget);
         CHECK(fs::equivalent(root, dir));
         CHECK(name == project.name);
@@ -399,10 +399,12 @@ void features(const fs::path& dir)
 {
     p2e::Project project = p2e::createProject(dir, "Features");
     const auto file = dir / "project.p2proj";
-    CHECK(project.features == p2e::kAllFeatures);
+    CHECK(project.features == p2e::kDefaultFeatures && !(project.features & p2e::kFeatureNetwork));
     CHECK(p2e::withFeature(p2e::kAllFeatures, p2e::kFeatureAudio, false) ==
           (p2e::kAllFeatures & ~(p2e::kFeatureAudio | p2e::kFeatureMusicStream)));
     CHECK(p2e::withFeature(0, p2e::kFeatureMusicStream, true) == (p2e::kFeatureAudio | p2e::kFeatureMusicStream));
+    CHECK(p2e::withFeature(0, p2e::kFeatureNetwork, true) == (p2e::kFeature3D | p2e::kFeatureNetwork));
+    CHECK(!(p2e::withFeature(p2e::kAllFeatures, p2e::kFeature3D, false) & p2e::kFeatureNetwork));
 
     project.features = p2e::kFeature3D | p2e::kFeatureSave;
     p2e::saveProject(project);
@@ -430,7 +432,7 @@ void features(const fs::path& dir)
 
     j["version"] = 2; // before features: everything, whatever the file says
     p2e::writeFileAtomic(file, j.dump());
-    CHECK(p2e::loadProject(file).features == p2e::kAllFeatures);
+    CHECK(p2e::loadProject(file).features == p2e::kDefaultFeatures);
 
     // The starter scene has a cube, a camera and a sprite.
     const p2e::Scene scene = p2e::loadScene(project);
@@ -447,6 +449,10 @@ void features(const fs::path& dir)
     CHECK(cookFails(p2e::kAllFeatures & ~p2e::kFeature3D, "the 3D feature turned off"));
     project.features = p2e::kFeature2D | p2e::kFeature3D;
     CHECK(p2e::cook(project, scene).blockers.empty()); // it needs nothing else
+    // A platform capability: the PAK is the same with it and without.
+    const auto plain = p2e::cook(project, scene).pak;
+    project.features |= p2e::kFeatureNetwork;
+    CHECK(p2e::cook(project, scene).pak == plain);
 }
 
 // The PS2Build file an export gets, for every mix of features, from the real template.
@@ -469,6 +475,12 @@ void buildFile()
         CHECK(has("ps2/iop/stream.c") == stream && has("ioman, sysclib") == stream);
         CHECK(has("mmceman") == mmce && has("mcserv") == (mmce && save));
         CHECK(has("name: p2probe") && has("iomanx, bdm, bdmfs_fatfs, usbd, usbmass_bd"));
+        // Off, the network leaves nothing in the file but the switch itself.
+        const bool network = on & p2e::kFeatureNetwork;
+        CHECK(has(network ? "P2E_FEATURE_NETWORK=1" : "P2E_FEATURE_NETWORK=0"));
+        CHECK(has("ps2/net/*.c") == network && has("net/src/netplay.c") == network);
+        CHECK(has("common/include, net/include") == network && has("libs: [ps2ip, netman, graph") == network);
+        CHECK(has("dev9, netman, smap") == network);
     }
     bool refused = false;
     try {

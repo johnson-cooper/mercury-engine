@@ -490,6 +490,33 @@ driver to the game): `.text` 378,136, `.data` 269,092, `.bss` 10,813,028 bytes; 
 1,427,200 bytes free at the lowest sample. The GS held 114,688 bytes of textures and 8,192 of
 palettes with no upload during the race.
 
+## Network client (M-048)
+
+The arena template built from `staged.yaml` with PS2Build GCC, without the Network feature and
+with it, 2026-12-17. `game.elf` includes debug information; the sections are what is loaded.
+
+| Build | `game.elf` | stripped | .text | .data | .rodata | .bss |
+|---|---|---|---|---|---|---|
+| `network` off (default) | 2,676,708 | 670,832 | 373,504 | 269,092 | 22,728 | 10,811,620 |
+| `network` on | 3,044,600 | 815,856 | 475,232 | 308,260 | 26,760 | 11,042,404 |
+
+About 373 KiB more is loaded: EE lwIP, the client and protocol, the views' second copy of the
+match's state and lwIP's static pools, and 39 KiB of embedded IOP modules (`ps2dev9`, `netman`,
+`smap`) in `.data`. A build without the feature links none of it.
+
+In PCSX2 (emulator figures, `network.mjs`, whose build adds its driver):
+
+| | off | on, during a match |
+|---|---|---|
+| EE heap high-water, of 524,288 | 3,484 | 10,908 to 14,876 across runs |
+| Main stack used, of 131,072 | 12,312 | 12,960 |
+| IOP free | 1,427,200 | 1,191,936 (235,264 less) |
+| Frame work, average / worst | | 1.21 ms / 3.10 ms |
+| Late frames while connected | | 0 of 2,519 |
+
+The largest datagram the console sent was 76 bytes; the protocol bounds one at 1200. Queues are
+bounded by EE lwIP's message pool and packet buffers. None of this is measured on hardware.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

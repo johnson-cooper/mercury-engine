@@ -104,12 +104,14 @@ void goldenTests(const fs::path& dir)
     CHECK(components.size() == 18); // every component type appears
     p2e::saveProject(project);      // the copy
     {
-        // A format-2 project is saved as the current one, with every feature.
+        // A format-2 project is saved as the current one, with every feature it had:
+        // all but the network, which is chosen.
         json was = json::parse(p2e::readFile(golden / "project" / "project.p2proj"));
         const json now = json::parse(p2e::readFile(root / "project.p2proj"));
         was.erase("version");
         CHECK(kept(was, now, "project.p2proj"));
-        CHECK(now.at("version") == p2e::kProjectVersion && now.at("features").size() == std::size(p2e::kFeatures));
+        CHECK(now.at("version") == p2e::kProjectVersion && now.at("features").size() == std::size(p2e::kFeatures) - 1);
+        for (const auto& name : now.at("features")) CHECK(name != "network");
     }
 
     p2e::Scene yard = p2e::loadScene(project);
