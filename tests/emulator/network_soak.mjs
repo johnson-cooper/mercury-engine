@@ -45,7 +45,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
   lanRelay.server = localRelay.server = port;
 
   const s = {name, server: null, runs: [], bots: new Map(), mismatches: [], stretches: [], memory: [], mem: [],
-             late: [], loads: [], retries: 0, state: '', pending: [], matched: 0, lastMatch: 0, cost: '', work: '',
+             late: [], loads: [], gone: [], sent: [], retries: 0, state: '', pending: [], matched: 0, lastMatch: 0, cost: '', work: '',
              states: {}, deaths: []};
   let stretchName = 'boot', began = Date.now();
   const at = () => Math.round((Date.now() - began) / 1000);
@@ -69,7 +69,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
     let bot = s.bots.get(id);
     if (!bot) {
       bot = {id, client: await localRelay.client(id), record: null, times: 0, state: '', matched: 0, lastMatch: 0,
-             pending: []};
+             pending: [], states: {}};
       s.bots.set(id, bot);
     }
     bot.state = 'starting';
@@ -77,7 +77,11 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
     bot.record = start(program(build, game.bot),
       ['--pak', pak, '--port', String(bot.client.port), '--check', '300'],
       join(root, `soak-${name}-${id}-${++bot.times}.log`), line => {
-        bot.state = line.match(/^state (\S+)/)?.[1] ?? bot.state;
+        const state = line.match(/^state (\S+)/)?.[1];
+        if (state) {
+          bot.state = state;
+          bot.states[state] = (bot.states[state] ?? 0) + 1;
+        }
         block(line);
       });
   };
@@ -87,6 +91,9 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
   };
   s.silence = ms => { lanRelay.silence(ms); localRelay.silence(ms); };
   s.cutConsole = ms => lanRelay.silence(ms, 'console');
+
+  const delivered = () => consoleSide.count.down.datagrams - consoleSide.count.down.lost;
+  const passed = ms => delivered() - (s.sent.find(x => Date.now() - x.at <= ms)?.count ?? delivered());
 
   /* The console's log, read as it grows. */
   let offset = 0, rest = '';
@@ -108,6 +115,10 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
       if (state && state !== s.state) {
         s.state = state;
         s.states[state] = (s.states[state] ?? 0) + 1;
+        // What the relay passed to the console while it says it heard nothing:
+        // tells a silent network or server from a console that does not receive.
+        if (state === 'server-gone')
+          s.gone.push({at: at(), stretch: stretchName, relay_passed_in_last_3s: passed(3000)});
       }
       const check = line.match(/(?:final tick|actor \d|vars|items|quests|equipped|dialogue|entities) .*/)?.[0];
       if (check) consoleBlock(check.trimEnd());
@@ -143,6 +154,8 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
     let sampled = 0;
     while (!until()) {
       await delay(250);
+      s.sent.push({at: Date.now(), count: delivered()});
+      if (s.sent.length > 40) s.sent.shift();
       readConsole();
       compare();
       if (s.server?.died) assert.fail(`the server died: ${s.server.died}`);
@@ -175,6 +188,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
       stretchName = stretch.name;
       const from = Date.now(), matched = s.matched, late = s.late.length, mismatched = s.mismatches.length;
       s.states = {};
+      for (const bot of s.bots.values()) bot.states = {};
       lanRelay.impair = {...stretch.impair};
       localRelay.impair = {...stretch.impair};
       console.log(`${new Date().toISOString().slice(11, 19)} soak ${name} ${stretch.name}`);
@@ -184,7 +198,8 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
                          (stretch.steps[next++][1](s), false)));
       const result = {name: stretch.name, console: s.state, states: s.states, matched: s.matched - matched,
                       late: s.late.length - late, server: s.runs.at(-1).stats,
-                      bots: Object.fromEntries([...s.bots.values()].map(b => [b.id, b.state]))};
+                      bots: Object.fromEntries([...s.bots.values()].map(b => [b.id, b.state])),
+                      bot_states: Object.fromEntries([...s.bots.values()].map(b => [b.id, b.states]))};
       result.ok = s.state === 'playing' && Date.now() - s.lastMatch < 60000 && s.mismatches.length === mismatched &&
                   [...s.bots.values()].every(b => !b.record || (b.state === 'playing' && Date.now() - b.lastMatch < 40000));
       s.stretches.push(result);
@@ -199,7 +214,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
     const report = {
       game: name, minutes, stretches: s.stretches, matched: s.matched, mismatch_count: s.mismatches.length,
       mismatches: s.mismatches.slice(0, 5), retries: s.retries, late: s.late.slice(0, 100), late_count: s.late.length,
-      loads: s.loads.length, load_lines: s.loads.slice(-10), cost: s.cost, work: s.work, console_memory: s.mem,
+      server_gone: s.gone, loads: s.loads.length, load_lines: s.loads.slice(-10), cost: s.cost, work: s.work, console_memory: s.mem,
       server_memory: s.memory, server_runs: s.runs.map(r => r.stats),
       relay: {console: consoleSide.count, largest: lanRelay.largest, overflow: lanRelay.overflow},
     };

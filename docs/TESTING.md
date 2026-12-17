@@ -154,7 +154,9 @@ The sanitizer's runtime library must be on `PATH` (a Visual Studio developer pro
 The console's long run is `network.mjs` with `P2E_NETWORK_SOAK` set to the minutes for each
 game, or for the one `P2E_NETWORK_ONLY` names. The console's build plays by the same plan
 against desktop bots; `soak-<game>.json` in the output folder has its states, state checks, late
-frames, frame work percentiles and EE and IOP memory over the run.
+frames, frame work percentiles and EE and IOP memory over the run. Its `server_gone` lists
+each time the console said the server had stopped answering, with the datagrams the relay had
+passed to it in the 3 s before: none for a silence the plan made.
 
 ## Particles, sky and decals
 
