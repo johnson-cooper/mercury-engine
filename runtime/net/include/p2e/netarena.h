@@ -11,6 +11,7 @@
 #include "p2e/interpolate.h"
 #include "p2e/lagcomp.h"
 #include "p2e/netgame.h"
+#include "p2e/netmatch.h"
 #include "p2e/netplay.h"
 #include "p2e/predict.h"
 
@@ -26,7 +27,19 @@ extern "C" {
 /* Dense entity indices, as one bit each. */
 #define P2E_NETARENA_MASK_BYTES ((P2E_MAX_ENTITIES + 7u) / 8u)
 
-/* FNV-1a-64 over "MERCURY-FPS-1" and the PAK's content hash, little-endian. */
+/* The arena script's variables that the lifecycle uses. A hosted server sets
+ * the mode variable; the script reads it and no client writes it:
+ * bit 16 the match is hosted (Start no longer restarts), bit 17 play has begun,
+ * bits 0 to 7 the score limit, 0 for the script's own. A time-up with no single
+ * leader ends with WINNER = DRAW. */
+#define P2E_NETARENA_WINNER_VAR 7u
+#define P2E_NETARENA_MODE_VAR 47u
+#define P2E_NETARENA_HOSTED (1u << 16)
+#define P2E_NETARENA_PLAYING (1u << 17)
+#define P2E_NETARENA_DRAW 15
+#define P2E_NETARENA_SIDES 4u /* scores are variables 0 to 3 */
+
+/* FNV-1a-64 over "MERCURY-FPS-2" and the PAK's content hash, little-endian. */
 uint64_t p2e_netarena_fingerprint(const P2ePak *pak);
 
 /* --- Server ---------------------------------------------------------------- */
@@ -43,7 +56,22 @@ typedef struct P2eNetArenaConfig {
     uint32_t players;
     /* The third and fourth players' entities, needed for that many. */
     uint64_t more_ids[P2E_ACTOR_SLOTS - 2u];
+    /* The match lifecycle (p2e/netmatch.h), or NULL for the classic arena: play
+     * starts at once and a finished match restarts by Start. With it, `seats`
+     * equals `players`, `rotation` holds `match->maps` scene entries (arena
+     * maps of the PAK, each with the second to fourth players), the first is
+     * played first, and the server alone ends and starts matches. */
+    const P2eNetMatchConfig *match;
+    const uint32_t *rotation;
+    uint32_t score_limit; /* 1 to 99, or 0 for the script's own */
 } P2eNetArenaConfig;
+
+/* How the last match ended, for the log. */
+typedef struct P2eNetArenaResult {
+    uint32_t number, map, scene_entry, ticks; /* ticks of play */
+    int32_t scores[P2E_NETARENA_SIDES], winner; /* winner: side + 1, DRAW, or 0 */
+    uint8_t timed_out, seated;
+} P2eNetArenaResult;
 
 typedef struct P2eNetArenaServer {
     P2eWorld world;
@@ -69,9 +97,17 @@ typedef struct P2eNetArenaServer {
     uint8_t replicated[P2E_NETARENA_MASK_BYTES]; /* 3D entities that are not actors */
     P2eLagComp lag;   /* judges people's shots; see p2e/lagcomp.h */
     P2eResult status; /* not P2E_OK: stopped for good */
+    /* The lifecycle; unused (state PLAYING reported) when `lifecycle` is 0. */
+    P2eNetMatch match;
+    uint8_t lifecycle;
+    uint32_t rotation[P2E_NETMATCH_MAPS];
+    uint32_t score_limit, began_tick;
+    P2eNetArenaResult result; /* the last, valid once `results` is above 0 */
+    uint32_t results, loads;  /* matches finished; maps entered for a match */
 } P2eNetArenaServer;
 
-/* Starts the PAK's startup scene at tick 0. P2E_ERR_FORMAT without a
+/* Starts the PAK's startup scene at tick 0 (the rotation's first with a
+ * lifecycle). P2E_ERR_FORMAT without a
  * first-person player or a usable entity for each other one, P2E_ERR_LIMIT for
  * a player count outside 1 to P2E_ACTOR_SLOTS, and what p2e_world_init returns
  * otherwise. */
@@ -85,7 +121,10 @@ void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P
 /* The snapshot of `next_tick` went to `slot` as datagram `sequence`
  * (P2eNetSlot.next_sequence before an accepted send). */
 void p2e_netarena_server_sent(P2eNetArenaServer *server, unsigned slot, uint32_t sequence, uint32_t next_tick);
-/* One 1/60 s tick; a restart or scene change is entered in the same call. */
+/* One 1/60 s tick; a restart or scene change is entered in the same call. With
+ * a lifecycle the tick counts in every state but the world is stepped only
+ * while playing; Start or Cross held by a seat during the ready check is its
+ * ready. The server reads nothing else of a client to decide a match. */
 P2eResult p2e_netarena_server_step(P2eNetArenaServer *server);
 int p2e_netarena_server_snapshot_due(const P2eNetArenaServer *server);
 /* The state now. Returns 0 and leaves *snapshot alone once stopped. */
@@ -105,6 +144,18 @@ typedef struct P2eNetArenaClient {
     P2ePredict predict;        /* one's own actor */
     P2eInterpolate interpolate; /* the others; holds the snapshots */
     uint8_t slot;              /* from p2e_netarena_client_slot */
+    /* The lifecycle as the newest snapshot told it, from any snapshot. */
+    P2eNetMatchView match;
+    /* A snapshot of another scene of this PAK is kept until the caller has
+     * loaded that scene and called p2e_netarena_client_entered. */
+    uint32_t want_scene;       /* PAK entry, or P2E_NONE */
+    uint32_t scene_loads;
+    P2eNetWorldSnapshot waiting;
+    uint8_t have_waiting;
+    const P2eBehaviour *behaviours;
+    uint32_t behaviour_count;
+    uint64_t guest_id, more_ids[P2E_ACTOR_SLOTS - 2u];
+    uint8_t extra_players;
 } P2eNetArenaClient;
 
 /* Initialize a world for the startup scene with the views of `behaviours`
@@ -116,6 +167,11 @@ P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, c
 /* Bind one more player after init, as p2e_actors_add: the third, then the
  * fourth. A snapshot with more actors than are bound is refused. */
 P2eResult p2e_netarena_client_add(P2eNetArenaClient *client, P2eWorld *world, uint64_t id);
+/* After the caller initialized `world` for client->want_scene (p2e_world_init
+ * on the same arena, with the PAK's group loaded where there is one): rebinds
+ * the views and the players, and applies the snapshot that named the scene.
+ * Returns what binding returns. */
+P2eResult p2e_netarena_client_entered(P2eNetArenaClient *client, P2eWorld *world);
 /* Forget the last session before a new attempt: the command clock, the
  * snapshot history and a scene change. The world stays as last received. */
 void p2e_netarena_client_reset(P2eNetArenaClient *client);

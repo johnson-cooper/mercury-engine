@@ -8,6 +8,7 @@
 #define P2E_NETPLAY_H
 
 #include "p2e/netgame.h"
+#include "p2e/netmatch.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -19,6 +20,13 @@ extern "C" {
 #define P2E_NETPLAY_KEEPALIVE_MS 1000u /* while there is no input to send */
 #define P2E_NETPLAY_LINES 3u
 #define P2E_NETPLAY_LINE 72u
+
+/* What a client knows of the match lifecycle: the newest snapshot's block and
+ * how many seats the server has. `seen` is 0 until a snapshot has told. */
+typedef struct P2eNetMatchView {
+    P2eNetMatchInfo info;
+    uint8_t seats, seen;
+} P2eNetMatchView;
 
 typedef enum P2eNetPlayState {
     P2E_NETPLAY_STARTING,         /* the adapter is coming up */
@@ -75,6 +83,7 @@ typedef struct P2eNetPlayGame {
     P2eWorld *world;
     const P2eNetGameClient *link; /* its status and whether a snapshot came */
     uint64_t fingerprint;
+    const P2eNetMatchView *match; /* the lifecycle, or NULL for a game without one */
     /* Forget the last session. */
     void (*reset)(void *self);
     /* The seat this session was given. */

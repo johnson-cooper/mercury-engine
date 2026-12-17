@@ -1,7 +1,9 @@
 /* Test-only driver of the network build (tests/emulator/network.mjs). It plays
  * the console's side with the arena's scripted hunter, presses Start while
  * something can be tried again, prints the client's state after a result, and
- * measures the frames while connected. */
+ * measures the frames while connected. With a server that holds a ready check
+ * it presses Start for its seat, as a player would, and a frame that changes
+ * the scene (the next map of the rotation) is a load and is counted apart. */
 #include "../net/network.h"
 #include "arena_tool.h"
 #include "audio.h"
@@ -73,18 +75,29 @@ void __wrap_p2e_interpolate_write(P2eWorld *w, const uint8_t *replicated, const 
 }
 
 static ArenaHunt hunt;
-static unsigned waited, sounds;
+static unsigned waited, sounds, frames_ready, shown_scene = ~0u, loads;
 static int dumped, connected_before;
 static struct {
     unsigned frames, late;
-    uint64_t work, update, worst_work, worst_update;
+    uint64_t work, update, worst_work, worst_update, worst_load;
 } cost;
 
 P2eNetInputSample __wrap_network_held(P2eWorld *w, const P2eInput *pad)
 {
     P2eNetInputSample none = {0};
+    const P2eNetPlay *play = network_play();
     (void)pad;
-    return network_play()->state == P2E_NETPLAY_PLAYING ? arena_hunt(w, w->view_slot, &hunt) : none;
+    if (play->state != P2E_NETPLAY_PLAYING) return none;
+    if (play->game.match && play->game.match->seen) {
+        const P2eNetMatchInfo *info = &play->game.match->info;
+        if (info->state == P2E_NETMATCH_READY) {
+            // The ready check: Start, once per second, until the seat shows ready.
+            if (!(info->ready & (1u << w->view_slot)) && (frames_ready++ / 30u) % 2u == 0) none.buttons = P2E_PAD_START;
+            return none;
+        }
+        if (info->state != P2E_NETMATCH_PLAYING) return none;
+    }
+    return arena_hunt(w, w->view_slot, &hunt);
 }
 
 static unsigned us(uint64_t ticks)
@@ -124,8 +137,8 @@ static void costs(const char *when)
 {
     const unsigned n = cost.frames ? cost.frames : 1u;
     printf("P2E nettest cost=%s frames=%u late=%u work_avg_us=%u work_max_us=%u update_avg_us=%u "
-           "update_max_us=%u sounds=%u\n", when, cost.frames, cost.late, us(cost.work / n), us(cost.worst_work),
-           us(cost.update / n), us(cost.worst_update), sounds);
+           "update_max_us=%u sounds=%u loads=%u load_max_us=%u\n", when, cost.frames, cost.late, us(cost.work / n),
+           us(cost.worst_work), us(cost.update / n), us(cost.worst_update), sounds, loads, us(cost.worst_load));
     printf("P2E nettest feel=%s predict_avg_us=%u predict_max_us=%u interpolate_avg_us=%u "
            "interpolate_max_us=%u\n", when, us(predicting.sum / n), us(predicting.worst), us(drawing.sum / n),
            us(drawing.worst));
@@ -202,8 +215,15 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     const uint64_t period = graph_get_region() == GRAPH_MODE_PAL ? kBUSCLK / 50 : kBUSCLK * 1001ull / 60000;
     const int state = network_play()->state;
     const int connected = state == P2E_NETPLAY_WAITING || state == P2E_NETPLAY_PLAYING;
-    // A frame is one of the connection's when the one before it was too.
-    if (connected && connected_before && previous) {
+    const int loading = shown_scene != ~0u && scene != shown_scene;
+    shown_scene = scene;
+    if (loading && previous) {
+        // The frame that changes the scene: a load, not a late frame.
+        ++loads;
+        if (gap > cost.worst_load) cost.worst_load = gap;
+        printf("P2E nettest load frame=%u scene=%u gap_us=%u\n", frame, scene, us(gap));
+    } else if (connected && connected_before && previous) {
+        // A frame is one of the connection's when the one before it was too.
         predicting.sum += predicting.now;
         drawing.sum += drawing.now;
         if (predicting.now > predicting.worst) predicting.worst = predicting.now;

@@ -19,6 +19,7 @@
 #endif
 #include <windows.h>
 #include <timeapi.h>
+#include <psapi.h>
 #else
 #include <signal.h>
 #include <time.h>
@@ -28,6 +29,7 @@
 #include "p2e/netgame.h"
 #include "p2e/netparty.h"
 #include "p2e/session.h"
+#include "p2e/srvconfig.h"
 
 #define NETPLAY_PORT 47800u
 #define NETPLAY_DRAIN 256u      /* datagrams handled per loop, at most */
@@ -50,6 +52,24 @@ static uint64_t host_us(void)
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     return (uint64_t)now.tv_sec * 1000000u + (uint64_t)now.tv_nsec / 1000u;
+#endif
+}
+
+/* The process's resident memory in KiB, or 0 where it cannot be read. */
+static inline unsigned long host_memory_kib(void)
+{
+#ifdef _WIN32
+    PROCESS_MEMORY_COUNTERS counters;
+    if (GetProcessMemoryInfo(GetCurrentProcess(), &counters, sizeof counters)) return (unsigned long)(counters.WorkingSetSize / 1024u);
+    return 0;
+#else
+    unsigned long kib = 0;
+    FILE *file = fopen("/proc/self/status", "r");
+    char line[128];
+    while (file && fgets(line, sizeof line, file))
+        if (sscanf(line, "VmRSS: %lu kB", &kib) == 1) break;
+    if (file) fclose(file);
+    return kib;
 #endif
 }
 
@@ -214,6 +234,12 @@ typedef struct Options {
     uint32_t stats;        /* arena and rpg servers: seconds between lines of counters */
     int rules;            /* rpg desktop: what its bot picks, 1 real time or 2 turns */
     const char *screenshot;
+    /* The arena server's lifecycle and deployment settings (p2e/srvconfig.h). */
+    const char *config, *log;
+    uint32_t min_players, ready, countdown, results, join_wait, rejoin, score_limit, time_limit, log_bytes;
+    uint32_t rotation[P2E_SRV_ROTATION], rotation_count; /* scene numbers, 1 based */
+    int config_failed; /* the file was wrong and said so: no usage text */
+    char path_text[2][P2E_SRV_PATH]; /* the PAK and log named by the configuration file */
 } Options;
 
 static int parse_number(const char *text, int base, uint64_t most, uint64_t *value)
@@ -247,6 +273,74 @@ static int parse_address(const char *text, P2eUdpEndpoint *address)
     return 1;
 }
 
+/* --- The server's configuration file --------------------------------------- */
+
+/* Copies what `key` of a parsed configuration holds into the options. */
+static inline void options_take(Options *o, const P2eSrvConfig *c, unsigned key)
+{
+    switch (key) {
+    case P2E_SRV_ADDRESS: memcpy(o->address.address, c->address, 4); break;
+    case P2E_SRV_PORT: o->address.port = c->port; break;
+    case P2E_SRV_PLAYERS: o->players = c->players; break;
+    case P2E_SRV_MIN_PLAYERS: o->min_players = c->min_players; break;
+    case P2E_SRV_ROTATION_KEY:
+        o->rotation_count = c->rotation_count;
+        memset(o->rotation, 0, sizeof o->rotation);
+        { unsigned i; for (i = 0; i < c->rotation_count; ++i) o->rotation[i] = c->rotation[i]; }
+        break;
+    case P2E_SRV_SCORE_LIMIT: o->score_limit = c->score_limit; break;
+    case P2E_SRV_TIME_LIMIT: o->time_limit = c->time_limit_s; break;
+    case P2E_SRV_READY: o->ready = c->ready; break;
+    case P2E_SRV_COUNTDOWN: o->countdown = c->countdown_s; break;
+    case P2E_SRV_RESULTS: o->results = c->results_s; break;
+    case P2E_SRV_JOIN_WAIT: o->join_wait = c->join_wait_s; break;
+    case P2E_SRV_STATS: o->stats = c->stats_s; break;
+    case P2E_SRV_REJOIN: o->rejoin = c->rejoin_s; break;
+    case P2E_SRV_LOG: memcpy(o->path_text[1], c->log, sizeof c->log); o->log = o->path_text[1]; break;
+    case P2E_SRV_LOG_BYTES: o->log_bytes = c->log_bytes; break;
+    default: memcpy(o->path_text[0], c->pak, sizeof c->pak); o->pak = o->path_text[0]; break;
+    }
+}
+
+/* The file, as the server's own: named on its command line, read whole up to
+ * the cap, parsed with bounds. Prints what is wrong, with the line. */
+static inline int options_config(Options *o, const char *path)
+{
+    static char text[P2E_SRVCONFIG_BYTES + 1];
+    char error[P2E_SRVCONFIG_ERROR];
+    P2eSrvConfig c;
+    FILE *file = fopen(path, "rb");
+    size_t length;
+    unsigned key;
+    if (!file) {
+        fprintf(stderr, "error: cannot read the configuration file %s\n", path);
+        return 0;
+    }
+    length = fread(text, 1, sizeof text, file); /* one byte more shows a file over the cap */
+    fclose(file);
+    if (!p2e_srvconfig_parse(&c, text, length, error)) {
+        fprintf(stderr, "error: %s: %s\n", path, error);
+        return 0;
+    }
+    for (key = 0; key < P2E_SRV_KEYS; ++key)
+        if (c.set & (1u << key)) options_take(o, &c, key);
+    /* A server run from a file is a deployment: it logs, and does not give up waiting for players. */
+    o->join = 0;
+    if (!(c.set & (1u << P2E_SRV_STATS))) o->stats = c.stats_s;
+    return 1;
+}
+
+/* A command-line value for one of the file's keys, checked as the file would be. */
+static inline int options_key(Options *o, const char *name, const char *value, unsigned key)
+{
+    char text[P2E_SRV_PATH + 64], error[P2E_SRVCONFIG_ERROR];
+    P2eSrvConfig c;
+    const int length = snprintf(text, sizeof text, "%s=%s\n", name, value);
+    if (length < 0 || (size_t)length >= sizeof text || !p2e_srvconfig_parse(&c, text, (size_t)length, error)) return 0;
+    options_take(o, &c, key);
+    return 1;
+}
+
 typedef enum NetplayProgram {
     NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP, NETPLAY_ARENA_SERVER, NETPLAY_ARENA_DESKTOP,
     NETPLAY_RPG_SERVER, NETPLAY_RPG_DESKTOP
@@ -261,18 +355,49 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
                         program == NETPLAY_RPG_DESKTOP;
     int i;
     memset(o, 0, sizeof *o);
+    /* options_take writes into this structure, so its text lives here */
     parse_address("127.0.0.1", &o->address);
     o->address.port = NETPLAY_PORT;
     o->seed = 1;
     o->wait = P2E_NETGAME_PLAYERS;
     o->players = 2;
     o->join = 30;
+    o->countdown = 5;
+    o->results = 10;
+    o->log_bytes = 1048576u;
     o->rules = 1;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
+    /* The file first, so that the command line wins. */
+    for (i = 1; program == NETPLAY_ARENA_SERVER && i + 1 < argc; i += 2)
+        if (!strcmp(argv[i], "--config")) {
+            o->config = argv[i + 1];
+            if (!options_config(o, o->config)) {
+                o->config_failed = 1;
+                return 0;
+            }
+        }
     for (i = 1; i < argc; i += 2) {
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         uint64_t number = 0;
         if (!value) return 0;
+        if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--config")) continue;
+        if (program == NETPLAY_ARENA_SERVER &&
+            (!strcmp(name, "--rotation") || !strcmp(name, "--score-limit") || !strcmp(name, "--time-limit") ||
+             !strcmp(name, "--ready") || !strcmp(name, "--countdown") || !strcmp(name, "--results") ||
+             !strcmp(name, "--join-wait") || !strcmp(name, "--min-players") || !strcmp(name, "--rejoin") ||
+             !strcmp(name, "--log") || !strcmp(name, "--log-bytes"))) {
+            static const struct { const char *flag, *key; unsigned id; } keys[] = {
+                {"--rotation", "rotation", P2E_SRV_ROTATION_KEY}, {"--score-limit", "score_limit", P2E_SRV_SCORE_LIMIT},
+                {"--time-limit", "time_limit", P2E_SRV_TIME_LIMIT}, {"--ready", "ready", P2E_SRV_READY},
+                {"--countdown", "countdown", P2E_SRV_COUNTDOWN}, {"--results", "results", P2E_SRV_RESULTS},
+                {"--join-wait", "join_wait", P2E_SRV_JOIN_WAIT}, {"--min-players", "min_players", P2E_SRV_MIN_PLAYERS},
+                {"--rejoin", "rejoin", P2E_SRV_REJOIN}, {"--log", "log", P2E_SRV_LOG},
+                {"--log-bytes", "log_bytes", P2E_SRV_LOG_BYTES}};
+            unsigned k;
+            for (k = 0; k < sizeof keys / sizeof keys[0] && strcmp(name, keys[k].flag); ++k) {}
+            if (!options_key(o, keys[k].key, value, keys[k].id)) return 0;
+            continue;
+        }
         if (!strcmp(name, "--pak")) o->pak = value;
         else if (!strcmp(name, "--port-file")) o->port_file = value;
         else if (!strcmp(name, "--result")) o->result = value;

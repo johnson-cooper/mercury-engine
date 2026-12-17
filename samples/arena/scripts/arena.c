@@ -10,7 +10,11 @@ enum {
     SIDES = 4, HUMANS = 4, POOL = 8, POSTS = 5, LIMIT = 5, AMMO_MAX = 8, RESPAWN = 100,
     /* Variables 0 to 3 are the scores. A client is sent 0 to 47. MATCH is one
      * less than the people in it, so 0 alone and 1 for two. */
-    WINNER = 7, PROJECTILES = 12, MATCH = 28, MAILBOX = 48
+    WINNER = 7, PROJECTILES = 12, MATCH = 28, MAILBOX = 48,
+    /* A hosted server (p2e/netarena.h) owns the match's life: variable 47 holds
+     * bit 16 hosted, bit 17 play has begun and bits 0 to 7 a score limit. A
+     * time-up with no single leader is DRAW. */
+    MODE = 47, DRAW = 15
 };
 /* What each person has, and where: the shots and hits only ever rise, and the
  * view tells a new one by that. */
@@ -24,6 +28,13 @@ static const uint8_t human_var[HUMANS][FIELDS] = {
     {38, 39, 40, 45, 45, 46, 46, 41, 42, 43, 44},
 };
 enum { RIFLE, BOLT };
+
+static int hosted(P2eWorld *w) { return (p2e_var(w, MODE) >> 16) & 1; }
+static int score_limit(P2eWorld *w)
+{
+    const int own = p2e_var(w, MODE) & 0xff;
+    return own ? own : LIMIT;
+}
 
 static uint32_t tagged(P2eWorld *w, const char *tag)
 {
@@ -90,7 +101,7 @@ static void damage(P2eWorld *w, uint32_t victim, int side, int weapon)
     if (person) tally(w, side, weapon == RIFLE ? RIFLE_KILLS : BOLT_KILLS);
     if (hurt >= 0) tally(w, hurt, DEATHS);
     count(w, (uint32_t)side, 1);
-    if (p2e_var(w, (uint32_t)side) >= LIMIT) p2e_set_var(w, WINNER, side + 1);
+    if (p2e_var(w, (uint32_t)side) >= score_limit(w)) p2e_set_var(w, WINNER, side + 1);
 }
 
 static void ray(P2eWorld *w, const float *eye, const float *dir, int side)
@@ -204,8 +215,10 @@ static void match_start(P2eWorld *w, P2eScript *self)
 {
     uint32_t i;
     const int people = humans(w);
+    const int32_t mode = p2e_var(w, MODE); /* what a hosting server set before play */
     (void)self;
     for (i = 0; i < 64; i++) p2e_set_var(w, i, 0);
+    p2e_set_var(w, MODE, mode);
     for (i = 0; i < (uint32_t)people; i++) p2e_set_var(w, human_var[i][AMMO], AMMO_MAX);
     p2e_set_var(w, MATCH, people - 1);
     /* Each person after the first takes a drone's side, from the first drone on. */
@@ -290,7 +303,8 @@ static void match_step(P2eWorld *w, P2eScript *self, float dt)
     healths(w);
     if (p2e_var(w, WINNER)) {
         bodies(w, self);
-        for (side = 0; side < humans(w); side++)
+        /* The server of a hosted match starts the next; Start restarts only a game of one's own. */
+        for (side = 0; side < humans(w) && !hosted(w); side++)
             if (p2e_actor_pressed(w, (uint32_t)side) & P2E_PAD_START) p2e_load_scene(w, P2E_NONE);
         return;
     }
@@ -458,9 +472,11 @@ static void view_step(P2eWorld *w, P2eScript *self, float dt)
 {
     int32_t *s = self->state.i;
     const int side = my_side(w), people = p2e_var(w, MATCH) + 1, winner = p2e_var(w, WINNER);
-    const int alive = p2e_var(w, human_var[side][HEALTH]) > 0;
+    /* Before play begins on a hosted server the body is whole: the level waits. */
+    const int lobby = hosted(w) && !((p2e_var(w, MODE) >> 17) & 1) && !winner;
+    const int alive = lobby || p2e_var(w, human_var[side][HEALTH]) > 0;
     const int weapon = p2e_var(w, human_var[side][WEAPON]);
-    const int drone_won = winner > people;
+    const int drone_won = winner > people && winner <= SIDES;
     static const char *const seats[HUMANS] = {"arena-score-1", "arena-score-2", "arena-score-3", "arena-score-4"};
     static const char *const crowded[2] = {"arena-score-1-all", "arena-score-2-all"};
     static const char *const healths_of[HUMANS] = {"arena-hp", "arena-hp-2", "arena-hp-3", "arena-hp-4"};
@@ -490,8 +506,9 @@ static void view_step(P2eWorld *w, P2eScript *self, float dt)
     show(w, "arena-result", winner != 0);
     show(w, "arena-win", winner == side + 1);
     show(w, "arena-lose", drone_won);
-    show(w, "arena-rival", winner && !drone_won && winner != side + 1);
-    show(w, "arena-result-help", winner != 0);
+    show(w, "arena-draw", winner == DRAW);
+    show(w, "arena-rival", winner && winner != DRAW && !drone_won && winner != side + 1);
+    show(w, "arena-result-help", winner != 0 && !hosted(w));
     show(w, "arena-down", !winner && !alive);
     show(w, "arena-reticle", !winner && alive);
     if (winner || !alive) return;

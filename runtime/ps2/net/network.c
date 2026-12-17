@@ -64,7 +64,7 @@ static struct {
     u64 started; // when the adapter did
     char lease[16]; // the address DHCP gave, until it is printed
     unsigned frames, opens, buttons;
-    int said; // the state last printed
+    int said, said_match; // the state last printed, and the match's
 } net;
 
 /* --- The socket the client asks for ---------------------------------------- */
@@ -191,7 +191,7 @@ const char *network_init(const P2ePak *pak, P2eWorld *world, void *arena, size_t
     net.pak = pak;
     net.arena = arena;
     net.arena_size = arena_size;
-    net.said = -1;
+    net.said = net.said_match = -1;
     net.arena_game = world->scene->section[P2E_SEC_FPS_PLAYER].count != 0;
     // Below the stack's threads, which run when there is work and then sleep;
     // the game loop never does.
@@ -202,11 +202,23 @@ const char *network_init(const P2ePak *pak, P2eWorld *world, void *arena, size_t
 
 uint32_t network_scene(void)
 {
-    return net.arena_game ? P2E_NONE : net.party.want_scene;
+#if P2E_FEATURE_3D
+    if (net.arena_game) return net.client.want_scene;
+#endif
+    return net.party.want_scene;
 }
 
 void network_entered(P2eWorld *world)
 {
+#if P2E_FEATURE_3D
+    if (net.arena_game) {
+        // The next map of the server's rotation: the views and the players again.
+        const P2eResult result = p2e_netarena_client_entered(&net.client, world);
+        printf("P2E net entered scene=%u tick=%u result=%u\n", (unsigned)world->scene_entry,
+               (unsigned)net.client.link.next_tick, (unsigned)result);
+        return;
+    }
+#endif
     p2e_netparty_client_entered(&net.party, world);
     printf("P2E net entered scene=%u tick=%u\n", (unsigned)world->scene_entry, (unsigned)net.party.link.next_tick);
 }
@@ -317,7 +329,8 @@ static void report(void)
 {
     const P2eNetPlay *play = &net.play;
     const P2eNetGameClient *link = play->game.link;
-    const int changed = net.said != play->state;
+    const int changed = net.said != play->state ||
+                        (play->game.match && play->game.match->seen && net.said_match != play->game.match->info.state);
     if (sectors_reading()) return; // a line would wait for the read
     if (net.lease[0]) {
         printf("P2E net address=%s\n", net.lease);
@@ -325,10 +338,13 @@ static void report(void)
     }
     if (!changed && net.frames % REPORT_FRAMES) return;
     net.said = play->state;
-    printf("P2E net state=%s frame=%u attempt=%u datagrams=%u dropped=%u tick=%u taken=%u stale=%u rtt=%u\n",
+    const P2eNetMatchView *match = play->game.match;
+    if (match && match->seen) net.said_match = match->info.state;
+    printf("P2E net state=%s frame=%u attempt=%u datagrams=%u dropped=%u tick=%u taken=%u stale=%u rtt=%u match=%s\n",
            p2e_netplay_name((P2eNetPlayState)play->state), net.frames, (unsigned)play->attempts,
            (unsigned)play->datagrams, (unsigned)play->dropped, (unsigned)link->next_tick,
-           (unsigned)link->accepted, (unsigned)link->stale, (unsigned)link->rtt_ticks);
+           (unsigned)link->accepted, (unsigned)link->stale, (unsigned)link->rtt_ticks,
+           match && match->seen ? p2e_netmatch_state_name(match->info.state) : "none");
 }
 
 int network_frame(P2eWorld *world, unsigned buttons)

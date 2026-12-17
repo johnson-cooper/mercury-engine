@@ -3,7 +3,8 @@
 // repository root with this worktree's private instance stopped:
 //   node tests/emulator/network.mjs <p2cook> <netplay_arena_server> <netplay_arena_desktop>
 //        <netplay_rpg_server> <netplay_rpg_desktop> [LAN IPv4]
-// P2E_NETWORK_ONLY=arena or coop runs one game's checks. P2E_NETWORK_SOAK=30
+// P2E_NETWORK_ONLY=arena or coop runs one game's checks; lobby runs only the
+// arena's server lifecycle (three matches over a rotation of two maps). P2E_NETWORK_SOAK=30
 // runs, in place of the checks, 30 minutes of each game (or of the one named)
 // with a changing bad network, restarts and clients that come and go
 // (network_soak.mjs); it needs netplay_arena_bot and netplay_rpg_bot beside
@@ -33,7 +34,7 @@ assert(cook && serverExe && desktopExe && rpgServerExe && rpgDesktopExe,
 for (const file of [cook, serverExe, desktopExe, rpgServerExe, rpgDesktopExe])
   assert(existsSync(file), `${file} is not built`);
 const only = process.env.P2E_NETWORK_ONLY;
-assert(!only || only === 'arena' || only === 'coop', 'P2E_NETWORK_ONLY is arena or coop');
+assert(!only || ['arena', 'coop', 'lobby'].includes(only), 'P2E_NETWORK_ONLY is arena, coop or lobby');
 // The long run in place of the checks (tests/emulator/network_soak.mjs).
 const soakMinutes = Number(process.env.P2E_NETWORK_SOAK ?? 0);
 
@@ -172,9 +173,13 @@ async function stop(record) {
   if (record) await record.done;
 }
 let serverRuns = 0;
-async function server(name, {pakFile = pak, result, afterResult, players = 2} = {}) {
+// The result checks keep the first result on show (--results 120) so that the
+// server's last state and the console's can be compared; `extra` is for the
+// lifecycle's own flags.
+async function server(name, {pakFile = pak, result, afterResult, players = 2, extra = ['--results', '120']} = {}) {
   const portFile = join(root, `port-${++serverRuns}`);
-  const args = ['--pak', pakFile, '--port', '0', '--port-file', portFile, '--players', String(players), '--join', '0'];
+  const args = ['--pak', pakFile, '--port', '0', '--port-file', portFile, '--players', String(players), '--join', '0',
+                ...extra];
   if (result) args.push('--result', result, '--after-result', String(afterResult));
   const record = start(serverExe, args, name);
   for (let i = 0; i < 100 && !existsSync(portFile); i++) await delay(100);
@@ -200,6 +205,10 @@ async function until(pattern, seconds, from = 0) {
   }
 }
 const state = (name, seconds, from) => until(new RegExp(`P2E net state=${name} `), seconds, from);
+// The server's lifecycle as the console reports it: it is connected ("playing" to
+// the client) from the first snapshot and the match is another matter.
+const lifecycle = (name, seconds, from) =>
+  until(new RegExp(`P2E net state=playing [^\\r\\n]*match=${name}\\b`), seconds, from);
 // Not execFileSync: that would hold up the relay, and every datagram in it, for
 // as long as the capture takes.
 async function picture(name, settle = 700) {
@@ -254,12 +263,12 @@ const results = {elf_bytes: statSync(arena.elf).size, coop_elf_bytes: statSync(c
 async function match(name, pictures, players = 2) {
   const resultFile = join(root, name + '.result.txt');
   const game = await server(name + '-server', {result: resultFile, afterResult: 900, players});
-  await state('waiting', 60);
+  await lifecycle('waiting', 60);
   const shot = label => picture(name === 'match' ? label : `${name}-${label}`);
   if (pictures && players === 2) await shot('waiting');
   const others = [];
   for (let i = 1; i < players; i++) others.push(opponent(game, `${name}-desktop-${i}`));
-  await state('playing', 30);
+  await lifecycle('playing', 30);
   const from_ = {down: relay.downBytes, up: relay.upBytes, at: Date.now()};
   if (pictures) {
     await delay(4000);
@@ -302,6 +311,64 @@ async function match(name, pictures, players = 2) {
   console.log(name, 'predicted', predicted, 'bytes/s', rate, 'server slot', commands);
   assert(cost.frames > 600 && cost.sounds > 0 && net.datagrams > 100);
   assert.equal(cost.late, 0, 'late frames while connected');
+  relay.up = relay.down = relay.dropped = 0;
+}
+
+/* --- The server's lifecycle ------------------------------------------------- */
+
+// The server keeps running: a ready check, a countdown, play to the time limit,
+// the results, the next map of a rotation of two. The console is seat 0.
+async function lobby(matches = 3) {
+  const logFile = join(root, 'lobby-events.log');
+  const game = await server('lobby-server', {players: 3, extra: ['--rotation', '1,2', '--ready', 'yes', '--countdown', '3',
+    '--results', '6', '--time-limit', '25', '--min-players', '2', '--log', logFile, '--stats', '10']});
+  await lifecycle('waiting', 60);
+  const from_ = {down: relay.downBytes, up: relay.upBytes, at: Date.now()};
+  const other = opponent(game, 'lobby-desktop');
+  const botExe = join(serverExe, '..', basename(serverExe).replace('server', 'bot'));
+  assert(existsSync(botExe), `${botExe} is not built`);
+  const bot = start(botExe, ['--pak', pak, '--port', String(game.port)], 'lobby-bot');
+  await lifecycle('ready', 60);
+  await picture('lobby-ready');
+  await lifecycle('countdown', 30);
+  await picture('lobby-countdown');
+  await lifecycle('playing', 30);
+  await delay(2000);
+  await picture('lobby-playing');
+  // Each match ends on its time limit; wait for the last one to end.
+  const text = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');
+  const deadline = Date.now() + (matches + 1) * 90000;
+  while (!new RegExp(`match ${matches} ended`).test(text())) {
+    assert.doesNotMatch(read(), /P2E (ERROR|CRASH|scripts unresolved)/, read().slice(-2000));
+    assert(Date.now() < deadline, `No match ${matches} ended:\n${text()}\n${read().slice(-2000)}`);
+    await delay(500);
+  }
+  await lifecycle('results', 30);
+  await picture('lobby-results');
+  const seconds = (Date.now() - from_.at) / 1000;
+  const rate = {down: Math.round((relay.downBytes - from_.down) / seconds),
+                up: Math.round((relay.upBytes - from_.up) / seconds)};
+  const entered = [...read().matchAll(/P2E net entered scene=(\d+) tick=\d+ result=0/g)].map(m => Number(m[1]));
+  const cost = numbers(log.match(/P2E nettest cost=running .+/g).at(-1));
+  // Memory from the first load of a map on: nothing grows over the matches that follow.
+  const afterFirstLoad = log.slice(log.indexOf('P2E net entered'));
+  const mems = afterFirstLoad.match(/P2E mem .+/g).map(numbers);
+  const rotated = [...text().matchAll(/match (\d+) begins on map (\d+)/g)].map(m => [Number(m[1]), Number(m[2])]);
+  await stop(other);
+  await stop(bot);
+  await stop(game);
+  const server_ = text();
+  results.lobby = {matches: rotated, entered, cost, rate, seconds, memory_first: mems[0], memory_last: mems.at(-1),
+                   loads: cost.loads, log_lines: server_.split('\n').length};
+  console.log('lobby', JSON.stringify(results.lobby));
+  assert(rotated.length >= matches && rotated.every(([n, map]) => map === ((n - 1) % 2) + 1), `rotation: ${rotated}`);
+  assert(entered.length >= matches - 1 && new Set(entered).size === 2, `the console followed: ${entered}`);
+  assert.match(server_, /rotation: map 2 of 2/);
+  assert.equal(mems.at(-1).heap, mems[0].heap, 'the heap grew over the matches');
+  assert(mems.at(-1).stack_used - mems[0].stack_used < 1024, 'the stack grew over the matches');
+  assert.match(server_, /join seat 0/);
+  assert(cost.late === 0 && cost.loads >= matches - 1 && cost.frames > 1800, `frames: ${JSON.stringify(cost)}`);
+  assert(!/\b\d+\.\d+\.\d+\.\d+:\d+/.test(server_), 'the log names no address');
   relay.up = relay.down = relay.dropped = 0;
 }
 
@@ -419,6 +486,10 @@ async function coopChecks(dhcp) {
 
 async function arenaChecks(dhcp) {
   let address = '';
+  if (only === 'lobby') {
+    await console_('lobby', true, dhcp, lobby);
+    return;
+  }
   await console_('match', true, dhcp, async () => {
     address = (await until(/P2E net address=(\d+\.\d+\.\d+\.\d+)/, 60))[1];
     await match('match', true);
@@ -448,9 +519,9 @@ async function arenaChecks(dhcp) {
   // The server stops in the middle of a match and another one starts.
   await console_('restart', true, dhcp, async () => {
     const first = await server('restart-server-1');
-    await state('waiting', 60);
+    await lifecycle('waiting', 60);
     let other = opponent(first, 'restart-desktop-1');
-    await state('playing', 30);
+    await lifecycle('playing', 30);
     await delay(6000);
     await stop(first);
     await stop(other);
@@ -461,9 +532,9 @@ async function arenaChecks(dhcp) {
     await state('no-server', 40, from); // tried again from the pad, with nobody there
     from = read().length;
     const second = await server('restart-server-2');
-    await state('waiting', 30, from);
+    await lifecycle('waiting', 30, from);
     other = opponent(second, 'restart-desktop-2');
-    await state('playing', 30, from);
+    await lifecycle('playing', 30, from);
     await delay(3000);
     await picture('rejoined');
     results.restart = {retries: log.match(/P2E nettest retry/g).length,
@@ -486,6 +557,10 @@ async function arenaChecks(dhcp) {
     await state('rejected-content', 40, from);
     await picture('rejected-content');
   });
+
+  // The lifecycle: a rotation of two maps, a ready check and a time limit, three
+  // matches in a row with the console, a scripted desktop client and a bot.
+  await console_('lobby', true, dhcp, lobby);
 
   await console_('adapter', false, dhcp, async () => {
     await state('no-adapter', 60);
@@ -518,7 +593,7 @@ try {
   const dhcp = () => writeConfig('ip=dhcp\r\n');
   if (soakMinutes) await soakRuns();
   else {
-    if (only !== 'arena') await coopChecks(dhcp);
+    if (only !== "arena" && only !== "lobby") await coopChecks(dhcp);
     if (only !== 'coop') await arenaChecks(dhcp);
   }
   results.largest_datagram = relay.largest;

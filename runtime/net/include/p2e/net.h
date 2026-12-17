@@ -5,6 +5,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "p2e/netmatch.h"
+
 #ifdef __cplusplus
 extern "C" {
 #endif
@@ -101,6 +103,7 @@ typedef struct P2eNetWorldEntity {
 typedef struct P2eNetWorldSnapshot {
     uint64_t scene_id;
     uint32_t next_tick;
+    P2eNetMatchInfo match; /* the lifecycle: state, who is seated and ready, seconds left */
     uint8_t actor_count;  /* 1..P2E_NET_WORLD_ACTORS entries of `actors` */
     P2eNetWorldActor actors[P2E_NET_WORLD_ACTORS]; /* slot order */
     int32_t var[P2E_NET_WORLD_VARS];

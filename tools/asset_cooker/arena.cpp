@@ -23,6 +23,7 @@ struct Arena {
     Scene scene;
     Id panel, floor, cover, white, drone, reticle;
     Id rifle, bolt, jump;
+    int map = 0; // 0 Foundry Circuit, 1 Cooling Yard
 
     Entity& object(const std::string& name, Vec3 pos, Vec3 size = {1, 1, 1})
     {
@@ -75,7 +76,7 @@ struct Arena {
     {
         constexpr Color ice{190, 248, 249, 255}, amber{255, 183, 83, 255},
             dark{12, 24, 32, 230}, neutral{255, 255, 255, 255};
-        scene.name = "Foundry Circuit";
+        scene.name = map ? "Cooling Yard" : "Foundry Circuit";
         scene.navigation = true;
         scene.clearColor = {15, 30, 44, 255};
         scene.environment.ambient = {145, 155, 170, 255};
@@ -84,6 +85,14 @@ struct Arena {
         scene.environment.fogColor = {22, 39, 55, 255};
         scene.environment.fogStart = 14;
         scene.environment.fogEnd = 28;
+
+        // Each map leads to the other, so that cooking one cooks both. The link is off and far
+        // below the floor: nothing ever touches it.
+        Entity& link = object("Map link", {0, -40, 0});
+        link.enabled = false;
+        link.trigger = Trigger{TriggerKind::Goal, {0.1f, 0.1f}};
+        link.trigger->halfDepth = 0.1f;
+        link.trigger->scene = map ? "scenes/main.p2scene" : "scenes/yard.p2scene";
 
         Entity& control = object("Foundry Circuit rules", {0, 0, 0});
         control.script = Script{"arena_match"};
@@ -132,14 +141,26 @@ struct Arena {
             box("Endpoint strip", {0, 2.6f, 9.72f * sign}, {19.45f, 0.11f, 0.12f}, white, amber, false);
         }
 
-        box("Separator", {0, 1.25f, 0}, {5.5f, 2.5f, 0.85f}, cover, neutral);
-        box("Safety stripe", {0, 2.3f, 0}, {5.52f, 0.12f, 0.87f}, white, amber, false);
-        box("Pump housing", {-5.3f, 0.65f, 3.1f}, {1.4f, 1.3f, 2.2f}, cover, neutral);
-        box("Power housing", {4.8f, 0.85f, -4.6f}, {1.8f, 1.7f, 1.8f}, cover, neutral);
-        box("Observation deck", {7.7f, 0.45f, 3}, {3.2f, 0.9f, 7.2f}, panel, ice);
-        for (int i = 0; i < 3; i++) {
-            const float height = 0.225f * (i + 1);
-            box("Deck step", {4.85f + i * 0.5f, height * 0.5f, 3}, {0.5f, height, 2.1f}, panel, ice);
+        if (!map) {
+            box("Separator", {0, 1.25f, 0}, {5.5f, 2.5f, 0.85f}, cover, neutral);
+            box("Safety stripe", {0, 2.3f, 0}, {5.52f, 0.12f, 0.87f}, white, amber, false);
+            box("Pump housing", {-5.3f, 0.65f, 3.1f}, {1.4f, 1.3f, 2.2f}, cover, neutral);
+            box("Power housing", {4.8f, 0.85f, -4.6f}, {1.8f, 1.7f, 1.8f}, cover, neutral);
+            box("Observation deck", {7.7f, 0.45f, 3}, {3.2f, 0.9f, 7.2f}, panel, ice);
+            for (int i = 0; i < 3; i++) {
+                const float height = 0.225f * (i + 1);
+                box("Deck step", {4.85f + i * 0.5f, height * 0.5f, 3}, {0.5f, height, 2.1f}, panel, ice);
+            }
+        } else {
+            // Two baffles make a lane down the middle, with a crate in it and a stack at each end.
+            for (float sign : {-1.0f, 1.0f}) {
+                box("Baffle", {3.6f * sign, 1.25f, 0}, {0.85f, 2.5f, 6.4f}, cover, neutral);
+                box("Baffle stripe", {3.6f * sign, 2.3f, 0}, {0.87f, 0.12f, 6.42f}, white, amber, false);
+                box("Coolant stack", {5.6f * sign, 0.7f, -5.2f * sign}, {1.6f, 1.4f, 1.6f}, cover, neutral);
+            }
+            box("Middle crate", {0, 0.5f, 0}, {1.6f, 1.0f, 1.6f}, panel, ice);
+            box("Low wall", {-2.2f, 0.45f, 5.6f}, {3.2f, 0.9f, 0.7f}, cover, neutral);
+            box("Low wall", {2.2f, 0.45f, -5.6f}, {3.2f, 0.9f, 0.7f}, cover, neutral);
         }
 
         const Vec3 starts[] = {{0, 1.5f, 3}, {1.5f, 1.5f, -3.5f}, {-7, 1.5f, 4}};
@@ -153,7 +174,7 @@ struct Arena {
             bot.trigger->halfDepth = 0.44f;
         }
 
-        const Vec3 posts[] = {{-7, 1.5f, -7}, {7, 1.5f, -7}, {-7, 1.5f, 7}, {7, 2.4f, 4}, {0, 1.5f, 7}};
+        const Vec3 posts[] = {{-7, 1.5f, -7}, {7, 1.5f, -7}, {-7, 1.5f, 7}, {7, map ? 1.5f : 2.4f, 4}, {0, 1.5f, 7}};
         for (const Vec3& p : posts) object("Spawn and patrol point", p).tag = "arena-post";
 
         for (int i = 0; i < 8; i++) {
@@ -164,7 +185,7 @@ struct Arena {
             shot.script->params[0] = static_cast<float>(i);
         }
 
-        for (const Vec3& p : {Vec3{-6.8f, 1.5f, 1}, Vec3{7.5f, 2.4f, 2.5f}}) {
+        for (const Vec3& p : {Vec3{-6.8f, 1.5f, 1}, Vec3{7.5f, map ? 1.5f : 2.4f, 2.5f}}) {
             Entity& charge = box("Pulse charge pickup", {p[0], p[1] - 0.42f, p[2]}, {0.33f, 0.5f, 0.33f}, white, ice, false);
             charge.spin = Spin{{0, 90, 0}};
             const Id model = charge.id;
@@ -194,7 +215,7 @@ struct Arena {
 
         sprite("Match header", 320, 25, 608, 32, white, dark);
         sprite("Weapon panel", 320, 411, 608, 52, white, dark);
-        label("Arena name", 26, 18, "FOUNDRY CIRCUIT", 14, ice);
+        label("Arena name", 26, 18, map ? "COOLING YARD" : "FOUNDRY CIRCUIT", 14, ice);
         label("Scores", 270, 18, "YOU {v0}  A {v1} B {v2} C {v3}", 11, neutral, "arena-score");
         label("Scores, first player", 270, 18, "YOU {v0}  P2 {v1} B {v2} C {v3}", 11, neutral, "arena-score-1", false);
         label("Scores, second player", 270, 18, "P1 {v0}  YOU {v1} B {v2} C {v3}", 11, neutral, "arena-score-2", false);
@@ -224,6 +245,7 @@ struct Arena {
         label("Win", 238, 195, "YOU WIN", 23, ice, "arena-win", false);
         label("Loss", 192, 195, "DRONES WIN", 21, amber, "arena-lose", false);
         label("Loss to the other player", 196, 195, "RIVAL WINS", 21, amber, "arena-rival", false);
+        label("Draw", 270, 195, "DRAW", 23, ice, "arena-draw", false);
         label("Restart", 213, 240, "START TO RESTART", 14, neutral, "arena-result-help", false);
     }
 };
@@ -265,6 +287,11 @@ Project createArenaProject(const std::filesystem::path& folder, const std::strin
     };
     arena.build();
     saveScene(project, arena.scene);
+    // The second map: the same players, rules and screens on another floor plan.
+    arena.scene = Scene{};
+    arena.map = 1;
+    arena.build();
+    saveScene(project, arena.scene, "scenes/yard.p2scene");
     std::filesystem::create_directories(project.root / "scripts");
     writeFileAtomic(project.root / "scripts" / "arena.c",
                     std::string(reinterpret_cast<const char*>(kArenaScript), sizeof kArenaScript));

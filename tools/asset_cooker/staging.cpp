@@ -60,7 +60,7 @@ std::string stagedBuildFile(std::string yaml, unsigned features)
     if (has(kFeatureNetwork)) {
         // The party game's client always; the arena's, which is first person, with 3D.
         std::string sources = "scripts/*.c, ps2/net/*.c, net/src/codec.c, net/src/window.c, net/src/session.c, "
-                              "net/src/netgame.c, net/src/netparty.c, net/src/netplay.c, net/src/netconfig.c";
+                              "net/src/netgame.c, net/src/netparty.c, net/src/netplay.c, net/src/netconfig.c, net/src/netmatch.c";
         if (has(kFeature3D))
             sources += ", net/src/netarena.c, net/src/predict.c, net/src/interpolate.c, net/src/lagcomp.c";
         replace(yaml, "scripts/*.c]", sources + "]");

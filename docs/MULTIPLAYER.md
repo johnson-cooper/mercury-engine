@@ -116,9 +116,13 @@ players. The title shows the connection state and which player you are.
 | Jump | Space | South |
 | Fire | J or left Ctrl | R1 |
 | Swap weapon | Q or Tab | L1 |
-| Restart after a result | Enter | Start |
+| Ready, and restart after a result | Enter | Start |
 
 The keyboard is read only while the client's window has focus. There is no mouse look.
+
+**Matches on a server.** The server's lifecycle is described [below](#the-arena-server-matches-lobby-and-configuration).
+Started as above, with a score limit of five and no ready check, it waits for the seats, counts
+down five seconds, plays to the limit, shows the result for ten seconds and loads the next match.
 
 **Server options.** `--players` is 1 to 4, 2 if not given; 1 starts with one person against three
 drones. `--ticks N` stops
@@ -153,7 +157,8 @@ server's and takes a round trip: firing, hits, damage, pickups and score.
 - Players pass through each other.
 - A client does not run keyframe animations or spins; it shows what snapshots carry.
 - Up to 48 changed entities fit a snapshot. The arena used 11 at most in the runs made.
-- A change to another scene stops the client. A restart of the match does not.
+- A client follows the server to the next map of its rotation (below). A scene its PAK does not
+  have is ignored, and the client sits in the old one.
 
 The CTest `netarena` runs the server with two, three and four scripted clients over an impaired
 in-process link to the score limit and compares their final scores and entities with the server's.
@@ -162,6 +167,88 @@ Human play, pads, and two computers have not been tried.
 
 **Bandwidth** (UDP payload, from that test): each client takes 6.8 KB/s with two players, 8.2 with
 three and 8.6 with four, and sends about 4.5 to 4.9 KB/s.
+
+### The arena server: matches, lobby and configuration
+
+The server runs by itself until it is stopped: it needs no restart between matches. Its lifecycle
+is a small machine in `runtime/net` (`p2e/netmatch.h`) that knows nothing of the arena's rules; the
+arena only says when somebody has won. States, which every client is told with the time left and
+shows on screen:
+
+| State | What happens | Leaves when |
+|---|---|---|
+| Waiting for players | The map is loaded and the world stands still | At least `min_players` are seated and either every seat is taken or `join_wait` seconds have passed |
+| Ready check | Only with `ready=yes`. A seated player presses Start (Cross also counts) | Everybody seated is ready: countdown. Fewer than `min_players` seated: waiting |
+| Countdown | `countdown` seconds | It ends: play. A seat that was counted leaves, or too few remain: back to waiting or the ready check. A player who joins during it sends it back to the ready check (or restarts it without a ready check) |
+| Playing | The world runs | Somebody reaches `score_limit`, or `time_limit` seconds pass: the leader of the four side scores wins and a tie or no score is a draw |
+| Results | The scores and the winner stay on screen `results` seconds | The next map of `rotation` is loaded (a single entry loads the same map again): waiting |
+
+Ready is an ordinary press of Start or Cross over the existing INPUT message, read by the server
+from the seat's own input; there is no extra message. A client's ready, name or any text is
+bounded input and never decides the result. The wire needs only the lifecycle block in
+WORLD_SNAPSHOT ([protocol](NETWORK_PROTOCOL.md#arena-world-snapshot)).
+
+**Seats.** A seat is held by a session. A client that goes silent keeps its seat for the rejoin
+timeout (`rejoin`, 15 seconds by default); only then does the server count it as gone. Joining,
+leaving and coming back:
+
+- *Between matches* (waiting, ready check, countdown, results): a join takes a seat for the next
+  match, and one who joins in the countdown sends it back to the ready check. When a seat is
+  given up the ready check or the countdown stops (back to waiting if fewer than `min_players`
+  remain). The same client or another takes the seat again.
+- *In play*: a player who leaves does not end the match. The seat is held for the rejoin
+  timeout with its body standing still; then it is freed and the body is gone. A client that
+  reconnects takes a free seat like anybody else (a new session: it is refused as full while every
+  seat is held, and does not get its old seat back by right). When nobody is left the match is
+  abandoned: the same map is loaded and the server waits again.
+- *Late joiners*: somebody who takes a free seat during play is seated at once and watches until
+  the script's own respawn gives them a body (within about two seconds). This changes nothing for
+  the others, and the scores stay as they are. A seat that nobody holds is not drawn: its player
+  is out of the map and its side keeps the score it had.
+- Every match starts with the scores at zero.
+
+**Rotation.** `rotation` lists the maps by number: 1 is the startup scene and 2, 3, and so on the
+other scenes of the PAK in the order they were cooked. The arena template has two maps, "Foundry
+Circuit" and "Cooling Yard". A client loads the scene the server's snapshots name (desktop and
+console alike); the PAK must be the same. One entry repeats.
+
+**Configuration.** Either flags or a file with `--config server.cfg`; a flag wins over the file.
+The file is lines of `key=value`, `#` starts a comment, at most 4096 bytes; a bad file stops the
+server with a message that names the line (`line 3: players is 1 to 4`). Nothing in it or on the
+command line names a command or a script, and the server has no administration interface.
+
+| Key | Flag | Meaning | Default |
+|---|---|---|---|
+| `address`, `port` | `--address`, `--port` | Where to listen | 127.0.0.1, 47800 |
+| `players` | `--players` | Seats, 1 to 4 | 2 |
+| `min_players` | `--min-players` | Seated players needed for a match | all seats |
+| `rotation` | `--rotation 1,2` | Up to eight map numbers | 1 |
+| `score_limit` | `--score-limit` | 1 to 99 | 5 |
+| `time_limit` | `--time-limit` | Seconds, 0 for none | 0 |
+| `ready` | `--ready yes` | Ready check | no |
+| `countdown`, `results` | `--countdown`, `--results` | Seconds | 5, 10 |
+| `join_wait` | `--join-wait` | Seconds before a partly filled server goes on, 0 waits for every seat | 0 |
+| `rejoin` | `--rejoin` | Seconds a silent client keeps its seat, 3 to 3600 | 15 |
+| `stats` | `--stats` | Seconds between summary lines | 30 |
+| `log`, `log_bytes` | `--log`, `--log-bytes` | Log path and size cap, 4096 bytes to 64 MiB | none, 1 MiB |
+| `pak` | `--pak` | The game data | |
+
+With `--config` the server waits for players for ever (`--join 0`). A path is plain text: no
+control character, quote, shell operator or leading `-`.
+
+**Log.** With `--log path` the server writes timestamped lines (UTC and time since start) to the
+file: start, the settings in force, each join and leave and why, each match's start and end with its
+scores, the rotation, and every `stats` seconds a summary: tick time p50, p95, p99 and worst in
+microseconds, bytes per second each way in total and per seat, datagrams lost, refused and bad, and
+the server's memory. It never names a player's address. The file is capped: at half of
+`log_bytes` it becomes `path.1` and a fresh file starts, so the two never hold more than the cap.
+
+**Measured** (real UDP on one computer, two bot clients, score limit 2, 9 matches over two maps):
+tick time p99 about 130 microseconds, 8.2 MiB of memory, about 6.4 KB/s to each client and 4.5 KB/s
+from it. The same match in the PlayStation 2 emulator: [testing](TESTING.md#network-client-on-pcsx2).
+
+**Not covered:** teams, a listen server, a server directory or browser, and any administration over
+the network. Humans on pads and two computers have not been tried.
 
 ## Co-op role-playing game
 
@@ -350,11 +437,13 @@ computer's LAN address: the Sockets device does not reach 127.0.0.1.
 | The server refused this game | It runs other game data |
 | The server is full | Every place is taken |
 | Connected, waiting for the other players | The match starts when all are there |
+| Waiting for players / Press Start when ready / Match starts in N / Time / Results | The arena server's lifecycle (above) |
 | The server stopped answering | Nothing for 3 seconds. Start connects again |
-| The server changed scene | The arena client stays in one scene. The party client follows |
+| The server changed scene | Both clients follow, the arena to the next map of its rotation |
 
-Start or Cross retries where the screen says so. While playing, Start restarts a finished match,
-as on the desktop. A link that drops for a moment and returns needs nothing.
+Start or Cross retries where the screen says so, and is the ready button of a server with a ready
+check. On a server that runs its own lifecycle (all arena servers now) the next match starts by
+itself; a server of the old classic mode (tests only) restarts a finished match on Start. A link that drops for a moment and returns needs nothing.
 
 ### Behaviour and limits
 

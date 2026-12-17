@@ -9,6 +9,11 @@ client needs to predict its own, and 48 variables, and INPUT says how far behind
 sender was looking. The other messages differ only in the version byte. A 2.0 server
 [refuses 1.0](#version-1).
 
+M-055 added the arena match lifecycle to WORLD_SNAPSHOT (a two-byte-longer body prefix, see
+[Arena world snapshot](#arena-world-snapshot)). The header stays 2.0: the arena's content
+fingerprint changed (`MERCURY-FPS-2`), so a pre-M-055 arena peer is refused at the handshake with
+REJECT content mismatch instead of misreading the longer body. No other message changed.
+
 M-050 added [PARTY_SNAPSHOT](#party-snapshot) (kind 9) for the two-player role-playing game. No
 other message changed, so the version stays 2.0; an older 2.0 peer rejects the new kind as unknown,
 and cannot join a party server anyway because the content fingerprints differ.
@@ -143,7 +148,7 @@ response, and the client times out. A 2.0 client meeting a 1.0 server gets no an
 
 The arena profile uses the handshake, INPUT and the input, timing, repeat and neutral rules above,
 and answers with WORLD_SNAPSHOT (kind 8) instead of SNAPSHOT, at 15 Hz. Its fingerprint is
-FNV-1a-64 over the ASCII bytes `MERCURY-FPS-1` followed by the PAK content hash in little-endian
+FNV-1a-64 over the ASCII bytes `MERCURY-FPS-2` followed by the PAK content hash in little-endian
 order, so a client of one profile cannot join a server of the other.
 
 The server simulates at 60 Hz. It has one to four players; a client binds the arena template's
@@ -172,7 +177,7 @@ second, third and fourth players by their entity IDs, or those its settings name
 The position and speed are sent as they are so that a client's prediction starts from the
 server's exact state. A value that is not finite or is beyond ±131072 is rejected. A client
 refuses a snapshot with more actors than it has bound, and treats the players past the count as
-absent. The largest datagram, four actors and 48 entries, is 1196 bytes.
+absent. The largest datagram, four actors and 48 entries, is 1198 bytes.
 
 | Entry offset | Bytes | Field |
 |---:|---:|---|
@@ -330,15 +335,16 @@ Session `0x84030201`, sequence 5, acknowledging 4 and 3. Next tick `0x40302010`,
 pi and pitch -pi, up and cross held, grounded and present, serial 7. Actor 1 at (131072, -131072,
 1/256), serial 255. Variable 0 is 7 and variable 47 is -2; the entry is for entity 2047, enabled,
 at (1, -1, 511.98) with rotation (0, 1, 0, -1). The values exercise the encoding and are not a
-physical state. It is 302 bytes, checked in `tests/unit/net/test_net.c`.
+physical state. The match block is a ready check with three seats, seats 0 to 2 seated, 0 and 2
+ready, 258 seconds. It is 304 bytes, checked in `tests/unit/net/test_net.c`.
 
 ```text
 4d 45 52 43 02 00 08 01 01 02 03 84 05 00 00 00
-04 00 00 00 01 00 00 00 12 01 00 00 10 20 30 40
-ef cd ab 89 67 45 23 01 02 01 00 00 00 00 80 3f
-00 00 c0 3f 00 00 00 c0 00 00 40 c0 ff 7f 01 80
-10 40 03 07 00 00 00 48 00 00 00 c8 00 00 80 3b
-00 00 00 00 02 80 00 40 00 00 00 ff 07 00 00 00
+04 00 00 00 01 00 00 00 14 01 00 00 10 20 30 40
+ef cd ab 89 67 45 23 01 02 01 31 57 02 01 00 00
+80 3f 00 00 c0 3f 00 00 00 c0 00 00 40 c0 ff 7f
+01 80 10 40 03 07 00 00 00 48 00 00 00 c8 00 00
+80 3b 00 00 00 00 02 80 00 40 00 00 00 ff 07 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
@@ -349,9 +355,8 @@ ef cd ab 89 67 45 23 01 02 01 00 00 00 00 80 3f
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
-00 00 00 00 00 00 00 00 fe ff ff ff ff 07 01 00
-40 00 c0 ff ff 7f 00 00 ff 7f 00 00 01 80
+00 00 00 00 00 00 00 00 00 00 fe ff ff ff ff 07
+01 00 40 00 c0 ff ff 7f 00 00 ff 7f 00 00 01 80
 ```
 
 ## Golden PARTY_SNAPSHOT

@@ -83,22 +83,41 @@ and another takes the seat. Each time the console's and the desktop client's fin
 items, quest, equipment, dialogue and entity hash must equal the server's, and no frame may be
 late apart from one that changes the scene.
 
-The arena, whose driver plays with the scripted hunter, then boots six times: a match against the desktop client to its result, where the
+The arena, whose driver plays with the scripted hunter, then boots seven times: a match against the desktop client to its result, where the
 console's final positions, variables and entity hash must equal the server's and no frame may be
 late while connected; the same with a fixed address, a tenth of the datagrams dropped each way
 and 40 to 60 ms of delay; a match of four with three desktop clients, over a lossy, delaying
-link; a server stopped mid-match and replaced; no settings file, an unfinished one, no server and
-a server with other game data; and Ethernet switched off. It sets PCSX2's `EthEnable` and
+link; a server stopped mid-match and replaced; the server's lifecycle (below); no settings file,
+an unfinished one, no server and a server with other game data; and Ethernet switched off. It sets PCSX2's `EthEnable` and
 `InterceptDHCP` for each boot and restores the settings file. Leave `EthEnable` off in the
 private instance otherwise: with it on, the disc run of the `sectors` check showed one late
 frame, with or without this feature (M-048). Pictures, logs and `results.json`
 (frame cost, prediction and interpolation cost, correction sizes, bytes per second, EE memory and
 IOP free, emulator figures) stay in
 `runtime/ps2/build/network-*`. The pictures and logs show the LAN address: do not publish them.
-`P2E_NETWORK_ONLY=coop` or `arena` runs one game's boots alone.
+`P2E_NETWORK_ONLY=coop` or `arena` runs one game's boots alone, and `lobby` only the lifecycle's.
+
+The arena checks above keep the server's first result on show (`--results 120`) so that the two
+final states can be compared. The **lifecycle boot** (`lobby`, M-055) starts the server with a
+rotation of two maps, a ready check, a 3 second countdown, a 25 second time limit and a 6 second
+results screen, for three seats: the console (which presses Start itself when the ready check
+asks), a scripted desktop client and a bot. It waits for three matches in a row and requires, from
+the console's log and the server's own event log: the matches begin on map 1, 2 and 1, the console
+entered both scenes, no late frame outside the frames that load a scene (they are counted apart,
+about 50 ms each), the EE heap equal and the stack within 1 KiB over the matches after the first
+load, and no address in the server's log. Pictures of the ready check, countdown, play and results
+are kept.
 
 `features.mjs` checks that a build without the feature links nothing of lwIP, the network modules
 or either client, and builds the feature with and without 3D.
+
+CTest `netmatch` and `srvconfig` test the lifecycle machine (every state, join, leave and ready in
+each, the limits) and the server configuration parser (every key, bad input, the line named in the
+error, size caps). `srvconfig` was written first and failed to build until the parser existed.
+CTest `netlobby` runs the arena server and scripted clients over the impaired in-process link (10%
+loss, 5% duplicates, delay) through the ready check, a countdown stopped by a leave and a join,
+players leaving and rejoining in every state, a late joiner, a score limit, a time limit,
+an abandoned match and a rotation of two maps with the scores back at zero.
 
 CTest `netparty` runs the co-op server and two scripted clients over an in-process link with loss,
 duplication, delay and reordering, three games to the ending: in real time and by turns with
@@ -132,7 +151,10 @@ The others are mild or harsh with total silence for 4, 8 and 20 s, or for one cl
 20 s; clients stopped without a word and started again; and the server stopped and started
 again, once while the network is harsh. Jitter and holding reorder datagrams. A client writes
 what it holds after every 300th tick's snapshot and the run compares it with the server's own
-state of that tick. A stretch passes when nothing differed and every running client ends it
+state of that tick. The arena's server runs its lifecycle in the soak: a rotation of its two maps,
+60 second matches and a seat held for 6 s (`--rejoin 6`), and the clients follow it. In a short run
+(under 30 minutes) an outage is at most 40% of a stretch so that the clients have time to be
+back. A stretch passes when nothing differed and every running client ends it
 playing, having agreed within its last 40 s. `report.json` has each client's states and bytes a
 second, the server's tick time percentiles and its process memory.
 

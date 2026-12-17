@@ -286,7 +286,7 @@ void snapshots(const Data& data)
     CHECK(p2e_netarena_server_step(unused.get()) == P2E_ERR_MEMORY);
 
     std::uint64_t hash = 14695981039346656037ull;
-    for (const char* c = "MERCURY-FPS-1"; *c; c++) hash = (hash ^ static_cast<std::uint8_t>(*c)) * 1099511628211ull;
+    for (const char* c = "MERCURY-FPS-2"; *c; c++) hash = (hash ^ static_cast<std::uint8_t>(*c)) * 1099511628211ull;
     for (int i = 0; i < 8; i++)
         hash = (hash ^ static_cast<std::uint8_t>(data.pak.header->content_hash >> (8 * i))) * 1099511628211ull;
     CHECK(p2e_netarena_fingerprint(&data.pak) == hash && hash != p2e_netgame_fingerprint(&data.pak));
