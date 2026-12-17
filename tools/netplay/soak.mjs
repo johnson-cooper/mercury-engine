@@ -29,6 +29,10 @@ const MILD = {...CLEAN, delay: 40, jitter: 30, loss: 5, duplicate: 2};
 const HARSH = {delay: 100, jitter: 60, loss: 10, duplicate: 5, hold: 5, holdMs: 150};
 const LOSSY = {...CLEAN, delay: 20, jitter: 10, loss: 25};
 
+// An outage is at most 40% of a stretch, so that a short run (5 minutes: 23 s a stretch) still has
+// time after it for the clients to be back; in the default 30 minutes nothing is shortened.
+const outage = ms => Math.min(ms, Math.round(given.minutes * 60000 / 13 * 0.4));
+
 // `at` is a fraction of the stretch. b1 is the first client, b2 the second.
 const PLAN = [
   {name: 'clean', impair: CLEAN, steps: []},
@@ -36,13 +40,13 @@ const PLAN = [
   {name: 'leave-and-rejoin', impair: MILD, steps: [[0.1, s => s.kill('b1')], [0.13, s => s.join('b1')],
                                                    [0.2, s => s.kill('b2')], [0.4, s => s.join('b2')]]},
   {name: 'harsh', impair: HARSH, steps: []},
-  {name: 'blackout-4s', impair: MILD, steps: [[0.2, s => s.relay.silence(4000)], [0.45, s => s.relay.silence(4000)]]},
+  {name: 'blackout-4s', impair: MILD, steps: [[0.2, s => s.relay.silence(outage(4000))], [0.45, s => s.relay.silence(outage(4000))]]},
   {name: 'vanish', impair: MILD, steps: [[0.1, s => s.kill('b1')], [0.55, s => s.join('b1')]]},
   {name: 'server-restart', impair: CLEAN, steps: [[0.15, s => s.stopServer()], [0.3, s => s.startServer()]]},
   {name: 'lossy', impair: LOSSY, steps: []},
-  {name: 'blackout-8s', impair: MILD, steps: [[0.2, s => s.relay.silence(8000)]]},
-  {name: 'one-link-cut', impair: MILD, steps: [[0.2, s => s.relay.silence(20000, 'b2')]]},
-  {name: 'blackout-20s', impair: MILD, steps: [[0.2, s => s.relay.silence(20000)]]},
+  {name: 'blackout-8s', impair: MILD, steps: [[0.2, s => s.relay.silence(outage(8000))]]},
+  {name: 'one-link-cut', impair: MILD, steps: [[0.2, s => s.relay.silence(outage(20000), 'b2')]]},
+  {name: 'blackout-20s', impair: MILD, steps: [[0.2, s => s.relay.silence(outage(20000))]]},
   {name: 'restart-while-bad', impair: HARSH,
    steps: [[0.1, s => s.kill('b1')], [0.18, s => s.stopServer()], [0.3, s => s.startServer()],
            [0.45, s => s.join('b1')]]},
@@ -68,7 +72,11 @@ async function session(name, index) {
     const run = {number: ++s.run, states: new Map(), stats: '', lines: []};
     s.serverRuns.push(run);
     const args = ['--pak', pak, '--port', String(port), '--join', '0', '--check', String(CHECK_TICKS), '--stats', '30'];
-    if (name === 'arena') args.push('--players', String(clients.length));
+    // The arena runs its lifecycle: matches of a minute on a rotation of its two maps, going on
+    // with two players when others are away.
+    if (name === 'arena') args.push('--players', String(clients.length), '--rotation', '1,2', '--time-limit', '60',
+                                    '--score-limit', '99', '--results', '8', '--min-players', '2', '--join-wait', '10',
+                                    '--rejoin', '6'); // a seat is held 6 s, so that a stretch of a short run can see it freed
     const block = checks((tick, text) => run.states.set(tick, text));
     s.server = start(program(build, game.server), args, join(folder, `server-${run.number}.log`), line => {
       if (line.startsWith('stats ')) run.stats = line;

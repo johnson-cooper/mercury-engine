@@ -22,4 +22,6 @@
   (private instance only; output folder `runtime/ps2/build/network-*`).
 
 ## Output folders
-- runtime/ps2/build/network-nB6jYs (network run 1: match, loss, four, restart, settings PASS; lobby failed to start the server, a path rule, fixed)
+- runtime/ps2/build/network-nB6jYs (run 1: match, loss, four, restart, settings PASS; lobby failed to start, path rule, fixed)
+- runtime/ps2/build/network-UOKSWN (lobby PASS, 3 matches over 2 maps), network-8Gsr75 (coop and coop-turns PASS)
+- build/m055-soak-5min (5-minute soak, mine); build/m055-hostile (passed), build/m055-soak-smoke (4 min, failed on seat-hold timing, superseded)
