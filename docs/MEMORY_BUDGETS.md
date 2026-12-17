@@ -517,6 +517,36 @@ In PCSX2 (emulator figures, `network.mjs`, whose build adds its driver):
 The largest datagram the console sent was 76 bytes; the protocol bounds one at 1200. Queues are
 bounded by EE lwIP's message pool and packet buffers. None of this is measured on hardware.
 
+## Prediction, interpolation and four players (M-049)
+
+The same two builds as above, 2026-12-17.
+
+| Build | `game.elf` | stripped | .text | .data | .rodata | .bss |
+|---|---|---|---|---|---|---|
+| `network` off | 2,692,452 | 671,600 | 373,976 | 269,092 | 22,976 | 10,811,620 |
+| `network` on | 3,134,920 | 831,728 | 490,920 | 308,260 | 27,064 | 11,053,348 |
+
+Against M-048, a build without the feature grew by 472 bytes of code (the fourth actor slot, the
+shared movement call and the shot judge's hook). With it, code grew by 15,688 bytes and `.bss` by
+10,944: the client's command history and replay world, and the snapshots it draws between. The
+PS2 client's one static block, which holds all of that, is 16,536 bytes. The server's
+lag-compensation history is not linked on the console.
+
+In PCSX2 (emulator figures, `network.mjs`, one run of each, whose build adds its driver):
+
+| | two players | two, 10% loss and 40 to 60 ms added | four, 5% loss and 30 to 40 ms added |
+|---|---|---|---|
+| Frame work, average / worst (us) | 1,501 / 3,630 | 1,648 / 4,479 | 1,656 / 4,340 |
+| Prediction, one call, average / worst (us) | 153 / 1,968 | 429 / 3,161 | 184 / 2,612 |
+| Interpolation, one call, average / worst (us) | 45 / 137 | 43 / 138 | 56 / 170 |
+| Late frames | 0 of 2,284 | 0 of 1,998 | 0 of 2,052 |
+
+The calls timed are the command, reconcile and draw calls of prediction and the push, advance and
+write calls of interpolation; reconciling replays the commands the server has not applied, so its
+cost grows with the round trip. EE heap high-water was 14,556 of 524,288, main stack at most
+12,960 of 131,072, the scene arena 60,288, and IOP free 1,191,936, as with M-048. None of this is
+measured on hardware.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
