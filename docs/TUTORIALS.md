@@ -111,6 +111,11 @@ Keep the meaning of the numbered variables listed at the top of the script, or o
 read wrongly. Opened chests and defeated foes are one bit each in a variable, so give each new
 one its own number. The bag lists the first eight items held.
 
+To play it with a friend, turn on the **Network** feature for the console and run its server on a
+computer: see [co-op role-playing](MULTIPLAYER.md#co-op-role-playing-game). Every level
+needs the disabled second player with the template's entity ID, `52b0000000000002`: make a new
+level by copying one of the template's, which keeps it.
+
 ## Starting from the Racing template
 
 *Sunspur Circuit* is a small finished racing game: a start menu, a countdown, three laps against
