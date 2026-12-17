@@ -394,6 +394,9 @@ void p2e_sector_failed(P2eWorld *world, uint32_t sector);
  * view shows them. Off: back to what the camera wants, as at the scene's start.
  * Needs the whole file in memory; sends no events. */
 void p2e_sector_show_all(P2eWorld *world, int on);
+/* For the editor's still views. On: chase cameras behind what they follow, as
+ * at the scene's start. Off: where they were authored. */
+void p2e_chase_show(P2eWorld *world, int on);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
 /* The rotation of a first-person actor looking along yaw (zero is -Z) and

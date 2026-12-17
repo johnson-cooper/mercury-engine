@@ -10,6 +10,7 @@
 
 #include "areas.hpp"
 #include "harness.hpp"
+#include "p2e/query.h"
 // A test of gate rules puts a car just before a gate with a chosen velocity.
 #include "../../../runtime/common/src/internal.h"
 
@@ -905,6 +906,155 @@ static void fallen(const fs::path& dir)
     CHECK(std::fabs(other.state(lone).position[0] - 1) < 0.01f && std::fabs(other.state(lone).position[2] - 2) < 0.01f);
 }
 
+// --- The chase camera ---------------------------------------------------------
+
+static p2e::Entity chaser(p2e::Id target, float x = 0, float y = 1, float z = 0)
+{
+    p2e::Entity e = entity("Camera", x, y, z);
+    e.camera = p2e::Camera{60, 0.1f, 200};
+    e.chaseCamera = p2e::ChaseCamera{target, 6, 2.5f, 6};
+    return e;
+}
+
+static std::array<float, 3> place(const Run& run, p2e::Id id)
+{
+    const float* m = run.w.matrices[run.index(id)].m;
+    return {m[12], m[13], m[14]};
+}
+
+static void chaseCooking(const fs::path& dir)
+{
+    Level l = level(dir);
+    const p2e::Id id = l.add(car("Car", 0, 0));
+    const p2e::Id camera = l.add(chaser(id));
+    l.at(camera).chaseCamera = p2e::ChaseCamera{id, 8, 3, 4};
+    Run run(l);
+    if (!run.ready) return;
+    CHECK(run.pak.header->required_modules & P2E_MODULE_VEHICLES);
+    CHECK(sceneOf(run)->section[P2E_SEC_CHASE_CAMERA].count == 1);
+    const P2eChaseCamera& r = records<P2eChaseCamera>(run, P2E_SEC_CHASE_CAMERA)[0];
+    CHECK(r.entity == run.index(camera) && r.target == run.index(id));
+    CHECK(r.distance == 8 && r.height == 3 && r.stiffness == 4);
+
+    const auto refused = [&](const std::function<void(Level&, p2e::Entity&)>& change, const char* because) {
+        Level broken = level(dir);
+        const p2e::Id car1 = broken.add(car("Car", 0, 0));
+        const p2e::Id eye = broken.add(chaser(car1));
+        change(broken, broken.at(eye));
+        const std::string said = refusal(broken);
+        if (said.find(because) == std::string::npos) std::printf("wanted '%s', got '%s'\n", because, said.c_str());
+        CHECK(said.find(because) != std::string::npos);
+    };
+    refused([](Level&, p2e::Entity& e) { e.camera.reset(); }, "needs a Camera");
+    refused([](Level&, p2e::Entity& e) { e.chaseCamera->target = 0; }, "what the chase camera follows");
+    refused([](Level&, p2e::Entity& e) { e.chaseCamera->target = e.id; }, "follow itself");
+    refused([](Level&, p2e::Entity& e) { e.spin = p2e::Spin{{0, 1, 0}}; }, "cannot have a parent");
+    refused([](Level&, p2e::Entity& e) { e.chaseCamera->distance = 0.2f; }, "chase distance");
+    refused([](Level&, p2e::Entity& e) { e.chaseCamera->height = 51; }, "chase height");
+    refused([](Level&, p2e::Entity& e) { e.chaseCamera->stiffness = 0; }, "chase stiffness");
+    refused([](Level& b, p2e::Entity& e) {
+        const p2e::Id target = e.chaseCamera->target;
+        for (int i = 0; i < 8; i++) b.add(chaser(target));
+    }, "at most 8 chase cameras");
+
+    Level loaded = level(dir);
+    const p2e::Id car1 = loaded.add(car("Car", 0, 0));
+    loaded.add(chaser(car1));
+    loaded.add(chaser(car1));
+    loaded.add(entity("Plain", 0, 0, 5));
+    const p2e::CookResult cooked = p2e::cook(loaded.project, loaded.scene);
+    const auto field = [&](const std::function<void(P2eChaseCamera&)>& change, int line) {
+        loaderField<P2eChaseCamera>(cooked, P2E_SEC_CHASE_CAMERA, 1, change, P2E_ERR_FORMAT, line);
+    };
+    field([](P2eChaseCamera& c) { c.entity = 1000; }, __LINE__);
+    field([](P2eChaseCamera& c) { c.entity = 2; }, __LINE__); // the same camera twice
+    field([](P2eChaseCamera& c) { c.entity = 4; }, __LINE__); // not a camera
+    field([](P2eChaseCamera& c) { c.target = 1000; }, __LINE__);
+    field([](P2eChaseCamera& c) { c.target = c.entity; }, __LINE__);
+    field([](P2eChaseCamera& c) { c.distance = 0; }, __LINE__);
+    field([](P2eChaseCamera& c) { c.height = 1000; }, __LINE__);
+    field([](P2eChaseCamera& c) { c.stiffness = -1; }, __LINE__);
+    fuzz(cooked.pak, 2000);
+}
+
+static void chasing(const fs::path& dir)
+{
+    Level l = level(dir);
+    const p2e::Id id = l.add(car("Car", 0, 0));
+    const p2e::Id camera = l.add(chaser(id, 30, 30, 30));
+    {
+        Run run(l);
+        if (!run.ready) return;
+        // Behind and above from the first step, looking at the car.
+        std::array<float, 3> at = place(run, camera);
+        CHECK(std::fabs(at[0]) < 0.01f && std::fabs(at[2] - 6) < 0.01f && std::fabs(at[1] - 3) < 0.05f);
+        const float* m = run.w.matrices[run.index(camera)].m;
+        CHECK(std::fabs(m[8]) < 1e-4f && m[10] > 0.9f && m[9] > 0.2f && std::fabs(m[1]) < 1e-4f);
+        // It catches up as stiffly as set, so a fast car draws away from it.
+        run.drive(id, 1);
+        run.step(150);
+        const float behind = place(run, camera)[2] - run.state(id).position[2];
+        const float steady = 6 + run.speed(id) * (1.0f / 6 - kStep);
+        CHECK(std::fabs(behind - steady) < 0.3f);
+        // Turned round, the camera comes round behind it.
+        run.drive(id, 0, 1);
+        run.step(60);
+        run.drive(id, 0);
+        run.w.vehicles->state[0].velocity[0] = run.w.vehicles->state[0].velocity[2] = 0;
+        run.w.vehicles->state[0].yaw = kPi / 2; // now facing -x
+        run.step(200);
+        at = place(run, camera);
+        CHECK(std::fabs(at[0] - run.state(id).position[0] - 6) < 0.05f && std::fabs(at[2] - run.state(id).position[2]) < 0.05f);
+        // The editor's still views: back where it was authored, and behind again.
+        p2e_chase_show(&run.w, 0);
+        CHECK(place(run, camera)[0] == 30 && place(run, camera)[1] == 30);
+        p2e_chase_show(&run.w, 1);
+        CHECK(std::fabs(place(run, camera)[0] - run.state(id).position[0] - 6) < 0.01f);
+    }
+    // A wall behind the car: the camera stays on the car's side of it.
+    l.add(box("Wall", 0, 3, 3, 20, 3, 0.05f));
+    {
+        Run run(l);
+        const float z = place(run, camera)[2];
+        CHECK(z > 1 && z < 2.75f);
+        run.drive(id, 1);
+        for (int i = 0; i < 200; i++) {
+            run.step();
+            CHECK(place(run, camera)[2] < 2.75f || run.state(id).position[2] < -1);
+        }
+        CHECK(place(run, camera)[2] < 2.75f); // and never through it on the way out
+    }
+    // Driving past walls: the line from the car to the camera stays clear.
+    Level maze = level(dir);
+    const p2e::Id runner = maze.add(car("Car", 0, 0));
+    const p2e::Id eye = maze.add(chaser(runner));
+    for (int i = 0; i < 6; i++)
+        maze.add(box("Pillar", float(i % 2) * 8 - 4, 3, -float(i) * 6 - 6, 2, 3, 0.2f));
+    Run run(maze);
+    if (!run.ready) return;
+    for (int i = 0; i < 400; i++) {
+        run.drive(runner, i < 300 ? 0.6f : 0.0f, 0, std::sin(float(i) / 25));
+        run.step();
+        const std::array<float, 3> at = place(run, eye), target = place(run, runner);
+        const float from[3] = {target[0], target[1] + 1.0f, target[2]};
+        const float ray[3] = {at[0] - from[0], at[1] - from[1], at[2] - from[2]};
+        const float reach = std::sqrt(ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]);
+        const P2eQueryFilter any = {P2E_QUERY_ALL, -1};
+        P2eQueryHit hit;
+        CHECK(p2e_query_ray(&run.w, from, ray, reach, any, &hit) != P2E_QUERY_HIT);
+    }
+    // What it follows may be a moving box itself.
+    Level lift = level(dir);
+    p2e::Entity platform = box("Lift", 0, 2, 0, 3, 1, 3);
+    platform.mover = p2e::Mover{{0, 2, 0}, 4, false};
+    const p2e::Id followed = lift.add(platform);
+    const p2e::Id watcher = lift.add(chaser(followed));
+    Run other(lift);
+    if (!other.ready) return;
+    other.step(30);
+    CHECK(place(other, watcher)[2] > 5.5f);
+}
+
 } // namespace vehicles
 
 void vehicleTests(const fs::path& dir)
@@ -926,4 +1076,6 @@ void vehicleTests(const fs::path& dir)
     vehicles::clockAndDirection(dir);
     vehicles::places(dir);
     vehicles::fallen(dir);
+    vehicles::chaseCooking(dir);
+    vehicles::chasing(dir);
 }

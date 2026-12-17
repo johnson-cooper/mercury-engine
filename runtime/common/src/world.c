@@ -364,6 +364,10 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     if (fps_of(w)) p2e_fps_init(w, fps_of(w), &w->player);
 #if P2E_FEATURE_VEHICLES
     if (w->vehicles) p2e_vehicles_init(w, (uint8_t *)w->vehicles);
+    if (p2e_count(s, P2E_SEC_CHASE_CAMERA)) {
+        p2e_chase_update(w, 1.0f); /* starts where it belongs */
+        p2e_update_transforms(w);
+    }
 #endif
     update_camera(w);
 #if P2E_FEATURE_SECTORS
@@ -561,6 +565,10 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         p2e_vehicles_update(w, dt);
         p2e_update_transforms(w);
     }
+    if (p2e_count(w->scene, P2E_SEC_CHASE_CAMERA)) { /* after what it follows has moved */
+        p2e_chase_update(w, dt);
+        p2e_update_transforms(w);
+    }
 #endif
     update_camera(w);
 #if P2E_FEATURE_SECTORS
@@ -594,6 +602,12 @@ void p2e_view_update(P2eWorld *w, float dt)
         p2e_scripts_update(w, dt);
         p2e_update_transforms(w);
     }
+#if P2E_FEATURE_VEHICLES
+    if (p2e_count(w->scene, P2E_SEC_CHASE_CAMERA)) {
+        p2e_chase_update(w, dt); /* presentation: it follows what the snapshot placed */
+        p2e_update_transforms(w);
+    }
+#endif
     update_camera(w);
 #if P2E_FEATURE_SECTORS
     if (w->sectors) {

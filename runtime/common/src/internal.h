@@ -94,6 +94,8 @@ void p2e_race_enter(const P2eWorld *w, P2eVehicleState *state); /* a vehicle at 
 void p2e_race_update(P2eWorld *w, float was[][3], const uint8_t *active);
 /* Back on the track where it last got on, at rest, facing along it. */
 void p2e_race_put_back(P2eWorld *w, P2eVehicleState *state, float radius);
+/* Moves the chase cameras; dt of a second or more puts them where they belong. */
+void p2e_chase_update(P2eWorld *w, float dt);
 #endif
 /* The quaternion that takes x, y and z to three unit columns at right angles. */
 void p2e_quat_from_axes(float q[4], const float x[3], const float y[3], const float z[3]);
