@@ -59,27 +59,37 @@ was snapped (the largest correction with four players was 0.40 units, blended).
 ### PCSX2 (emulator), `network.mjs`: match, loss, four, restart, settings, adapter all passed
 
 Console against scripted desktop clients. Each match ended with the console in the server's final
-state. One run each.
+state. The figures are from the `network` step of the full suite, on the finished code, one run
+each (`runtime/ps2/build/network-xyN9BJ`, with `results.json` and pictures).
 
 | | two players | 10% loss, 40 to 60 ms added | four players, 5% loss, 30 to 40 ms |
 |---|---|---|---|
-| Late frames | 0 of 2,284 | 0 of 1,998 | 0 of 2,052 |
-| Frame work avg / max (us) | 1,501 / 3,630 | 1,648 / 4,479 | 1,656 / 4,340 |
-| Prediction call avg / max (us) | 153 / 1,968 | 429 / 3,161 | 184 / 2,612 |
-| Interpolation call avg / max (us) | 45 / 137 | 43 / 138 | 56 / 170 |
-| Corrections of snapshots | 0 of 409 | 9 of 326, at most 0.133 | 3 of 365, at most 0.146 |
+| Late frames | 0 of 2,251 | 0 of 2,019 | 0 of 2,339 |
+| Frame work avg / max (us) | 1,496 / 3,734 | 1,436 / 5,069 | 1,535 / 4,779 |
+| Prediction call avg / max (us) | 194 / 1,725 | 229 / 3,543 | 199 / 2,534 |
+| Interpolation call avg / max (us) | 45 / 138 | 43 / 142 | 58 / 184 |
+| Corrections of snapshots (units) | 0 of 396 | 12 of 333, at most 0.774 | 5 of 419, at most 0.161 |
 | Snapped / overflow / resyncs | 0 / 0 / 0 | 0 / 0 / 0 | 0 / 0 / 0 |
-| Console bytes/s down / up | 6,101 / 4,562 | 5,306 / 4,046 | 7,005 / 4,369 |
+| Console bytes/s down / up | 6,067 / 4,563 | 5,369 / 4,039 | 7,231 / 4,357 |
 
-EE heap high-water 14,556 bytes, main stack at most 12,960, IOP free 1,191,936. Sizes are in
-`docs/MEMORY_BUDGETS.md`. Pictures looked at: play, loss, four players, the result screens.
+EE heap high-water 14,300 bytes, main stack at most 12,960, IOP free 1,191,936. Sizes are in
+`docs/MEMORY_BUDGETS.md`. Pictures looked at: play, loss, four players, the result screens. In an
+earlier run of the same test the loss match's largest correction was 0.133 units; the 0.774 here
+was below the 1.0 at which a correction stops being blended.
 
 ### Checks
 
 - MSVC Release build of `build/`: no warnings. CTest Release 42/42.
 - ASan (`-DP2E_ASAN=ON`, a `build-asan/` tree since removed): CTest 42/42, no AddressSanitizer
   report. The only warnings in that build are C5072 (ASan without debug information).
-- `tests/emulator/suite.ps1`: running, output `runtime/ps2/build/suite-m049`.
+- `powershell -File tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-m049`: exit 0, all 52
+  steps PASS: build-vu, build-ee, build-off, build-lean, vu_layout, the 14 scene steps, compare,
+  compare-menu, indexed, atlas, sectors, effects, vehicles, walkthrough, boot, memory, profile,
+  diag, dma, saves, gameplay, combat, enemy, arena, network, dialogue, rpg, racing, streaming,
+  mixer, disc, mmce, saves-mmce, crash, recovery, soak-short, skinning, animation, features.
+- The arena step's single-player result line equals `tests/unit/arena/expected.txt`
+  (`score=5:0:1:1 ... input=bbcb9a4b`), and the replay tests are unchanged.
+- The private PCSX2 instance is stopped with Ethernet off.
 
 ## Limits and what is not done
 

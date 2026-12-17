@@ -532,20 +532,21 @@ shared movement call and the shot judge's hook). With it, code grew by 15,688 by
 PS2 client's one static block, which holds all of that, is 16,536 bytes. The server's
 lag-compensation history is not linked on the console.
 
-In PCSX2 (emulator figures, `network.mjs`, one run of each, whose build adds its driver):
+In PCSX2 (emulator figures, the `network.mjs` step of the full suite, whose build adds its
+driver; one run of each):
 
 | | two players | two, 10% loss and 40 to 60 ms added | four, 5% loss and 30 to 40 ms added |
 |---|---|---|---|
-| Frame work, average / worst (us) | 1,501 / 3,630 | 1,648 / 4,479 | 1,656 / 4,340 |
-| Prediction, one call, average / worst (us) | 153 / 1,968 | 429 / 3,161 | 184 / 2,612 |
-| Interpolation, one call, average / worst (us) | 45 / 137 | 43 / 138 | 56 / 170 |
-| Late frames | 0 of 2,284 | 0 of 1,998 | 0 of 2,052 |
+| Frame work, average / worst (us) | 1,496 / 3,734 | 1,436 / 5,069 | 1,535 / 4,779 |
+| Prediction, one call, average / worst (us) | 194 / 1,725 | 229 / 3,543 | 199 / 2,534 |
+| Interpolation, one call, average / worst (us) | 45 / 138 | 43 / 142 | 58 / 184 |
+| Late frames | 0 of 2,251 | 0 of 2,019 | 0 of 2,339 |
 
 The calls timed are the command, reconcile and draw calls of prediction and the push, advance and
 write calls of interpolation; reconciling replays the commands the server has not applied, so its
-cost grows with the round trip. EE heap high-water was 14,556 of 524,288, main stack at most
-12,960 of 131,072, the scene arena 60,288, and IOP free 1,191,936, as with M-048. None of this is
-measured on hardware.
+cost grows with the round trip, and the averages vary between runs (an earlier run measured 429 us
+with loss). EE heap high-water was 14,300 of 524,288, main stack at most 12,960 of 131,072, the
+scene arena 60,608, and IOP free 1,191,936, as with M-048. None of this is measured on hardware.
 
 ## Other domains
 
