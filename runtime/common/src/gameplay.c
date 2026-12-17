@@ -262,6 +262,9 @@ void p2e_activate(P2eWorld *w, uint32_t entity)
 #if P2E_FEATURE_PARTICLES
     p2e_particles_reset(w, entity);
 #endif
+#if P2E_FEATURE_VEHICLES
+    p2e_vehicles_reset(w, entity);
+#endif
 }
 
 uint32_t p2e_spawn(P2eWorld *w, uint32_t tag)
@@ -277,7 +280,7 @@ uint32_t p2e_spawn(P2eWorld *w, uint32_t tag)
 
 /* The unit quaternion of the rotation that takes x, y and z to the three unit
  * columns, which are at right angles and right handed. */
-static void quat_from_axes(float q[4], const float x[3], const float y[3], const float z[3])
+void p2e_quat_from_axes(float q[4], const float x[3], const float y[3], const float z[3])
 {
     const float trace = x[0] + y[1] + z[2];
     float s;
@@ -370,7 +373,7 @@ int p2e_place_on_surface(P2eWorld *w, uint32_t entity, const float point[3], con
         }
     }
     memcpy(e->position, at, sizeof at);
-    quat_from_axes(e->rotation, x, y, z);
+    p2e_quat_from_axes(e->rotation, x, y, z);
     return 1;
 }
 

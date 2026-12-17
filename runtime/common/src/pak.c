@@ -528,6 +528,70 @@ static P2eResult check_sectors(const P2ePak *pak, const P2eSceneHeader *s, uint8
 }
 #endif
 
+#if P2E_FEATURE_VEHICLES
+/* The vehicles, track and chase cameras of a scene whose entities and cameras
+ * have been checked. */
+static P2eResult check_vehicles(const P2eSceneHeader *s)
+{
+    const P2eEntity *entities = (const P2eEntity *)p2e_section(s, P2E_SEC_ENTITY);
+    const P2eCamera *cameras = (const P2eCamera *)p2e_section(s, P2E_SEC_CAMERA);
+    const P2eVehicle *vehicles = (const P2eVehicle *)p2e_section(s, P2E_SEC_VEHICLE);
+    const P2eTrackPoint *track = (const P2eTrackPoint *)p2e_section(s, P2E_SEC_TRACK_POINT);
+    const P2eChaseCamera *chase = (const P2eChaseCamera *)p2e_section(s, P2E_SEC_CHASE_CAMERA);
+    const uint32_t count = p2e_count(s, P2E_SEC_ENTITY), points = p2e_count(s, P2E_SEC_TRACK_POINT);
+    uint32_t i, k, pads = 0, checkpoints = 0;
+    uint8_t taken[(P2E_MAX_ENTITIES + 7u) / 8u];
+    for (i = 0; i < p2e_count(s, P2E_SEC_VEHICLE); i++) {
+        const P2eVehicle *v = &vehicles[i];
+        int32_t at;
+        if (v->entity >= count || (i && v->entity <= vehicles[i - 1u].entity) || v->driver > P2E_DRIVER_SCRIPT ||
+            !in_range(v->top_speed, 1.0f, P2E_MAX_VEHICLE_SPEED) || !in_range(v->reverse_speed, 0.0f, P2E_MAX_VEHICLE_SPEED) ||
+            !in_range(v->acceleration, 0.1f, 200.0f) || !in_range(v->braking, 0.1f, 200.0f) || !in_range(v->drag, 0.0f, 200.0f) ||
+            !in_range(v->steer_rate, 0.0f, 10.5f) || !in_range(v->steer_at_speed, 0.0f, 1.0f) || !in_range(v->grip, 0.0f, 60.0f) ||
+            !in_range(v->handbrake_grip, 0.0f, 60.0f) || !in_range(v->radius, P2E_MIN_VEHICLE_RADIUS, P2E_MAX_VEHICLE_RADIUS) ||
+            !in_range(v->ride_height, 0.0f, 10.0f) || !in_range(v->skill, 0.1f, 1.0f))
+            return P2E_ERR_FORMAT;
+        pads += v->driver == P2E_DRIVER_PAD;
+        /* What holds it must neither turn nor scale: the car is placed in the
+         * world, and only the parents' offset is taken off again. */
+        for (at = entities[v->entity].parent; at >= 0; at = entities[at].parent) {
+            const P2eEntity *e = &entities[at];
+            if (e->rotation[3] * e->rotation[3] < 0.9999f || e->scale[0] != 1.0f || e->scale[1] != 1.0f || e->scale[2] != 1.0f)
+                return P2E_ERR_FORMAT;
+        }
+    }
+    if (pads > 1u) return P2E_ERR_FORMAT;
+    memset(taken, 0, sizeof taken);
+    for (i = 0; i < points; i++) {
+        const P2eTrackPoint *p = &track[i];
+        if (p->entity >= count || (taken[p->entity / 8u] & (1u << (p->entity % 8u))) || !in_range(p->half_width, 0.5f, 200.0f) ||
+            p->flags > P2E_TRACK_CHECKPOINT)
+            return P2E_ERR_FORMAT;
+        taken[p->entity / 8u] |= (uint8_t)(1u << (p->entity % 8u));
+        checkpoints += p->flags & P2E_TRACK_CHECKPOINT;
+    }
+    if (points) {
+        if (checkpoints > P2E_MAX_CHECKPOINTS) return P2E_ERR_LIMIT;
+        if (points < P2E_MIN_TRACK_POINTS || checkpoints < P2E_MIN_CHECKPOINTS || !(track[0].flags & P2E_TRACK_CHECKPOINT) ||
+            !s->laps || s->laps > P2E_MAX_LAPS)
+            return P2E_ERR_FORMAT;
+    } else if (s->laps) {
+        return P2E_ERR_FORMAT;
+    }
+    for (i = 0; i < p2e_count(s, P2E_SEC_CHASE_CAMERA); i++) {
+        const P2eChaseCamera *c = &chase[i];
+        if (c->entity >= count || (i && c->entity <= chase[i - 1u].entity) || c->target >= count || c->target == c->entity ||
+            entities[c->entity].parent >= 0 || !in_range(c->distance, 0.5f, 100.0f) || !in_range(c->height, -10.0f, 50.0f) ||
+            !in_range(c->stiffness, 0.5f, 60.0f))
+            return P2E_ERR_FORMAT;
+        for (k = 0; k < p2e_count(s, P2E_SEC_CAMERA); k++)
+            if (cameras[k].entity == c->entity) break;
+        if (k == p2e_count(s, P2E_SEC_CAMERA)) return P2E_ERR_FORMAT;
+    }
+    return P2E_OK;
+}
+#endif
+
 static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t size)
 {
     static const uint32_t stride[P2E_SEC_COUNT] = {
@@ -537,7 +601,8 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         sizeof(P2eEnvironment), sizeof(P2eFpsPlayer), sizeof(P2eCollider), sizeof(P2eScriptInstance),
         sizeof(P2eTag),     sizeof(P2eAnimation), sizeof(P2eKey),         sizeof(P2eLod),
         sizeof(P2eCluster), sizeof(uint64_t), sizeof(uint16_t), sizeof(P2eNavGrid), sizeof(P2eSkinInstance),
-        sizeof(P2eSkinEvent), sizeof(P2eSocket), sizeof(P2eSector), sizeof(P2eEmitter), sizeof(P2eSky)};
+        sizeof(P2eSkinEvent), sizeof(P2eSocket), sizeof(P2eSector), sizeof(P2eEmitter), sizeof(P2eSky),
+        sizeof(P2eVehicle), sizeof(P2eTrackPoint), sizeof(P2eChaseCamera)};
     const P2eSceneHeader *s = (const P2eSceneHeader *)blob;
     const void *at[P2E_SEC_COUNT];
     uint32_t i, k, n[P2E_SEC_COUNT], entities;
@@ -563,12 +628,16 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     if (n[P2E_SEC_SECTOR]) required |= P2E_MODULE_3D | P2E_MODULE_SECTORS;
     if (n[P2E_SEC_EMITTER]) required |= P2E_MODULE_PARTICLES;
     if (n[P2E_SEC_SKY]) required |= P2E_MODULE_3D;
+    if (n[P2E_SEC_VEHICLE] || n[P2E_SEC_TRACK_POINT] || n[P2E_SEC_CHASE_CAMERA] || s->laps)
+        required |= P2E_MODULE_3D | P2E_MODULE_VEHICLES;
     if (required & ~pak->header->required_modules) return P2E_ERR_FORMAT;
     if (n[P2E_SEC_TILEMAP] > P2E_MAX_TILEMAPS || n[P2E_SEC_PLAYER] + n[P2E_SEC_FPS_PLAYER] > 1u || n[P2E_SEC_ENVIRONMENT] > 1u ||
         n[P2E_SEC_COLLIDER] > P2E_MAX_COLLIDERS || n[P2E_SEC_SCRIPT] > P2E_MAX_SCRIPTS ||
         n[P2E_SEC_ANIMATION] > P2E_MAX_ANIMATIONS || n[P2E_SEC_KEY] > P2E_MAX_KEYS || n[P2E_SEC_CLUSTER] > P2E_MAX_CLUSTERS ||
         n[P2E_SEC_SKIN] > P2E_MAX_SKINNED || n[P2E_SEC_SKIN_EVENT] > P2E_MAX_SKINNED * P2E_MAX_SKIN_EVENTS ||
-        n[P2E_SEC_SOCKET] > P2E_MAX_SOCKETS || n[P2E_SEC_EMITTER] > P2E_MAX_EMITTERS || n[P2E_SEC_SKY] > 1u)
+        n[P2E_SEC_SOCKET] > P2E_MAX_SOCKETS || n[P2E_SEC_EMITTER] > P2E_MAX_EMITTERS || n[P2E_SEC_SKY] > 1u ||
+        n[P2E_SEC_VEHICLE] > P2E_MAX_VEHICLES || n[P2E_SEC_TRACK_POINT] > P2E_MAX_TRACK_POINTS ||
+        n[P2E_SEC_CHASE_CAMERA] > P2E_MAX_CHASE_CAMERAS)
         return P2E_ERR_LIMIT;
     entities = n[P2E_SEC_ENTITY];
     if (n[P2E_SEC_ENTITY_ID] != entities || n[P2E_SEC_ENTITY_ORDER] != entities ||
@@ -852,6 +921,14 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
         if (r != P2E_OK) return r;
     }
 #endif
+#if P2E_FEATURE_VEHICLES
+    {
+        const P2eResult r = check_vehicles(s);
+        if (r != P2E_OK) return r;
+    }
+#else
+    if (n[P2E_SEC_VEHICLE] || n[P2E_SEC_TRACK_POINT] || n[P2E_SEC_CHASE_CAMERA] || s->laps) return P2E_ERR_FORMAT;
+#endif
     if (n[P2E_SEC_NAV]) {
         if (n[P2E_SEC_NAV] != 1u || n[P2E_SEC_FPS_PLAYER] != 1u) return P2E_ERR_FORMAT;
         return check_nav(blob, size, s->section[P2E_SEC_NAV].offset);
@@ -994,7 +1071,8 @@ P2eResult p2e_pak_open(P2ePak *pak, const void *data, size_t size)
     if (size < sizeof *h || h->reserved || (h->required_modules & ~P2E_MODULE_MASK) ||
         ((h->required_modules & P2E_MODULE_MUSIC_STREAM) && !(h->required_modules & P2E_MODULE_AUDIO)) ||
         ((h->required_modules & P2E_MODULE_SKINNING) && !(h->required_modules & P2E_MODULE_3D)) ||
-        ((h->required_modules & P2E_MODULE_SECTORS) && !(h->required_modules & P2E_MODULE_3D)))
+        ((h->required_modules & P2E_MODULE_SECTORS) && !(h->required_modules & P2E_MODULE_3D)) ||
+        ((h->required_modules & P2E_MODULE_VEHICLES) && !(h->required_modules & P2E_MODULE_3D)))
         return P2E_ERR_FORMAT;
     total = h->total_size;
     resident = h->resident_size;

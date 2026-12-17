@@ -26,6 +26,9 @@
 #ifndef P2E_FEATURE_PARTICLES
 #define P2E_FEATURE_PARTICLES 1
 #endif
+#ifndef P2E_FEATURE_VEHICLES
+#define P2E_FEATURE_VEHICLES P2E_FEATURE_3D
+#endif
 #ifndef P2E_MMCE
 #define P2E_MMCE 1
 #endif
@@ -38,6 +41,9 @@
 #endif
 #if P2E_FEATURE_SECTORS && !P2E_FEATURE_3D
 #error "P2E_FEATURE_SECTORS requires P2E_FEATURE_3D"
+#endif
+#if P2E_FEATURE_VEHICLES && !P2E_FEATURE_3D
+#error "P2E_FEATURE_VEHICLES requires P2E_FEATURE_3D"
 #endif
 
 #endif

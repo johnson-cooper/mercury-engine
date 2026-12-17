@@ -46,6 +46,9 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
 #if P2E_FEATURE_PARTICLES
     total += p2e_particles_memory(s);
 #endif
+#if P2E_FEATURE_VEHICLES
+    total += p2e_vehicles_memory(s);
+#endif
     return total;
 }
 
@@ -329,6 +332,18 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
 #endif
     );
 #endif
+#if P2E_FEATURE_VEHICLES
+    { /* last in the arena; filled once the transforms are known */
+        uint8_t *end = at + skin_memory(s) + p2e_gameplay_memory(s);
+#if P2E_FEATURE_SECTORS
+        end += p2e_sectors_memory(s);
+#endif
+#if P2E_FEATURE_PARTICLES
+        end += p2e_particles_memory(s);
+#endif
+        w->vehicles = p2e_vehicles_memory(s) ? (struct P2eVehicles *)end : NULL;
+    }
+#endif
     init_bounds(w);
 #if P2E_FEATURE_SKINNING
     init_skins(w, at);
@@ -347,6 +362,9 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     }
     p2e_update_transforms(w);
     if (fps_of(w)) p2e_fps_init(w, fps_of(w), &w->player);
+#if P2E_FEATURE_VEHICLES
+    if (w->vehicles) p2e_vehicles_init(w, (uint8_t *)w->vehicles);
+#endif
     update_camera(w);
 #if P2E_FEATURE_SECTORS
     if (w->sectors) {
@@ -538,6 +556,12 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
         p2e_scripts_update(w, dt);
         p2e_update_transforms(w);
     }
+#if P2E_FEATURE_VEHICLES
+    if (w->vehicles) { /* after the scripts, which may drive */
+        p2e_vehicles_update(w, dt);
+        p2e_update_transforms(w);
+    }
+#endif
     update_camera(w);
 #if P2E_FEATURE_SECTORS
     if (w->sectors) {

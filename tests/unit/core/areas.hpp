@@ -29,3 +29,4 @@ void sectorTests(const std::filesystem::path& dir);
 void particleTests(const std::filesystem::path& dir);
 void skyTests(const std::filesystem::path& dir);
 void decalTests(const std::filesystem::path& dir);
+void vehicleTests(const std::filesystem::path& dir);

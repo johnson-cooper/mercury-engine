@@ -113,6 +113,7 @@ template <int N> int nameIndex(const json& v, const char* key, const char* const
     fail(std::string("Unknown ") + key + ": " + name);
 }
 const char* const kClipNames[] = {"idle", "run", "jump", "fall"};
+const char* const kDriverNames[] = {"pad", "computer", "script"};
 
 void componentsToJson(const Entity& e, json& c)
 {
@@ -193,6 +194,17 @@ void componentsToJson(const Entity& e, json& c)
                                 {"gravity", v->gravity}, {"startSize", v->startSize}, {"endSize", v->endSize},
                                 {"startColor", v->startColor}, {"endColor", v->endColor},
                                 {"blend", v->additive ? "additive" : "alpha"}, {"emitting", v->emitting}};
+    if (const auto& v = e.vehicle)
+        c["vehicle"] = {{"driver", kDriverNames[static_cast<int>(v->driver)]}, {"topSpeed", v->topSpeed},
+                        {"reverseSpeed", v->reverseSpeed}, {"acceleration", v->acceleration}, {"braking", v->braking},
+                        {"drag", v->drag}, {"steering", v->steering}, {"steeringAtSpeed", v->steeringAtSpeed},
+                        {"grip", v->grip}, {"handbrakeGrip", v->handbrakeGrip}, {"radius", v->radius},
+                        {"rideHeight", v->rideHeight}, {"skill", v->skill}};
+    if (const auto& v = e.trackPoint)
+        c["trackPoint"] = {{"number", v->number}, {"halfWidth", v->halfWidth}, {"checkpoint", v->checkpoint}};
+    if (const auto& v = e.chaseCamera)
+        c["chaseCamera"] = {{"target", idToString(v->target)}, {"distance", v->distance}, {"height", v->height},
+                            {"stiffness", v->stiffness}};
     if (!e.joint.empty()) c["socket"] = {{"joint", e.joint}};
 }
 
@@ -399,6 +411,46 @@ void componentsFromJson(const json& c, Entity& e)
         p.emitting = v.value("emitting", p.emitting);
         e.particles = p;
     }
+    if (c.contains("vehicle")) {
+        const json& v = c.at("vehicle");
+        Vehicle x;
+        const std::string driver = v.value("driver", "pad");
+        int which = -1;
+        for (int i = 0; i < 3; i++)
+            if (driver == kDriverNames[i]) which = i;
+        if (which < 0) fail("Unknown vehicle driver: " + driver);
+        x.driver = static_cast<Driver>(which);
+        x.topSpeed = v.value("topSpeed", x.topSpeed);
+        x.reverseSpeed = v.value("reverseSpeed", x.reverseSpeed);
+        x.acceleration = v.value("acceleration", x.acceleration);
+        x.braking = v.value("braking", x.braking);
+        x.drag = v.value("drag", x.drag);
+        x.steering = v.value("steering", x.steering);
+        x.steeringAtSpeed = v.value("steeringAtSpeed", x.steeringAtSpeed);
+        x.grip = v.value("grip", x.grip);
+        x.handbrakeGrip = v.value("handbrakeGrip", x.handbrakeGrip);
+        x.radius = v.value("radius", x.radius);
+        x.rideHeight = v.value("rideHeight", x.rideHeight);
+        x.skill = v.value("skill", x.skill);
+        e.vehicle = x;
+    }
+    if (c.contains("trackPoint")) {
+        const json& v = c.at("trackPoint");
+        TrackPoint x;
+        x.number = v.value("number", x.number);
+        x.halfWidth = v.value("halfWidth", x.halfWidth);
+        x.checkpoint = v.value("checkpoint", x.checkpoint);
+        e.trackPoint = x;
+    }
+    if (c.contains("chaseCamera")) {
+        const json& v = c.at("chaseCamera");
+        ChaseCamera x;
+        x.target = readId(v, "target", 0);
+        x.distance = v.value("distance", x.distance);
+        x.height = v.value("height", x.height);
+        x.stiffness = v.value("stiffness", x.stiffness);
+        e.chaseCamera = x;
+    }
 }
 
 } // namespace
@@ -530,6 +582,7 @@ std::string sceneToJson(const Scene& scene)
     if (scene.navigation) j["navigation"] = true;
     if (scene.residentSectors != int(P2E_DEFAULT_SECTOR_SLOTS)) j["residentSectors"] = scene.residentSectors;
     if (scene.sky.texture) j["sky"] = {{"texture", idToString(scene.sky.texture)}, {"tint", scene.sky.tint}};
+    if (scene.laps != 3) j["laps"] = scene.laps;
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
     if (three || !isDefault(scene.environment)) {
         const Environment& v = scene.environment;
@@ -585,6 +638,7 @@ Scene sceneFromJson(const std::string& text)
         scene.fade = j.value("fade", scene.fade);
         scene.navigation = j.value("navigation", scene.navigation);
         scene.residentSectors = j.value("residentSectors", scene.residentSectors);
+        scene.laps = j.value("laps", scene.laps);
         if (j.contains("sky")) {
             const json& v = j.at("sky");
             scene.sky.texture = readId(v, "texture", 0);

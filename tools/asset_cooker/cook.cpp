@@ -947,7 +947,7 @@ struct Cooker {
         static_assert(kFeature2D == P2E_MODULE_2D && kFeature3D == P2E_MODULE_3D &&
                       kFeatureAudio == P2E_MODULE_AUDIO && kFeatureMusicStream == P2E_MODULE_MUSIC_STREAM &&
                       kFeatureSkinning == P2E_MODULE_SKINNING && kFeatureSectors == P2E_MODULE_SECTORS &&
-                      kFeatureParticles == P2E_MODULE_PARTICLES);
+                      kFeatureParticles == P2E_MODULE_PARTICLES && kFeatureVehicles == P2E_MODULE_VEHICLES);
         requiredModules |= feature;
         if (project.features & feature) return;
         for (const FeatureInfo& f : kFeatures)
@@ -1354,6 +1354,9 @@ struct Cooker {
         std::size_t particles = 0;           // their maxima
         bool worldEmitters = false;
         std::vector<P2eSky> skies;
+        std::vector<P2eVehicle> vehicles;
+        std::vector<P2eChaseCamera> chases;                              // by ascending camera entity
+        std::vector<std::pair<const Entity*, std::uint32_t>> trackPoints; // with its cooked index
         if (source.sky.texture) {
             require(kFeature3D, source.name + " has a sky");
             sector = 0;
@@ -1443,9 +1446,9 @@ struct Cooker {
             sources.push_back(e);
             attached.push_back(!e->joint.empty() || (out.parent >= 0 && attached[static_cast<std::size_t>(out.parent)]));
             travels.push_back(attached.back() || e->mover || e->keyframes || e->script || e->player || e->fpsPlayer ||
-                              (out.parent >= 0 && travels[static_cast<std::size_t>(out.parent)]));
+                              e->vehicle || (out.parent >= 0 && travels[static_cast<std::size_t>(out.parent)]));
             // A script can move a box collider; a mesh collider stays where it is cooked.
-            moves.push_back(attached.back() || e->mover || e->spin || e->keyframes ||
+            moves.push_back(attached.back() || e->mover || e->spin || e->keyframes || e->vehicle ||
                             (e->script && e->collider && e->collider->box) ||
                             (out.parent >= 0 && moves[out.parent]));
             if (!e->tag.empty()) tags.push_back({index, p2e_hash(e->tag.c_str())});
@@ -1644,6 +1647,60 @@ struct Cooker {
                 emitters.push_back(record);
                 worldEmitters |= !flat;
             }
+            if (e->vehicle || e->trackPoint || e->chaseCamera) {
+                const char* what = e->vehicle ? " has a Vehicle" : e->trackPoint ? " has a Track point" : " has a Chase camera";
+                require(kFeatureVehicles, name + what);
+                require(kFeature3D, name + " is 3D");
+                if (flat) fail(name + what + ", which needs a 3D transform.");
+            }
+            if (const auto& v = e->vehicle) {
+                if (e->player || e->fpsPlayer || e->mover || e->spin || e->keyframes || e->camera || !e->joint.empty())
+                    fail(name + ": a vehicle cannot also be a player, mover, spin, keyframe animation, camera or socket.");
+                if (vehicles.size() >= P2E_MAX_VEHICLES)
+                    fail(source.name + ": a scene has at most " + std::to_string(P2E_MAX_VEHICLES) + " vehicles.");
+                for (const Entity* up = parent; up; up = up->parent ? source.find(up->parent) : nullptr) {
+                    const Transform3D t = up->transform3d.value_or(Transform3D{});
+                    const bool turned = std::any_of(t.rotation.begin(), t.rotation.end(), [](float a) { return a != 0; });
+                    const bool scaled = std::any_of(t.scale.begin(), t.scale.end(), [](float a) { return a != 1; });
+                    if (turned || scaled || up->mover || up->spin || up->keyframes || up->vehicle || up->player ||
+                        up->fpsPlayer || up->script || !up->joint.empty())
+                        fail(name + ": what holds a vehicle cannot be rotated, scaled or moving, and " + up->name + " is.");
+                }
+                const float maxSteering = 600;
+                range(v->topSpeed, 1, P2E_MAX_VEHICLE_SPEED, name + " top speed");
+                range(v->reverseSpeed, 0, P2E_MAX_VEHICLE_SPEED, name + " reverse speed");
+                range(v->acceleration, 0.1f, 200, name + " acceleration");
+                range(v->braking, 0.1f, 200, name + " braking");
+                range(v->drag, 0, 200, name + " coasting drag");
+                range(v->steering, 0, maxSteering, name + " steering rate");
+                range(v->steeringAtSpeed, 0, 1, name + " steering left at top speed");
+                range(v->grip, 0, 60, name + " grip");
+                range(v->handbrakeGrip, 0, 60, name + " handbrake grip");
+                range(v->radius, P2E_MIN_VEHICLE_RADIUS, P2E_MAX_VEHICLE_RADIUS, name + " collision radius");
+                range(v->rideHeight, 0, 10, name + " ride height");
+                range(v->skill, 0.1f, 1, name + " driver skill");
+                if (v->driver == Driver::Pad &&
+                    std::any_of(vehicles.begin(), vehicles.end(), [](const P2eVehicle& o) { return o.driver == P2E_DRIVER_PAD; }))
+                    fail(source.name + ": only one vehicle can be driven by the pad.");
+                vehicles.push_back({index, static_cast<std::uint32_t>(v->driver), v->topSpeed, v->reverseSpeed, v->acceleration,
+                                    v->braking, v->drag, v->steering * kRadians, v->steeringAtSpeed, v->grip, v->handbrakeGrip,
+                                    v->radius, v->rideHeight, v->skill});
+            }
+            if (const auto& v = e->trackPoint) {
+                range(v->halfWidth, 0.5f, 200, name + " track half width");
+                trackPoints.emplace_back(e, index);
+            }
+            if (const auto& v = e->chaseCamera) {
+                if (!e->camera) fail(name + ": a chase camera needs a Camera.");
+                if (e->parent || e->mover || e->spin || e->keyframes || e->fpsPlayer || e->vehicle)
+                    fail(name + ": a chase camera cannot have a parent, mover, spin, keyframes, player or vehicle.");
+                if (chases.size() >= P2E_MAX_CHASE_CAMERAS)
+                    fail(source.name + ": a scene has at most " + std::to_string(P2E_MAX_CHASE_CAMERAS) + " chase cameras.");
+                range(v->distance, 0.5f, 100, name + " chase distance");
+                range(v->height, -10, 50, name + " chase height");
+                range(v->stiffness, 0.5f, 60, name + " chase stiffness");
+                chases.push_back({index, 0, v->distance, v->height, v->stiffness}); // the target is resolved below
+            }
             if (const auto& v = e->player) {
                 if (!players.empty() || !walkers.empty()) fail("A scene can have only one player.");
                 if (e->parent) fail(name + ": the player cannot have a parent.");
@@ -1710,6 +1767,67 @@ struct Cooker {
                 fail(by.name + ": a switch needs a target with a triggered mover.");
             t.target = it->second;
         }
+
+        for (auto& c : chases) {
+            const Entity& by = *sources[c.entity];
+            const auto it = indexOf.find(by.chaseCamera->target);
+            if (it == indexOf.end()) fail(by.name + ": choose what the chase camera follows.");
+            if (it->second == c.entity) fail(by.name + ": a chase camera cannot follow itself.");
+            c.target = it->second;
+        }
+        if (!vehicles.empty()) {
+            for (const Entity* e : sources) {
+                if (!e->collider) continue;
+                for (const Entity* up = e; up; up = up->parent ? source.find(up->parent) : nullptr)
+                    if (up->vehicle)
+                        fail(e->name + ": a vehicle and what it carries have no colliders; the vehicle has its collision radius.");
+            }
+            if (!walkers.empty() && std::any_of(vehicles.begin(), vehicles.end(),
+                                                [](const P2eVehicle& v) { return v.driver == P2E_DRIVER_PAD; }))
+                result.warnings.push_back(source.name + ": the pad drives a vehicle and the first-person player at once.");
+        }
+
+        // The track, by number along the lap. One that is not finished yet is
+        // left out, so that the scene can still be looked at while it is built.
+        std::vector<P2eTrackPoint> track;
+        if (!trackPoints.empty()) {
+            const std::string what = source.name + ": track: ";
+            std::stable_sort(trackPoints.begin(), trackPoints.end(), [](const auto& a, const auto& b) {
+                return a.first->trackPoint->number < b.first->trackPoint->number;
+            });
+            std::string problem;
+            std::size_t checkpoints = 0;
+            for (std::size_t i = 0; i < trackPoints.size() && problem.empty(); i++) {
+                const Entity& e = *trackPoints[i].first;
+                const int number = e.trackPoint->number;
+                if (number != static_cast<int>(i))
+                    problem = i && number == trackPoints[i - 1].first->trackPoint->number
+                                  ? "two points have the number " + std::to_string(number) + "."
+                                  : "there is no point number " + std::to_string(i) + ".";
+                checkpoints += i == 0 || e.trackPoint->checkpoint;
+            }
+            if (problem.empty() && trackPoints.size() > P2E_MAX_TRACK_POINTS)
+                problem = "a scene has at most " + std::to_string(P2E_MAX_TRACK_POINTS) + " track points.";
+            if (problem.empty() && checkpoints > P2E_MAX_CHECKPOINTS)
+                problem = "a scene has at most " + std::to_string(P2E_MAX_CHECKPOINTS) + " checkpoints.";
+            if (problem.empty() && trackPoints.size() < P2E_MIN_TRACK_POINTS)
+                problem = "it needs at least " + std::to_string(P2E_MIN_TRACK_POINTS) + " points.";
+            if (problem.empty() && checkpoints < P2E_MIN_CHECKPOINTS)
+                problem = "it needs a checkpoint besides point 0, the start and finish line.";
+            if (source.laps < 1 || source.laps > int(P2E_MAX_LAPS))
+                fail(source.name + ": the number of laps must be 1 to " + std::to_string(P2E_MAX_LAPS) + ".");
+            if (!problem.empty()) {
+                result.blockers.push_back(what + problem);
+            } else {
+                for (const auto& [e, index] : trackPoints)
+                    track.push_back({index, e->trackPoint->halfWidth,
+                                     track.empty() || e->trackPoint->checkpoint ? P2E_TRACK_CHECKPOINT : 0u});
+                h.laps = static_cast<std::uint32_t>(source.laps);
+            }
+        }
+        if (track.empty() &&
+            std::any_of(vehicles.begin(), vehicles.end(), [](const P2eVehicle& v) { return v.driver == P2E_DRIVER_COMPUTER; }))
+            result.warnings.push_back(source.name + ": no track, so computer-driven vehicles will stand still.");
 
         for (auto& s : scripts) {
             if (s.ref_kind != P2E_REF_ENTITY) continue;
@@ -2002,6 +2120,9 @@ struct Cooker {
         section(P2E_SEC_SECTOR, sectors);
         section(P2E_SEC_EMITTER, emitters);
         section(P2E_SEC_SKY, skies);
+        section(P2E_SEC_VEHICLE, vehicles);
+        section(P2E_SEC_TRACK_POINT, track);
+        section(P2E_SEC_CHASE_CAMERA, chases);
         put(b, 0, h);
         return b;
     }

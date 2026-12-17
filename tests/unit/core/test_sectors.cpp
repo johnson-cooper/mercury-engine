@@ -240,7 +240,7 @@ static void cooking(const Level& l, const p2e::CookResult& cooked)
     P2ePak pak{};
     CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
     if (!pak.header) return;
-    CHECK(pak.header->version == 13 && (pak.header->required_modules & P2E_MODULE_SECTORS));
+    CHECK(pak.header->version == 14 && (pak.header->required_modules & P2E_MODULE_SECTORS));
     CHECK(p2e_pak_supported(&pak, P2E_MODULE_MASK));
     CHECK(!p2e_pak_supported(&pak, P2E_MODULE_MASK & ~P2E_MODULE_SECTORS));
 

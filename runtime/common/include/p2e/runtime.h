@@ -19,6 +19,10 @@ extern "C" {
 #ifndef P2E_FEATURE_PARTICLES
 #define P2E_FEATURE_PARTICLES 1
 #endif
+/* Nor one without `vehicles` cars, races or chase cameras. */
+#ifndef P2E_FEATURE_VEHICLES
+#define P2E_FEATURE_VEHICLES 1
+#endif
 
 #define P2E_CANVAS_WIDTH 640
 #define P2E_CANVAS_HEIGHT 448
@@ -267,6 +271,7 @@ typedef struct P2eWorld {
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
     struct P2eSectors *sectors; /* NULL in a scene without sectors */
     struct P2eParticles *particles; /* NULL in a scene without emitters */
+    struct P2eVehicles *vehicles;   /* NULL in a scene without vehicles or a track */
     uint32_t nav_expanded; /* node expansions of the last step */
     uint32_t nav_open_limit; /* P2E_NAV_OPEN; a test may lower it */
     uint8_t menu_highlight[4];

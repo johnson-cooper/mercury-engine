@@ -591,7 +591,7 @@ void skinningTests(const fs::path& dir)
     CHECK(one.ok && one.skin() && one.skinned() == 1);
     if (!one.ok || !one.skin()) return;
     const P2eSkinHeader* skin = one.skin();
-    CHECK(one.pak.header->version == 13 && (one.pak.header->required_modules & (P2E_MODULE_3D | P2E_MODULE_SKINNING)) ==
+    CHECK(one.pak.header->version == 14 && (one.pak.header->required_modules & (P2E_MODULE_3D | P2E_MODULE_SKINNING)) ==
                                                (P2E_MODULE_3D | P2E_MODULE_SKINNING));
     CHECK(skin->joint_count == 32 && skin->vertex_count == 1008 && skin->clip_count == 3 && skin->frame_count == 61 + 31 + 46);
     CHECK(p2e_skin_find(skin, p2e_hash("idle")) == 0 && p2e_skin_find(skin, p2e_hash("walk")) == 1 &&
