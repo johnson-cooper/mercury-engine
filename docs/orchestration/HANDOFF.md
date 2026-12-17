@@ -75,15 +75,17 @@ is checked from a disc image too.
 **M-049 is done** (R-072: prediction, interpolation, lag compensation, four players, wire 2.0;
 D-035).
 **M-050 is done** (R-073: co-op role-playing over the network, contract C24; D-036).
-**Running now:** M-051 (network stress and impairment), one Claude worker, brief
-`tasks/M-051-brief.md`; its long-run output folders are in its progress file. On its report:
-review, merge, build, CTest, ASan, emulator check, contracts from its report, record. M-052 (a late frame by timing phase in `sectors.mjs`) can fail the full suite;
-do it before the next phase-end suite.
-Disk on `E:` had 6 GB free on 2026-12-17 and each worker uses 1 to 1.5 GB: the user has been
-asked whether finished worktrees' build outputs may be deleted. Note for netplay: a two-player headless server disables sectors far from
-its own view (C20 as built).
-Disk on `E:` had 9 GB free on 2026-12-16. The user's permission to delete build outputs was
-for the worktrees finished then; ask again for later ones.
+**M-051 is done** (R-074: long and hostile network runs; D-037).
+**Next:** M-052 (a late frame by timing phase in `sectors.mjs`), then the full emulator suite to
+close P3. After that M-053 (prediction replay cost) and M-054 (console receives nothing for
+seconds), then P4.
+Disk on `E:` had 16 GB free on 2026-12-17, after the compiled output of the worktrees for M-040,
+M-043 to M-050 was deleted with the user's permission (`build` and `build-asan`; logs, emulator
+run folders and `runtime/ps2/build` kept). That permission covered those worktrees only:
+`mercury-netstress` and later ones need asking again. A PowerShell script for the deletion hung;
+a Git Bash loop did it in minutes.
+Note for netplay: a two-player headless server disables sectors far from its own view (C20 as
+built).
 
 **M-012 is done** (R-049).
 

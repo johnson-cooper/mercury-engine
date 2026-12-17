@@ -467,13 +467,32 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-073. Scripted players; emulator only.
 
 ### M-051 Network stress and impairment
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-051-brief.md`.
 - Depends on: M-049, M-050
 - Acceptance: a 30-minute session, disconnect and reconnect, malformed traffic, a server restart
   and map changes, under delay, jitter, loss, reordering and duplication, with stable memory and
   p50, p95 and p99 tick times and bandwidth recorded.
+- Evidence: R-074. Scripted players, one computer; emulator only. Open: M-053, M-054.
+
+### M-053 Bounded prediction replay on the console
+- Status: planned
+- Priority: 4
+- Agent: coordinator or worker
+- Depends on: M-051
+- Acceptance: the PS2 arena client's prediction cannot take more than a stated share of one
+  frame (draft: 6 ms) however many commands are unanswered, under the worst stretches of the
+  long run, with correction figures recorded before and after.
+
+### M-054 The console receives nothing for seconds
+- Status: planned
+- Priority: 4
+- Agent: coordinator or worker
+- Depends on: M-051
+- Acceptance: the silence of R-074 is reproduced with datagrams counted both at the EE socket
+  and where they reach the emulated adapter; the cause is stated with that evidence, and fixed
+  if it is the engine's.
 
 ### M-052 A late frame by phase in the sectors check
 - Status: planned

@@ -316,3 +316,13 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - The second body is found by the template's entity ID, as the arena does.
 - A conversation's box is hidden on the tick it closes (coordinator): single player showed it
   empty for one frame, a co-op client could hold that for four ticks.
+
+## D-037 M-051 seats stay open under unfinished joins (2026-12-17)
+
+- When reservations hold every seat that nobody sits in, the server welcomes a further HELLO and
+  keeps nothing: the session ID is derived from the endpoint, seat, second and a per-run value,
+  and the READY that returns it takes the seat. No wire change. Not chosen: a shorter reservation
+  (a slow link loses it), more reservation slots (a flood fills any number).
+- It is not authentication; a stranger who completes the handshake still takes a seat.
+- The open console stall and the replay cost are separate tasks (M-054, M-053) rather than a
+  reason to hold M-051: its acceptance is the session, faults injected and figures recorded.

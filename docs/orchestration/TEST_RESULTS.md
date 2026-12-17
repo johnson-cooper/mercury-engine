@@ -889,3 +889,27 @@ found in the pictures and fixed in `7084f3a`.
 - Not run: the full suite on the merge or the fix; ASan of the other tests after the fix; the
   arena boots after the fix (it changes only the role-playing script and its test); console; a
   real network or a second computer; a person playing; a booted co-op export; macOS; Linux.
+
+### R-074 M-051 network stress and impairment, 2026-12-17
+
+Claude worker `1607982..da6aceb` from `fbd5267`; coordinator review and merge.
+
+- Worker: MSVC Release, no warnings; CTest 43/43; ASan 40/40 (no editor). Runs of 30 minutes,
+  13 stretches each (delay, jitter, loss, duplication, held datagrams, silences, server restarts,
+  leaving and rejoining): both games at once on desktop, 1,225 arena and 602 co-op state checks,
+  none differing; PCSX2 co-op 102,000 frames and two arena runs of 99,000 and 102,000 frames, 0
+  late, 151 to 157 state checks each, none differing. Hostile traffic at 4,000 datagrams a second
+  against Release and ASan servers passed. Tick times, frame work percentiles, bandwidth and
+  memory are in `docs/BENCHMARKS.md` and `docs/MEMORY_BUDGETS.md`. Saved reports were read here
+  and match. `suite.ps1` not run: the only shared runtime change is in the server half of
+  `runtime/net`.
+- Fault fixed: HELLOs from as many ports as there were seats, never completed, held every seat.
+  `test_half_open` failed before and passes.
+- Open: in the first PS2 arena run the console twice received nothing for about 5 to 11 s and
+  rejoined after Start. Not seen in the second; cause not found (M-054). Arena prediction took up
+  to 14 ms of one frame, frame work up to 16.1 of 16.7 ms (M-053).
+- Here, on the merge: MSVC Release, no warnings; CTest 43/43; ASan 40/40; `hostile.mjs` passed;
+  PCSX2 `network` passed all eight cases (co-op two, arena six), 0 late frames, worst frame work
+  6.7 ms.
+- Not run: the 30-minute runs again on the merge; two consoles; console; a real network or a
+  second computer; a person playing; macOS; Linux.

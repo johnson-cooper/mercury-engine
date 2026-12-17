@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-17. Synced with code at: `7084f3a`
+As of 2026-12-17. Synced with code at: `f25e2b5`
 
 | | |
 |---|---|
 | Phase | P3 of the general-purpose engine; P2 closed with R-068 ([roadmap](ROADMAP.md)) |
-| Active milestone | P3: M-051 network stress and impairment. M-013 awaits console Ethernet validation |
+| Active milestone | Closing P3: M-052, then the phase-end suite. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-051 (Claude) |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -57,6 +57,7 @@ As of 2026-12-17. Synced with code at: `7084f3a`
 | M-048 | PS2 network client, checked in PCSX2 only | R-071 |
 | M-049 | Prediction, interpolation, lag compensation, four players | R-072 |
 | M-050 | Two-player co-op role-playing over the network, console client without 3D | R-073 |
+| M-051 | Thirty-minute and hostile network runs; join requests can no longer hold every seat | R-074 |
 
 ## Since the last release, in short
 
