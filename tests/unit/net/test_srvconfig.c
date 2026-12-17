@@ -112,6 +112,7 @@ int main(void)
     REFUSED("log=a<b\n", "log");
     REFUSED("pak=a&b\n", "pak");
     REFUSED("log=-rf\n", "log");
+    CHECK(parse(&c, "log=C:\\servers\\arena.log\n", error) && !strcmp(c.log, "C:\\servers\\arena.log"));
     /* Shape. */
     REFUSED("players\n", "line 1: expected key=value");
     REFUSED("=4\n", "unknown setting");

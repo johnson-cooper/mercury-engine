@@ -38,15 +38,16 @@ static int address(const char *text, size_t length, uint8_t out[4])
     return 1;
 }
 
-/* A path as plain data: no control characters and none a shell or a file
- * system gives meaning to, and it cannot look like an option. */
+/* A path as plain data: no control characters and none a shell gives meaning
+ * to, and it cannot look like an option. The backslash stays: it separates the
+ * folders of a Windows path, and nothing here hands the path to a shell. */
 static int path(const char *text, size_t length, char out[P2E_SRV_PATH])
 {
     size_t i;
     if (!length || length >= P2E_SRV_PATH || text[0] == '-') return 0;
     for (i = 0; i < length; ++i) {
         const unsigned char c = (unsigned char)text[i];
-        if (c < 0x20 || c == 0x7f || strchr("\"'|;&<>$`*?!^%\\", c)) return 0;
+        if (c < 0x20 || c == 0x7f || strchr("\"'|;&<>$`*?!^%", c)) return 0;
     }
     memcpy(out, text, length);
     out[length] = 0;

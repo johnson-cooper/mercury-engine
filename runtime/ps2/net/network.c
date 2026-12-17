@@ -339,6 +339,7 @@ static void report(void)
     if (!changed && net.frames % REPORT_FRAMES) return;
     net.said = play->state;
     const P2eNetMatchView *match = play->game.match;
+    if (match && match->seen) net.said_match = match->info.state;
     printf("P2E net state=%s frame=%u attempt=%u datagrams=%u dropped=%u tick=%u taken=%u stale=%u rtt=%u match=%s\n",
            p2e_netplay_name((P2eNetPlayState)play->state), net.frames, (unsigned)play->attempts,
            (unsigned)play->datagrams, (unsigned)play->dropped, (unsigned)link->next_tick,
