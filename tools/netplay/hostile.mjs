@@ -206,7 +206,9 @@ async function attack(name, index) {
     return socket;
   };
   for (let i = 0; i < 128; i++) sockets.push(open());
-  const content = () => relay.samples.up.find(d => d[6] === KIND.hello);
+  // A real HELLO, kept from the start: the relay's samples move on.
+  let greeting = null;
+  const content = () => greeting ??= relay.samples.up.find(d => d[6] === KIND.hello);
   const sessions = () => relay.samples.up.filter(d => d.length >= HEADER && d[6] !== KIND.hello)
     .map(d => d.readUInt32LE(8));
   let old = []; // datagrams of the run before
@@ -264,6 +266,7 @@ async function attack(name, index) {
     startServer();
     for (const id of ids) await join_(id);
     expect('the players did not start', await until(30, playing(ids)));
+    expect('no HELLO was seen', content());
     await phase('clean', () => delay(12000));
 
     await phase('junk and HELLOs from many ports', async () => {
@@ -370,7 +373,8 @@ async function attack(name, index) {
   return r;
 }
 
-const results = await Promise.all(names.map(attack));
+const results = (await Promise.allSettled(names.map(attack))).map((settled, i) =>
+  settled.value ?? {name: names[i], failures: [`stopped: ${settled.reason?.stack ?? settled.reason}`]});
 const failures = results.flatMap(r => r.failures.map(f => `${r.name}: ${f}`));
 writeFileSync(join(out, 'report.json'), JSON.stringify({rate: given.rate, seed: given.seed, results}, null, 2));
 for (const f of failures.slice(0, 20)) console.log(f);
