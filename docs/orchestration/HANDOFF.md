@@ -75,8 +75,9 @@ is checked from a disc image too.
 **M-049 is done** (R-072: prediction, interpolation, lag compensation, four players, wire 2.0;
 D-035).
 **M-050 is done** (R-073: co-op role-playing over the network, contract C24; D-036).
-**Next:** M-051 (network stress and impairment) in [TASKS.md](TASKS.md): write its brief and
-start one worker. M-052 (a late frame by timing phase in `sectors.mjs`) can fail the full suite;
+**Running now:** M-051 (network stress and impairment), one Claude worker, brief
+`tasks/M-051-brief.md`; its long-run output folders are in its progress file. On its report:
+review, merge, build, CTest, ASan, emulator check, contracts from its report, record. M-052 (a late frame by timing phase in `sectors.mjs`) can fail the full suite;
 do it before the next phase-end suite.
 Disk on `E:` had 6 GB free on 2026-12-17 and each worker uses 1 to 1.5 GB: the user has been
 asked whether finished worktrees' build outputs may be deleted. Note for netplay: a two-player headless server disables sectors far from
