@@ -88,6 +88,12 @@ void p2e_vehicles_update(P2eWorld *w, float dt);     /* one step */
 void p2e_vehicles_reset(P2eWorld *w, uint32_t entity); /* it or anything below it was activated */
 /* Sets the sphere down on the ground below, if there is any within reach; 0 if not. */
 int p2e_vehicle_ground(const P2eWorld *w, float center[3], float radius);
+void p2e_race_init(P2eWorld *w); /* reads the track */
+void p2e_race_enter(const P2eWorld *w, P2eVehicleState *state); /* a vehicle at the start of its race */
+/* After the movement of a step: `was` is where each centre was before it. */
+void p2e_race_update(P2eWorld *w, float was[][3], const uint8_t *active);
+/* Back on the track where it last got on, at rest, facing along it. */
+void p2e_race_put_back(P2eWorld *w, P2eVehicleState *state, float radius);
 #endif
 /* The quaternion that takes x, y and z to three unit columns at right angles. */
 void p2e_quat_from_axes(float q[4], const float x[3], const float y[3], const float z[3]);

@@ -10,6 +10,8 @@
 
 #include "areas.hpp"
 #include "harness.hpp"
+// A test of gate rules puts a car just before a gate with a chosen velocity.
+#include "../../../runtime/common/src/internal.h"
 
 namespace vehicles {
 
@@ -92,7 +94,7 @@ struct Run {
         arena.assign(p2e_world_memory(&pak, scene) / 16 + 1, {});
         ready = p2e_world_init(&w, &pak, scene, arena.data(), arena.size() * 16) == P2E_OK;
         CHECK(ready);
-        if (ready) CHECK(p2e_world_bind(&w, nullptr, 0, &game) == 0);
+        if (ready) p2e_world_bind(&w, nullptr, 0, &game);
     }
     explicit Run(Level& l) : Run(p2e::cook(l.project, l.scene)) {}
     std::uint32_t index(p2e::Id id) const { return p2e_pak_entity_index(&pak, scene, id); }
@@ -115,6 +117,14 @@ struct Run {
     }
     float speed(p2e::Id id) const { return p2e_vehicle_speed(&w, index(id)); }
 };
+
+// Where a car is among the world's vehicles.
+static std::uint32_t index_of(const Run& run, p2e::Id id)
+{
+    for (std::uint32_t i = 0; i < run.w.vehicles->count; i++)
+        if (run.w.vehicles->state[i].entity == run.index(id)) return i;
+    throw std::runtime_error("not a vehicle");
+}
 
 // --- Cooking -----------------------------------------------------------------
 
@@ -563,6 +573,338 @@ static void deterministic(const fs::path& dir)
     }
 }
 
+// --- The track and the race ---------------------------------------------------
+
+static p2e::Entity point(int number, float x, float z, bool checkpoint, float y = 0)
+{
+    p2e::Entity e = entity("Point " + std::to_string(number), x, y, z);
+    e.trackPoint = p2e::TrackPoint{number, 6, checkpoint};
+    return e;
+}
+
+// A rectangle driven clockwise: from the line at the origin along -z, then +x,
+// +z and back. Checkpoints: the line, point 1 and point 3.
+static Level circuit(const fs::path& dir, int laps = 2)
+{
+    Level l = level(dir);
+    l.add(point(0, 0, 0, false)); // cooked as a checkpoint all the same
+    l.add(point(1, 0, -40, true));
+    l.add(point(2, 40, -40, false));
+    l.add(point(3, 40, 40, true));
+    l.add(point(4, 0, 40, false));
+    l.scene.laps = laps;
+    return l;
+}
+
+struct Seen {
+    std::vector<std::pair<std::string, int>> events;
+};
+static Seen* gSeen;
+
+static void record(P2eWorld*, P2eScript*, const P2eEvent* e)
+{
+    const char* name = e->name == P2E_EVENT_CHECKPOINT ? "checkpoint" : e->name == P2E_EVENT_LAP ? "lap"
+                       : e->name == P2E_EVENT_FINISH   ? "finish"
+                                                       : "other";
+    gSeen->events.push_back({name, e->value});
+}
+
+// Puts a car just short of (x, z), moving along (dx, dz) fast enough to pass it
+// in one step, and takes that step.
+static void pass(Run& run, p2e::Id id, float x, float z, float dx, float dz, float speed = 60)
+{
+    P2eVehicleState& s = run.w.vehicles->state[index_of(run, id)];
+    const float length = std::sqrt(dx * dx + dz * dz);
+    s.position[0] = x - dx / length * 0.3f;
+    s.position[1] = 0.92f;
+    s.position[2] = z - dz / length * 0.3f;
+    s.velocity[0] = dx / length * speed;
+    s.velocity[1] = 0;
+    s.velocity[2] = dz / length * speed;
+    s.yaw = std::atan2(-dx, -dz);
+    s.up[0] = s.up[2] = 0;
+    s.up[1] = 1;
+    s.grounded = 1;
+    run.step();
+    s.velocity[0] = s.velocity[2] = 0;
+    run.step(); // the events of that step arrive
+}
+
+// The gates of the circuit, forwards.
+static void line(Run& run, p2e::Id id) { pass(run, id, 0, 0, 0, -1); }
+static void first(Run& run, p2e::Id id) { pass(run, id, 0, -40, 0.707f, -0.707f); }
+static void second(Run& run, p2e::Id id) { pass(run, id, 40, 40, -0.447f, 0.894f); }
+
+static void trackCooking(const fs::path& dir)
+{
+    Level l = circuit(dir, 7);
+    const p2e::Id id = l.add(car("Car", 0, 3, 0, p2e::Driver::Computer));
+    // Written in any order, cooked by number.
+    std::swap(l.scene.entities[1], l.scene.entities[4]);
+    {
+        Run run(l);
+        if (!run.ready) return;
+        CHECK(run.pak.header->required_modules & P2E_MODULE_VEHICLES);
+        CHECK(sceneOf(run)->laps == 7 && sceneOf(run)->section[P2E_SEC_TRACK_POINT].count == 5);
+        const P2eTrackPoint* t = records<P2eTrackPoint>(run, P2E_SEC_TRACK_POINT);
+        const float x[] = {0, 0, 40, 40, 0}, z[] = {0, -40, -40, 40, 40};
+        for (int i = 0; i < 5; i++) {
+            CHECK(run.w.entities[t[i].entity].position[0] == x[i] && run.w.entities[t[i].entity].position[2] == z[i]);
+            CHECK(t[i].half_width == 6 && t[i].flags == (i == 0 || i == 1 || i == 3 ? P2E_TRACK_CHECKPOINT : 0u));
+        }
+        CHECK(p2e_race_laps(&run.w) == 7 && p2e_race_checkpoints(&run.w) == 3);
+        CHECK(run.state(id).checkpoint == 1 && run.state(id).lap == 0);
+    }
+    // A track that is not finished is left out, and blocks a build.
+    const auto blocked = [&](const std::function<void(Level&)>& change, const char* because) {
+        Level broken = circuit(dir);
+        change(broken);
+        const p2e::CookResult cooked = p2e::cook(broken.project, broken.scene);
+        const bool said = cooked.blockers.size() == 1 && cooked.blockers[0].find(because) != std::string::npos;
+        if (!said) std::printf("track blocker: wanted '%s'\n", because);
+        CHECK(said);
+        auto data = aligned(cooked.pak);
+        P2ePak pak{};
+        CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
+    };
+    const auto pointOf = [](Level& level, int number) -> p2e::TrackPoint& {
+        for (auto& e : level.scene.entities)
+            if (e.trackPoint && e.trackPoint->number == number) return *e.trackPoint;
+        throw std::runtime_error("no point");
+    };
+    blocked([&](Level& b) { pointOf(b, 2).number = 7; }, "no point number 2");
+    blocked([&](Level& b) { pointOf(b, 2).number = 1; }, "two points have the number 1");
+    blocked([&](Level& b) { pointOf(b, 0).number = -1; }, "no point number 0");
+    blocked([&](Level& b) { pointOf(b, 1).checkpoint = pointOf(b, 3).checkpoint = false; }, "needs a checkpoint");
+    blocked([&](Level& b) { b.scene.entities.resize(3); }, "at least 3 points");
+    blocked([&](Level& b) {
+        for (int i = 5; i < 129; i++) b.add(point(i, float(i), 60, false));
+    }, "at most 128 track points");
+    blocked([&](Level& b) {
+        for (int i = 5; i < 36; i++) b.add(point(i, float(i), 60, true));
+    }, "at most 32 checkpoints");
+    { // the most of each cooks
+        Level most = circuit(dir);
+        for (int i = 5; i < 128; i++) most.add(point(i, float(i % 60), 60 + float(i / 60), i < 34));
+        Run run(most);
+        if (run.ready) CHECK(p2e_race_checkpoints(&run.w) == 32);
+    }
+    for (const int laps : {0, 100}) {
+        Level broken = circuit(dir, laps);
+        CHECK(refusal(broken).find("number of laps") != std::string::npos);
+    }
+    Level wide = circuit(dir);
+    pointOf(wide, 2).halfWidth = 201;
+    CHECK(refusal(wide).find("half width") != std::string::npos);
+    Level none = level(dir);
+    none.add(car("Car", 0, 0, 0, p2e::Driver::Computer));
+    CHECK(p2e::cook(none.project, none.scene).warnings.size() == 1);
+}
+
+static void trackLoader(const fs::path& dir)
+{
+    Level l = circuit(dir);
+    l.add(car("Car", 0, 3));
+    for (int i = 0; i < 40; i++) l.add(entity("Filler", float(i), 0, 140));
+    const p2e::CookResult cooked = p2e::cook(l.project, l.scene);
+    CHECK(damaged(cooked, [](std::uint8_t*, P2eSceneHeader*, P2ePakHeader*) {}) == P2E_OK);
+    const auto field = [&](int record, const std::function<void(P2eTrackPoint&)>& change, int line) {
+        loaderField<P2eTrackPoint>(cooked, P2E_SEC_TRACK_POINT, record, change, P2E_ERR_FORMAT, line);
+    };
+    field(2, [](P2eTrackPoint& p) { p.entity = 1000; }, __LINE__);
+    field(2, [](P2eTrackPoint& p) { p.entity = 1; }, __LINE__); // point 0's entity again
+    field(2, [](P2eTrackPoint& p) { p.half_width = 0; }, __LINE__);
+    field(2, [](P2eTrackPoint& p) { p.half_width = std::numeric_limits<float>::infinity(); }, __LINE__);
+    field(2, [](P2eTrackPoint& p) { p.flags = 2; }, __LINE__);
+    field(0, [](P2eTrackPoint& p) { p.flags = 0; }, __LINE__);
+    const auto whole = [&](const std::function<void(std::uint8_t*, P2eSceneHeader*)>& change) {
+        return damaged(cooked, [&](std::uint8_t* blob, P2eSceneHeader* s, P2ePakHeader*) { change(blob, s); });
+    };
+    CHECK(whole([](std::uint8_t*, P2eSceneHeader* s) { s->laps = 0; }) == P2E_ERR_FORMAT);
+    CHECK(whole([](std::uint8_t*, P2eSceneHeader* s) { s->laps = 100; }) == P2E_ERR_FORMAT);
+    CHECK(whole([](std::uint8_t*, P2eSceneHeader* s) { s->section[P2E_SEC_TRACK_POINT].count = 2; }) == P2E_ERR_FORMAT);
+    CHECK(whole([](std::uint8_t* blob, P2eSceneHeader* s) { // the line is the only checkpoint
+              auto* t = reinterpret_cast<P2eTrackPoint*>(blob + s->section[P2E_SEC_TRACK_POINT].offset);
+              for (int i = 1; i < 5; i++) t[i].flags = 0;
+          }) == P2E_ERR_FORMAT);
+    CHECK(whole([](std::uint8_t*, P2eSceneHeader* s) {
+              s->section[P2E_SEC_TRACK_POINT].offset = 0x7ffffff0u;
+          }) == P2E_ERR_FORMAT);
+    fuzz(cooked.pak, 3000);
+}
+
+static void order(const fs::path& dir)
+{
+    Level l = circuit(dir);
+    const p2e::Id id = l.add(car("Car", 0, 3));
+    l.at(id).script = p2e::Script{"watch"};
+    const P2eBehaviour watch[] = {{"watch", nullptr, nullptr, nullptr, record, nullptr, 0}};
+    Run run(l);
+    if (!run.ready) return;
+    CHECK(p2e_world_bind(&run.w, watch, 1, &run.game) == 0);
+    Seen seen;
+    gSeen = &seen;
+    const auto events = [&](std::vector<std::pair<std::string, int>> wanted) {
+        CHECK(seen.events == wanted);
+        seen.events.clear();
+    };
+    line(run, id); // crossing the line at the start counts nothing
+    CHECK(run.state(id).lap == 0 && run.state(id).checkpoint == 1);
+    events({});
+    // A shortcut: the second checkpoint without the first.
+    second(run, id);
+    line(run, id);
+    CHECK(run.state(id).lap == 0 && run.state(id).checkpoint == 1);
+    events({});
+    first(run, id);
+    CHECK(run.state(id).checkpoint == 2);
+    events({{"checkpoint", 1}});
+    line(run, id); // the line with one checkpoint still to cross
+    CHECK(run.state(id).lap == 0);
+    events({});
+    // Backwards through a gate counts nothing, and neither does outside it or
+    // far above it.
+    pass(run, id, 40, 40, 0.447f, -0.894f);
+    pass(run, id, 47, 40, -0.447f, 0.894f);
+    CHECK(run.state(id).checkpoint == 2);
+    {
+        P2eVehicleState& s = run.w.vehicles->state[0];
+        s.position[0] = 40.2f;
+        s.position[1] = 9;
+        s.position[2] = 39.7f;
+        s.velocity[0] = -27;
+        s.velocity[2] = 54;
+        s.grounded = 0;
+        run.step();
+        CHECK(s.checkpoint == 2);
+    }
+    second(run, id);
+    CHECK(run.state(id).checkpoint == 0);
+    events({{"checkpoint", 2}});
+    const std::uint32_t before = run.state(id).lap_steps;
+    line(run, id);
+    const std::uint32_t lap1 = run.state(id).last_lap_steps;
+    CHECK(run.state(id).lap == 1 && run.state(id).checkpoint == 1 && lap1 == before + 1);
+    CHECK(run.state(id).best_lap_steps == lap1 && run.state(id).finish_steps == 0 && run.state(id).lap_steps == 1);
+    events({{"checkpoint", 0}, {"lap", 1}});
+    first(run, id);
+    second(run, id);
+    line(run, id);
+    const P2eVehicleState& s = run.state(id);
+    CHECK(s.lap == 2 && s.finish_steps > lap1 && s.finish_steps == s.race_steps && s.place == 1);
+    CHECK(s.best_lap_steps == s.last_lap_steps && s.last_lap_steps < lap1);
+    events({{"checkpoint", 1}, {"checkpoint", 2}, {"checkpoint", 0}, {"lap", 2}, {"finish", 1}});
+    // Nothing counts after the finish, and the clock stands.
+    const std::uint32_t finished = s.finish_steps;
+    first(run, id);
+    second(run, id);
+    line(run, id);
+    CHECK(s.lap == 2 && s.finish_steps == finished && s.race_steps == finished);
+    events({});
+}
+
+static void quickGates(const fs::path& dir)
+{
+    // Two checkpoints a metre apart, passed in one step at top speed.
+    Level l = level(dir);
+    l.add(point(0, 0, 0, true));
+    l.add(point(1, 0, -40, true));
+    l.add(point(2, 0, -40.8f, true));
+    l.add(point(3, 30, -40.8f, false));
+    const p2e::Id id = l.add(car("Car", 0, 3));
+    l.at(id).vehicle->topSpeed = 100;
+    Run run(l);
+    if (!run.ready) return;
+    pass(run, id, 0, -40, 0, -1, 100);
+    CHECK(run.state(id).checkpoint == 0); // both
+}
+
+static void clockAndDirection(const fs::path& dir)
+{
+    Level l = circuit(dir);
+    const p2e::Id id = l.add(car("Car", 0, -10));
+    Run run(l);
+    if (!run.ready) return;
+    CHECK(p2e_vehicle_control(&run.w, run.index(id), 0));
+    run.step(100);
+    CHECK(run.state(id).race_steps == 0 && run.state(id).lap_steps == 0);
+    p2e_vehicle_control(&run.w, run.index(id), 1);
+    run.step(10);
+    p2e_vehicle_control(&run.w, run.index(id), 0); // control taken again: the clock goes on
+    run.step(10);
+    CHECK(run.state(id).race_steps == 20 && run.state(id).lap_steps == 20);
+    p2e_vehicle_control(&run.w, run.index(id), 1);
+    // Along the track, then turned round: wrong way after half a second.
+    run.drive(id, 1);
+    run.step(90);
+    CHECK(!run.state(id).wrong_way);
+    P2eVehicleState& s = run.w.vehicles->state[0];
+    s.yaw = kPi;
+    s.velocity[2] = 10;
+    run.step(29);
+    CHECK(!s.wrong_way);
+    run.step(2);
+    CHECK(s.wrong_way);
+    s.yaw = 0;
+    s.velocity[2] = -10;
+    run.step();
+    CHECK(!s.wrong_way);
+}
+
+static void places(const fs::path& dir)
+{
+    Level l = circuit(dir, 1);
+    const p2e::Id a = l.add(car("A", -3, 5));
+    const p2e::Id b = l.add(car("B", 3, 10));
+    Run run(l);
+    if (!run.ready) return;
+    run.step();
+    CHECK(run.state(a).place == 1 && run.state(b).place == 2); // nearer the line
+    pass(run, b, 3, -20, 0, -1);
+    CHECK(run.state(b).place == 1 && run.state(a).place == 2);
+    first(run, a);
+    CHECK(run.state(a).place == 1); // further on
+    second(run, a);
+    line(run, a);
+    CHECK(run.state(a).finish_steps && run.state(a).place == 1 && run.state(b).place == 2);
+    first(run, b);
+    second(run, b);
+    line(run, b);
+    CHECK(run.state(b).finish_steps > run.state(a).finish_steps && run.state(b).place == 2);
+}
+
+static void fallen(const fs::path& dir)
+{
+    // A floor that ends, with a track across the gap's near side.
+    Level l = circuit(dir);
+    l.scene.entities.erase(l.scene.entities.begin()); // the big floor
+    l.add(box("Road", 0, -0.5f, 0, 8, 0.5f, 50));
+    const p2e::Id id = l.add(car("Car", 0, -10));
+    Run run(l);
+    if (!run.ready) return;
+    run.drive(id, 0);
+    run.step(5);
+    P2eVehicleState& s = run.w.vehicles->state[0];
+    s.position[0] = 30;
+    s.grounded = 0;
+    int i = 0;
+    while (i++ < 600 && s.position[1] < 0.5f + 100 && std::fabs(s.position[0] - 30) < 1) run.step();
+    CHECK(i < 600);
+    CHECK(std::fabs(s.position[0]) < 0.01f && std::fabs(s.position[2]) < 0.01f); // back at point 0
+    CHECK(s.grounded && s.velocity[1] == 0 && std::fabs(s.yaw) < 1e-4f && std::fabs(s.position[1] - 0.92f) < 0.01f);
+    // Without a track it is put where it started.
+    Level bare = level(dir);
+    bare.scene.entities.clear();
+    bare.add(box("Road", 0, -0.5f, 0, 8, 0.5f, 50));
+    const p2e::Id lone = bare.add(car("Car", 1, 2));
+    Run other(bare);
+    if (!other.ready) return;
+    other.w.vehicles->state[0].position[0] = 30;
+    other.w.vehicles->state[0].grounded = 0;
+    other.step(400);
+    CHECK(std::fabs(other.state(lone).position[0] - 1) < 0.01f && std::fabs(other.state(lone).position[2] - 2) < 0.01f);
+}
+
 } // namespace vehicles
 
 void vehicleTests(const fs::path& dir)
@@ -577,4 +919,11 @@ void vehicleTests(const fs::path& dir)
     vehicles::slopes(dir);
     vehicles::contact(dir);
     vehicles::deterministic(dir);
+    vehicles::trackCooking(dir);
+    vehicles::trackLoader(dir);
+    vehicles::order(dir);
+    vehicles::quickGates(dir);
+    vehicles::clockAndDirection(dir);
+    vehicles::places(dir);
+    vehicles::fallen(dir);
 }

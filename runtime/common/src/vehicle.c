@@ -78,6 +78,7 @@ static void place(P2eWorld *w, P2eVehicleState *s, const P2eVehicle *r)
     s->up[1] = 1.0f;
     s->control = 1;
     if (p2e_vehicle_ground(w, s->position, r->radius)) s->grounded = 1;
+    p2e_race_enter(w, s);
 }
 
 void p2e_vehicles_init(P2eWorld *w, uint8_t *arena)
@@ -86,6 +87,7 @@ void p2e_vehicles_init(P2eWorld *w, uint8_t *arena)
     uint32_t i;
     memset(v, 0, sizeof *v);
     v->count = p2e_count(w->scene, P2E_SEC_VEHICLE);
+    p2e_race_init(w);
     for (i = 0; i < v->count; i++) place(w, &v->state[i], record_of(w, i));
 }
 
@@ -389,8 +391,8 @@ void p2e_vehicles_update(P2eWorld *w, float dt)
         /* A disabled vehicle, or one in an unloaded sector, stays as it is. */
         active[i] = (uint8_t)p2e_enabled(w, s->entity);
         if (!active[i]) continue;
-        memcpy(was[i], s->position, sizeof was[i]);
         if (r->driver == P2E_DRIVER_PAD) pad_controls(w, s);
+        memcpy(was[i], s->position, sizeof was[i]);
     }
     for (i = 0; i < v->count; i++)
         if (active[i]) drive(w, &v->state[i], record_of(w, i), dt);
@@ -399,13 +401,25 @@ void p2e_vehicles_update(P2eWorld *w, float dt)
             if (active[i] && active[k])
                 collide_pair(w, &v->state[i], &v->state[k], was[i], was[k], record_of(w, i)->radius,
                              record_of(w, k)->radius);
+    p2e_race_update(w, was, active);
     for (i = 0; i < v->count; i++) {
         P2eVehicleState *s = &v->state[i];
         const P2eVehicle *r = record_of(w, i);
-        const float *authored;
+        const P2eEntity *authored;
+        float parent[3];
         if (!active[i]) continue;
-        authored = ((const P2eEntity *)p2e_section(w->scene, P2E_SEC_ENTITY))[s->entity].position;
-        if (s->position[1] < authored[1] - FALL_LIMIT) place(w, s, r); /* out of the level */
+        authored = (const P2eEntity *)p2e_section(w->scene, P2E_SEC_ENTITY) + s->entity;
+        parent_offset(w, s->entity, parent);
+        if (s->position[1] < parent[1] + authored->position[1] - FALL_LIMIT) { /* out of the level */
+            if (v->points) {
+                p2e_race_put_back(w, s, r->radius);
+            } else {
+                P2eEntity *e = &w->entities[s->entity];
+                memcpy(e->position, authored->position, sizeof e->position);
+                memcpy(e->rotation, authored->rotation, sizeof e->rotation);
+                place(w, s, r);
+            }
+        }
         write_entity(w, s, r);
     }
 }

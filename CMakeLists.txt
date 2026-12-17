@@ -46,6 +46,7 @@ add_library(p2e_runtime STATIC
   runtime/common/src/mixer.c
   runtime/common/src/pak.c
   runtime/common/src/player2d.c
+  runtime/common/src/race.c
   runtime/common/src/render.c
   runtime/common/src/save.c
   runtime/common/src/sector.c runtime/common/src/particles.c

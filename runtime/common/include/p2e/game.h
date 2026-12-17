@@ -455,6 +455,9 @@ float p2e_vehicle_speed(const P2eWorld *w, uint32_t entity);
 /* The scene's laps and checkpoints; 0 without a track. */
 uint32_t p2e_race_laps(const P2eWorld *w);
 uint32_t p2e_race_checkpoints(const P2eWorld *w);
+/* The direction of a gate across the track at `at`, between the points before
+ * and after it, level and of length 1. Engine code and the editor use it. */
+void p2e_track_direction(const float previous[3], const float at[3], const float next[3], float out[3]);
 
 #ifdef __cplusplus
 }
