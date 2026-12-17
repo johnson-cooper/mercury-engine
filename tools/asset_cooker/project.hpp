@@ -342,6 +342,7 @@ enum Feature : unsigned {
     kFeatureSectors = 1 << 7,  // the bit of P2E_MODULE_SECTORS
     kFeatureParticles = 1 << 8, // the bit of P2E_MODULE_PARTICLES
     kFeatureVehicles = 1 << 9,  // the bit of P2E_MODULE_VEHICLES
+    kFeatureNetwork = 1 << 10,  // a platform capability, like saving: no PAK content needs it
 };
 struct FeatureInfo {
     Feature bit;
@@ -361,9 +362,15 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureSectors, "sectors", "World sectors", "Parts of a 3D scene whose meshes and textures are loaded near the camera", kFeature3D},
     {kFeatureParticles, "particles", "Particles", "Particle emitters, in 3D and on the canvas", 0},
     {kFeatureVehicles, "vehicles", "Vehicles", "Arcade cars, tracks with laps and a camera that follows them", kFeature3D},
+    {kFeatureNetwork, "network", "Network",
+     "The game is a client of a dedicated first-person arena server, over the Ethernet adapter", kFeature3D},
 };
 inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
-                                         kFeatureSkinning | kFeatureSectors | kFeatureParticles | kFeatureVehicles;
+                                         kFeatureSkinning | kFeatureSectors | kFeatureParticles | kFeatureVehicles |
+                                         kFeatureNetwork;
+// What a new project, or one from before features, has: networking costs memory
+// most games do not need, so it is chosen.
+inline constexpr unsigned kDefaultFeatures = kAllFeatures & ~static_cast<unsigned>(kFeatureNetwork);
 // The set with everything its members need added.
 unsigned resolveFeatures(unsigned features);
 // The set after turning one feature on or off, keeping it consistent.
@@ -372,7 +379,7 @@ unsigned withFeature(unsigned features, Feature feature, bool on);
 struct Project {
     int formatVersion = kProjectVersion; // of the file it was loaded from
     BudgetProfile budget;
-    unsigned features = kAllFeatures; // older formats have every feature
+    unsigned features = kDefaultFeatures; // older formats have every feature of their time
     std::filesystem::path root;
     std::string name = "Untitled";
     std::string gameId; // stable; names the game's save data. Older projects use the name.

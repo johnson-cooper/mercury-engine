@@ -300,7 +300,7 @@ Project createPlatformerProject(const fs::path& folder, const std::string& name)
     saveScene(project, level("WORLD 1-1", first, art, level2, {92, 162, 232, 255}));
     saveScene(project, level("WORLD 1-2", second, art, project.startupScene, {52, 40, 92, 255}), level2);
     project.scanAssets();
-    project.features = withFeature(kAllFeatures, kFeature3D, false); // no 3D content
+    project.features = withFeature(kDefaultFeatures, kFeature3D, false); // no 3D content
     saveProject(project);
     return project;
 }

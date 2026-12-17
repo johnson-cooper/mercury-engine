@@ -51,10 +51,19 @@ std::string stagedBuildFile(std::string yaml, unsigned features)
         if (has(kFeatureSave)) modules += ", mcman, mcserv";
         modules += ", mmceman";
     }
+    if (has(kFeatureNetwork)) modules += ", dev9, netman, smap";
     const std::string_view embed = "embed_irx: [";
     const std::size_t list = need(yaml, embed) + embed.size();
     yaml.replace(list, need(yaml, "]", list) - list, modules);
 
+    // The client, its protocol and EE lwIP. Off, none of it is compiled or linked.
+    if (has(kFeatureNetwork)) {
+        replace(yaml, "scripts/*.c]",
+                "scripts/*.c, ps2/net/*.c, net/src/codec.c, net/src/window.c, net/src/session.c, net/src/netgame.c, "
+                "net/src/netarena.c, net/src/netplay.c, net/src/netconfig.c]");
+        replace(yaml, "include_dirs: [common/include]", "include_dirs: [common/include, net/include]");
+        replace(yaml, "libs: [", "libs: [ps2ip, netman, ");
+    }
     if (!has(kFeature3D)) replace(yaml, "ps2/ee/*.vcl, ", "");
     if (!has(kFeatureSave)) replace(yaml, "pad, mc, ", "pad, ");
 

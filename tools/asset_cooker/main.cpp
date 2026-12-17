@@ -65,6 +65,9 @@ void exportGame(const std::filesystem::path& projectFile, std::filesystem::path 
     for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     const bool iso = extension == ".iso";
     p2e::GamePackage game{elf, {}, project.name, p2e::findSdkNotices()};
+    game.network = (project.features & p2e::kFeatureNetwork) != 0;
+    if (game.network && std::filesystem::is_regular_file(project.root / "network.cfg"))
+        game.networkFile = project.root / "network.cfg";
     if (game.notices.empty()) std::fprintf(stderr, "warning: PS2SDK license text not found; see LICENSES.TXT.\n");
     game.pak = iso ? std::filesystem::path(out).concat(".pak.tmp") : out / "GAME.PAK";
     if (game.pak.has_parent_path()) std::filesystem::create_directories(game.pak.parent_path());

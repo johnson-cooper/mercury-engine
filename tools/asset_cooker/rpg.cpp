@@ -607,7 +607,7 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         s.centred("Back", 390, "CROSS: TITLE", kSky);
         saveScene(project, s.scene, ending);
     }
-    project.features = withFeature(kAllFeatures, kFeature3D, false); // no 3D content
+    project.features = withFeature(kDefaultFeatures, kFeature3D, false); // no 3D content
     saveProject(project);
     return project;
 }

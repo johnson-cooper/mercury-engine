@@ -11,6 +11,8 @@
 #include "../support/check.hpp"
 #include "arena_tool.h"
 #include "cook.hpp"
+#include "package.hpp"
+#include "p2e/netconfig.h"
 #include "p2e/netplay.h"
 #include "project.hpp"
 
@@ -460,10 +462,26 @@ void match(const Data& data)
     net->agree();
 }
 
+// The settings file an export writes: everything but the server's address.
+void settingsTemplate()
+{
+    std::string text = p2e::networkTemplate();
+    P2eNetConfig config{};
+    char error[P2E_NETCONFIG_ERROR] = "";
+    CHECK(!p2e_netconfig_parse(&config, text.data(), text.size(), error));
+    CHECK(std::strstr(error, "set server to the server's address"));
+    const std::size_t at = text.find("server=\r\n");
+    CHECK(at != std::string::npos);
+    text.insert(at + 7, "192.168.1.10");
+    CHECK(p2e_netconfig_parse(&config, text.data(), text.size(), error));
+    CHECK(config.dhcp && config.server.port == P2E_NETCONFIG_PORT);
+}
+
 } // namespace
 
 int main()
 {
+    settingsTemplate();
     Data data;
     load(data);
     states(data);

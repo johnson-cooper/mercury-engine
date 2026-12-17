@@ -95,6 +95,32 @@ static void packaging(const fs::path& dir)
     p2e::exportIso(game, dir / "game.iso");
     CHECK(p2e::readFile(dir / "game.iso") == first); // the same input gives the same image
 
+    // Without the network feature there is no settings file and no lwIP notice.
+    CHECK(!files.count("NETWORK.CFG;1") && !fs::exists(dir / "folder" / "NETWORK.CFG"));
+    CHECK(files["LICENSES.TXT;1"].find("lwIP") == std::string::npos);
+
+    // With it: the template, which a later export leaves as the player made it.
+    p2e::GamePackage online = game;
+    online.network = true;
+    p2e::exportFolder(online, dir / "online");
+    CHECK(p2e::readFile(dir / "online" / "NETWORK.CFG") == p2e::networkTemplate());
+    CHECK(p2e::readFile(dir / "online" / "README.TXT").find("NETWORK.CFG") != std::string::npos);
+    CHECK(p2e::readFile(dir / "online" / "LICENSES.TXT").find("Swedish Institute") != std::string::npos);
+    p2e::writeFileAtomic(dir / "online" / "NETWORK.CFG", "server=10.0.0.2\n");
+    p2e::exportFolder(online, dir / "online");
+    CHECK(p2e::readFile(dir / "online" / "NETWORK.CFG") == "server=10.0.0.2\n");
+    p2e::exportIso(online, dir / "online.iso");
+    files = readIso(p2e::readFile(dir / "online.iso"));
+    CHECK(files.size() == 6 && files["NETWORK.CFG;1"] == p2e::networkTemplate());
+    // The project's own file replaces both.
+    p2e::writeFileAtomic(dir / "network.cfg", "server=10.0.0.3\n");
+    online.networkFile = dir / "network.cfg";
+    p2e::exportFolder(online, dir / "online");
+    CHECK(p2e::readFile(dir / "online" / "NETWORK.CFG") == "server=10.0.0.3\n");
+    p2e::exportIso(online, dir / "online.iso");
+    files = readIso(p2e::readFile(dir / "online.iso"));
+    CHECK(files["NETWORK.CFG;1"] == "server=10.0.0.3\n");
+
     bool refused = false;
     try {
         p2e::exportIso({dir / "none.elf", dir / "cooked.pak", "x", {}}, dir / "none.iso");
@@ -393,7 +419,7 @@ static void migration(const fs::path& dir)
     CHECK(std::string(std::istreambuf_iterator<char>(backup), {}) == old);
     const p2e::Project loaded = p2e::loadProject(dir / "project.p2proj");
     CHECK(loaded.formatVersion == p2e::kProjectVersion && loaded.gameId == "Old Game" && loaded.name == "Old Game");
-    CHECK(loaded.features == p2e::kAllFeatures); // nothing is taken from an old project
+    CHECK(loaded.features == p2e::kDefaultFeatures); // nothing is taken from an old project, and no network added
 
     d.open(dir / "project.p2proj");
     CHECK(d.notice.empty());
