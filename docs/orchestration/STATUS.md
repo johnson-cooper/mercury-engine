@@ -4,11 +4,11 @@ As of 2026-12-16. Synced with code at: `8ae20ac`
 
 | | |
 |---|---|
-| Phase | P2 closed (R-068); P3 is next ([roadmap](ROADMAP.md)) |
-| Active milestone | P3 planning: vehicles, racing slice, deathmatch and co-op. M-013 awaits console Ethernet validation |
+| Phase | P3 of the general-purpose engine; P2 closed with R-068 ([roadmap](ROADMAP.md)) |
+| Active milestone | P3: M-046 arcade vehicles and tracks (C22). M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | None |
+| Workers running | M-046 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

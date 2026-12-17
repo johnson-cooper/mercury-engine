@@ -415,6 +415,59 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   recorded decision not to.
 - Evidence: R-068. Merged `8ae20ac`.
 
+### M-046 Arcade vehicles and tracks
+- Status: in-progress
+- Priority: 3
+- Agent: isolated Claude worker (Codex weekly limit). Contract C22, brief `tasks/M-046-brief.md`.
+- Depends on: M-045
+- Acceptance: contract C22 and its proof, on the desktop and in PCSX2.
+
+### M-047 Racing slice
+- Status: planned
+- Priority: 3
+- Agent: worker
+- Depends on: M-046
+- Acceptance: a racing template with an original track: countdown, the player's arcade car,
+  computer opponents, checkpoints, lap timer, position, results and a saved best lap; finished by
+  replay on the desktop and in PCSX2. The network race is P4.
+
+### M-048 PS2 network client
+- Status: planned
+- Priority: 2
+- Agent: worker
+- Depends on: M-013, M-045
+- Acceptance: a `network` feature that links EE lwIP only when on, loads its modules, never waits
+  on a socket in the frame, and reports link loss; the two-player arena's PS2 client plays against
+  the headless server from PCSX2's emulated adapter, with measured EE and IOP cost. A console
+  with an adapter is needed before it is called working.
+
+### M-049 Deathmatch feel: prediction and lag compensation
+- Status: planned
+- Priority: 3
+- Agent: worker
+- Depends on: M-048
+- Acceptance: the client predicts its own movement and reconciles, other players are
+  interpolated, shots are judged with bounded, validated rewinding, and 2 to 4 players finish a
+  match over an impaired link; correction sizes and bandwidth per client are reported.
+
+### M-050 Network co-op role-playing slice
+- Status: planned
+- Priority: 4
+- Agent: worker
+- Depends on: M-048
+- Acceptance: two players in one world, enemies, loot and quests decided by the server, and a
+  stated reconnect policy; finished by scripted clients on the desktop, with a PS2 client in
+  PCSX2.
+
+### M-051 Network stress and impairment
+- Status: planned
+- Priority: 4
+- Agent: worker
+- Depends on: M-049, M-050
+- Acceptance: a 30-minute session, disconnect and reconnect, malformed traffic, a server restart
+  and map changes, under delay, jitter, loss, reordering and duplication, with stable memory and
+  p50, p95 and p99 tick times and bandwidth recorded.
+
 ### M-039 Arena replication
 - Status: done
 - Priority: 3

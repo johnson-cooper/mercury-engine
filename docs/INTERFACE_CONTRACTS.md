@@ -1021,3 +1021,54 @@ and `P2E_SEC_SKY`. Spread is the largest angle from up; positive gravity pulls d
 particles lie over the world and under the HUD, and the editor's Scene view does not draw them.
 Random numbers, ages, birth counts and colours are integers; positions and velocities are floats
 and may differ in the last bits between console and computer.
+
+## C22 Arcade vehicles and tracks (planned, M-046)
+
+The base of the racing slice (specification sections 6 and 12). A new feature, `vehicles`
+(module bit 9, needs `3d`): off, it is not linked and reserves nothing. PAK version 14; other
+projects cook the same content as before.
+
+### Vehicle
+
+- A **Vehicle** component on a 3D entity; the entity's mesh and children are the car's body.
+  Tuning: top speed, reverse speed, acceleration, braking, coasting drag, steering rate and how
+  much of it is left at top speed, grip (how fast sideways speed dies), handbrake grip, collision
+  radius, ride height. At most 8 vehicles a scene.
+- Driven by one of: the pad (cross accelerates, square brakes and reverses, left stick or D-pad
+  steers, circle is the handbrake), a computer driver, or a script
+  (`throttle`, `brake`, `steer` in -1..1 and the handbrake). Scripts can take control away and
+  give it back, for a countdown.
+- Kinematic and arcade: one sphere against the static triangles and the moving boxes, with the
+  C4 queries. It stays on the ground and tilts with it, falls under gravity off a ledge, slides
+  along walls losing speed, and never passes through a wall at any speed the tuning allows.
+  Vehicles push each other apart and exchange speed along the line between them. No rigid-body
+  solver, no suspension, no tyre model.
+- Fixed 1/60 s step, no allocation. The state of a vehicle is one plain struct that a later
+  snapshot can carry (position, velocity, heading, controls, race progress). It is not saved.
+
+### Track
+
+- A **Track point** component: its number along the lap, a half width, and whether it is a
+  checkpoint. Point 0 is the start and finish line and is always a checkpoint. At most 128 points
+  and 32 checkpoints a scene; the cooker refuses gaps and repeats in the numbering.
+- A checkpoint is a gate across the direction of the track at its point. It is crossed by the
+  movement of a step, so speed cannot skip it, and only forwards counts.
+- Race: the number of laps is a scene setting. A lap counts when every checkpoint was crossed in
+  order and then point 0; a missed checkpoint means no lap. The engine keeps each vehicle's lap,
+  next checkpoint, lap time, best lap and finishing time in steps, and its position in the race.
+- Computer driver: steers along the track points with a skill setting that scales its speed,
+  slows for sharp turns, and recovers when stuck by reversing and, after a longer time, being put
+  back on the track. The same inputs give the same race on the same build.
+- Scripts: read lap, checkpoint, times, position and wrong way; events for a checkpoint, a lap
+  and a finish.
+
+### Chase camera
+
+- A **Chase camera** component on a camera entity: the entity it follows, distance, height and
+  how stiffly it follows. It comes closer rather than pass through a wall.
+
+Proof: host tests of the driving rules, walls at top speed, slopes, contact between vehicles,
+checkpoint order, shortcuts and backwards driving, a computer driver finishing laps, the loader
+and cooker checks, and undo and saving in the editor. In PCSX2 a computer-driven race on a test
+track: the same finishing order and lap counts as the desktop, lap times compared, pictures
+against the editor, no late frame, the measured cost of 8 vehicles and unchanged memory figures.

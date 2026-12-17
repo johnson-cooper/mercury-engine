@@ -69,9 +69,10 @@ steps).
 **M-044 is done** (R-067: world sectors, PAK 12). Read D-029: what reads while frames go on
 is checked from a disc image too.
 **M-045 is done** and **P2 is closed** (R-068: full suite 49 steps, benchmarks, PAK 13).
-**Next:** break P3 into tasks in [TASKS.md](TASKS.md) (vehicles and tracks, the racing slice,
-authoritative deathmatch and co-op, impairment tests), write the first brief and start it. Note
-for netplay: a two-player headless server disables sectors far from its own view (C20 as built).
+**Running now:** M-046 (arcade vehicles and tracks: contract C22, PAK 14), one Claude worker.
+On its report: review, merge, build, CTest, ASan, emulator checks, record. Then M-047 to M-051
+in [TASKS.md](TASKS.md). Note for netplay: a two-player headless server disables sectors far from
+its own view (C20 as built).
 Disk on `E:` had 12 GB free on 2026-12-16. The user's permission to delete build outputs was
 for the worktrees finished then; ask again for later ones.
 
