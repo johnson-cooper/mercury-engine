@@ -247,3 +247,14 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   1.3 MiB of GS memory.
 - Decals stay flat quads. Runtime marks are pooled entities placed with the hit normal. Not
   chosen: projected, clipped decals, whose cost and complexity no planned slice needs.
+
+## D-031 M-045 accepted choices and the close of P2 (2026-12-16)
+
+- No cooker warning for particle cost. C21 asked for one above the count that costs 2 ms, and no
+  load within the 512 limit did. The limit itself fails the cook.
+- Particle counts, ages and colours are integers and positions are floats. They are presentation:
+  not saved and not replicated, so last-bit differences between machines do not matter.
+- Known difference, older than M-045: across a very large triangle with fog the console spreads
+  the fog evenly on screen and the editor by distance. Recorded in KNOWN_ISSUES, not fixed.
+- P2 is closed on the full suite of the M-045 code, which includes the two M-044 fixes, and a
+  benchmark run with no regression (R-068).

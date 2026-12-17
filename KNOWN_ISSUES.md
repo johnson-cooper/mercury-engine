@@ -1,5 +1,7 @@
 # Known issues
 
+- With fog, a very large triangle is fogged evenly across the screen on the console and by
+  distance in the editor, so the two pictures differ. Split large floors and walls.
 - Nothing has run on a console: cache coherence, PAL, pad removal and loading from USB are unverified.
 - MMCE boot has never read a file from an MMCE device (PCSX2 emulates none). It swaps in
   PS2SDK's SIO2, pad and memory card modules, which have not met real pads or cards either.

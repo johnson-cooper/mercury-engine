@@ -2,7 +2,17 @@
 
 ## Unreleased
 
-- World sectors, the `sectors` feature (3D, on by default): a **Sector** component marks part of a
+- Particle emitters, the `particles` feature (2D and 3D): a **Particle emitter** component for
+  sparks, smoke and the like, up to 16 emitters and 512 particles a scene. Scripts call
+  `p2e_emit`, `p2e_emission` and `p2e_particle_count`. New projects have the feature on; turn it
+  on in an existing project's features. 512 particles cost 0.9 to 1.7 ms of EE time a frame in
+  PCSX2; what large ones cost to fill on a console is not measured. The default PS2 ELF grows by
+  about 70 KB with debug information, 10 KB of it code.
+- A sky for 3D scenes: pick a panorama texture as the scene's **Sky**, with a tint.
+- Decals: a built-in **Quad** mesh, and `p2e_place_on_surface` to put it on a wall or floor, for
+  example where `p2e_hitscan` hit. Marks are not projected onto uneven surfaces.
+- Rebuild script libraries and the PS2 ELF for this release's cooked format, PAK 13.
+- World sectors, the `sectors` feature (3D, on in new projects): a **Sector** component marks part of a
   level whose meshes and textures are loaded as the camera approaches and released behind it,
   while the game runs. Scripts can read a sector's state, pin it, and get an event when it has
   loaded or gone. Objects, scripts, collision and saves stay as they were. Rebuild script
@@ -39,9 +49,10 @@
 - TrueType fonts: import a `.ttf` you trust and pick it on a Text component, with word
   wrapping and left, center or right alignment. Text is UTF-8, up to 127 bytes. The built-in
   bitmap font is unchanged. Adds about 3.5 KB of EE code.
-- Cooked PAK 12 stores content fingerprints, required-module bits, stable entity IDs, font
-  atlases, skins, clip events, attachments and world sectors. Existing source projects can be recooked. Rebuild the matching PS2 ELF for a
-  PAK 12 export. CLI export checks the supplied ELF before creating a folder or ISO.
+- Cooked PAK 13 stores content fingerprints, required-module bits, stable entity IDs, font
+  atlases, skins, clip events, attachments, world sectors, particle emitters and the sky. Existing
+  source projects can be recooked. Rebuild the matching PS2 ELF for a
+  PAK 13 export. CLI export checks the supplied ELF before creating a folder or ISO.
 - Combat calls for scripts: entity health, damage and death events, and a hitscan that stops at
   walls. No weapons or enemies are built in.
 - Navigation for first-person scenes: turn on the scene's navigation grid and scripts can ask

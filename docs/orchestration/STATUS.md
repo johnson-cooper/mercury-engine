@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `4755e40`
+As of 2026-12-16. Synced with code at: `8ae20ac`
 
 | | |
 |---|---|
-| Phase | P1 of the general-purpose engine ([roadmap](ROADMAP.md)) |
-| Active milestone | P2: M-045 particles, sky and decals (C21). M-013 awaits console Ethernet validation |
+| Phase | P2 closed (R-068); P3 is next ([roadmap](ROADMAP.md)) |
+| Active milestone | P3 planning: vehicles, racing slice, deathmatch and co-op. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-045 (Claude) |
+| Workers running | None |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -51,6 +51,7 @@ As of 2026-12-16. Synced with code at: `4755e40`
 | M-042 | Scene view gizmo can be dragged | R-065 |
 | M-043 | Models with several textures, cooked atlas | R-066 |
 | M-044 | World sectors loaded near the camera (PAK 12) | R-067 |
+| M-045 | Particle emitters, sky and placed decals (PAK 13) | R-068 |
 
 ## Since the last release, in short
 

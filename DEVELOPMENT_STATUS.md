@@ -9,8 +9,9 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 12 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins, clip events, attachments, world sectors) | Passed desktop integration and the combined private PCSX2 suite, 46 steps (R-064) |
+| Shared runtime, cooked format 13 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins, clip events, attachments, world sectors, particle emitters, sky) | Passed desktop integration and the combined private PCSX2 suite, 49 steps (R-068) |
 | World sectors | Tested on desktop; in PCSX2 sectors load and release along a camera path, from `host:` and from a disc image with streamed music, and pictures match the editor (R-067). Not tried: USB, memory card, a console, injected read errors, a level made by a person |
+| Particles, sky and placed decals | Tested on desktop; in PCSX2 the picture matches the editor with 512 particles, a sky and a mark placed by a script, no late frame (R-068). GS fill cost not measured; no effect made by an artist |
 | Models with several textures (cooked atlas) | Tested on desktop; in PCSX2 the picture matches the editor in full colour and 8-bit indexed (R-066). No artist-made model tried |
 | Skeletal animation (CPU skinning) | Tested on desktop; in PCSX2 the skinned positions match the host and the picture matches the editor. Cost measured in the emulator only; no artist-made character tried. Clip events, attached entities and root motion match the host in PCSX2 (R-064) |
 | Health, damage and hitscan calls | Tested on desktop; scripted case in PCSX2 matches the desktop |

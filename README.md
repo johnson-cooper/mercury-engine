@@ -66,7 +66,10 @@ dedicated server with two clients. See [netplay](docs/MULTIPLAYER.md#first-perso
 **3D**: OBJ and glTF/GLB models, including ones with several textures; skinned glTF characters with animation clips, blending, clip
 events, joint attachments and root motion, skinned on the CPU; a VU1 renderer with lighting and fog; baked light; levels of detail and
 distance culling; first-person collision, doors and triggers; world sectors that load parts of a
-level as the camera approaches, without pausing.
+level as the camera approaches, without pausing; a panorama sky; and decals placed on walls and
+floors.
+
+**Effects**: particle emitters in 2D and 3D, up to 512 particles a scene.
 
 **Gameplay**: behaviours in C99 with events, timers, object pools, keyframe animation, variables,
 save games, health, hit detection, first-person pathfinding, and dialogue, inventory and quests
@@ -230,7 +233,7 @@ mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
 ```
 
-For `p2cook export`, use PS2Build to build a PAK 12 runtime with the project's
+For `p2cook export`, use PS2Build to build a PAK 13 runtime with the project's
 features and scripts linked in. Keep the ELF's section
 table and `.p2e_pak` compatibility section. CLI export checks the PAK version and
 required content modules before writing a folder or ISO. You can recook existing

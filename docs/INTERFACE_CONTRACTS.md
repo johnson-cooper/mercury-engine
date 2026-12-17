@@ -961,7 +961,7 @@ sector that the game survives.
 - With two players each world loads for its own camera, so a headless server disables the parts
   of a level far from its own view. Open for the netplay work of P3.
 
-## C21 Particles, sky and decals (planned, M-045)
+## C21 Particles, sky and decals (implemented, M-045)
 
 The three things specification section 4 lists that the renderer does not have. PAK version 13;
 other projects cook the same content as before.
@@ -986,8 +986,8 @@ nothing.
 - **Lifetime of the emitter.** A disabled or unloaded emitter has no particles; enabling it
   starts it over. Emitter textures stay with the scene, also inside a sector.
 - **Scripts.** Emit a number now, turn emission on or off, and count the living particles.
-- **Budget.** The cooker reports emitters and particles, and warns above the count that PCSX2
-  measurements show to cost more than 2 ms of a frame.
+- **Budget.** The cooker reports emitters and particles. No cost warning: in PCSX2 no load
+  within the limit cost 2 ms of a frame (D-031).
 
 ### Sky
 
@@ -1014,3 +1014,10 @@ Proof: host tests of the generator, limits, loader and cooker checks and the pla
 undo and saving in the editor; in PCSX2 a scene with a sky, alpha and additive emitters at the
 particle limit and a placed decal, whose picture matches the editor, with the frame time of the
 particles measured and unchanged memory figures.
+
+As built: the script calls are `p2e_emit`, `p2e_emission`, `p2e_particle_count` and
+`p2e_place_on_surface(w, entity, point, normal, lift)`. PAK 13 adds the sections `P2E_SEC_EMITTER`
+and `P2E_SEC_SKY`. Spread is the largest angle from up; positive gravity pulls down. Canvas
+particles lie over the world and under the HUD, and the editor's Scene view does not draw them.
+Random numbers, ages, birth counts and colours are integers; positions and velocities are floats
+and may differ in the last bits between console and computer.

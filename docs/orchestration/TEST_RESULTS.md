@@ -755,3 +755,22 @@ coordinator fixes, `3b15afc` and `4755e40`.
 - Not run: the full suite on the two fixes; sectors from USB or a memory card; injected read
   errors during a sector load; console; Linux; macOS. The check that sectors and music coexist
   is one camera path without sound effects.
+
+### R-068 M-045 particles, sky and decals, and phase P2 closing run, 2026-12-16
+
+Claude worker `52f0a07..eb51bb8` from `840f90c`; coordinator review; merged `8ae20ac`. The merge
+holds the worker's code unchanged.
+
+- Worker, after its last code commit: full suite 49/49, output
+  `runtime/ps2/build/suite-m045` in its worktree; MSVC Release, no warnings; CTest and ASan 38/38.
+  The suite's 50 logs, read here as UTF-16, flag only deliberate failure cases.
+- Here, on the merge: MSVC Release, no warnings, CTest 38/38; ASan 35/35 (no editor);
+  `inspect_pak13.py` passed.
+- Here, `effects`: the first run stopped when a screenshot was taken of a window with no client
+  area (the game's log shows no late frame). The second run passed with the worker's figures: 512
+  particles 1,501 us of EE time, 1,659 us large and over the sides, 885 us on the canvas; picture
+  mean 1.70 against the editor. Console and editor pictures viewed and match.
+- Here, `tools/benchmarks/run.mjs` and `check.mjs`: 11 scenes, 0 regressions, no late frames.
+  Result `build/p2-close-bench.json`.
+- Not run: console, macOS, Linux, two computers, anyone listening to the audio. GS fill time of
+  large transparent particles (PCSX2 does not model it).
