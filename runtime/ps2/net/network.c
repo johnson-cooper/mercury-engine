@@ -37,6 +37,7 @@
 enum {
     BIND_US = 5000, BIND_SECONDS = 2,
     FIRST_PORT = 49152, PORTS = 16384,
+    LINK_SECONDS = 6, // a link takes a few to come up: still starting until then
     DHCP_POLL_FRAMES = 6, REPORT_FRAMES = 600,
     PATH_BYTES = 256
 };
@@ -52,7 +53,8 @@ static struct {
     uint64_t actor; // the second player's entity
     P2eUdpSocket socket;
     uint8_t adapter; // P2eNetPlayAdapter
-    uint8_t config_ok, config_wanted, shown, dhcp_asked, dhcp_bound, dhcp_failed, dhcp_off;
+    uint8_t config_ok, config_wanted, shown, linked, dhcp_asked, dhcp_bound, dhcp_failed, dhcp_off;
+    u64 started; // when the adapter did
     unsigned frames, opens, buttons;
     int said; // the state last printed
 } net;
@@ -293,11 +295,16 @@ int network_frame(P2eWorld *world, unsigned buttons)
     // Loading the modules takes a moment, so what it is for is on screen first.
     if (net.config_ok && net.adapter == P2E_NETPLAY_ADAPTER_STARTING && net.shown++ == 2) {
         net.adapter = start_adapter() ? P2E_NETPLAY_ADAPTER_READY : P2E_NETPLAY_ADAPTER_FAILED;
+        net.started = GetTimerSystemTime();
         blocked = 1;
     }
     const int link_up = net.adapter == P2E_NETPLAY_ADAPTER_READY &&
                         NetManGetGlobalNetIFLinkState() == NETMAN_NETIF_ETH_LINK_STATE_UP;
-    const P2eNetPlayFacts facts = {net.adapter, (uint8_t)link_up, (uint8_t)address(link_up)};
+    if (link_up) net.linked = 1;
+    const int settling = net.adapter == P2E_NETPLAY_ADAPTER_READY && !net.linked &&
+                         GetTimerSystemTime() - net.started < (u64)LINK_SECONDS * kBUSCLK;
+    const P2eNetPlayFacts facts = {settling ? (uint8_t)P2E_NETPLAY_ADAPTER_STARTING : net.adapter,
+                                   (uint8_t)link_up, (uint8_t)address(link_up)};
     p2e_netplay_frame(&net.play, GetTimerSystemTime() / (kBUSCLK / 1000), &facts);
     show();
     report();

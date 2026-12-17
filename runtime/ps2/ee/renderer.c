@@ -684,7 +684,7 @@ static void draw_notice(const char *message, int ok)
 #if P2E_FEATURE_NETWORK
 // The network's messages: the game need not contain a font, and unlike the
 // notices above they name addresses and file settings.
-enum { MESSAGE_LINES = 3, MESSAGE_CHARS = 50, ADVANCE = 12, LINE_HEIGHT = 24, MESSAGE_Y = 190 };
+enum { MESSAGE_LINES = 3, MESSAGE_CHARS = 50, ADVANCE = 12, LINE_HEIGHT = 24, MESSAGE_Y = 298 /* below the middle of the screen */ };
 static char message_text[MESSAGE_LINES][MESSAGE_CHARS + 1];
 static unsigned message_lines;
 
@@ -700,8 +700,8 @@ static unsigned glyph(char c)
     static const char known[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:=-/()'";
     static const uint16_t cells[] = {
         0x2bed, 0x6bae, 0x3923, 0x6b6e, 0x79a7, 0x79a4, 0x396b, 0x5bed, 0x7497, 0x126a,
-        0x5bad, 0x4927, 0x5fed, 0x6b6d, 0x2b6a, 0x6ba4, 0x2b7b, 0x6bad, 0x388e, 0x7492,
-        0x5b6f, 0x5b6a, 0x5bfd, 0x5aad, 0x5a92, 0x72a7, 0x7b6f, 0x2c97, 0x62a7, 0x628e,
+        0x5bad, 0x4927, 0x5fed, 0x5ffd, 0x2b6a, 0x6ba4, 0x2b7b, 0x6bad, 0x388e, 0x7492,
+        0x5b6f, 0x5b52, 0x5bfd, 0x5aad, 0x5a92, 0x72a7, 0x7b6f, 0x2c97, 0x62a7, 0x628e,
         0x5bc9, 0x798e, 0x39ef, 0x7292, 0x7bef, 0x7bce, 0x0002, 0x0014, 0x0410, 0x0e38,
         0x01c0, 0x12a4, 0x2922, 0x224a, 0x2400
     };
