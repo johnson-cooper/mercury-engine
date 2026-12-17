@@ -31,6 +31,7 @@ static P2eNetPlay play;
 static Wire wire;
 static P2eUdpEndpoint local_any;
 static uint64_t decided_us; /* since when a result or an ending has been up */
+static unsigned ready_ticks; /* the arena's ready button, held for a few ticks and let go */
 #ifdef BOT_PARTY
 static P2eNetPartyClient client;
 static RpgBot bot;
@@ -71,6 +72,19 @@ static P2eNetInputSample held_now(uint64_t now)
 #ifdef BOT_PARTY
     decided = p2e_var(&world, RPG_V_PLACE) == RPG_ENDING;
 #else
+    /* The lifecycle: press Start while the ready check waits for this seat, then let go; the rest
+     * of the time before and after play the bot stands still. */
+    if (client.match.seen && client.match.info.state != P2E_NETMATCH_PLAYING) {
+        const P2eNetMatchInfo *m = &client.match.info;
+        if (m->state == P2E_NETMATCH_READY && !((m->ready >> play.session.player_slot) & 1u) && !ready_ticks)
+            ready_ticks = 12;
+        if (ready_ticks) {
+            --ready_ticks;
+            held.buttons = P2E_PAD_START;
+        }
+        return held;
+    }
+    ready_ticks = 0;
     decided = p2e_var(&world, ARENA_WINNER_VAR) != 0;
 #endif
     if (!decided) {
@@ -88,14 +102,10 @@ static P2eNetInputSample held_now(uint64_t now)
         bot.rules = (uint8_t)(++matches & 1u ? RPG_TURNS : RPG_REAL);
 #endif
     }
-    /* Press and let go until the next one starts. */
-    if (now - decided_us >= RESULT_US && (now / 250000u) % 2u) {
+    /* Press and let go until the next one starts (the party's ending; an arena server starts its own). */
 #ifdef BOT_PARTY
-        held.buttons = P2E_PAD_CROSS;
-#else
-        held.buttons = P2E_PAD_START;
+    if (now - decided_us >= RESULT_US && (now / 250000u) % 2u) held.buttons = P2E_PAD_CROSS;
 #endif
-    }
     return held;
 }
 
@@ -137,6 +147,9 @@ int main(int argc, char **argv)
     uint64_t check = 0, seed = 0, seconds = 0, start, next, retry_since = 0, report;
     uint32_t taken = 0;
     int i, state = -1;
+#ifndef BOT_PARTY
+    unsigned match_state = 99, match_ready = 0;
+#endif
 
     host_begin();
     parse_address("127.0.0.1", &server);
@@ -193,6 +206,25 @@ int main(int argc, char **argv)
             p2e_netparty_client_entered(&client, &world);
             printf("loaded scene %lu at tick %lu\n", (unsigned long)world.scene_entry,
                    (unsigned long)client.link.next_tick);
+        }
+#endif
+#ifndef BOT_PARTY
+        if (client.want_scene != P2E_NONE) {
+            if (p2e_world_init(&world, &pak, client.want_scene, host_arena(), P2E_ARENA_BYTES) != P2E_OK ||
+                p2e_netarena_client_entered(&client, &world) != P2E_OK) {
+                fprintf(stderr, "error: cannot load a scene\n");
+                return 1;
+            }
+            printf("loaded scene %lu at tick %lu\n", (unsigned long)world.scene_entry,
+                   (unsigned long)client.link.next_tick);
+        }
+        if (client.match.seen &&
+            (client.match.info.state != match_state || client.match.info.ready != match_ready)) {
+            match_state = client.match.info.state;
+            match_ready = client.match.info.ready;
+            printf("match %s seated %u ready %u seconds %u at %llu tick %lu\n", p2e_netmatch_state_name(match_state),
+                   (unsigned)client.match.info.seated, (unsigned)match_ready, (unsigned)client.match.info.seconds,
+                   (unsigned long long)((now - start) / 1000u), (unsigned long)client.link.next_tick);
         }
 #endif
         if (play.state != state) {
