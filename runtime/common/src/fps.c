@@ -53,7 +53,7 @@ static const P2ePlayerState *actor_state(const P2eWorld *w, uint32_t slot, uint3
         *entity = p->entity;
         return &w->player;
     }
-    if (slot >= P2E_ACTOR_SLOTS || !w->actors) return NULL;
+    if (!w->actors || slot >= w->actors->count) return NULL;
     *entity = w->actors->slots[slot].entity;
     return &w->actors->others[slot - 1u];
 }

@@ -200,6 +200,10 @@ int main(int argc, char** argv)
         fprintf(stderr, "error: cannot start the scene: %s\n", p2e_result_string(result));
         return 1;
     }
+    if (p2e_netarena_client_add(&client, &world, options.actor_count > 1 ? options.actors[1]
+                                                                         : P2E_NETARENA_TEMPLATE_THIRD) == P2E_OK)
+        p2e_netarena_client_add(&client, &world,
+                                options.actor_count > 2 ? options.actors[2] : P2E_NETARENA_TEMPLATE_FOURTH);
 
     host_begin();
     if (options.port_file && !(options.address.port = read_port(options.port_file))) {

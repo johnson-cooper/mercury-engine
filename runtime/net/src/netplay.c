@@ -249,7 +249,7 @@ unsigned p2e_netplay_message(const P2eNetPlay *play, const char *detail,
         second = "IT RUNS OTHER GAME DATA";
         break;
     case P2E_NETPLAY_REJECTED_FULL: first = "THE SERVER IS FULL"; second = server; break;
-    case P2E_NETPLAY_WAITING: first = "CONNECTED"; second = "WAITING FOR THE OTHER PLAYER"; break;
+    case P2E_NETPLAY_WAITING: first = "CONNECTED"; second = "WAITING FOR THE OTHER PLAYERS"; break;
     case P2E_NETPLAY_SERVER_GONE: first = "THE SERVER STOPPED ANSWERING"; second = server; break;
     case P2E_NETPLAY_SCENE_CHANGED: first = "THE SERVER CHANGED SCENE"; break;
     default: return 0; /* playing */

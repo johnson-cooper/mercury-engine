@@ -121,7 +121,41 @@ void actors(const Data& data)
     for (const std::uint64_t id : {data.id(w, player), data.id(w, tagged(w, "arena-bot")),
                                    data.id(w, tagged(w, "arena-spectator")), std::uint64_t{12345}})
         CHECK(p2e_actors_bind(&a.actors, &w, id) == P2E_ERR_FORMAT && !w.actors && !p2e_enabled(&w, guest));
+    CHECK(p2e_actors_add(&a.actors, &w, p2e::kArenaThirdId) == P2E_ERR_FORMAT); // before a bind
     CHECK(p2e_actors_bind(&a.actors, &w, p2e::kArenaGuestId) == P2E_OK);
+    {
+        // Up to four: the third and fourth are added one at a time.
+        Local four(data);
+        P2eWorld& q = four.world;
+        CHECK(p2e_actors_bind(&four.actors, &q, p2e::kArenaGuestId) == P2E_OK);
+        CHECK(p2e_actors_add(&four.actors, &q, p2e::kArenaGuestId) == P2E_ERR_FORMAT); // already bound
+        CHECK(p2e_actors_add(&four.actors, &q, four.actors.slots[0].entity_id) == P2E_ERR_FORMAT);
+        CHECK(p2e_actors_add(&four.actors, &q, data.id(q, tagged(q, "arena-bot"))) == P2E_ERR_FORMAT);
+        CHECK(p2e_actor_count(&q) == 2 && p2e_actor_entity(&q, 2) == P2E_NONE);
+        CHECK(p2e_actors_add(&four.actors, &q, p2e::kArenaThirdId) == P2E_OK);
+        CHECK(p2e_actors_add(&four.actors, &q, p2e::kArenaFourthId) == P2E_OK);
+        CHECK(p2e_actors_add(&four.actors, &q, p2e::kArenaFourthId) == P2E_ERR_LIMIT);
+        CHECK(p2e_actor_count(&q) == 4);
+        float from[4][3];
+        for (unsigned i = 0; i < 4; i++) {
+            const std::uint32_t at = p2e_actor_entity(&q, i);
+            CHECK(at != P2E_NONE && p2e_enabled(&q, at));
+            std::copy(q.entities[at].position, q.entities[at].position + 3, from[i]);
+        }
+        for (int t = 0; t < 30; t++) { // only the fourth walks
+            const P2eActorCommand command = {four.actors.tick, 3, kForward};
+            CHECK(p2e_actors_step(&four.actors, &q, &command, 1) == P2E_OK);
+            q.sound_count = 0;
+        }
+        for (unsigned i = 0; i < 4; i++) {
+            const float* to = q.entities[p2e_actor_entity(&q, i)].position;
+            const float moved = std::fabs(to[0] - from[i][0]) + std::fabs(to[2] - from[i][2]);
+            CHECK(i == 3 ? moved > 1.0f : moved < 0.01f);
+        }
+        CHECK(four.var(TwoPlayers) == 3);
+        for (std::uint32_t bot = P2E_NONE; (bot = tagged(q, "arena-bot", bot)) != P2E_NONE;)
+            CHECK(!p2e_enabled(&q, bot));
+    }
     CHECK(p2e_actor_count(&w) == 2 && p2e_actor_entity(&w, 1) == guest && p2e_enabled(&w, guest));
     CHECK(p2e_actor_aim(&w, 1, eye, dir) && dir[2] > 0.99f && eye[2] == -7.0f);
 
@@ -212,7 +246,8 @@ struct Server {
     Server(const Data& data, std::uint32_t players = 2) : arena(data.arena())
     {
         const P2eNetArenaConfig config = {&data.pak, arena.data(), arena.size() * sizeof(Block),
-                                          p2e::kArenaGuestId, p2e_behaviours, p2e_behaviour_count, players};
+                                          p2e::kArenaGuestId, p2e_behaviours, p2e_behaviour_count, players,
+                                          {p2e::kArenaThirdId, p2e::kArenaFourthId}};
         CHECK(p2e_netarena_server_init(game.get(), &config) == P2E_OK);
         CHECK(!game->unbound_scripts);
     }
@@ -227,6 +262,9 @@ struct Client {
     {
         CHECK(p2e_netarena_client_init(&game, &world, &data.pak, arena.data(), arena.size() * sizeof(Block),
                                        p2e::kArenaGuestId, p2e_behaviours, p2e_behaviour_count) == P2E_OK);
+        CHECK(p2e_netarena_client_add(&game, &world, p2e::kArenaThirdId) == P2E_OK);
+        CHECK(p2e_netarena_client_add(&game, &world, p2e::kArenaFourthId) == P2E_OK);
+        CHECK(p2e_netarena_client_add(&game, &world, p2e::kArenaFourthId) == P2E_ERR_LIMIT);
     }
 };
 
@@ -234,9 +272,11 @@ void snapshots(const Data& data)
 {
     std::vector<Block> arena = data.arena();
     P2eNetArenaConfig config = {&data.pak, arena.data(), arena.size() * sizeof(Block), p2e::kArenaGuestId,
-                                p2e_behaviours, p2e_behaviour_count, 3};
+                                p2e_behaviours, p2e_behaviour_count, 5};
     auto unused = std::make_unique<P2eNetArenaServer>();
     CHECK(p2e_netarena_server_init(unused.get(), &config) == P2E_ERR_LIMIT);
+    config.players = 3; // and no third player's entity named
+    CHECK(p2e_netarena_server_init(unused.get(), &config) == P2E_ERR_FORMAT);
     config.players = 2;
     config.guest_id = 99;
     CHECK(p2e_netarena_server_init(unused.get(), &config) == P2E_ERR_FORMAT);
@@ -296,6 +336,21 @@ void snapshots(const Data& data)
         reinterpret_cast<const std::uint8_t*>(c.world.scene) + c.world.scene->section[P2E_SEC_ENTITY].offset);
     CHECK(!std::memcmp(&c.world.entities[bot], &authored[bot], sizeof(P2eEntity)));
     CHECK(c.world.entities[bot].position[0] != moved);
+
+    // A client with fewer people bound than the server has refuses the state.
+    {
+        std::vector<Block> small = data.arena();
+        P2eWorld world{};
+        P2eNetArenaClient client{};
+        CHECK(p2e_netarena_client_init(&client, &world, &data.pak, small.data(), small.size() * sizeof(Block),
+                                       p2e::kArenaGuestId, p2e_behaviours, p2e_behaviour_count) == P2E_OK);
+        P2eNetWorldSnapshot three = shot;
+        three.next_tick = 50;
+        three.actor_count = 3;
+        CHECK(!p2e_netarena_client_snapshot(&client, &world, &three, nullptr) && client.link.mismatched == 1);
+        three.actor_count = 2;
+        CHECK(p2e_netarena_client_snapshot(&client, &world, &three, nullptr));
+    }
 
     // One person: the drones keep both other sides and no actor set exists.
     Server one(data, 1);
@@ -505,6 +560,7 @@ struct Path {
         std::vector<std::uint8_t> bytes;
     };
     std::vector<Flying> air;
+    std::uint64_t bytes = 0; // payload offered
 };
 
 const P2eUdpEndpoint kServer = {{127, 0, 0, 1}, 7000};
@@ -526,9 +582,10 @@ struct Match {
     Random random{0x6172656e61ull};
     std::uint32_t frame = 0, lost = 0;
     unsigned loss = kLoss;
+    const unsigned players;
     Server server;
     P2eNetServer session{};
-    Peer peers[2];
+    Peer peers[P2E_ACTOR_SLOTS];
     bool started = false, stepping = true, restart = false;
     /* A test's own controls in place of the hunt, and work before each step. */
     std::function<P2eNetInputSample(unsigned, Client&, unsigned)> drive;
@@ -538,7 +595,7 @@ struct Match {
     double stepTotal = 0, stepWorst = 0;
     std::uint32_t steps = 0;
     // Where the server had each player after the command of a tick, while it moved.
-    std::map<std::uint32_t, std::array<float, 3>> truth[2];
+    std::map<std::uint32_t, std::array<float, 3>> truth[P2E_ACTOR_SLOTS];
     // How the other player was drawn: each tick on which it was walking.
     struct Smooth {
         std::array<float, 3> last{};
@@ -549,10 +606,10 @@ struct Match {
     } smooth[2];
     float walk = 0; // units a tick
 
-    explicit Match(const Data& d) : data(d), server(d)
+    explicit Match(const Data& d, unsigned people = 2) : data(d), players(people), server(d, people)
     {
-        CHECK(p2e_net_server_init(&session, 2, p2e_netarena_fingerprint(&d.pak), 60, 15));
-        for (unsigned i = 0; i < 2; i++) {
+        CHECK(p2e_net_server_init(&session, players, p2e_netarena_fingerprint(&d.pak), 60, 15));
+        for (unsigned i = 0; i < players; i++) {
             peers[i].client = std::make_unique<Client>(d);
             CHECK(p2e_net_client_start(&peers[i].session, &kServer, i + 1u, p2e_netarena_fingerprint(&d.pak), 0));
         }
@@ -568,6 +625,7 @@ struct Match {
         std::uint8_t bytes[P2E_NET_MAX_BYTES];
         std::size_t length = 0;
         while (p2e_net_receive(&path.queue, bytes, sizeof bytes, &length) == P2E_NET_OK) {
+            path.bytes += length;
             if (length > 6 && bytes[6] == P2E_NET_WORLD_SNAPSHOT) {
                 snapshotBytes += length;
                 snapshotCount++;
@@ -593,7 +651,7 @@ struct Match {
     }
     void syncSlots()
     {
-        for (unsigned i = 0; i < 2; i++)
+        for (unsigned i = 0; i < players; i++)
             p2e_netarena_server_slot(server.game.get(), i,
                                      session.slots[i].established ? session.slots[i].session : 0);
     }
@@ -601,7 +659,7 @@ struct Match {
     {
         static P2eNetWorldSnapshot shot;
         CHECK(p2e_netarena_server_snapshot(server.game.get(), &shot));
-        for (unsigned slot = 0; slot < 2; slot++) {
+        for (unsigned slot = 0; slot < players; slot++) {
             if (!session.slots[slot].established) continue;
             Peer& p = peers[session.slots[slot].peer.port - 7001u];
             const std::uint32_t sequence = session.slots[slot].next_sequence;
@@ -614,7 +672,7 @@ struct Match {
     {
         P2eNetArenaServer& g = *server.game;
         frame++;
-        for (unsigned i = 0; i < 2; i++) {
+        for (unsigned i = 0; i < players; i++) {
             const P2eUdpEndpoint from = {{127, 0, 0, 1}, static_cast<std::uint16_t>(7001 + i)};
             land(peers[i].up, [&](const std::vector<std::uint8_t>& d) {
                 P2eNetInput in{};
@@ -629,7 +687,7 @@ struct Match {
         }
         p2e_net_server_expire(&session, now());
         syncSlots();
-        for (unsigned i = 0; i < 2; i++) {
+        for (unsigned i = 0; i < players; i++) {
             Peer& p = peers[i];
             Client& c = *p.client;
             if (p.session.phase == P2E_NET_ESTABLISHED)
@@ -656,18 +714,22 @@ struct Match {
                 p2e_netarena_client_tick(&c.game, &c.world);
                 p.sounds += c.world.sound_count;
                 c.world.sound_count = 0;
-                if (stepping) watch(i);
+                if (stepping && players == 2) watch(i);
             }
             launch(p.up);
         }
-        if (!started) started = session.slots[0].established && session.slots[1].established;
+        if (!started) {
+            unsigned joined = 0;
+            for (unsigned i = 0; i < players; i++) joined += session.slots[i].established;
+            started = joined == players;
+        }
         if (started && stepping) {
             if (each) each();
             const auto from = std::chrono::steady_clock::now();
             const std::uint32_t applied = g.tick;
             CHECK(p2e_netarena_server_step(&g) == P2E_OK);
-            for (unsigned a = 0; a < 2; a++) {
-                const std::uint32_t entity = a ? g.guest : p2e_player(&g.world);
+            for (unsigned a = 0; a < players; a++) {
+                const std::uint32_t entity = p2e_actor_entity(&g.world, a);
                 if (!p2e_enabled(&g.world, entity)) continue;
                 const float* at = g.world.entities[entity].position;
                 truth[a][applied] = {at[0], at[1], at[2]};
@@ -731,20 +793,21 @@ struct Match {
     void agree()
     {
         const P2eNetArenaServer& g = *server.game;
-        for (auto& p : peers) {
+        for (unsigned n = 0; n < players; n++) {
+            Peer& p = peers[n];
             Client& c = *p.client;
             p2e_netarena_client_authority(&c.game, &c.world);
             CHECK(c.game.link.have_snapshot && c.game.link.next_tick == g.tick && !c.game.link.mismatched);
             for (unsigned i = 0; i < P2E_NET_WORLD_VARS; i++) CHECK(c.game.game.var[i] == g.game.var[i]);
-            const std::uint32_t entity[2] = {p2e_player(&g.world), g.guest};
-            const P2ePlayerState* state[2] = {&g.world.player, &g.actors.others[0]};
-            const P2ePlayerState* seen[2] = {&c.world.player, &c.game.actors.others[0]};
-            for (unsigned a = 0; a < 2; a++) {
+            for (unsigned a = 0; a < players; a++) {
+                const std::uint32_t entity = p2e_actor_entity(&g.world, a);
+                const P2ePlayerState* state = a ? &g.actors.others[a - 1] : &g.world.player;
+                const P2ePlayerState* seen = a ? &c.game.actors.others[a - 1] : &c.world.player;
                 for (unsigned k = 0; k < 3; k++)
-                    CHECK(p2e_netarena_fine(c.world.entities[entity[a]].position[k]) ==
-                          p2e_netarena_fine(g.world.entities[entity[a]].position[k]));
-                CHECK(p2e_netarena_angle(seen[a]->yaw) == p2e_netarena_angle(state[a]->yaw));
-                CHECK(p2e_netarena_angle(seen[a]->pitch) == p2e_netarena_angle(state[a]->pitch));
+                    CHECK(p2e_netarena_fine(c.world.entities[entity].position[k]) ==
+                          p2e_netarena_fine(g.world.entities[entity].position[k]));
+                CHECK(p2e_netarena_angle(seen->yaw) == p2e_netarena_angle(state->yaw));
+                CHECK(p2e_netarena_angle(seen->pitch) == p2e_netarena_angle(state->pitch));
             }
             for (std::uint32_t i = 0; i < p2e_entity_count(&g.world); i++) {
                 if (!((g.replicated[i / 8] >> (i % 8)) & 1)) continue;
@@ -782,6 +845,14 @@ void unbroken(const Data& data)
     }
 }
 
+/* What one client sends and takes, over the ticks of play. */
+void rates(const Match& m, std::uint32_t ticks)
+{
+    for (unsigned i = 0; i < m.players; i++)
+        std::printf("%u players, client %u: %.0f bytes/s down, %.0f up (payload, before loss)\n", m.players, i,
+                    m.peers[i].down.bytes * 60.0 / ticks, m.peers[i].up.bytes * 60.0 / ticks);
+}
+
 void match(const Data& data)
 {
     auto m = std::make_unique<Match>(data);
@@ -796,6 +867,7 @@ void match(const Data& data)
                 static_cast<long>(var[Rifle1] + var[Bolt1]), static_cast<long>(var[Deaths0]),
                 static_cast<long>(var[Deaths1]));
     CHECK(winner > 0 && var[Score0 + winner - 1] == 5);
+    rates(*m, m->frame);
     CHECK(var[Rifle0] + var[Bolt0] > 0 && var[Deaths0] > 0 && var[Rifle1] + var[Bolt1] > 0 && var[Deaths1] > 0);
     CHECK(m->lost > 100);
     for (int i = 0; i < 90; i++) m->tick();
@@ -900,6 +972,63 @@ bool over(const float eye[3], const float dir[3], const float at[3])
            std::fabs(eye[2] + dir[2] * along - at[2]) < 0.2f;
 }
 
+void crowd(const Data& data, unsigned players)
+{
+    auto m = std::make_unique<Match>(data, players);
+    P2eNetArenaServer& g = *m->server.game;
+    for (int guard = 0; guard < 60 * 60 * 8 && !g.game.var[Winner]; guard++) m->tick();
+    const std::int32_t* var = g.game.var;
+    const int winner = var[Winner];
+    const std::uint32_t frames = m->frame;
+    std::printf("%u players: winner side %d after %lu ticks, scores %ld %ld %ld %ld; %lu shots judged, %lu "
+                "rewound, at most %lu ticks\n",
+                players, winner - 1, static_cast<unsigned long>(g.tick), static_cast<long>(var[0]),
+                static_cast<long>(var[1]), static_cast<long>(var[2]), static_cast<long>(var[3]),
+                static_cast<unsigned long>(g.lag.stats.shots), static_cast<unsigned long>(g.lag.stats.rewound),
+                static_cast<unsigned long>(g.lag.stats.most_ticks));
+    CHECK(winner > 0 && var[Score0 + winner - 1] == 5);
+    CHECK(var[TwoPlayers] == static_cast<int>(players) - 1);
+    CHECK(g.lag.stats.rewound > 0 && !g.lag.stats.omitted);
+    for (int i = 0; i < 90; i++) m->tick();
+    rates(*m, frames);
+    m->settle();
+    m->agree();
+    // A drone for each side without a person, and none for the others.
+    std::uint32_t bot = P2E_NONE;
+    for (unsigned side = 1; side < 4; side++) {
+        bot = tagged(g.world, "arena-bot", bot);
+        if (side < players) CHECK(!p2e_enabled(&g.world, bot));
+    }
+    for (unsigned i = 0; i < players; i++) {
+        const Peer& p = m->peers[i];
+        const int slot = p.session.player_slot;
+        const P2ePredictStats& s = p.client->game.predict.stats;
+        std::printf("corrections %u of %u: %lu of %lu snapshots, at most %.3f units, %lu snapped\n", i, players,
+                    static_cast<unsigned long>(s.corrected), static_cast<unsigned long>(s.reconciled), s.error_max,
+                    static_cast<unsigned long>(s.snapped));
+        CHECK(s.commands > 300 && s.reconciled > 75 && s.corrected * 5 < s.reconciled && !s.overflow);
+        const P2eWorld& w = p.client->world;
+        CHECK(w.view_slot == slot && m->shown(i, "arena-result") && m->shown(i, "arena-win") == (winner == slot + 1));
+        CHECK(m->shown(i, "arena-lose") == (winner > static_cast<int>(players)));
+        const char* scores[4] = {"arena-score-1", "arena-score-2", "arena-score-3", "arena-score-4"};
+        const char* healths[4] = {"arena-hp", "arena-hp-2", "arena-hp-3", "arena-hp-4"};
+        for (int k = 0; k < 4; k++) {
+            CHECK(m->shown(i, scores[k]) == (slot == k));
+            CHECK(m->shown(i, healths[k]) == (slot == k));
+        }
+        // Its own body is not drawn around its camera; the others' are.
+        std::uint32_t body = P2E_NONE;
+        for (int k = 0; k < static_cast<int>(players); k++) {
+            body = tagged(w, "arena-body", body);
+            CHECK((w.entities[body].scale[0] == 0.0f) == (slot == k));
+        }
+    }
+    std::printf("%u players: snapshots %zu bytes at most, %lu entities at most, %lu omitted; %.1f us a tick\n",
+                players, m->largest, static_cast<unsigned long>(g.most_entities),
+                static_cast<unsigned long>(g.omitted_entities), m->stepTotal / m->steps);
+    CHECK(!g.omitted_entities && m->largest <= P2E_NET_MAX_BYTES);
+}
+
 /* The rival walks to and fro across the other's line of fire, who shoots only
  * when the crosshair is on it in what the client draws. */
 void shooting(const Data& data, bool compensate)
@@ -963,5 +1092,7 @@ int main()
     match(data);
     shooting(data, true);
     shooting(data, false);
+    crowd(data, 3);
+    crowd(data, 4);
     return checkResult();
 }

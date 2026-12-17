@@ -79,6 +79,8 @@ int main(void)
     REFUSED("server=1.2.3.4\nnetmask=255.255.255.0\n", "needs a fixed ip=");
     REFUSED("server=1.2.3.4\ngateway=1.2.3.1\n", "line 2: needs a fixed ip=");
     REFUSED("server=1.2.3.4\nactor=0\n", "actor");
+    REFUSED("server=1.2.3.4\nactor3=0\n", "actor");
+    REFUSED("server=1.2.3.4\nactor4=1\nactor4=1\n", "line 3");
     REFUSED("server=1.2.3.4\nactor=123456789abcdef01\n", "actor");
     REFUSED("server=1.2.3.4\nactor=xyz\n", "actor");
     REFUSED("server=1.2.3.4\nserver=1.2.3.4\n", "line 2: set twice");

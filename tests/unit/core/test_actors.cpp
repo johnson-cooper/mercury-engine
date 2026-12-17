@@ -10,7 +10,7 @@ namespace {
 
 constexpr p2e::Id secondId = 0x12345678abcdef01ull;
 constexpr float dt = 1.0f / 60.0f;
-static_assert(P2E_ACTOR_SLOTS == 2);
+static_assert(P2E_ACTOR_SLOTS == 4);
 
 const P2eBehaviour observer = {
     "observe", nullptr,
@@ -146,6 +146,8 @@ void commands(const P2ePak& pak)
     };
     CHECK(p2e_actors_step(&a, &g.w, nullptr, 1) == P2E_ERR_FORMAT);
     CHECK(p2e_actors_step(&a, &g.w, &primary, 3) == P2E_ERR_LIMIT);
+    // A 2D game stays at two.
+    CHECK(a.count == 2 && p2e_actors_add(&a, &g.w, secondId) == P2E_ERR_FORMAT && a.count == 2);
     CHECK(g.captureAll().bytes == before.bytes);
     reject({a.tick, 0, secondary.input});
     reject({a.tick, 2, {}});

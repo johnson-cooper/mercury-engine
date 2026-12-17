@@ -218,7 +218,8 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     parse_address("127.0.0.1", &o->address);
     o->address.port = NETPLAY_PORT;
     o->seed = 1;
-    o->wait = o->players = P2E_ACTOR_SLOTS;
+    o->wait = P2E_NETGAME_PLAYERS;
+    o->players = 2;
     o->join = 30;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     for (i = 1; i < argc; i += 2) {
@@ -259,7 +260,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         } else if (desktop && !strcmp(name, "--screenshot")) {
             o->screenshot = value;
         } else if (program == NETPLAY_SERVER && !strcmp(name, "--wait")) {
-            if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number)) return 0;
+            if (!parse_number(value, 10, P2E_NETGAME_PLAYERS, &number)) return 0;
             o->wait = (uint32_t)number;
         } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--players")) {
             if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number) || !number) return 0;
@@ -288,11 +289,11 @@ static void wire_seed(Wire *wire, const Options *o, uint64_t salt)
 /* --- Output ---------------------------------------------------------------- */
 
 /* The lines both programs end with; the loopback test compares them. */
-static inline void write_state(FILE *out, uint32_t tick, const uint64_t *ids, int32_t position[P2E_ACTOR_SLOTS][2])
+static inline void write_state(FILE *out, uint32_t tick, const uint64_t *ids, int32_t position[P2E_NETGAME_PLAYERS][2])
 {
     unsigned i;
     fprintf(out, "final tick %lu\n", (unsigned long)tick);
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i)
+    for (i = 0; i < P2E_NETGAME_PLAYERS; ++i)
         fprintf(out, "actor %u %08lx%08lx x %ld y %ld\n", i, (unsigned long)(ids[i] >> 32),
                 (unsigned long)(ids[i] & 0xffffffffu), (long)position[i][0], (long)position[i][1]);
 }

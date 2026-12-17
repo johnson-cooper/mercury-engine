@@ -613,7 +613,7 @@ void play(const Data& data)
     CHECK(a.trace != other.trace);
     const P2eNetSnapshot shot = a.server.snapshot();
     CHECK(shot.actors[0].x != 80 * 256 && shot.actors[1].x != 160 * 256);
-    for (unsigned i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+    for (unsigned i = 0; i < P2E_NETGAME_PLAYERS; ++i) {
         const auto& s = a.server.game.slots[i];
         const auto& fixed = baseline.server.game.slots[i].count;
         CHECK(s.count.applied >= fixed.applied && s.count.duplicate > 0);
@@ -691,7 +691,7 @@ void latency(const Data& data)
     over.join(0);
     over.join(1);
     advance(over, 360);
-    for (unsigned i = 0; i < P2E_ACTOR_SLOTS; ++i) {
+    for (unsigned i = 0; i < P2E_NETGAME_PLAYERS; ++i) {
         const auto& g = over.peers[i].game->game;
         const auto& count = over.server.game.slots[i].count;
         CHECK(g.rtt_ticks == P2E_NETGAME_RTT_MAX && g.rtt_limited > 0);

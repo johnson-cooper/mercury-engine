@@ -17,8 +17,11 @@
 extern "C" {
 #endif
 
-/* The authored ID of the second player in the arena template. */
+/* The authored IDs of the second, third and fourth players in the arena
+ * template. */
 #define P2E_NETARENA_TEMPLATE_GUEST UINT64_C(0xa11e4a0000000002)
+#define P2E_NETARENA_TEMPLATE_THIRD UINT64_C(0xa11e4a0000000003)
+#define P2E_NETARENA_TEMPLATE_FOURTH UINT64_C(0xa11e4a0000000004)
 /* Dense entity indices, as one bit each. */
 #define P2E_NETARENA_MASK_BYTES ((P2E_MAX_ENTITIES + 7u) / 8u)
 
@@ -34,9 +37,11 @@ typedef struct P2eNetArenaConfig {
     uint64_t guest_id;  /* authored ID of the second player's entity */
     const P2eBehaviour *behaviours; /* outlives the server */
     uint32_t behaviour_count;
-    /* People in the match: 1 or 2. With 1 no actor set is bound, so the rules
-     * give the second side to the computer. */
+    /* People in the match: 1 to P2E_ACTOR_SLOTS. With 1 no actor set is bound,
+     * so the rules give the second side to the computer. */
     uint32_t players;
+    /* The third and fourth players' entities, needed for that many. */
+    uint64_t more_ids[P2E_ACTOR_SLOTS - 2u];
 } P2eNetArenaConfig;
 
 typedef struct P2eNetArenaServer {
@@ -47,8 +52,8 @@ typedef struct P2eNetArenaServer {
     const P2ePak *pak;
     void *arena;
     size_t arena_size;
-    uint64_t guest_id;
-    uint32_t guest; /* its entity in the current scene */
+    uint64_t guest_id, more_ids[P2E_ACTOR_SLOTS - 2u];
+    uint32_t guest; /* the second player's entity in the current scene */
     const P2eBehaviour *behaviours;
     uint32_t behaviour_count, players;
     uint32_t tick; /* next tick to simulate; carries over restarts */
@@ -66,8 +71,9 @@ typedef struct P2eNetArenaServer {
 } P2eNetArenaServer;
 
 /* Starts the PAK's startup scene at tick 0. P2E_ERR_FORMAT without a
- * first-person player or a usable second one, P2E_ERR_LIMIT for a player count
- * other than 1 or 2, and what p2e_world_init returns otherwise. */
+ * first-person player or a usable entity for each other one, P2E_ERR_LIMIT for
+ * a player count outside 1 to P2E_ACTOR_SLOTS, and what p2e_world_init returns
+ * otherwise. */
 P2eResult p2e_netarena_server_init(P2eNetArenaServer *server, const P2eNetArenaConfig *config);
 /* As p2e_netgame_server_slot and _input. `ack` is what the datagram
  * acknowledged (P2eNetSlot.input_ack): without it, or without
@@ -106,6 +112,9 @@ typedef struct P2eNetArenaClient {
 P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, const P2ePak *pak,
                                    void *arena, size_t arena_size, uint64_t guest_id,
                                    const P2eBehaviour *behaviours, uint32_t behaviour_count);
+/* Bind one more player after init, as p2e_actors_add: the third, then the
+ * fourth. A snapshot with more actors than are bound is refused. */
+P2eResult p2e_netarena_client_add(P2eNetArenaClient *client, P2eWorld *world, uint64_t id);
 /* Forget the last session before a new attempt: the command clock, the
  * snapshot history and a scene change. The world stays as last received. */
 void p2e_netarena_client_reset(P2eNetArenaClient *client);

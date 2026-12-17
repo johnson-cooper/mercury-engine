@@ -16,9 +16,16 @@
    (claim bounds, limit, teleport, static wall, moving door) and, over the impaired link,
    40 of 40 shots on target in the view hit with compensation, 1 of 40 without.
 
+4. **Four players.** `p2e_actors` holds four (`p2e_actors_add` for the third and fourth, first
+   person only; the 2D game stays at two, `P2E_NETGAME_PLAYERS`). The arena template has a third
+   and fourth player, disabled like the guest, and their bodies and HUD. Server `--players 1..4`;
+   desktop and PS2 client bind all four; `NETWORK.CFG` takes `actor3=`, `actor4=`. The projectile
+   mailbox moved to variables 48 to 63, sides 2 and 3 to 29 to 46. `netarena` CTest plays 2, 3
+   and 4 players to a result and prints bytes/s per client. CTest Release 42/42.
+
 ## Next
 
-4. Four players. Then docs, PCSX2, ASan, full suite.
+Docs, PCSX2, ASan, full suite.
 
 ## Uncommitted
 

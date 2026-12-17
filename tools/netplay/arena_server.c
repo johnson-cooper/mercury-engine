@@ -1,10 +1,10 @@
 /* Dedicated server of the arena (contract C14), built with the arena template's
- * script. It alone runs the rules; up to two people join, drones take the other
+ * script. It alone runs the rules; one to four people join, drones take the other
  * sides.
  *
- *   netplay_arena_server --pak GAME.PAK [--actor <second player's ID, hex>]
+ *   netplay_arena_server --pak GAME.PAK [--actor <player 2's ID, hex> [...3, ...4]]
  *     [--address 127.0.0.1] [--port 47800, 0 = any] [--port-file <path>]
- *     [--players 1|2] [--ticks N, 0 = no limit] [--loss percent] [--seed S]
+ *     [--players 1..4] [--ticks N, 0 = no limit] [--loss percent] [--seed S]
  *     [--result <path>] [--join seconds, 30, 0 = for ever] [--after-result N]
  *
  * It starts simulating once that many players are established. At the tick
@@ -126,7 +126,7 @@ int main(int argc, char **argv)
     host_begin();
     if (!parse_options(&o, argc, argv, NETPLAY_ARENA_SERVER)) {
         fprintf(stderr, "usage: netplay_arena_server --pak <GAME.PAK> [--actor <hex id>] [--address a.b.c.d]\n"
-                        "       [--port n] [--port-file path] [--players 1|2] [--ticks n] [--loss percent]\n"
+                        "       [--port n] [--port-file path] [--players 1..4] [--ticks n] [--loss percent]\n"
                         "       [--seed n] [--result path] [--join seconds] [--after-result ticks]\n");
         return NETPLAY_EXIT_USAGE;
     }
@@ -135,6 +135,8 @@ int main(int argc, char **argv)
     config.arena = host_arena();
     config.arena_size = P2E_ARENA_BYTES;
     config.guest_id = o.actors[0];
+    config.more_ids[0] = o.actor_count > 1 ? o.actors[1] : P2E_NETARENA_TEMPLATE_THIRD;
+    config.more_ids[1] = o.actor_count > 2 ? o.actors[2] : P2E_NETARENA_TEMPLATE_FOURTH;
     config.behaviours = p2e_behaviours;
     config.behaviour_count = p2e_behaviour_count;
     config.players = o.players;

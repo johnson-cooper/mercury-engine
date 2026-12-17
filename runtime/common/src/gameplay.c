@@ -571,7 +571,7 @@ uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
 
 /* --- Actors and views ------------------------------------------------------ */
 
-uint32_t p2e_actor_count(const P2eWorld *w) { return w->actors ? P2E_ACTOR_SLOTS : 1u; }
+uint32_t p2e_actor_count(const P2eWorld *w) { return w->actors ? w->actors->count : 1u; }
 
 uint32_t p2e_actor_entity(const P2eWorld *w, uint32_t slot)
 {
