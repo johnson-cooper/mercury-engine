@@ -36,7 +36,7 @@ static const uint8_t ready[] = {
 static const uint8_t input[] = {
     0x4d,0x45,0x52,0x43, 2,0,6,1, 1,2,3,0x84, 2,0,0,0,
     1,0,0,0, 3,0,0,0, 48,0,0,0,
-    1,0,0,0, 2,0,0,0,
+    1,0,0,0, 2,7,0,0,
     0x20,0x40, 1,0x80, 0xff,0x7f, 0xff,0xff, 0x34,0x12,
     0x09,0, 0,0, 1,0, 0xfe,0xff, 0,0,
     0,0, 0,0, 0,0, 0,0, 0,0,
@@ -70,7 +70,7 @@ static const struct {
     {ready, sizeof ready, {.kind = P2E_NET_READY, .session = SESSION}},
     {input, sizeof input, {.kind = P2E_NET_INPUT, .session = SESSION, .sequence = 2,
         .ack = {.valid = 1, .newest = 1, .history = 3},
-        .game.input = {.newest_tick = 1, .count = 2,
+        .game.input = {.newest_tick = 1, .count = 2, .view_lag = 7,
             .samples = {{0x4020, -32767, 32767, -1, 0x1234}, {0x0009, 0, 1, -2, 0}}}}},
     {snapshot, sizeof snapshot, {.kind = P2E_NET_SNAPSHOT, .session = SESSION, .sequence = 3,
         .game.snapshot = {.scene_id = NONCE, .next_tick = UINT32_MAX,
@@ -157,7 +157,7 @@ static void rejection(void)
         {1,50,61}, {1,51,1}, {2,36,0}, {2,36,3}, {2,37,1}, {2,38,1},
         {2,39,1}, {4,16,1}, {4,20,1},
         {1,49,29}, /* Simulation at 29 Hz, snapshot stays at 30 Hz. */
-        {5,32,0}, {5,32,5}, {5,33,1}, {5,34,1}, {5,35,1},
+        {5,32,0}, {5,32,5}, {5,34,1}, {5,35,1},
         {5,36,2}, {5,38,0}, {5,56,1}, {6,40,0}, {6,56,1}
     };
     for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {

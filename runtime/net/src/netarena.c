@@ -80,6 +80,14 @@ static void choose_replicated(const P2eWorld *w, uint32_t first, uint32_t second
 
 /* --- Server ---------------------------------------------------------------- */
 
+static int judge(void *context, const P2eWorld *w, uint32_t slot, const float origin[3], const float direction[3],
+                 float reach, uint32_t ignore, P2eShot *shot)
+{
+    P2eNetArenaServer *server = (P2eNetArenaServer *)context;
+    const uint32_t behind = slot < server->players ? server->slots[slot].lag : 0u;
+    return p2e_lag_hitscan(&server->lag, w, server->tick, behind, origin, direction, reach, ignore, shot);
+}
+
 static P2eResult enter(P2eNetArenaServer *server, uint32_t scene)
 {
     P2eWorld *w = &server->world;
@@ -87,6 +95,9 @@ static P2eResult enter(P2eNetArenaServer *server, uint32_t scene)
     if (result != P2E_OK) return result;
     server->unbound_scripts = p2e_world_bind(w, server->behaviours, server->behaviour_count, &server->game);
     w->script_roles = P2E_SCRIPTS_RULES;
+    w->shot_judge = judge;
+    w->shot_context = server;
+    p2e_lag_reset(&server->lag);
     if (!w->scene->section[P2E_SEC_FPS_PLAYER].count) return P2E_ERR_FORMAT;
     /* A scene entered puts every actor somewhere else. */
     {
@@ -127,10 +138,19 @@ void p2e_netarena_server_slot(P2eNetArenaServer *server, unsigned slot, uint32_t
     if (server && slot < server->players) p2e_netgame_slot_session(&server->slots[slot], session);
 }
 
-void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input)
+void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input,
+                               const P2eNetWindow *ack)
 {
-    if (server && input && slot < server->players)
-        p2e_netgame_slot_input(&server->slots[slot], server->tick, input);
+    P2eNetInput believed;
+    if (!server || !input || slot >= server->players) return;
+    believed = *input;
+    believed.view_lag = p2e_lag_claim(&server->lag, slot, input, ack);
+    p2e_netgame_slot_input(&server->slots[slot], server->tick, &believed);
+}
+
+void p2e_netarena_server_sent(P2eNetArenaServer *server, unsigned slot, uint32_t sequence, uint32_t next_tick)
+{
+    if (server && slot < server->players) p2e_lag_sent(&server->lag, slot, sequence, next_tick);
 }
 
 static P2eResult change_scene(P2eNetArenaServer *server)
@@ -171,6 +191,7 @@ P2eResult p2e_netarena_server_step(P2eNetArenaServer *server)
     ++server->tick;
     server->world.sound_count = 0;
     p2e_save_service(&server->world, NULL); /* no storage on this server */
+    p2e_lag_record(&server->lag, &server->world, server->tick);
     server->status = change_scene(server);
     return server->status;
 }
@@ -349,6 +370,16 @@ P2eNetAction p2e_netarena_client_send(P2eNetArenaClient *client, P2eWorld *world
     P2eNetAction result;
     if (!client || !world || !held) return P2E_NET_IGNORED;
     tick = client->link.input_tick;
+    /* How far behind this command what is on screen lies: the server judges a
+     * shot there. */
+    client->link.view_lag = 0;
+    if (client->interpolate.count) {
+        const uint32_t seen = client->interpolate.render +
+                              (client->interpolate.part >= P2E_INTERPOLATE_PARTS / 2u ? 1u : 0u);
+        const uint32_t behind = tick - seen;
+        if (behind < UINT32_C(0x80000000))
+            client->link.view_lag = (uint8_t)(behind > UINT8_MAX ? UINT8_MAX : behind);
+    }
     result = p2e_netgame_client_send(&client->link, session, now_ms, held, send, context);
     /* The clock moves when a command is made, sent or not. */
     if (client->link.input_tick != tick)

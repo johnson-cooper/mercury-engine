@@ -177,6 +177,7 @@ static void write_input(uint8_t *body, const P2eNetInput *input)
     unsigned i;
     write32(body, input->newest_tick);
     write32(body + 4, input->count);
+    body[5] = input->view_lag;
     for (i = 0; i < P2E_NET_INPUT_HISTORY; ++i) {
         const P2eNetInputSample *s = &input->samples[i];
         uint8_t *sample = body + INPUT_PREFIX + i * SAMPLE_BYTES;
@@ -322,6 +323,7 @@ static void read_input(P2eNetInput *input, const uint8_t *body)
     unsigned i;
     input->newest_tick = read32(body);
     input->count = body[4];
+    input->view_lag = body[5];
     for (i = 0; i < P2E_NET_INPUT_HISTORY; ++i) {
         P2eNetInputSample *s = &input->samples[i];
         const uint8_t *sample = body + INPUT_PREFIX + i * SAMPLE_BYTES;
@@ -387,7 +389,7 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
         p.reason = body[8];
         if (body[9] || body[10] || body[11]) return 0;
     } else if (p.kind == P2E_NET_INPUT) {
-        if (body[5] || body[6] || body[7]) return 0;
+        if (body[6] || body[7]) return 0;
         read_input(&p.game.input, body);
     } else if (p.kind == P2E_NET_SNAPSHOT) {
         read_snapshot(&p.game.snapshot, body);

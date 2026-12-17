@@ -60,7 +60,7 @@ std::string stagedBuildFile(std::string yaml, unsigned features)
     if (has(kFeatureNetwork)) {
         replace(yaml, "scripts/*.c]",
                 "scripts/*.c, ps2/net/*.c, net/src/codec.c, net/src/window.c, net/src/session.c, net/src/netgame.c, "
-                "net/src/netarena.c, net/src/netplay.c, net/src/predict.c, net/src/interpolate.c, net/src/netconfig.c]");
+                "net/src/netarena.c, net/src/netplay.c, net/src/predict.c, net/src/interpolate.c, net/src/lagcomp.c, net/src/netconfig.c]");
         replace(yaml, "include_dirs: [common/include]", "include_dirs: [common/include, net/include]");
         replace(yaml, "libs: [", "libs: [ps2ip, netman, ");
     }

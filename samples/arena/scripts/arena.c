@@ -83,8 +83,10 @@ static void damage(P2eWorld *w, uint32_t victim, int side, int weapon)
 static void ray(P2eWorld *w, const float *eye, const float *dir, int side)
 {
     P2eShot shot;
-    if (p2e_hitscan(w, eye, dir, 24.0f, fighter(w, side), &shot) == P2E_QUERY_HIT && shot.target != P2E_NONE)
-        damage(w, shot.target, side, RIFLE);
+    const uint32_t me = fighter(w, side);
+    const P2eQueryResult hit = side < humans(w) ? p2e_actor_hitscan(w, (uint32_t)side, eye, dir, 24.0f, me, &shot)
+                                                : p2e_hitscan(w, eye, dir, 24.0f, me, &shot);
+    if (hit == P2E_QUERY_HIT && shot.target != P2E_NONE) damage(w, shot.target, side, RIFLE);
 }
 
 /* A saturated pool rejects the launch. No round or cooldown is spent. */

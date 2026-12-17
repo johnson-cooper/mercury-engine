@@ -673,11 +673,40 @@ static int shot_box(Cast *c, const float lo[3], const float hi[3], uint32_t enti
     return 1;
 }
 
+uint32_t p2e_shot_boxes(const P2eWorld *w)
+{
+    return p2e_count(w->scene, P2E_SEC_COLLIDER) + p2e_count(w->scene, P2E_SEC_TRIGGER);
+}
+
+int p2e_shot_box(const P2eWorld *w, uint32_t box, float lo[3], float hi[3], uint32_t *entity)
+{
+    const P2eCollider *colliders = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
+    const P2eTrigger *triggers = (const P2eTrigger *)p2e_section(w->scene, P2E_SEC_TRIGGER);
+    const uint32_t first = p2e_count(w->scene, P2E_SEC_COLLIDER);
+    int k;
+    if (box >= p2e_shot_boxes(w)) return 0;
+    if (box < first) {
+        *entity = colliders[box].entity;
+        return collider_box(w, &colliders[box], lo, hi) && p2e_enabled(w, *entity);
+    }
+    *entity = triggers[box - first].entity;
+    if (!p2e_health(w, *entity) || !w->visible[*entity] || !p2e_enabled(w, *entity)) return 0;
+    for (k = 0; k < 3; k++) {
+        lo[k] = w->matrices[*entity].m[12 + k] - triggers[box - first].half[k];
+        hi[k] = w->matrices[*entity].m[12 + k] + triggers[box - first].half[k];
+    }
+    return 1;
+}
+
 P2eQueryResult p2e_hitscan(const P2eWorld *w, const float start[3], const float direction[3], float reach,
                            uint32_t ignore, P2eShot *shot)
 {
-    const P2eCollider *colliders;
-    const P2eTrigger *triggers;
+    return p2e_hitscan_posed(w, start, direction, reach, ignore, NULL, NULL, shot);
+}
+
+P2eQueryResult p2e_hitscan_posed(const P2eWorld *w, const float start[3], const float direction[3], float reach,
+                                 uint32_t ignore, P2eShotPose pose, void *context, P2eShot *shot)
+{
     float dir[3], length, largest = 0.0f;
     uint32_t i, target = P2E_NONE;
     P2eQueryHit hit;
@@ -697,25 +726,28 @@ P2eQueryResult p2e_hitscan(const P2eWorld *w, const float start[3], const float 
     memset(&hit, 0, sizeof hit);
     {
         Cast c = {start, dir, reach, -1.0f, 0.0f, &hit, 0, 0, -1.0f, {0}, {0}};
-        colliders = (const P2eCollider *)p2e_section(w->scene, P2E_SEC_COLLIDER);
-        triggers = (const P2eTrigger *)p2e_section(w->scene, P2E_SEC_TRIGGER);
         /* Boxes first: what they hit shortens the walk through the grid. A box
          * also beats a triangle at the same distance. */
-        for (i = 0; i < p2e_count(w->scene, P2E_SEC_COLLIDER); i++) {
-            const uint32_t entity = colliders[i].entity;
-            float lo[3], hi[3];
-            if (entity == ignore || !collider_box(w, &colliders[i], lo, hi) || !p2e_enabled(w, entity)) continue;
-            if (!shot_box(&c, lo, hi, entity, p2e_health(w, entity) != 0, &target)) return P2E_QUERY_INVALID;
-        }
-        for (i = 0; i < p2e_count(w->scene, P2E_SEC_TRIGGER); i++) {
-            const uint32_t entity = triggers[i].entity;
-            float lo[3], hi[3];
-            if (entity == ignore || !p2e_health(w, entity) || !w->visible[entity] || !p2e_enabled(w, entity)) continue;
-            for (k = 0; k < 3; k++) {
-                lo[k] = w->matrices[entity].m[12 + k] - triggers[i].half[k];
-                hi[k] = w->matrices[entity].m[12 + k] + triggers[i].half[k];
+        for (i = 0; i < p2e_shot_boxes(w); i++) {
+            float lo[3], hi[3], past_lo[3], past_hi[3];
+            uint32_t entity = P2E_NONE;
+            const int now = p2e_shot_box(w, i, lo, hi, &entity);
+            const int trigger = i >= p2e_count(w->scene, P2E_SEC_COLLIDER);
+            int alive, then = now;
+            if (entity == ignore || entity == P2E_NONE) continue;
+            alive = trigger || p2e_health(w, entity) != 0;
+            if (pose) {
+                if (now) {
+                    memcpy(past_lo, lo, sizeof lo);
+                    memcpy(past_hi, hi, sizeof hi);
+                }
+                then = pose(context, i, entity, past_lo, past_hi, now);
+                if (then && !shot_box(&c, past_lo, past_hi, entity, alive, &target)) return P2E_QUERY_INVALID;
+                /* What nobody can shoot also blocks where it is now. */
+                if (now && !alive && !shot_box(&c, lo, hi, entity, 0, &target)) return P2E_QUERY_INVALID;
+            } else if (now && !shot_box(&c, lo, hi, entity, alive, &target)) {
+                return P2E_QUERY_INVALID;
             }
-            if (!shot_box(&c, lo, hi, entity, 1, &target)) return P2E_QUERY_INVALID;
         }
         if (open_grid(w, &g)) {
             if (!valid_scalar(g.header->origin[0]) || !valid_scalar(g.header->origin[1])) return P2E_QUERY_INVALID;

@@ -428,6 +428,14 @@ void p2e_heal(P2eWorld *w, uint32_t entity, uint32_t amount)
     w->health[2u * entity] = (uint16_t)(now + (amount < room ? amount : room));
 }
 
+P2eQueryResult p2e_actor_hitscan(const P2eWorld *w, uint32_t slot, const float origin[3],
+                                 const float direction[3], float reach, uint32_t ignore, P2eShot *shot)
+{
+    if (w && w->shot_judge)
+        return (P2eQueryResult)w->shot_judge(w->shot_context, w, slot, origin, direction, reach, ignore, shot);
+    return p2e_hitscan(w, origin, direction, reach, ignore, shot);
+}
+
 uint32_t p2e_damage(P2eWorld *w, uint32_t entity, uint32_t amount)
 {
     const uint32_t now = p2e_health(w, entity);

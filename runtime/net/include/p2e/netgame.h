@@ -52,6 +52,8 @@ typedef struct P2eNetGameSlot {
     P2eNetInputSample queue[P2E_NETGAME_WINDOW]; /* by tick modulo WINDOW */
     P2eNetInputSample last;                      /* applied state */
     uint32_t queued;                             /* bit per queue entry */
+    /* INPUT's view_lag, per queue entry and of the command last applied. */
+    uint8_t lags[P2E_NETGAME_WINDOW], lag;
     uint32_t session;                            /* 0: nobody */
     uint8_t missing, started;
     P2eNetGameSlotCounters count;
@@ -125,6 +127,7 @@ typedef struct P2eNetGameClient {
     int32_t position[P2E_ACTOR_SLOTS][2]; /* 1/256 world unit */
     uint32_t next_tick;                   /* of the newest accepted snapshot */
     uint32_t input_tick;                  /* of the next command */
+    uint8_t view_lag;                     /* to send with it; see P2eNetInput */
     P2eNetInputSample history[P2E_NET_INPUT_HISTORY]; /* newest first */
     uint8_t history_count, have_snapshot, status;
     uint32_t accepted, stale, mismatched, resyncs;

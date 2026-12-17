@@ -215,6 +215,12 @@ struct P2eActorSet;
 struct P2eView;
 struct P2eBehaviour;
 struct P2eScript;
+struct P2eWorld;
+struct P2eShot;
+/* Judges a person's shot for p2e_actor_hitscan; returns a P2eQueryResult. */
+typedef int (*P2eShotJudge)(void *context, const struct P2eWorld *w, uint32_t slot, const float origin[3],
+                            const float direction[3], float reach, uint32_t ignore, struct P2eShot *shot);
+
 typedef struct P2eWorld {
     const P2ePak *pak;
     const P2eSceneHeader *scene;
@@ -269,6 +275,9 @@ typedef struct P2eWorld {
     uint32_t view_camera;   /* entity a script chose to look through, or P2E_NONE */
     uint8_t script_roles;   /* P2E_SCRIPTS_* */
     uint8_t view_slot;      /* whose eyes the views draw for */
+    /* How p2e_actor_hitscan judges a person's shot, or NULL. */
+    P2eShotJudge shot_judge;
+    void *shot_context;
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
     struct P2eSectors *sectors; /* NULL in a scene without sectors */
     struct P2eParticles *particles; /* NULL in a scene without emitters */

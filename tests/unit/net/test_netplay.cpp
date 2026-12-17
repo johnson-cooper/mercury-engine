@@ -199,7 +199,7 @@ struct Net {
             if (p2e_net_server_receive_input(&session, now(), game->tick, &from, d.bytes.data(), d.bytes.size(),
                                              reply, this, &slot, &in) == P2E_NET_DELIVERED) {
                 syncSlots();
-                p2e_netarena_server_input(game.get(), slot, &in);
+                p2e_netarena_server_input(game.get(), slot, &in, &session.slots[slot].input_ack);
             }
         }
         p2e_net_server_expire(&session, now());
@@ -217,7 +217,11 @@ struct Net {
         if (publish) {
             static P2eNetWorldSnapshot shot;
             CHECK(p2e_netarena_server_snapshot(game.get(), &shot));
-            for (unsigned i = 0; i < players; i++) p2e_net_server_send_world(&session, now(), i, &shot, reply, this);
+            for (unsigned i = 0; i < players; i++) {
+                const std::uint32_t sequence = session.slots[i].next_sequence;
+                if (p2e_net_server_send_world(&session, now(), i, &shot, reply, this) == P2E_NET_SENT)
+                    p2e_netarena_server_sent(game.get(), i, sequence, shot.next_tick);
+            }
         }
     }
 

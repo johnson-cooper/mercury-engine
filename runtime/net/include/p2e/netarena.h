@@ -9,6 +9,7 @@
 #define P2E_NETARENA_H
 
 #include "p2e/interpolate.h"
+#include "p2e/lagcomp.h"
 #include "p2e/netgame.h"
 #include "p2e/predict.h"
 
@@ -60,6 +61,7 @@ typedef struct P2eNetArenaServer {
     uint32_t warps[P2E_ACTOR_SLOTS];
     uint8_t serial[P2E_ACTOR_SLOTS];
     uint8_t replicated[P2E_NETARENA_MASK_BYTES]; /* 3D entities that are not actors */
+    P2eLagComp lag;   /* judges people's shots; see p2e/lagcomp.h */
     P2eResult status; /* not P2E_OK: stopped for good */
 } P2eNetArenaServer;
 
@@ -67,9 +69,15 @@ typedef struct P2eNetArenaServer {
  * first-person player or a usable second one, P2E_ERR_LIMIT for a player count
  * other than 1 or 2, and what p2e_world_init returns otherwise. */
 P2eResult p2e_netarena_server_init(P2eNetArenaServer *server, const P2eNetArenaConfig *config);
-/* As p2e_netgame_server_slot and _input. */
+/* As p2e_netgame_server_slot and _input. `ack` is what the datagram
+ * acknowledged (P2eNetSlot.input_ack): without it, or without
+ * p2e_netarena_server_sent, its shots are judged at the present. */
 void p2e_netarena_server_slot(P2eNetArenaServer *server, unsigned slot, uint32_t session);
-void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input);
+void p2e_netarena_server_input(P2eNetArenaServer *server, unsigned slot, const P2eNetInput *input,
+                               const P2eNetWindow *ack);
+/* The snapshot of `next_tick` went to `slot` as datagram `sequence`
+ * (P2eNetSlot.next_sequence before an accepted send). */
+void p2e_netarena_server_sent(P2eNetArenaServer *server, unsigned slot, uint32_t sequence, uint32_t next_tick);
 /* One 1/60 s tick; a restart or scene change is entered in the same call. */
 P2eResult p2e_netarena_server_step(P2eNetArenaServer *server);
 int p2e_netarena_server_snapshot_due(const P2eNetArenaServer *server);

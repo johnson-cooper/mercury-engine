@@ -189,6 +189,25 @@ typedef struct P2eShot {
  * result is a hit. */
 P2eQueryResult p2e_hitscan(const P2eWorld *w, const float origin[3], const float direction[3], float reach,
                            uint32_t ignore, P2eShot *shot);
+/* A shot fired by the person in actor slot `slot`. A network server judges it
+ * against what that person saw (p2e/lagcomp.h); otherwise it is p2e_hitscan. */
+P2eQueryResult p2e_actor_hitscan(const P2eWorld *w, uint32_t slot, const float origin[3],
+                                 const float direction[3], float reach, uint32_t ignore, P2eShot *shot);
+
+/* The boxes a shot tests: the moving colliders, then the trigger boxes. */
+uint32_t p2e_shot_boxes(const P2eWorld *w);
+/* Box `box` as it is now, and its entity. Returns 0 when a shot passes it by:
+ * disabled, or a trigger without a living target. */
+int p2e_shot_box(const P2eWorld *w, uint32_t box, float lo[3], float hi[3], uint32_t *entity);
+/* Where box `box` was, in place of where it is. `present` is p2e_shot_box's
+ * answer, and lo and hi hold that box when it is 1. Returns whether the shot
+ * tests the box left in lo and hi. */
+typedef int (*P2eShotPose)(void *context, uint32_t box, uint32_t entity, float lo[3], float hi[3], int present);
+/* p2e_hitscan against the posed boxes, `pose` NULL for none. Static triangles
+ * are tested as they are, and a present box that is no living target blocks
+ * where it is now as well: a posed shot never passes a wall. */
+P2eQueryResult p2e_hitscan_posed(const P2eWorld *w, const float origin[3], const float direction[3], float reach,
+                                 uint32_t ignore, P2eShotPose pose, void *context, P2eShot *shot);
 /* The first-person eye and unit look direction. Returns 0, writing nothing, in
  * a scene without a first-person player. */
 int p2e_aim(const P2eWorld *w, float origin[3], float direction[3]);

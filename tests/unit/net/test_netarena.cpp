@@ -7,6 +7,7 @@
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <memory>
 
@@ -39,12 +40,30 @@ struct Data {
     }
 };
 
-void load(Data& data)
+/* With `door`, a sliding door's box stands on the open floor between the two
+ * places the shooting tests use. */
+constexpr p2e::Id kDoor = 0xd00d000000000001ull;
+
+void load(Data& data, bool door = false)
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-netarena-" + p2e::idToString(p2e::newId()));
     fs::create_directories(dir);
     const p2e::Project project = p2e::createArenaProject(dir, "Foundry Circuit");
-    const p2e::CookResult cooked = p2e::cook(project, p2e::loadScene(project));
+    p2e::Scene scene = p2e::loadScene(project);
+    if (door) {
+        p2e::Entity e;
+        e.id = kDoor;
+        e.name = "Test door";
+        e.transform3d.emplace();
+        e.transform3d->position = {0, 1.5f, 6};
+        e.collider.emplace();
+        e.collider->box = true;
+        e.collider->half = {0.1f, 1.5f, 0.6f};
+        e.mover.emplace();
+        e.mover->triggered = true; // nothing triggers it: it stays
+        scene.entities.push_back(e);
+    }
+    const p2e::CookResult cooked = p2e::cook(project, scene);
     CHECK(cooked.blockers.empty() && cooked.warnings.empty());
     fs::remove_all(dir);
     data.bytes = aligned(cooked.pak);
@@ -291,6 +310,183 @@ void snapshots(const Data& data)
           arena_entity_hash(&one.game->world, one.game->replicated, nullptr));
 }
 
+/* --- Lag compensation ------------------------------------------------------ */
+
+/* A server with two people and no drones, commands handed to it directly. */
+struct Range {
+    Server server;
+    P2eNetArenaServer& g;
+    std::uint32_t sequence = 7;
+    std::map<std::uint32_t, std::uint32_t> sent; // tick to sequence
+
+    explicit Range(const Data& data) : server(data), g(*server.game)
+    {
+        p2e_netarena_server_slot(&g, 0, 1);
+        p2e_netarena_server_slot(&g, 1, 2);
+    }
+    void tick(P2eNetInputSample first = {}, P2eNetInputSample second = {}, int lag = 0, std::uint32_t acked = 0,
+              bool recognised = true)
+    {
+        P2eNetInput in{};
+        in.newest_tick = g.tick;
+        in.count = 1;
+        in.view_lag = static_cast<std::uint8_t>(lag);
+        in.samples[0] = first;
+        P2eNetWindow ack{};
+        if (acked) {
+            CHECK(sent.count(acked));
+            ack.valid = 1;
+            ack.newest = sent[acked] + (recognised ? 0u : 1000u);
+        }
+        p2e_netarena_server_input(&g, 0, &in, acked ? &ack : nullptr);
+        in.view_lag = 0;
+        in.samples[0] = second;
+        p2e_netarena_server_input(&g, 1, &in, nullptr);
+        for (std::uint32_t bot = P2E_NONE; (bot = tagged(g.world, "arena-bot", bot)) != P2E_NONE;)
+            p2e_despawn(&g.world, bot);
+        CHECK(p2e_netarena_server_step(&g) == P2E_OK);
+        if (g.tick % P2E_NETGAME_SNAPSHOT_TICKS == 0) {
+            p2e_netarena_server_sent(&g, 0, sequence, g.tick);
+            sent[g.tick] = sequence++;
+        }
+    }
+    /* Put both somewhere, the rival healthy, and leave them until the move is
+     * history. Returns the tick of that state, one the clients are sent. */
+    std::uint32_t stage(float x0, float z0, float yaw0, float x1, float z1, float yaw1)
+    {
+        for (int i = 0; i < 4; i++) tick();
+        const float a[3] = {x0, 1.5f, z0}, b[3] = {x1, 1.5f, z1};
+        p2e_set_health(&g.world, p2e_player(&g.world), 100);
+        p2e_set_health(&g.world, g.guest, 100);
+        CHECK(p2e_actor_place(&g.world, 0, a, yaw0) && p2e_actor_place(&g.world, 1, b, yaw1));
+        while (g.tick % P2E_NETGAME_SNAPSHOT_TICKS || g.tick < 80) tick();
+        for (int i = 0; i < 40; i++) tick();
+        return g.tick;
+    }
+    std::uint32_t face() { return stage(-2, 6, -1.5707963f, 2, 6, 1.5707963f); }
+    /* One rifle command; whether it hurt the rival. */
+    bool fire(int lag = 0, std::uint32_t acked = 0, bool recognised = true)
+    {
+        const std::uint32_t before = p2e_health(&g.world, g.guest);
+        const std::uint32_t shots = g.lag.stats.shots;
+        tick({P2E_PAD_R1, 0, 0, 0, 0}, {}, lag, acked, recognised);
+        CHECK(g.lag.stats.shots == shots + 1u); // it did fire
+        return p2e_health(&g.world, g.guest) < before;
+    }
+    /* The rival steps sideways, out of the line of fire. */
+    void strafe(int ticks)
+    {
+        for (int i = 0; i < ticks; i++) tick({}, {0, 32767, 0, 0, 0});
+    }
+};
+
+void compensation(const Data& data)
+{
+    // The claim is held to what the acknowledgement allows.
+    {
+        auto lag = std::make_unique<P2eLagComp>();
+        p2e_lag_sent(lag.get(), 0, 5, 200);
+        P2eNetInput in{};
+        in.newest_tick = 220;
+        P2eNetWindow ack{};
+        ack.valid = 1;
+        ack.newest = 5;
+        const auto claim = [&](int view) {
+            in.view_lag = static_cast<std::uint8_t>(view);
+            return static_cast<int>(p2e_lag_claim(lag.get(), 0, &in, &ack));
+        };
+        CHECK(claim(0) == 0 && claim(30) == 30);
+        CHECK(claim(1) == 20);                             // no later than acknowledged
+        CHECK(claim(200) == 20 + (int)P2E_LAG_SLACK_TICKS); // nor long before
+        in.view_lag = 30;
+        CHECK(!p2e_lag_claim(lag.get(), 0, &in, nullptr) && !p2e_lag_claim(lag.get(), 1, &in, &ack));
+        ack.newest = 5 + P2E_LAG_SENT; // the same place, another datagram
+        CHECK(!p2e_lag_claim(lag.get(), 0, &in, &ack));
+    }
+
+    auto r = std::make_unique<Range>(data);
+    std::uint32_t at = r->face();
+    CHECK(r->fire()); // standing still: a hit with no rewind at all
+
+    // The rival has stepped aside since the shooter saw it.
+    at = r->face();
+    r->strafe(20);
+    CHECK(r->fire(20, at + 8));
+    CHECK(r->g.lag.stats.most_ticks == 20 && !r->g.lag.stats.limited);
+    at = r->face();
+    r->strafe(20);
+    CHECK(!r->fire()); // and without the claim, a miss
+    at = r->face();
+    r->strafe(20);
+    CHECK(!r->fire(20)); // nor on the claim alone, without an acknowledgement
+    at = r->face();
+    r->strafe(20);
+    CHECK(!r->fire(20, at + 8, false)); // nor with one the server never sent
+    at = r->face();
+    r->strafe(20);
+    r->g.lag.off = 1;
+    CHECK(!r->fire(20, at + 8));
+    r->g.lag.off = 0;
+
+    // Claiming more than the acknowledgement allows is cut back.
+    at = r->face();
+    r->strafe(30);
+    CHECK(r->fire(30, at + 8));
+    at = r->face();
+    r->strafe(30);
+    CHECK(!r->fire(30, at + 28)); // that client had seen tick at + 28: judged at at + 12
+    // The limit.
+    at = r->face();
+    r->strafe(40);
+    const std::uint32_t limited = r->g.lag.stats.limited;
+    CHECK(!r->fire(40, at + 8));
+    CHECK(r->g.lag.stats.limited == limited + 1u && r->g.lag.stats.most_ticks == P2E_LAG_LIMIT_TICKS);
+
+    // A rival put elsewhere is not where it was any more.
+    at = r->face();
+    for (int i = 0; i < 8; i++) r->tick();
+    const float away[3] = {2.0f, 1.5f, 3.0f};
+    CHECK(p2e_actor_place(&r->g.world, 1, away, 1.5707963f));
+    CHECK(!r->fire(8, at));
+
+    // A wall between: the level's triangles stay whatever is rewound.
+    at = r->stage(0, 4, 0, 0, -4, 3.14159265f);
+    for (int i = 0; i < 8; i++) r->tick();
+    CHECK(!r->fire(8, at));
+    at = r->stage(0, 4, 0, 0, 2, 3.14159265f); // the same line without the wall
+    for (int i = 0; i < 8; i++) r->tick();
+    CHECK(r->fire(8, at));
+
+    // A moving box blocks where it was when it was seen, and where it is.
+    Data gated;
+    load(gated, true);
+    auto d = std::make_unique<Range>(gated);
+    const std::uint32_t door = p2e_pak_entity_index(&gated.pak, d->g.world.scene_entry, kDoor);
+    CHECK(door != P2E_NONE);
+    const auto set = [&](bool closed) {
+        if (closed) p2e_activate(&d->g.world, door);
+        else p2e_despawn(&d->g.world, door);
+        p2e_world_transforms(&d->g.world);
+    };
+    const auto gate = [&](bool then, bool now, int lag) {
+        set(then);
+        const std::uint32_t seen = d->face();
+        for (int i = 0; i < 8; i++) d->tick();
+        set(now);
+        return d->fire(lag, lag ? seen : 0);
+    };
+    CHECK(gate(false, false, 8)); // open all along
+    CHECK(!gate(true, true, 8));
+    CHECK(!gate(true, false, 8));  // it stood between in what was seen
+    CHECK(gate(true, false, 0));   // (and is gone now)
+    CHECK(!gate(false, true, 8));  // it stands between now
+    CHECK(!gate(false, true, 0));
+    std::printf("lag compensation: %lu shots judged in the server tests, %lu rewound, at most %lu ticks\n",
+                static_cast<unsigned long>(r->g.lag.stats.shots + d->g.lag.stats.shots),
+                static_cast<unsigned long>(r->g.lag.stats.rewound + d->g.lag.stats.rewound),
+                static_cast<unsigned long>(r->g.lag.stats.most_ticks));
+}
+
 /* --- A whole match over an impaired transport ------------------------------ */
 
 struct Random {
@@ -334,6 +530,9 @@ struct Match {
     P2eNetServer session{};
     Peer peers[2];
     bool started = false, stepping = true, restart = false;
+    /* A test's own controls in place of the hunt, and work before each step. */
+    std::function<P2eNetInputSample(unsigned, Client&, unsigned)> drive;
+    std::function<void()> each;
     std::uint64_t snapshotBytes = 0, snapshotCount = 0;
     std::size_t largest = 0;
     double stepTotal = 0, stepWorst = 0;
@@ -405,7 +604,9 @@ struct Match {
         for (unsigned slot = 0; slot < 2; slot++) {
             if (!session.slots[slot].established) continue;
             Peer& p = peers[session.slots[slot].peer.port - 7001u];
-            p2e_net_server_send_world(&session, now(), slot, &shot, send, &p.down);
+            const std::uint32_t sequence = session.slots[slot].next_sequence;
+            if (p2e_net_server_send_world(&session, now(), slot, &shot, send, &p.down) == P2E_NET_SENT)
+                p2e_netarena_server_sent(server.game.get(), slot, sequence, shot.next_tick);
             launch(p.down);
         }
     }
@@ -421,7 +622,7 @@ struct Match {
                 if (p2e_net_server_receive_input(&session, now(), g.tick, &from, d.data(), d.size(), send,
                                                  &peers[i].down, &slot, &in) == P2E_NET_DELIVERED) {
                     syncSlots();
-                    p2e_netarena_server_input(&g, slot, &in);
+                    p2e_netarena_server_input(&g, slot, &in, &session.slots[slot].input_ack);
                 }
                 launch(peers[i].down);
             });
@@ -443,7 +644,8 @@ struct Match {
             p2e_net_client_poll(&p.session, now(), send, &p.up);
             if (p.session.phase == P2E_NET_ESTABLISHED && c.game.link.have_snapshot) {
                 if (stepping) {
-                    P2eNetInputSample held = arena_hunt(&c.world, p.session.player_slot, &p.hunt);
+                    P2eNetInputSample held = drive ? drive(i, c, p.session.player_slot)
+                                                   : arena_hunt(&c.world, p.session.player_slot, &p.hunt);
                     if (restart && c.game.game.var[Winner] && frame % 20u < 10u) held.buttons |= P2E_PAD_START;
                     const std::uint32_t at = c.game.link.input_tick;
                     p2e_netarena_client_send(&c.game, &c.world, &p.session, now(), &held, send, &p.up);
@@ -460,6 +662,7 @@ struct Match {
         }
         if (!started) started = session.slots[0].established && session.slots[1].established;
         if (started && stepping) {
+            if (each) each();
             const auto from = std::chrono::steady_clock::now();
             const std::uint32_t applied = g.tick;
             CHECK(p2e_netarena_server_step(&g) == P2E_OK);
@@ -687,6 +890,66 @@ void match(const Data& data)
     for (unsigned i = 0; i < 2; i++) CHECK(!m->shown(i, "arena-result") && !m->shown(i, "arena-win"));
 }
 
+/* Whether the sight line passes through the middle of a second player's box
+ * drawn at `at`: 0.2 of its 0.32 units of half width. The client keeps no
+ * health, so the runtime's own shot test cannot be asked. */
+bool over(const float eye[3], const float dir[3], const float at[3])
+{
+    const float along = (at[0] - eye[0]) / dir[0];
+    return along > 0 && std::fabs(eye[1] + dir[1] * along - at[1]) < 0.4f &&
+           std::fabs(eye[2] + dir[2] * along - at[2]) < 0.2f;
+}
+
+/* The rival walks to and fro across the other's line of fire, who shoots only
+ * when the crosshair is on it in what the client draws. */
+void shooting(const Data& data, bool compensate)
+{
+    auto m = std::make_unique<Match>(data);
+    P2eNetArenaServer& g = *m->server.game;
+    g.lag.off = !compensate;
+    std::uint32_t fired = 0, cooled = 0;
+    bool aiming = false;
+    m->each = [&] {
+        for (std::uint32_t bot = P2E_NONE; (bot = tagged(g.world, "arena-bot", bot)) != P2E_NONE;)
+            p2e_despawn(&g.world, bot);
+        p2e_set_health(&g.world, p2e_player(&g.world), 100);
+        p2e_set_health(&g.world, g.guest, 100);
+    };
+    m->drive = [&](unsigned, Client& c, unsigned slot) {
+        P2eNetInputSample held{};
+        if (slot == 1) { // the walker
+            if (aiming) held.left_x = (m->frame / 30u) % 2u ? 32767 : -32767;
+            return held;
+        }
+        float eye[3], dir[3];
+        if (aiming && m->frame > cooled && p2e_actor_aim(&c.world, 0, eye, dir) &&
+            over(eye, dir, c.world.entities[p2e_actor_entity(&c.world, 1)].position)) {
+            held.buttons = P2E_PAD_R1;
+            cooled = m->frame + 20u; // past the rifle's own 13 ticks
+            ++fired;
+        }
+        return held;
+    };
+    for (int i = 0; i < 120; i++) m->tick();
+    const float left[3] = {-2.0f, 1.5f, 6.0f}, right[3] = {2.0f, 1.5f, 6.0f};
+    CHECK(p2e_actor_place(&g.world, 0, left, -1.5707963f) && p2e_actor_place(&g.world, 1, right, 1.5707963f));
+    for (int i = 0; i < 90; i++) m->tick();
+    aiming = true;
+    for (int i = 0; i < 2400; i++) m->tick();
+    aiming = false;
+    for (int i = 0; i < 90; i++) m->tick();
+    const std::uint32_t hits = static_cast<std::uint32_t>(g.game.var[Hurts1]);
+    const std::uint32_t shots = static_cast<std::uint32_t>(g.game.var[Arc0]);
+    std::printf("shots on target in the shooter's view, compensation %s: %lu of %lu hit (%lu commands); "
+                "rewound %lu, at most %lu ticks, %lu cut to the limit\n",
+                compensate ? "on" : "off", static_cast<unsigned long>(hits), static_cast<unsigned long>(shots),
+                static_cast<unsigned long>(fired), static_cast<unsigned long>(g.lag.stats.rewound),
+                static_cast<unsigned long>(g.lag.stats.most_ticks), static_cast<unsigned long>(g.lag.stats.limited));
+    CHECK(shots > 30 && shots <= fired);
+    if (compensate) CHECK(hits * 10 >= shots * 9);
+    else CHECK(hits * 2 < shots);
+}
+
 } // namespace
 
 int main()
@@ -695,7 +958,10 @@ int main()
     load(data);
     actors(data);
     snapshots(data);
+    compensation(data);
     unbroken(data);
     match(data);
+    shooting(data, true);
+    shooting(data, false);
     return checkResult();
 }

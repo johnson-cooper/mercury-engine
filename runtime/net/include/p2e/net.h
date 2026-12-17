@@ -57,6 +57,9 @@ typedef struct P2eNetInputSample {
 typedef struct P2eNetInput {
     uint32_t newest_tick;
     uint8_t count;
+    /* How many ticks before newest_tick lay the state the sender was looking
+     * at; 0 for no claim. The arena server bounds it (p2e/lagcomp.h). */
+    uint8_t view_lag;
     P2eNetInputSample samples[P2E_NET_INPUT_HISTORY]; /* newest first */
 } P2eNetInput;
 

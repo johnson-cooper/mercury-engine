@@ -45,7 +45,9 @@ static void publish(uint64_t now_us)
     if (!p2e_netarena_server_snapshot(&game, &snapshot)) return;
     for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
         const uint64_t before = wire.sent_bytes;
-        p2e_net_server_send_world(&session, now_us / 1000u, i, &snapshot, wire_send, &wire);
+        const uint32_t sequence = session.slots[i].next_sequence;
+        if (p2e_net_server_send_world(&session, now_us / 1000u, i, &snapshot, wire_send, &wire) == P2E_NET_SENT)
+            p2e_netarena_server_sent(&game, i, sequence, snapshot.next_tick);
         if (wire.sent_bytes - before > largest_snapshot) largest_snapshot = (uint32_t)(wire.sent_bytes - before);
     }
 }
@@ -65,7 +67,7 @@ static void receive(uint64_t now_us)
         if (p2e_net_server_receive_input(&session, now_us / 1000u, game.tick, &peer, data, length,
                                          wire_send, &wire, &slot, &input) == P2E_NET_DELIVERED) {
             sync_slots();
-            p2e_netarena_server_input(&game, slot, &input);
+            p2e_netarena_server_input(&game, slot, &input, &session.slots[slot].input_ack);
         }
     }
 }
@@ -86,6 +88,10 @@ static void report(FILE *out, uint64_t us)
             (unsigned long)game.omitted_entities, (unsigned long)game.scene_changes);
     fprintf(out, "step us average %.1f worst %lu over %lu ticks\n",
             steps ? (double)step_total_us / steps : 0.0, (unsigned long)step_worst_us, (unsigned long)steps);
+    fprintf(out, "shots %lu rewound %lu limited %lu at most %lu ticks, boxes followed %lu omitted %lu\n",
+            (unsigned long)game.lag.stats.shots, (unsigned long)game.lag.stats.rewound,
+            (unsigned long)game.lag.stats.limited, (unsigned long)game.lag.stats.most_ticks,
+            (unsigned long)game.lag.count, (unsigned long)game.lag.stats.omitted);
     write_wire(out, &wire, &at_start, &at_finish, us);
     fprintf(out, "state bytes slot %lu + %lu, server %lu + %lu, arena %lu\n",
             (unsigned long)sizeof(P2eNetSlot), (unsigned long)sizeof(P2eNetGameSlot),

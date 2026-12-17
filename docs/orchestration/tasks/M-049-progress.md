@@ -9,9 +9,16 @@
 2. **Interpolation.** `p2e/interpolate.h`: other actors and replicated entities drawn 8 ticks
    (133 ms) behind the newest snapshot; not across a respawn, a teleport or a jump.
 
+3. **Lag compensation.** `p2e/lagcomp.h`. INPUT byte 5 (`view_lag`) is how far behind its tick
+   the client was looking; the server holds it to [acknowledged snapshot - 16, acknowledged
+   snapshot] and rewinds at most 30 ticks (500 ms). Only a person's rifle ray is compensated
+   (`p2e_actor_hitscan`); drones and pulse bolts are not. `netarena` CTest: server tests
+   (claim bounds, limit, teleport, static wall, moving door) and, over the impaired link,
+   40 of 40 shots on target in the view hit with compensation, 1 of 40 without.
+
 ## Next
 
-3. Lag compensation. 4. Four players. Then docs, PCSX2, ASan, full suite.
+4. Four players. Then docs, PCSX2, ASan, full suite.
 
 ## Uncommitted
 

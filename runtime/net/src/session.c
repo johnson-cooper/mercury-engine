@@ -336,6 +336,7 @@ static P2eNetAction server_receive(P2eNetServer *server, uint64_t now_ms, uint32
         slot->last_ms = now_ms;
         if (packet.kind == P2E_NET_ACK_ONLY) return P2E_NET_CONSUMED;
         if (packet.kind == P2E_NET_INPUT) {
+            slot->input_ack = packet.ack;
             *input_slot = i;
             *input = packet.game.input;
             return P2E_NET_DELIVERED;

@@ -72,6 +72,7 @@ void p2e_netgame_slot_session(P2eNetGameSlot *s, uint32_t session)
     s->session = session;
     s->last = neutral;
     s->queued = 0;
+    s->lag = 0;
     s->missing = 0;
     s->started = 0;
 }
@@ -93,6 +94,7 @@ void p2e_netgame_slot_input(P2eNetGameSlot *s, uint32_t next_tick, const P2eNetI
         else if (s->queued & bit) ++s->count.duplicate;
         else {
             s->queue[index] = input->samples[i];
+            s->lags[index] = input->view_lag;
             s->queued |= bit;
             ++s->count.accepted;
         }
@@ -136,6 +138,7 @@ void p2e_netgame_slot_command(P2eNetGameSlot *s, uint32_t tick, P2eInput *input)
     const uint32_t index = tick % P2E_NETGAME_WINDOW, bit = UINT32_C(1) << index;
     if (s->queued & bit) {
         s->last = s->queue[index];
+        s->lag = s->lags[index]; /* a repeated command keeps it */
         s->queued &= ~bit;
         s->missing = 0;
         s->started = 1;
@@ -145,6 +148,7 @@ void p2e_netgame_slot_command(P2eNetGameSlot *s, uint32_t tick, P2eInput *input)
         if (s->started) ++s->count.repeated;
     } else {
         s->last = neutral;
+        s->lag = 0;
         if (s->started) ++s->count.neutral;
     }
     p2e_netgame_input(&s->last, input);
@@ -364,6 +368,7 @@ int p2e_netgame_client_input(P2eNetGameClient *client, const P2eNetInputSample *
     client->history[0] = *held;
     if (client->history_count < P2E_NET_INPUT_HISTORY) ++client->history_count;
     next.newest_tick = client->input_tick++;
+    next.view_lag = client->view_lag;
     next.count = client->history_count;
     for (i = 0; i < next.count; ++i) next.samples[i] = client->history[i];
     *input = next;
