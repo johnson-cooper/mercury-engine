@@ -72,8 +72,10 @@ is checked from a disc image too.
 **M-046 is done** (R-069: vehicles, tracks, chase camera, PAK 14; D-032).
 **M-047 is done** (R-070: racing template, on the website; D-033).
 **M-048 is done** (R-071: PS2 network client, contract C23, PCSX2 only; D-034).
-**Now:** write the M-049 brief (prediction and lag compensation) and start its worker. Then
-M-050 and M-051 in [TASKS.md](TASKS.md). Note for netplay: a two-player headless server disables sectors far from
+**Running now:** M-049 (prediction, lag compensation, four players), one Claude worker, brief
+`tasks/M-049-brief.md`, four steps each committed working. On its report: review, merge, build,
+CTest, ASan, emulator checks, contracts from its report, record. Then M-050 and M-051 in
+[TASKS.md](TASKS.md). Disk on `E:` had 7 GB free on 2026-12-17. Note for netplay: a two-player headless server disables sectors far from
 its own view (C20 as built).
 Disk on `E:` had 9 GB free on 2026-12-16. The user's permission to delete build outputs was
 for the worktrees finished then; ask again for later ones.

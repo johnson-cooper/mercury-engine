@@ -4,7 +4,8 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
-**Running now:** none. M-032 to M-048 are merged. M-035 was taken over from Codex dispatch
+**Running now:** M-049, Claude Sonnet 5.5 (high), task `task_4d55104d97de`, dispatch
+`ctx_270d09dd468d`, branch `johnson-cooper/mercury-netfeel`. M-032 to M-048 are merged. M-035 was taken over from Codex dispatch
 `ctx_73184b12be28` (weekly limit) by Claude dispatch `ctx_7b3c0209e7f1`.
 
 M-012: Claude sonnet-5-5 (high), task `task_56451f9d5207`, dispatch `ctx_5c7aa8acb367`, branch
@@ -63,6 +64,7 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | `E:/orca/workspaces/ps2game-engine/mercury-vehicles` | `johnson-cooper/mercury-vehicles` | M-046 | Claude sonnet-5-5, task `task_091501ce5877`, dispatch `ctx_dd138e1a9ace`; merged `3a1e794` |
 | `E:/orca/workspaces/ps2game-engine/mercury-racing` | `johnson-cooper/mercury-racing` | M-047 | Claude sonnet-5-5, task `task_a4e80176230f`, dispatch `ctx_ac9257bec627`; merged `37eb4cb` |
 | `E:/orca/workspaces/ps2game-engine/mercury-ps2net` | `johnson-cooper/mercury-ps2net` | M-048 | Claude sonnet-5-5, task `task_0b4e2a5761cc`, dispatch `ctx_6036b1d3d5be`; merged `00ac1f8` |
+| `E:/orca/workspaces/ps2game-engine/mercury-netfeel` | `johnson-cooper/mercury-netfeel` | M-049 | Claude sonnet-5-5, task `task_4d55104d97de`, dispatch `ctx_270d09dd468d`; running |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |

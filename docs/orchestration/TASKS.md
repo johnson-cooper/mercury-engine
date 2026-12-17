@@ -447,9 +447,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-071. Emulator only: not called working on a console.
 
 ### M-049 Deathmatch feel: prediction and lag compensation
-- Status: planned
+- Status: in-progress
 - Priority: 3
-- Agent: worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-049-brief.md`.
 - Depends on: M-048
 - Acceptance: the client predicts its own movement and reconciles, other players are
   interpolated, shots are judged with bounded, validated rewinding, and 2 to 4 players finish a
