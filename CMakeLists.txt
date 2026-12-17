@@ -213,8 +213,12 @@ add_executable(p2e_netconfig_tests runtime/net/src/netconfig.c tests/unit/net/te
 target_include_directories(p2e_netconfig_tests PRIVATE runtime/net/include)
 add_test(NAME netconfig COMMAND p2e_netconfig_tests)
 
+add_executable(p2e_netmatch_tests runtime/net/src/netmatch.c tests/unit/net/test_netmatch.c)
+target_include_directories(p2e_netmatch_tests PRIVATE runtime/net/include)
+add_test(NAME netmatch COMMAND p2e_netmatch_tests)
+
 add_library(p2e_netgame STATIC ${net_test_sources} runtime/net/src/session.c runtime/net/src/netgame.c
-  runtime/net/src/netarena.c runtime/net/src/netparty.c runtime/net/src/netplay.c runtime/net/src/predict.c
+  runtime/net/src/netarena.c runtime/net/src/netmatch.c runtime/net/src/netparty.c runtime/net/src/netplay.c runtime/net/src/predict.c
   runtime/net/src/interpolate.c runtime/net/src/lagcomp.c)
 target_include_directories(p2e_netgame PUBLIC runtime/net/include)
 target_link_libraries(p2e_netgame PUBLIC p2e_runtime)
