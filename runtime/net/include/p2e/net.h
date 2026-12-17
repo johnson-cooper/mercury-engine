@@ -26,7 +26,8 @@ enum {
     P2E_NET_READY = 5,
     P2E_NET_INPUT = 6,
     P2E_NET_SNAPSHOT = 7,
-    P2E_NET_WORLD_SNAPSHOT = 8
+    P2E_NET_WORLD_SNAPSHOT = 8,
+    P2E_NET_PARTY_SNAPSHOT = 9
 };
 
 enum { P2E_NET_CONTENT_MISMATCH = 1, P2E_NET_CAPACITY_UNAVAILABLE = 2 };
@@ -107,6 +108,54 @@ typedef struct P2eNetWorldSnapshot {
     P2eNetWorldEntity entities[P2E_NET_WORLD_ENTITIES];
 } P2eNetWorldSnapshot;
 
+/* PARTY_SNAPSHOT: everything a client of the 2D party game shows (contract
+ * C24). Each one is complete, so a lost one costs nothing. */
+#define P2E_NET_PARTY_PLAYERS 2u
+#define P2E_NET_PARTY_VARS 32u     /* game variables 0 to 31 */
+#define P2E_NET_PARTY_ITEMS 128u   /* P2E_DATA_ITEMS */
+#define P2E_NET_PARTY_QUESTS 32u   /* P2E_DATA_QUESTS */
+#define P2E_NET_PARTY_ENTITIES 512u /* a scene of a party game has at most this many */
+#define P2E_NET_PARTY_MOVED 48u    /* entities away from where they were authored */
+#define P2E_NET_PARTY_SOUNDS 4u    /* the newest sounds, so that a loss does not drop one */
+#define P2E_NET_PARTY_NO_FOCUS 0xFFFFu
+/* Flags of a party player. */
+#define P2E_NET_PARTY_HERE 1u      /* seated and in the level */
+#define P2E_NET_PARTY_FACE_LEFT 2u
+
+typedef struct P2eNetPartyPlayer {
+    int32_t x, y;  /* 1/256 world unit */
+    uint8_t clip;  /* the sprite clip it shows */
+    uint8_t flags; /* P2E_NET_PARTY_* */
+} P2eNetPartyPlayer;
+
+typedef struct P2eNetPartyMoved {
+    uint16_t entity; /* dense index in the scene */
+    int16_t x, y;    /* 1/4 world unit */
+    uint8_t clip;    /* 0: the sprite's own; else the forced clip plus one */
+} P2eNetPartyMoved;
+
+typedef struct P2eNetParty {
+    uint64_t scene_id;
+    uint32_t next_tick;
+    uint16_t entity_count; /* of the scene, 1 to P2E_NET_PARTY_ENTITIES */
+    uint8_t moved_count, item_count, quest_count;
+    uint8_t fade;          /* 0 clear, 255 black */
+    uint16_t dialogue;     /* the open conversation's index plus one, or 0 */
+    uint16_t node;         /* its node; 0 when none is open */
+    uint16_t focus;        /* the menu's entity, or P2E_NET_PARTY_NO_FOCUS */
+    uint8_t highlight[4];
+    uint16_t sound_newest; /* the number of sounds[0]; sounds[i] is number sound_newest - i */
+    uint8_t sound_count;
+    uint16_t sounds[P2E_NET_PARTY_SOUNDS]; /* PAK entries, newest first */
+    P2eNetPartyPlayer players[P2E_NET_PARTY_PLAYERS];
+    int32_t var[P2E_NET_PARTY_VARS];
+    uint8_t items[P2E_NET_PARTY_ITEMS];   /* counts, `item_count` of them */
+    uint8_t stages[P2E_NET_PARTY_QUESTS]; /* `quest_count` of them */
+    uint8_t equipped[3];
+    uint8_t enabled[P2E_NET_PARTY_ENTITIES / 8u]; /* a bit for each entity */
+    P2eNetPartyMoved moved[P2E_NET_PARTY_MOVED];  /* by rising entity */
+} P2eNetParty;
+
 /* Zero-initialize before filling. Fields absent for this kind must stay zero. */
 typedef struct P2eNetPacket {
     uint64_t nonce, fingerprint;
@@ -118,6 +167,7 @@ typedef struct P2eNetPacket {
         P2eNetInput input;
         P2eNetSnapshot snapshot;
         P2eNetWorldSnapshot world;
+        P2eNetParty party;
     } game;
 } P2eNetPacket;
 

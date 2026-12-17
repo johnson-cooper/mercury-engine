@@ -261,11 +261,12 @@ static void update_camera(P2eWorld *w)
 {
     static const float view[2] = {P2E_CANVAS_WIDTH, P2E_CANVAS_HEIGHT};
     const P2eSceneHeader *s = w->scene;
+    const int32_t follow = w->follow ? (int32_t)w->follow - 1 : s->camera_follow;
     int k;
     w->camera[0] = w->camera[1] = 0.0f;
-    if (s->camera_follow < 0) return;
+    if (follow < 0) return;
     for (k = 0; k < 2; k++) {
-        float at = w->matrices[s->camera_follow].m[12 + k] - view[k] * 0.5f;
+        float at = w->matrices[follow].m[12 + k] - view[k] * 0.5f;
         const float lo = s->camera_bounds[k], hi = s->camera_bounds[k + 2];
         if (hi > lo) at = hi - lo <= view[k] ? lo : p2e_clamp(at, lo, hi - view[k]);
         w->camera[k] = floorf(at + 0.5f); /* whole pixels, so tiles do not shimmer */
@@ -429,20 +430,32 @@ void p2e_checkpoint(P2eWorld *w)
     w->player.spawn_yaw = w->player.yaw;
 }
 
-static int inside_trigger(const P2eWorld *w, const P2eTrigger *t)
+/* The box of `body`, of the player's size, against the trigger's. */
+static int inside_trigger(const P2eWorld *w, const P2eTrigger *t, uint32_t body)
 {
     const P2ePlayer *p = player_of(w);
     const P2eFpsPlayer *f = fps_of(w);
     const float *at = w->matrices[t->entity].m + 12;
     if (p) {
-        const float *position = w->entities[p->entity].position;
+        const float *position = w->entities[body].position;
         return fabsf(position[0] - at[0]) < p->half_width + t->half[0] && fabsf(position[1] - at[1]) < p->half_height + t->half[1];
     } else {
-        const float *position = w->entities[f->entity].position;
+        const float *position = w->entities[body].position;
         const float feet = position[1] - f->eye_height;
         return fabsf(position[0] - at[0]) < f->radius + t->half[0] && fabsf(position[2] - at[2]) < f->radius + t->half[2] &&
                feet < at[1] + t->half[1] && feet + f->height > at[1] - t->half[1];
     }
+}
+
+int p2e_actor_inside(const P2eWorld *w, uint32_t slot, uint32_t entity)
+{
+    const P2eTrigger *triggers = (const P2eTrigger *)p2e_section(w->scene, P2E_SEC_TRIGGER);
+    const uint32_t body = p2e_actor_entity(w, slot);
+    uint32_t i;
+    if (body == P2E_NONE || (!player_of(w) && !fps_of(w)) || !p2e_enabled(w, body) || !p2e_enabled(w, entity)) return 0;
+    for (i = 0; i < p2e_count(w->scene, P2E_SEC_TRIGGER); i++)
+        if (triggers[i].entity == entity) return inside_trigger(w, &triggers[i], body);
+    return 0;
 }
 
 static void update_triggers(P2eWorld *w, uint32_t pressed)
@@ -453,7 +466,7 @@ static void update_triggers(P2eWorld *w, uint32_t pressed)
         const P2eTrigger *t = &triggers[i];
         int inside;
         if (!w->visible[t->entity]) continue;
-        inside = inside_trigger(w, t);
+        inside = inside_trigger(w, t, p2e_player(w));
         if (w->clips[t->entity] & P2E_SCRIPTED) p2e_scripts_contact(w, t->entity, inside);
         if (!inside || t->kind == P2E_TRIGGER_SCRIPT || !p2e_enabled(w, t->entity)) continue;
         if ((t->flags & P2E_TRIGGER_USE) && !(pressed & P2E_PAD_SQUARE)) continue;

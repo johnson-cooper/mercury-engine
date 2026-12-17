@@ -1,12 +1,13 @@
-/* The arena client as a player meets it: waiting for the adapter, the link and
+/* A network client as a player meets it: waiting for the adapter, the link and
  * an address, connecting, waiting for the other player, playing, and every way
- * that can fail. It drives the session (p2e/session.h) and the arena client
- * (p2e/netarena.h); the caller owns the adapter, the address and the socket.
- * No sockets, no clocks, no files and no allocation; one caller. */
+ * that can fail. It drives the session (p2e/session.h) and a game's client
+ * (p2e/netarena.h or p2e/netparty.h) through P2eNetPlayGame; the caller owns
+ * the adapter, the address and the socket. No sockets, no clocks, no files and
+ * no allocation; one caller. */
 #ifndef P2E_NETPLAY_H
 #define P2E_NETPLAY_H
 
-#include "p2e/netarena.h"
+#include "p2e/netgame.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -67,10 +68,31 @@ typedef struct P2eNetPlayHost {
 /* What p2e_netplay_retry asks the caller to do as well. */
 enum { P2E_NETPLAY_READ_CONFIG = 1u, P2E_NETPLAY_RESTART_ADDRESS = 2u };
 
+/* The game's client, as this needs it. p2e_netarena_playing and
+ * p2e_netparty_playing fill it in. */
+typedef struct P2eNetPlayGame {
+    void *self;
+    P2eWorld *world;
+    const P2eNetGameClient *link; /* its status and whether a snapshot came */
+    uint64_t fingerprint;
+    /* Forget the last session. */
+    void (*reset)(void *self);
+    /* The seat this session was given. */
+    void (*slot)(void *self, P2eWorld *world, unsigned slot);
+    /* One datagram: what p2e_net_client_receive_world would return, with a
+     * delivered snapshot already taken. */
+    P2eNetAction (*receive)(void *self, P2eWorld *world, P2eNetClient *session, uint64_t now_ms,
+                            const P2eUdpEndpoint *peer, const uint8_t *data, size_t length);
+    /* Once per tick while the session stands. */
+    void (*send)(void *self, P2eWorld *world, P2eNetClient *session, uint64_t now_ms,
+                 const P2eNetInputSample *held, P2eNetSend send, void *context);
+    /* Once per tick, after it. */
+    void (*tick)(void *self, P2eWorld *world);
+} P2eNetPlayGame;
+
 typedef struct P2eNetPlay {
     P2eNetPlayHost host;
-    P2eNetArenaClient *arena;
-    P2eWorld *world;
+    P2eNetPlayGame game;
     P2eNetClient session;
     P2eUdpEndpoint server;
     uint64_t fingerprint, seed;
@@ -80,10 +102,9 @@ typedef struct P2eNetPlay {
     uint8_t configured, waiting, in_session, joined, link_up, state;
 } P2eNetPlay;
 
-/* `arena` and `world` are set by p2e_netarena_client_init and outlive this.
- * `seed` makes each run's session nonces its own. */
-void p2e_netplay_init(P2eNetPlay *play, P2eNetArenaClient *arena, P2eWorld *world,
-                      const P2eNetPlayHost *host, uint64_t seed);
+/* What `game` names outlives this. `seed` makes each run's session nonces its
+ * own. */
+void p2e_netplay_init(P2eNetPlay *play, const P2eNetPlayGame *game, const P2eNetPlayHost *host, uint64_t seed);
 /* The server from the settings, or NULL when they cannot be used. Any session
  * is dropped. */
 void p2e_netplay_server(P2eNetPlay *play, const P2eUdpEndpoint *server);

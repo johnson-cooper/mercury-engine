@@ -45,17 +45,18 @@ Canvas tiles()
 }
 
 // Eight 32x32 frames: standing x2, walking x6. A teal cloak and a reed hat.
-Canvas hero()
+// The traveller, and in another cloak and hat the one who comes along.
+Canvas hero(Rgba shade, Rgba cloak, Rgba brim, Rgba crown)
 {
     Canvas c(256, 32);
     static const int stride[8] = {0, 0, 3, 2, 0, -3, -2, 0};
     for (int f = 0; f < 8; f++) {
         const int ox = f * 32, bob = f % 2, step = stride[f];
-        c.ellipse(ox + 16.0f, 20.0f + bob, 9, 9, {22, 92, 96, 255});
-        c.ellipse(ox + 15.5f, 19.0f + bob, 7, 8, {44, 146, 140, 255});
+        c.ellipse(ox + 16.0f, 20.0f + bob, 9, 9, shade);
+        c.ellipse(ox + 15.5f, 19.0f + bob, 7, 8, cloak);
         c.ellipse(ox + 16.0f, 11.0f + bob, 6, 6, kSkin);
-        c.ellipse(ox + 16.0f, 7.0f + bob, 11, 3, kGold);
-        c.ellipse(ox + 16.0f, 5.0f + bob, 5, 3, kGoldDark);
+        c.ellipse(ox + 16.0f, 7.0f + bob, 11, 3, brim);
+        c.ellipse(ox + 16.0f, 5.0f + bob, 5, 3, crown);
         c.rect(ox + 13, 11 + bob, 2, 2, kInk);
         c.rect(ox + 18, 11 + bob, 2, 2, kInk);
         c.rect(ox + 10 + step, 28, 5, 3, kInk);
@@ -232,7 +233,7 @@ struct Sounds {
 };
 
 struct Art {
-    Id tiles, hero, anwe, tobin, crab, moth, king, chest, door, bell, slash, white;
+    Id tiles, hero, anwe, tobin, crab, moth, king, chest, door, bell, slash, white, partner;
 };
 
 // Adds to one scene. Scripted entities run in the order added, so a scene's
@@ -294,7 +295,7 @@ struct Stage {
 void addInterface(Stage& s, const Art& art, const Sounds& sounds, const std::string& title)
 {
     s.panel("Status bar", art.white, 0, 0, 640, 30);
-    s.text("Health", 12, 8, "HP {v1}/30", kRose);
+    s.text("Health", 12, 8, "HP {v1}/30", kRose, "hud-hp").enabled = true;
     s.text("Numbers", 184, 8, "ATK {v2}  DEF {v3}", kMint);
     s.text("Bag key", 420, 8, "TRIANGLE: BAG", kSky);
 
@@ -324,7 +325,7 @@ void addInterface(Stage& s, const Art& art, const Sounds& sounds, const std::str
     for (int i = 0; i < 8; i++) s.text("Worn " + std::to_string(i + 1), 80, 78.0f + i * 22, ">", kAmber, "worn");
     s.text("Journal title", 80, 338, "JOURNAL", kAmber, "bag-ui");
     s.text("Journal", 80, 362, "{j1}", kPlain, "bag-ui");
-    s.text("Bag health", 80, 400, "HP {v1}/30  ATK {v2}  DEF {v3}", kRose, "bag-ui");
+    s.text("Bag health", 80, 400, "HP {v1}/30  ATK {v2}  DEF {v3}", kRose, "bag-hp");
 
     s.panel("Command box", art.white, 232, 310, 176, 108, "command-ui");
     s.text("Attack", 272, 322, "ATTACK", kPlain, "command");
@@ -356,6 +357,43 @@ void addInterface(Stage& s, const Art& art, const Sounds& sounds, const std::str
     swing.script = Script{"note"};
     swing.script->sound = sounds.swing;
     swing.script->params[0] = 8;
+}
+
+// Which of the two a client is. The server never runs this: a view.
+void addPartyLabels(Stage& s)
+{
+    s.text("You are one", 560, 32, "YOU: P1", kSky, "you-1");
+    s.text("You are two", 560, 32, "YOU: P2", kSky, "you-2");
+    s.script("Party view", 0, 0, "party");
+}
+
+// What only two players see (p2e/netparty.h), all hidden in single player.
+// Appended after everything else, so single player's entities keep their order.
+void addParty(Stage& s, const Art& art, const Sounds& sounds, float x, float y)
+{
+    Entity& partner = s.add(entity("Partner", x, y));
+    partner.id = kRpgPartnerId;
+    partner.sprite = SpriteRenderer{art.partner, {32, 32}, kPlain, 10, false};
+    partner.animation = SpriteAnimation{8, 1, 10, {{{0, 2}, {2, 6}, {0, 0}, {0, 0}}}};
+    partner.tag = "partner";
+    partner.enabled = false;
+    s.text("Party health", 12, 8, "1:{v1}  2:{v29}", kRose, "coop-hp");
+    // Two entities: a bitmap text holds 31 bytes.
+    s.text("Party bag health", 80, 400, "HP 1:{v1}  2:{v29}", kRose, "coop-bag-hp");
+    s.text("Party bag numbers", 320, 400, "ATK {v2}  DEF {v3}", kRose, "coop-bag-hp");
+    for (int i = 1; i <= 2; i++) {
+        const std::string n = std::to_string(i), who = "PLAYER " + n;
+        s.text(who + " speaking", 40, 420, who + " IS SPEAKING", kSky, "talk-" + n);
+        s.text(who + " turn", 260, 288, who + "'S TURN", kSky, "turn-" + n);
+        s.text(who + " bag", 320, 78, who + " HAS THE BAG", kSky, "bag-" + n);
+        s.text(who + " away", 12, 34.0f + 18.0f * static_cast<float>(i), who + " IS AWAY", kSky, "away-" + n);
+        Entity& down = s.text(who + " down", 0, 0, "DOWN", kRose, "down-" + n);
+        down.text->world = true;
+        down.text->layer = 30;
+    }
+    s.message(170, "A TRAVELLER IS DOWN", kRose, "say-down", sounds.fall);
+    s.message(170, "BACK ON THEIR FEET", kMint, "say-up", sounds.chime);
+    addPartyLabels(s);
 }
 
 // Rows of a map: ',' ground, '*' marked ground, '.' path, '#' wall, 'w' water,
@@ -425,6 +463,7 @@ void addChest(Stage& s, const Art& art, const std::string& name, float x, float 
 void addDoor(Stage& s, const std::string& name, float x, float y, const std::string& to, bool sealed)
 {
     Entity& e = s.script(name, x, y, "door");
+    e.tag = "door";
     e.trigger = Trigger{TriggerKind::Script, {14, 10}};
     e.script->scene = to;
     e.script->params[0] = sealed ? 1.0f : 0.0f;
@@ -456,10 +495,14 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
     };
     Canvas white(8, 8);
     white.rect(0, 0, 8, 8, kWhite);
-    const Art art{add("tiles.tga", tiles().tga()), add("traveller.tga", hero().tga()), add("anwe.tga", anwe().tga()),
+    const Art art{add("tiles.tga", tiles().tga()),
+                  add("traveller.tga", hero({22, 92, 96, 255}, {44, 146, 140, 255}, kGold, kGoldDark).tga()),
+                  add("anwe.tga", anwe().tga()),
                   add("tobin.tga", tobin().tga()), add("crab.tga", crab().tga()), add("moth.tga", moth().tga()),
                   add("mireking.tga", king().tga()), add("chest.tga", chest().tga()), add("door.tga", door().tga()),
-                  add("bell.tga", bell().tga()), add("slash.tga", slash().tga()), add("white.tga", white.tga())};
+                  add("bell.tga", bell().tga()), add("slash.tga", slash().tga()), add("white.tga", white.tga()),
+                  add("partner.tga", hero({104, 40, 52, 255}, {182, 74, 70, 255}, {206, 214, 226, 255},
+                                          {128, 138, 158, 255}).tga())};
     const Sounds sounds{
         add("swing.wav", sound([](auto& s) { tone(s, 0, 0.09f, 900, 240, 0.14f, 0.2f); })),
         add("hit.wav", sound([](auto& s) { tone(s, 0, 0.1f, 320, 150, 0.26f, 0.35f); })),
@@ -511,6 +554,9 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         s.centred("Turn help", 366, "TURN BASED: PICK EACH MOVE", kSky, "rules-help");
         s.centred("Controls", 400, "D-PAD, CROSS, CIRCLE: BACK", kSky);
         s.message(336, "NO SAVE FOUND", kRose, "say-nosave", 0, 90);
+        s.centred("Picks one", 240, "PLAYER 1 CHOOSES", kSky, "pick-1");
+        s.centred("Picks two", 240, "PLAYER 2 CHOOSES", kSky, "pick-2");
+        addPartyLabels(s);
         saveScene(project, s.scene);
     }
     {
@@ -546,6 +592,7 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         s.sprite("Vault gate", 400, 16, 32, 32, art.door, 2);
         addDoor(s, "Vault door", 400, 40.5f, vault, true);
         addInterface(s, art, sounds, title);
+        addParty(s, art, sounds, 432, 272);
         saveScene(project, s.scene, town);
     }
     {
@@ -586,6 +633,7 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         s.sprite("Way out", 400, 496, 32, 32, art.door, 2);
         addDoor(s, "Village door", 400, 484.5f, town, false);
         addInterface(s, art, sounds, title);
+        addParty(s, art, sounds, 432, 400);
         saveScene(project, s.scene, vault);
     }
     {
@@ -605,6 +653,7 @@ Project createRpgProject(const fs::path& folder, const std::string& name)
         s.centred("Tonics", 298, "TOBIN'S TONICS SAW YOU THROUGH", kMint, "end-tonics");
         s.centred("Falls", 324, "TIMES FALLEN: {v10}", kRose);
         s.centred("Back", 390, "CROSS: TITLE", kSky);
+        addPartyLabels(s);
         saveScene(project, s.scene, ending);
     }
     project.features = withFeature(kDefaultFeatures, kFeature3D, false); // no 3D content

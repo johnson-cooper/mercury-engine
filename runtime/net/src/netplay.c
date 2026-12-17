@@ -14,19 +14,17 @@ static void drop(P2eNetPlay *play)
     play->in_session = 0;
     play->joined = 0;
     play->waiting = 0;
-    p2e_netarena_client_reset(play->arena);
+    play->game.reset(play->game.self);
 }
 
-void p2e_netplay_init(P2eNetPlay *play, P2eNetArenaClient *arena, P2eWorld *world,
-                      const P2eNetPlayHost *host, uint64_t seed)
+void p2e_netplay_init(P2eNetPlay *play, const P2eNetPlayGame *game, const P2eNetPlayHost *host, uint64_t seed)
 {
-    if (!play || !arena || !world || !host) return;
+    if (!play || !game || !game->self || !host) return;
     memset(play, 0, sizeof *play);
     play->host = *host;
-    play->arena = arena;
-    play->world = world;
+    play->game = *game;
     play->seed = seed;
-    play->fingerprint = p2e_netarena_fingerprint(arena->link.pak);
+    play->fingerprint = game->fingerprint;
     play->state = P2E_NETPLAY_STARTING;
 }
 
@@ -63,8 +61,6 @@ static void connect(P2eNetPlay *play, uint64_t now_ms)
 static void receive(P2eNetPlay *play, uint64_t now_ms)
 {
     static uint8_t data[P2E_NET_MAX_BYTES];
-    static P2eNetWorldSnapshot snapshot;
-    P2eNetArenaClient *arena = play->arena;
     unsigned n;
     for (n = 0; n < P2E_NETPLAY_DRAIN; ++n) {
         P2eUdpEndpoint peer;
@@ -77,36 +73,32 @@ static void receive(P2eNetPlay *play, uint64_t now_ms)
             continue;
         }
         ++play->datagrams;
-        action = p2e_net_client_receive_world(&play->session, now_ms, &peer, data, length, &snapshot);
+        action = play->game.receive(play->game.self, play->game.world, &play->session, now_ms, &peer, data, length);
         if (action == P2E_NET_IGNORED) {
             ++play->dropped;
             continue;
         }
         play->heard_ms = now_ms;
-        if (action != P2E_NET_DELIVERED) continue;
-        /* Tick 0 is the server waiting for players: nothing to follow yet. */
-        if (!arena->link.have_snapshot && !snapshot.next_tick) continue;
-        p2e_netarena_client_snapshot(arena, play->world, &snapshot, &play->session.snapshot_ack);
     }
 }
 
 static P2eNetPlayState established(P2eNetPlay *play, uint64_t now_ms)
 {
-    P2eNetArenaClient *arena = play->arena;
+    const P2eNetGameClient *link = play->game.link;
     if (!play->joined) {
         play->joined = 1;
         play->heard_ms = now_ms;
     }
-    p2e_netarena_client_slot(arena, play->world, play->session.player_slot);
+    play->game.slot(play->game.self, play->game.world, play->session.player_slot);
     /* With nothing to send but silence, the server would forget this side. */
-    if ((!arena->link.have_snapshot || arena->link.status != P2E_NETGAME_RUNNING) &&
+    if ((!link->have_snapshot || link->status != P2E_NETGAME_RUNNING) &&
         now_ms - play->keepalive_ms >= P2E_NETPLAY_KEEPALIVE_MS) {
         play->keepalive_ms = now_ms;
         p2e_net_client_keepalive(&play->session, now_ms, play->host.send, play->host.context);
     }
-    if (arena->link.status == P2E_NETGAME_SCENE_CHANGED) return P2E_NETPLAY_SCENE_CHANGED;
+    if (link->status == P2E_NETGAME_SCENE_CHANGED) return P2E_NETPLAY_SCENE_CHANGED;
     if (now_ms - play->heard_ms >= P2E_NETPLAY_QUIET_MS) return P2E_NETPLAY_SERVER_GONE;
-    return arena->link.have_snapshot ? P2E_NETPLAY_PLAYING : P2E_NETPLAY_WAITING;
+    return link->have_snapshot ? P2E_NETPLAY_PLAYING : P2E_NETPLAY_WAITING;
 }
 
 static P2eNetPlayState decide(P2eNetPlay *play, uint64_t now_ms, const P2eNetPlayFacts *facts)
@@ -173,9 +165,9 @@ void p2e_netplay_tick(P2eNetPlay *play, uint64_t now_ms, const P2eNetInputSample
     /* Sent while the session stands, also while the server is quiet: this is
      * what keeps its slot. Before the first snapshot nothing is sent. */
     if (play->in_session && play->link_up && play->session.phase == P2E_NET_ESTABLISHED)
-        p2e_netarena_client_send(play->arena, play->world, &play->session, now_ms, &sample, play->host.send,
-                                 play->host.context);
-    p2e_netarena_client_tick(play->arena, play->world);
+        play->game.send(play->game.self, play->game.world, &play->session, now_ms, &sample, play->host.send,
+                        play->host.context);
+    play->game.tick(play->game.self, play->game.world);
 }
 
 int p2e_netplay_retryable(P2eNetPlayState state)

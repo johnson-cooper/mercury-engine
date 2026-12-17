@@ -273,6 +273,9 @@ typedef struct P2eWorld {
     uint32_t menu_focus;    /* entity, or P2E_NONE */
     struct P2eActorSet *actors; /* the bound actor set, or NULL; see p2e/actors.h */
     uint32_t view_camera;   /* entity a script chose to look through, or P2E_NONE */
+    /* The 2D camera follows this entity, plus one; 0 is the scene's own. A
+     * network client sets it to its own player. */
+    uint32_t follow;
     uint8_t script_roles;   /* P2E_SCRIPTS_* */
     uint8_t view_slot;      /* whose eyes the views draw for */
     /* How p2e_actor_hitscan judges a person's shot, or NULL. */

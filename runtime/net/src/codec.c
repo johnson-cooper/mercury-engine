@@ -62,6 +62,20 @@ enum {
 /* The largest entity index a scene can have (P2E_MAX_ENTITIES), without
  * pulling the cooked format into the codec. */
 #define ENTITY_LIMIT 2048u
+/* PARTY_SNAPSHOT body: a fixed part with the counts, then the items, the quest
+ * stages, the enabled bits and the moved entities. */
+enum {
+    PARTY_PREFIX = 196, PARTY_SOUNDS_AT = 32, PARTY_PLAYERS_AT = 40, PARTY_PLAYER_BYTES = 12,
+    PARTY_EQUIPPED_AT = 64, PARTY_VARS_AT = 68, PARTY_MOVED_BYTES = 8
+};
+/* Sprite clips of the cooked format, which the codec does not include. */
+#define PARTY_CLIPS 4u
+
+static size_t party_size(unsigned entities, unsigned moved, unsigned items, unsigned quests)
+{
+    return P2E_NET_HEADER_BYTES + PARTY_PREFIX + (size_t)items + quests + (entities + 7u) / 8u +
+           (size_t)moved * PARTY_MOVED_BYTES;
+}
 
 static size_t world_size(unsigned actors, unsigned count)
 {
@@ -148,11 +162,136 @@ static int valid_world(const P2eNetWorldSnapshot *world)
     return 1;
 }
 
+static int valid_party(const P2eNetParty *party)
+{
+    unsigned i;
+    if (!party->scene_id || !party->entity_count || party->entity_count > P2E_NET_PARTY_ENTITIES ||
+        party->moved_count > P2E_NET_PARTY_MOVED || party->item_count > P2E_NET_PARTY_ITEMS ||
+        party->quest_count > P2E_NET_PARTY_QUESTS || party->sound_count > P2E_NET_PARTY_SOUNDS ||
+        (!party->dialogue && party->node) ||
+        (party->focus != P2E_NET_PARTY_NO_FOCUS && party->focus >= party->entity_count)) return 0;
+    for (i = party->sound_count; i < P2E_NET_PARTY_SOUNDS; ++i)
+        if (party->sounds[i]) return 0;
+    for (i = 0; i < P2E_NET_PARTY_PLAYERS; ++i) {
+        const P2eNetPartyPlayer *player = &party->players[i];
+        if (player->clip >= PARTY_CLIPS ||
+            player->flags > (P2E_NET_PARTY_HERE | P2E_NET_PARTY_FACE_LEFT)) return 0;
+    }
+    /* Nothing beyond the counts is set, so that what is sent is what was meant. */
+    for (i = party->item_count; i < P2E_NET_PARTY_ITEMS; ++i)
+        if (party->items[i]) return 0;
+    for (i = party->quest_count; i < P2E_NET_PARTY_QUESTS; ++i)
+        if (party->stages[i]) return 0;
+    for (i = party->entity_count; i < P2E_NET_PARTY_ENTITIES; ++i)
+        if (party->enabled[i / 8u] & (1u << (i % 8u))) return 0;
+    for (i = 0; i < party->moved_count; ++i) {
+        const P2eNetPartyMoved *m = &party->moved[i];
+        if (m->entity >= party->entity_count || (i && m->entity <= party->moved[i - 1].entity) ||
+            m->clip > PARTY_CLIPS) return 0;
+    }
+    return 1;
+}
+
+static void write_party(uint8_t *body, const P2eNetParty *party)
+{
+    uint8_t *at;
+    unsigned i;
+    memset(body, 0, PARTY_PREFIX);
+    write32(body, party->next_tick);
+    write64(body + 4, party->scene_id);
+    write16(body + 12, party->entity_count);
+    body[14] = party->moved_count;
+    body[15] = party->item_count;
+    body[16] = party->quest_count;
+    body[17] = party->fade;
+    write16(body + 18, party->dialogue);
+    write16(body + 20, party->node);
+    write16(body + 22, party->focus);
+    memcpy(body + 24, party->highlight, 4);
+    write16(body + 28, party->sound_newest);
+    body[30] = party->sound_count;
+    for (i = 0; i < P2E_NET_PARTY_SOUNDS; ++i) write16(body + PARTY_SOUNDS_AT + 2 * i, party->sounds[i]);
+    for (i = 0; i < P2E_NET_PARTY_PLAYERS; ++i) {
+        const P2eNetPartyPlayer *player = &party->players[i];
+        uint8_t *entry = body + PARTY_PLAYERS_AT + i * PARTY_PLAYER_BYTES;
+        write32(entry, (uint32_t)player->x);
+        write32(entry + 4, (uint32_t)player->y);
+        entry[8] = player->clip;
+        entry[9] = player->flags;
+    }
+    memcpy(body + PARTY_EQUIPPED_AT, party->equipped, 3);
+    for (i = 0; i < P2E_NET_PARTY_VARS; ++i) write32(body + PARTY_VARS_AT + 4 * i, (uint32_t)party->var[i]);
+    at = body + PARTY_PREFIX;
+    memcpy(at, party->items, party->item_count);
+    at += party->item_count;
+    memcpy(at, party->stages, party->quest_count);
+    at += party->quest_count;
+    memcpy(at, party->enabled, (party->entity_count + 7u) / 8u);
+    at += (party->entity_count + 7u) / 8u;
+    for (i = 0; i < party->moved_count; ++i, at += PARTY_MOVED_BYTES) {
+        const P2eNetPartyMoved *m = &party->moved[i];
+        write16(at, m->entity);
+        write16(at + 2, (uint16_t)m->x);
+        write16(at + 4, (uint16_t)m->y);
+        at[6] = m->clip;
+        at[7] = 0;
+    }
+}
+
+/* The counts are checked against the length by the caller. */
+static int read_party(P2eNetParty *party, const uint8_t *body)
+{
+    const uint8_t *at;
+    unsigned i;
+    party->next_tick = read32(body);
+    party->scene_id = read64(body + 4);
+    party->entity_count = read16(body + 12);
+    party->moved_count = body[14];
+    party->item_count = body[15];
+    party->quest_count = body[16];
+    party->fade = body[17];
+    party->dialogue = read16(body + 18);
+    party->node = read16(body + 20);
+    party->focus = read16(body + 22);
+    memcpy(party->highlight, body + 24, 4);
+    party->sound_newest = read16(body + 28);
+    party->sound_count = body[30];
+    if (body[31] || body[PARTY_EQUIPPED_AT + 3]) return 0;
+    for (i = 0; i < P2E_NET_PARTY_SOUNDS; ++i) party->sounds[i] = read16(body + PARTY_SOUNDS_AT + 2 * i);
+    for (i = 0; i < P2E_NET_PARTY_PLAYERS; ++i) {
+        P2eNetPartyPlayer *player = &party->players[i];
+        const uint8_t *entry = body + PARTY_PLAYERS_AT + i * PARTY_PLAYER_BYTES;
+        player->x = signed32(entry);
+        player->y = signed32(entry + 4);
+        player->clip = entry[8];
+        player->flags = entry[9];
+        if (entry[10] || entry[11]) return 0;
+    }
+    memcpy(party->equipped, body + PARTY_EQUIPPED_AT, 3);
+    for (i = 0; i < P2E_NET_PARTY_VARS; ++i) party->var[i] = signed32(body + PARTY_VARS_AT + 4 * i);
+    at = body + PARTY_PREFIX;
+    memcpy(party->items, at, party->item_count);
+    at += party->item_count;
+    memcpy(party->stages, at, party->quest_count);
+    at += party->quest_count;
+    memcpy(party->enabled, at, (party->entity_count + 7u) / 8u);
+    at += (party->entity_count + 7u) / 8u;
+    for (i = 0; i < party->moved_count; ++i, at += PARTY_MOVED_BYTES) {
+        P2eNetPartyMoved *m = &party->moved[i];
+        m->entity = read16(at);
+        m->x = signed16(at + 2);
+        m->y = signed16(at + 4);
+        m->clip = at[6];
+        if (at[7]) return 0;
+    }
+    return 1;
+}
+
 static int valid_fields(const P2eNetPacket *p)
 {
     int established = p->kind == P2E_NET_ACK_ONLY || p->kind == P2E_NET_READY ||
                       p->kind == P2E_NET_INPUT || p->kind == P2E_NET_SNAPSHOT ||
-                      p->kind == P2E_NET_WORLD_SNAPSHOT;
+                      p->kind == P2E_NET_WORLD_SNAPSHOT || p->kind == P2E_NET_PARTY_SNAPSHOT;
     if ((p->session != 0) != (established || p->kind == P2E_NET_WELCOME)) return 0;
     if (p->ack.valid > 1 || (!p->ack.valid && (p->ack.newest || p->ack.history))) return 0;
     if (p->kind == P2E_NET_ACK_ONLY && !p->ack.valid) return 0;
@@ -169,6 +308,7 @@ static int valid_fields(const P2eNetPacket *p)
     if (p->kind == P2E_NET_INPUT) return valid_input(&p->game.input);
     if (p->kind == P2E_NET_SNAPSHOT) return valid_snapshot(&p->game.snapshot);
     if (p->kind == P2E_NET_WORLD_SNAPSHOT) return valid_world(&p->game.world);
+    if (p->kind == P2E_NET_PARTY_SNAPSHOT) return valid_party(&p->game.party);
     return 1;
 }
 
@@ -278,7 +418,12 @@ size_t p2e_net_encode(const P2eNetPacket *p, uint8_t *data, size_t capacity)
     if (p->kind == P2E_NET_WORLD_SNAPSHOT)
         length = p->game.world.count <= P2E_NET_WORLD_ENTITIES && p->game.world.actor_count <= P2E_NET_WORLD_ACTORS
                      ? world_size(p->game.world.actor_count, p->game.world.count) : 0;
-    else
+    else if (p->kind == P2E_NET_PARTY_SNAPSHOT) {
+        const P2eNetParty *party = &p->game.party;
+        length = party->entity_count <= P2E_NET_PARTY_ENTITIES && party->moved_count <= P2E_NET_PARTY_MOVED &&
+                         party->item_count <= P2E_NET_PARTY_ITEMS && party->quest_count <= P2E_NET_PARTY_QUESTS
+                     ? party_size(party->entity_count, party->moved_count, party->item_count, party->quest_count) : 0;
+    } else
         length = packet_size(p->kind);
     if (!length || length > capacity || !valid_fields(p)) return 0;
 
@@ -314,6 +459,8 @@ size_t p2e_net_encode(const P2eNetPacket *p, uint8_t *data, size_t capacity)
         write_snapshot(body, &p->game.snapshot);
     } else if (p->kind == P2E_NET_WORLD_SNAPSHOT) {
         write_world(body, &p->game.world);
+    } else if (p->kind == P2E_NET_PARTY_SNAPSHOT) {
+        write_party(body, &p->game.party);
     }
     return length;
 }
@@ -363,6 +510,19 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
         count = data[P2E_NET_HEADER_BYTES + COUNT_AT];
         if (!actors || actors > P2E_NET_WORLD_ACTORS || count > P2E_NET_WORLD_ENTITIES ||
             length != world_size(actors, count)) return 0;
+    } else if (p.kind == P2E_NET_PARTY_SNAPSHOT) {
+        const uint8_t *body_at = data + P2E_NET_HEADER_BYTES;
+        unsigned entities, moved, items, quests;
+        if (length < P2E_NET_HEADER_BYTES + PARTY_PREFIX) return 0;
+        entities = read16(body_at + 12);
+        moved = body_at[14];
+        items = body_at[15];
+        quests = body_at[16];
+        if (entities > P2E_NET_PARTY_ENTITIES || moved > P2E_NET_PARTY_MOVED || items > P2E_NET_PARTY_ITEMS ||
+            quests > P2E_NET_PARTY_QUESTS || length != party_size(entities, moved, items, quests)) return 0;
+        /* The bits past the last entity are zero. */
+        if (entities % 8u &&
+            body_at[PARTY_PREFIX + items + quests + entities / 8u] >> (entities % 8u)) return 0;
     } else if (length != packet_size(p.kind)) {
         return 0;
     }
@@ -395,6 +555,8 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
         read_snapshot(&p.game.snapshot, body);
     } else if (p.kind == P2E_NET_WORLD_SNAPSHOT) {
         if (!read_world(&p.game.world, body)) return 0;
+    } else if (p.kind == P2E_NET_PARTY_SNAPSHOT) {
+        if (!read_party(&p.game.party, body)) return 0;
     }
     if (!valid_fields(&p)) return 0;
     *packet = p;
