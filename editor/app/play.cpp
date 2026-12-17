@@ -19,7 +19,7 @@ float axis(SDL_Gamepad* pad, SDL_GamepadAxis which)
 
 } // namespace
 
-P2eInput PlayDevices::input(bool keyboard, bool firstPerson)
+P2eInput PlayDevices::input(bool keyboard, bool firstPerson, bool driving)
 {
     P2eInput in{};
     if (keyboard) {
@@ -37,6 +37,14 @@ P2eInput PlayDevices::input(bool keyboard, bool firstPerson)
         const bool* state = SDL_GetKeyboardState(nullptr);
         for (const auto& k : keys)
             if (state[k.key]) in.buttons |= k.button;
+        if (driving) { // up accelerates, down brakes, space is the handbrake
+            if (in.buttons & P2E_PAD_UP) in.buttons |= P2E_PAD_CROSS;
+            if (in.buttons & P2E_PAD_DOWN) in.buttons |= P2E_PAD_SQUARE;
+            if (state[SDL_SCANCODE_SPACE]) {
+                if (!state[SDL_SCANCODE_Z] && !(in.buttons & P2E_PAD_UP)) in.buttons &= ~P2E_PAD_CROSS;
+                in.buttons |= P2E_PAD_CIRCLE;
+            }
+        }
         if (firstPerson) { // WASD walks; the arrows are the right stick
             in.buttons &= ~(P2E_PAD_UP | P2E_PAD_DOWN | P2E_PAD_LEFT | P2E_PAD_RIGHT);
             if (state[SDL_SCANCODE_E]) in.buttons |= P2E_PAD_SQUARE;
