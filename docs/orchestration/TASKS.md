@@ -467,9 +467,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-073. Scripted players; emulator only.
 
 ### M-051 Network stress and impairment
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-051-brief.md`.
 - Depends on: M-049, M-050
 - Acceptance: a 30-minute session, disconnect and reconnect, malformed traffic, a server restart
   and map changes, under delay, jitter, loss, reordering and duplication, with stable memory and
