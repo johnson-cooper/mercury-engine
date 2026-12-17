@@ -13,6 +13,7 @@ real pad.** Emulator results are not hardware results.
 | World sectors | Tested on desktop; in PCSX2 sectors load and release along a camera path, from `host:` and from a disc image with streamed music, and pictures match the editor (R-067). Not tried: USB, memory card, a console, injected read errors, a level made by a person |
 | Particles, sky and placed decals | Tested on desktop; in PCSX2 the picture matches the editor with 512 particles, a sky and a mark placed by a script, no late frame (R-068). GS fill cost not measured; no effect made by an artist |
 | Arcade vehicles, tracks and chase camera | Tested on desktop; in PCSX2 8 computer cars race in the desktop's order, lap times within 0.13%, no late frame (R-069). No person has raced it; no physical pad; nothing on a console |
+| Racing template | Desktop replay from menu to results; in PCSX2 the same order and laps within 1 step, no late frame while racing, best lap kept across a restart (R-070). No person has played or heard it |
 | Models with several textures (cooked atlas) | Tested on desktop; in PCSX2 the picture matches the editor in full colour and 8-bit indexed (R-066). No artist-made model tried |
 | Skeletal animation (CPU skinning) | Tested on desktop; in PCSX2 the skinned positions match the host and the picture matches the editor. Cost measured in the emulator only; no artist-made character tried. Clip events, attached entities and root motion match the host in PCSX2 (R-064) |
 | Health, damage and hitscan calls | Tested on desktop; scripted case in PCSX2 matches the desktop |

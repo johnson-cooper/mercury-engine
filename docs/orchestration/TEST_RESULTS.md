@@ -796,3 +796,23 @@ fixes `380f8fd`, `843040b`.
   cost 439 us of EE time a frame (471 us on `380f8fd`; the worker measured 406 and 423 us).
 - Not run: the full suite on the review fixes (they are in the vehicle code only); console; a
   physical pad in Play; keyboard driving by an automated test; macOS; Linux.
+
+### R-070 M-047 racing template, 2026-12-17
+
+Claude worker `0cd44c9..9e1db72` from `a04cd55`; coordinator review; merged; review fixes in the
+commit after the merge. No runtime, loader, format or contract change.
+
+- Worker: CTest 40/40, ASan 37/37 (no editor), `racing` in PCSX2 passed.
+- Review: a rival that hit a wall after finishing was never given control back (script); the
+  start banner was broken into strips in the console pictures, its squares lying 1 cm in front of
+  the beam's own faces. Both fixed.
+- Here, on the merge with the script fix: MSVC Release, no warnings; CTest 40/40; ASan 37/37.
+  After the banner fix: build with no warnings, the racing and document tests, and `racing` in
+  PCSX2 again.
+- `racing` in PCSX2: menu to results by replayed pad input; the desktop's order and three laps
+  for all 4 cars, every lap and finish within 1 step; 0 late frames of 4,873, EE work 2.5 ms
+  average and 6.3 ms worst; best lap read back from the card after a restart. Pictures of the
+  menu, countdown, race and results looked at. The banner is clean in the new countdown picture.
+- The save at the results is a late frame of about 480 ms and the load at start one of 70 ms
+  (the memory card stall in KNOWN_ISSUES).
+- Not run: the full suite (no engine change); a console; a person playing or listening.

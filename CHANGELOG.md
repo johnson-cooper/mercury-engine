@@ -2,10 +2,14 @@
 
 ## Unreleased
 
+- New template, **Racing**: *Sunspur Circuit*, three laps against three computer drivers, with a
+  countdown, lap times, position, results and a saved best lap. Edit `data/track.txt` and run
+  `p2cook racetrack` to change the circuit. Checked in PCSX2 with replayed input; no person has
+  played it yet.
 - Arcade vehicles, the `vehicles` feature (3D, on in new projects): **Vehicle**, **Track point**
   and **Chase camera** components, up to 8 cars a scene, checkpoints, laps and lap times, a
   computer driver, and a camera that follows a car without passing through walls. The pad,
-  the computer or a script drives. There is no racing template yet. 8 cars cost about 0.45 ms of
+  the computer or a script drives. 8 cars cost about 0.45 ms of
   EE time a frame in PCSX2; nothing is measured on a console. The default PS2 ELF grows by about
   18 KB of code. Turn the feature on in an existing project's features.
 - Particle emitters, the `particles` feature (2D and 3D): a **Particle emitter** component for

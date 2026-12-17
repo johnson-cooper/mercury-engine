@@ -270,3 +270,13 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   track, so the scene can still be viewed while it is made.
 - Where a car is on the track is judged by the nearest leg, not the nearest point, and a car put
   back goes to the last point behind it.
+
+## D-033 M-047 racing slice choices (2026-12-17)
+
+- A hard wall hit stalls a car for 0.75 s. It is a rule of the template's script, not of the
+  engine: without it, riding the walls cost nothing. Not chosen: wall friction or damage in the
+  vehicle code.
+- The template saves the best lap only at the results or on leaving a race, since a card save
+  stalls the game.
+- The rivals' difficulty was set with three recorded pad bots, not by a person. It may need
+  changing after someone plays.

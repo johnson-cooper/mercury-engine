@@ -424,13 +424,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-069. Merged `3a1e794`, review fixes `380f8fd` and `843040b`.
 
 ### M-047 Racing slice
-- Status: in-progress
+- Status: done
 - Priority: 3
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-047-brief.md`.
 - Depends on: M-046
 - Acceptance: a racing template with an original track: countdown, the player's arcade car,
   computer opponents, checkpoints, lap timer, position, results and a saved best lap; finished by
   replay on the desktop and in PCSX2. The network race is P4.
+- Evidence: R-070.
 
 ### M-048 PS2 network client
 - Status: planned

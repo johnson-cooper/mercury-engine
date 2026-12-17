@@ -57,8 +57,8 @@ players; moving platforms; collectibles, hazards, exits, switches; HUD text in t
 font or your own TrueType fonts, with wrapping and alignment.
 
 **Sample games** to start from: a 2D platformer, a first-person level, a scripted 2D game, an
-arena shooter with two weapons and bots, and a small role-playing game with a village, a dungeon
-and real-time or turn-based combat.
+arena shooter with two weapons and bots, a small role-playing game with a village, a dungeon
+and real-time or turn-based combat, and a three-lap race against computer drivers.
 
 **Two players over a network** (desktop only so far, no PS2 client): the arena runs on a
 dedicated server with two clients. See [netplay](docs/MULTIPLAYER.md#first-person-arena).
@@ -93,6 +93,7 @@ with volume, pan, priority, pitch and world position.
 | ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | ![TrueType text](website/img/fonts.png) TrueType text with wrapping and alignment |
 | ![Arena shooter](website/img/arena.png) Foundry Circuit, the arena shooter sample | ![Game data](website/img/gamedata.png) Items, quests and dialogue |
 | ![Role-playing game](website/img/rpg.png) The Quiet Bell, the role-playing sample | ![Two players](website/img/arena-net.png) Both players' views of one networked arena match |
+| ![Racing game](website/img/racing.png) Sunspur Circuit, the racing sample | |
 
 ## Install
 
