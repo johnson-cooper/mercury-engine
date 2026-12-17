@@ -1,4 +1,4 @@
-/* Cooked data format, version 13. Shared contract: see docs/INTERFACE_CONTRACTS.md.
+/* Cooked data format, version 14. Shared contract: see docs/INTERFACE_CONTRACTS.md.
  * Little-endian. Offsets are bytes. Structs have no implicit padding. */
 #ifndef P2E_FORMAT_H
 #define P2E_FORMAT_H
@@ -16,7 +16,7 @@
 #define P2E_COLLISION_MAGIC P2E_FOURCC('P', '2', 'C', 'L')
 #define P2E_FONT_MAGIC P2E_FOURCC('P', '2', 'F', 'N')
 #define P2E_SKIN_MAGIC P2E_FOURCC('P', '2', 'S', 'K')
-#define P2E_FORMAT_VERSION 13u
+#define P2E_FORMAT_VERSION 14u
 
 /* Content requirements only. Save and MMCE are platform capabilities. */
 #define P2E_MODULE_2D (1u << 0)
@@ -26,8 +26,9 @@
 #define P2E_MODULE_SKINNING (1u << 6) /* 4 and 5 are save and MMCE: capabilities, not content */
 #define P2E_MODULE_SECTORS (1u << 7)
 #define P2E_MODULE_PARTICLES (1u << 8)
+#define P2E_MODULE_VEHICLES (1u << 9)
 #define P2E_MODULE_MASK (P2E_MODULE_2D | P2E_MODULE_3D | P2E_MODULE_AUDIO | P2E_MODULE_MUSIC_STREAM | P2E_MODULE_SKINNING | \
-                         P2E_MODULE_SECTORS | P2E_MODULE_PARTICLES)
+                         P2E_MODULE_SECTORS | P2E_MODULE_PARTICLES | P2E_MODULE_VEHICLES)
 
 /* PS2 ELF section checked by CLI export, in uint32_t little-endian words:
  * magic, supported PAK version, supported content module bits. */
@@ -87,6 +88,17 @@
 #define P2E_MAX_PARTICLE_LIFE 36000u     /* steps of 1/60 s: ten minutes */
 #define P2E_MAX_PARTICLE_RATE (200u << 16) /* births per step, 16.16: 12000 a second */
 #define P2E_MAX_PARTICLE_VALUE 100000.0f /* of a speed, a size or a gravity */
+/* Arcade vehicles and tracks (C22). */
+#define P2E_MAX_VEHICLES 8u          /* per scene */
+#define P2E_MAX_TRACK_POINTS 128u    /* per scene */
+#define P2E_MAX_CHECKPOINTS 32u      /* per scene, of the track points */
+#define P2E_MIN_TRACK_POINTS 3u      /* a lap needs a loop */
+#define P2E_MIN_CHECKPOINTS 2u       /* with one, reversing over the line would count laps */
+#define P2E_MAX_CHASE_CAMERAS 8u     /* per scene */
+#define P2E_MAX_LAPS 99u
+#define P2E_MAX_VEHICLE_SPEED 100.0f /* metres a second, forwards or back */
+#define P2E_MIN_VEHICLE_RADIUS 0.1f
+#define P2E_MAX_VEHICLE_RADIUS 10.0f
 /* Surfaces whose normal has at least this y are walkable: the first-person
  * movement and the navigation grid share the limit (about 53 degrees). */
 #define P2E_GROUND_NORMAL 0.6f
@@ -319,6 +331,9 @@ enum {
     P2E_SEC_SECTOR,       /* P2eSector, at most P2E_MAX_SECTORS; 3D scenes only */
     P2E_SEC_EMITTER,      /* P2eEmitter, by ascending entity */
     P2E_SEC_SKY,          /* at most one P2eSky; 3D only */
+    P2E_SEC_VEHICLE,      /* P2eVehicle, by ascending entity */
+    P2E_SEC_TRACK_POINT,  /* P2eTrackPoint, in the order of the lap; a record's index is its number */
+    P2E_SEC_CHASE_CAMERA, /* P2eChaseCamera, by ascending camera entity */
     P2E_SEC_COUNT
 };
 
@@ -371,6 +386,44 @@ typedef struct P2eSector {
     uint16_t texture_pages, clut_blocks;
 } P2eSector;
 
+/* Who drives a vehicle (C22). */
+#define P2E_DRIVER_PAD 0u      /* the player's controller; at most one a scene */
+#define P2E_DRIVER_COMPUTER 1u /* follows the track points */
+#define P2E_DRIVER_SCRIPT 2u   /* p2e_vehicle_drive */
+
+/* An arcade vehicle (C22): the entity, whose meshes and children are the body,
+ * moves as one sphere. Forward is the entity's -Z. Metres, seconds, radians;
+ * the grips are the share of the sideways speed that dies in a second. The
+ * entity is `ride_height` above the ground it stands on. */
+typedef struct P2eVehicle {
+    uint32_t entity, driver; /* P2E_DRIVER_* */
+    float top_speed, reverse_speed;
+    float acceleration, braking, drag;
+    float steer_rate;     /* of the heading, radians a second */
+    float steer_at_speed; /* 0..1: how much of it is left at top speed */
+    float grip, handbrake_grip;
+    float radius, ride_height;
+    float skill; /* of the computer driver: scales its speed, 0.1..1 */
+} P2eVehicle;
+
+#define P2E_TRACK_CHECKPOINT 1u
+
+/* A point of the lap. Point 0 is the start and finish line and a checkpoint.
+ * A checkpoint is a gate `half_width` to each side, across the direction from
+ * the point before to the point after. */
+typedef struct P2eTrackPoint {
+    uint32_t entity;
+    float half_width;
+    uint32_t flags; /* P2E_TRACK_* */
+} P2eTrackPoint;
+
+/* A camera that follows an entity from behind (C22). */
+typedef struct P2eChaseCamera {
+    uint32_t entity, target; /* the camera's entity and the followed one */
+    float distance, height;  /* behind and above the target */
+    float stiffness;         /* a second: how fast it closes on that place */
+} P2eChaseCamera;
+
 typedef struct P2eSection {
     uint32_t count, offset;
 } P2eSection;
@@ -393,6 +446,7 @@ typedef struct P2eSceneHeader {
     float fade_seconds;     /* fade from black on entering, to black on leaving; 0 = cut */
     uint32_t sector_slots;  /* resident sectors, 1..P2E_MAX_SECTOR_SLOTS; 0 without sectors */
     uint32_t group_offset, group_size; /* this scene's part of the file; 0, 0 if none */
+    uint32_t laps; /* of a race, 1..P2E_MAX_LAPS; 0 in a scene without track points */
 } P2eSceneHeader;
 
 #define P2E_ENTITY_ENABLED 1u
@@ -645,13 +699,14 @@ P2E_STATIC_ASSERT(mesh_header, sizeof(P2eMeshHeader) == 64);
 P2E_STATIC_ASSERT(texture_header, sizeof(P2eTextureHeader) == 32);
 P2E_STATIC_ASSERT(tilemap_header, sizeof(P2eTilemapHeader) == 48);
 P2E_STATIC_ASSERT(sound_header, sizeof(P2eSoundHeader) == 32);
-P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 296);
+P2E_STATIC_ASSERT(scene_header, sizeof(P2eSceneHeader) == 324);
 P2E_STATIC_ASSERT(scene_sections, offsetof(P2eSceneHeader, section) == 40 && sizeof(P2eSection) == 8);
 P2E_STATIC_ASSERT(scene_identity, P2E_SEC_ENTITY_ID == 21 && P2E_SEC_ENTITY_ORDER == 22 && P2E_MAX_ENTITIES <= 65536u);
 P2E_STATIC_ASSERT(nav_grid, sizeof(P2eNavGrid) == 16 && P2E_SEC_NAV == 23);
-P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 280);
-P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 288);
-P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 292);
+P2E_STATIC_ASSERT(scene_fade, offsetof(P2eSceneHeader, fade_seconds) == 304);
+P2E_STATIC_ASSERT(scene_group_offset, offsetof(P2eSceneHeader, group_offset) == 312);
+P2E_STATIC_ASSERT(scene_group_size, offsetof(P2eSceneHeader, group_size) == 316);
+P2E_STATIC_ASSERT(scene_laps, offsetof(P2eSceneHeader, laps) == 320);
 P2E_STATIC_ASSERT(entity, sizeof(P2eEntity) == 48);
 P2E_STATIC_ASSERT(camera, sizeof(P2eCamera) == 16);
 P2E_STATIC_ASSERT(mesh_instance, sizeof(P2eMeshInstance) == 24);
@@ -685,5 +740,8 @@ P2E_STATIC_ASSERT(socket_record, sizeof(P2eSocket) == 8 && P2E_SEC_SOCKET == 26)
 P2E_STATIC_ASSERT(sector_record, sizeof(P2eSector) == 32 && P2E_SEC_SECTOR == 27);
 P2E_STATIC_ASSERT(emitter_record, sizeof(P2eEmitter) == 60 && P2E_SEC_EMITTER == 28);
 P2E_STATIC_ASSERT(sky_record, sizeof(P2eSky) == 12 && P2E_SEC_SKY == 29);
+P2E_STATIC_ASSERT(vehicle_record, sizeof(P2eVehicle) == 56 && P2E_SEC_VEHICLE == 30);
+P2E_STATIC_ASSERT(track_record, sizeof(P2eTrackPoint) == 12 && P2E_SEC_TRACK_POINT == 31);
+P2E_STATIC_ASSERT(chase_record, sizeof(P2eChaseCamera) == 20 && P2E_SEC_CHASE_CAMERA == 32);
 
 #endif

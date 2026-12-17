@@ -400,6 +400,18 @@ void drag2D(Editor& e, Id dragging, float zoom)
     e.doc.touch();
 }
 
+// Whether the pad drives a vehicle of this scene, so the keys drive too.
+bool padDriven(const P2eWorld* world)
+{
+    if (!world) return false;
+    const P2eSceneHeader* s = world->scene;
+    const auto* cars = reinterpret_cast<const P2eVehicle*>(reinterpret_cast<const std::uint8_t*>(s) +
+                                                           s->section[P2E_SEC_VEHICLE].offset);
+    for (std::uint32_t i = 0; i < s->section[P2E_SEC_VEHICLE].count; i++)
+        if (cars[i].driver == P2E_DRIVER_PAD) return true;
+    return false;
+}
+
 void step(Editor& e, float dt)
 {
     P2eWorld* world = e.preview.mutableWorld();
@@ -408,7 +420,9 @@ void step(Editor& e, float dt)
     constexpr float kStep = 1.0f / 60.0f;
     e.accumulator = std::min(e.accumulator + dt, kStep * 4);
     const P2eWorld* playing = e.preview.world();
-    const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput, playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count);
+    const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput,
+                                        playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count,
+                                        padDriven(playing));
     const FileStorage saves(e.doc.project.root / ".build" / "saves");
     while (e.accumulator >= kStep) {
         p2e_world_update(world, kStep, &input);
@@ -440,7 +454,8 @@ void toolbar(Editor& e)
             const P2eWorld* world = e.preview.world();
             ImGui::TextDisabled(world && world->scene->section[P2E_SEC_FPS_PLAYER].count
                                     ? "WASD move, arrows look, Space jumps, E uses, F is R1, Esc stops"
-                                    : "Arrows/WASD move, Space jumps, Esc stops");
+                                : padDriven(world) ? "Arrows/WASD drive, Space is the handbrake, Esc stops"
+                                                   : "Arrows/WASD move, Space jumps, Esc stops");
         }
         return;
     }
@@ -513,6 +528,47 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
                 if (!((c >> k) & 1)) line(corner[c], corner[c | (1 << k)], color, width);
     };
     const auto& ids = e.preview.cooked().entities;
+    // The track, by the numbers as they stand, finished or not: the line along
+    // it and a gate across it at each point.
+    struct Gate {
+        int number;
+        std::size_t index;
+        const Entity* entity;
+    };
+    std::vector<Gate> gates;
+    for (std::size_t i = 0; i < ids.size(); i++) {
+        const Entity* entity = e.doc.scene.find(ids[i]);
+        if (entity && entity->trackPoint && !entity->is2D() && w->visible[i])
+            gates.push_back({entity->trackPoint->number, i, entity});
+    }
+    std::stable_sort(gates.begin(), gates.end(), [](const Gate& a, const Gate& b) { return a.number < b.number; });
+    for (std::size_t g = 0; g < gates.size(); g++) {
+        const float* at = w->matrices[gates[g].index].m + 12;
+        const float* next = w->matrices[gates[(g + 1) % gates.size()].index].m + 12;
+        const float* previous = w->matrices[gates[(g + gates.size() - 1) % gates.size()].index].m + 12;
+        const TrackPoint& t = *gates[g].entity->trackPoint;
+        const bool selected = gates[g].entity->id == e.selected, start = t.number == 0;
+        const ImU32 color = start ? IM_COL32(255, 255, 255, 255)
+                            : t.checkpoint ? IM_COL32(80, 255, 140, selected ? 255 : 200)
+                                           : IM_COL32(170, 170, 170, selected ? 255 : 120);
+        const float width = selected || start ? 2.5f : t.checkpoint ? 1.5f : 1.0f;
+        float forward[3];
+        p2e_track_direction(previous, at, next, forward);
+        float ends[2][3], posts[2][3];
+        for (int side = 0; side < 2; side++) {
+            const float reach = side ? t.halfWidth : -t.halfWidth;
+            ends[side][0] = at[0] - forward[2] * reach;
+            ends[side][1] = at[1];
+            ends[side][2] = at[2] + forward[0] * reach;
+            std::copy(ends[side], ends[side] + 3, posts[side]);
+            posts[side][1] += start || t.checkpoint ? 1.5f : 0.5f;
+            line(ends[side], posts[side], color, width);
+        }
+        line(ends[0], ends[1], color, width);
+        if (gates.size() > 1) line(at, next, IM_COL32(255, 230, 90, 110), 1.0f);
+        const float tip[3] = {at[0] + forward[0] * 1.5f, at[1], at[2] + forward[2] * 1.5f};
+        line(at, tip, color, width);
+    }
     for (std::size_t i = 0; i < ids.size(); i++) {
         const Entity* entity = e.doc.scene.find(ids[i]);
         if (!entity || entity->is2D() || !w->visible[i]) continue;
@@ -546,6 +602,25 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
             const float centre[3] = {at[0], at[1] - p->eyeHeight + p->height * 0.5f, at[2]};
             const float half[3] = {p->radius, p->height * 0.5f, p->radius};
             box(nullptr, centre, half, IM_COL32(120, 255, 120, 220), width);
+        }
+        if (const auto& v = entity->vehicle) { // the sphere that collides
+            const float centre[3] = {at[0], at[1] + v->radius + 0.02f - v->rideHeight, at[2]};
+            const ImU32 color = IM_COL32(255, 120, 200, selected ? 255 : 140);
+            for (int axis = 0; axis < 3; axis++) {
+                float previous[3] = {0, 0, 0};
+                for (int step = 0; step <= 24; step++) {
+                    const float angle = step * 2.0f * kPi / 24;
+                    float point[3] = {centre[0], centre[1], centre[2]};
+                    point[(axis + 1) % 3] += std::cos(angle) * v->radius;
+                    point[(axis + 2) % 3] += std::sin(angle) * v->radius;
+                    if (step) line(previous, point, color, width);
+                    std::copy(point, point + 3, previous);
+                }
+            }
+        }
+        if (const auto& c = entity->chaseCamera; c && selected) {
+            const auto it = std::find(ids.begin(), ids.end(), c->target);
+            if (it != ids.end()) line(at, w->matrices[it - ids.begin()].m + 12, IM_COL32(230, 120, 255, 255), 2.0f);
         }
         if (const auto& v = entity->mover) {
             const float to[3] = {at[0] + v->offset[0], at[1] + v->offset[1], at[2] + v->offset[2]};
@@ -630,6 +705,7 @@ void drawViewport(Editor& e, float dt)
     // Outside Play the Scene view has every sector; the Game view what the console starts with.
     if (!e.playing) {
         p2e_sector_show_all(world, !e.gameView);
+        p2e_chase_show(world, e.gameView);
         preview(world, dt);
     }
     const ImVec2 cursor = ImGui::GetCursorScreenPos();

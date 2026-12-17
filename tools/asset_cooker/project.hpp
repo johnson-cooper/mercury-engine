@@ -191,6 +191,32 @@ struct ParticleEmitter {
 };
 // The defaults for an entity on the canvas, in pixels.
 ParticleEmitter canvasEmitter();
+// Who drives a vehicle, as P2E_DRIVER_*.
+enum class Driver { Pad = 0, Computer = 1, Script = 2 };
+// An arcade vehicle (C22): the entity's mesh and children are its body, facing
+// -Z. Metres and seconds; steering in degrees a second.
+struct Vehicle {
+    Driver driver = Driver::Pad;
+    float topSpeed = 30, reverseSpeed = 8;
+    float acceleration = 12, braking = 30, drag = 4;
+    float steering = 120;        // degrees a second
+    float steeringAtSpeed = 0.5f; // the share of it left at top speed
+    float grip = 8, handbrakeGrip = 1.5f;
+    float radius = 0.9f;
+    float rideHeight = 0.5f; // of the entity above the ground
+    float skill = 0.8f;      // of the computer driver
+};
+// A point of the lap; number 0 is the start and finish line.
+struct TrackPoint {
+    int number = 0;
+    float halfWidth = 6;
+    bool checkpoint = false;
+};
+// A camera that follows `target` from behind.
+struct ChaseCamera {
+    Id target = 0;
+    float distance = 6, height = 2.5f, stiffness = 6;
+};
 struct KeyframeAnimation {
     bool loop = true, autoplay = true;
     std::vector<Keyframe> keys;
@@ -222,6 +248,9 @@ struct Entity {
     std::optional<Skin> skin;
     std::optional<Sector> sector;
     std::optional<ParticleEmitter> particles;
+    std::optional<Vehicle> vehicle;
+    std::optional<TrackPoint> trackPoint;
+    std::optional<ChaseCamera> chaseCamera;
     std::string joint; // of the parent's skin: the entity is attached to it
     std::string tag;    // scripts find and spawn entities by tag
     std::string prefab; // on the root of a prefab instance: its file
@@ -259,6 +288,7 @@ struct Scene {
     // How many sectors are in memory at once, 1..P2E_MAX_SECTOR_SLOTS.
     int residentSectors = P2E_DEFAULT_SECTOR_SLOTS;
     Sky sky;
+    int laps = 3; // of a race, where the scene has track points
 
     Entity* find(Id id);
     const Entity* find(Id id) const;
@@ -311,6 +341,7 @@ enum Feature : unsigned {
     kFeatureSkinning = 1 << 6, // the bit of P2E_MODULE_SKINNING
     kFeatureSectors = 1 << 7,  // the bit of P2E_MODULE_SECTORS
     kFeatureParticles = 1 << 8, // the bit of P2E_MODULE_PARTICLES
+    kFeatureVehicles = 1 << 9,  // the bit of P2E_MODULE_VEHICLES
 };
 struct FeatureInfo {
     Feature bit;
@@ -329,9 +360,10 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureSkinning, "skinning", "Skeletal animation", "Skinned glTF characters and their clips, skinned on the CPU", kFeature3D},
     {kFeatureSectors, "sectors", "World sectors", "Parts of a 3D scene whose meshes and textures are loaded near the camera", kFeature3D},
     {kFeatureParticles, "particles", "Particles", "Particle emitters, in 3D and on the canvas", 0},
+    {kFeatureVehicles, "vehicles", "Vehicles", "Arcade cars, tracks with laps and a camera that follows them", kFeature3D},
 };
 inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
-                                         kFeatureSkinning | kFeatureSectors | kFeatureParticles;
+                                         kFeatureSkinning | kFeatureSectors | kFeatureParticles | kFeatureVehicles;
 // The set with everything its members need added.
 unsigned resolveFeatures(unsigned features);
 // The set after turning one feature on or off, keeping it consistent.

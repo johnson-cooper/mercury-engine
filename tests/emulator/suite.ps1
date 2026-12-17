@@ -6,6 +6,7 @@ param(
     [string]$Editor = 'build/editor/Release/mercury-engine.exe',
     [string]$SkinDump = 'build/Release/p2e_skin_dump.exe',
     [string]$AnimDump = 'build/Release/p2e_anim_dump.exe',
+    [string]$RaceDump = 'build/Release/p2e_race_dump.exe',
     [switch]$Cleanup
 )
 
@@ -16,6 +17,7 @@ $app = (Resolve-Path -LiteralPath $Cook).Path
 $editor = (Resolve-Path -LiteralPath $Editor).Path
 $dump = (Resolve-Path -LiteralPath $SkinDump).Path
 $animDump = (Resolve-Path -LiteralPath $AnimDump).Path
+$raceDump = (Resolve-Path -LiteralPath $RaceDump).Path
 $instance = 'tools/emulator/pcsx2-instance.mjs'
 $status = node $instance status | ConvertFrom-Json
 if ($LASTEXITCODE -or !$status -or $status.running) { throw 'Set up and stop the private instance first' }
@@ -120,6 +122,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'atlas' { node tests/emulator/atlas.mjs $app $editor $vu }
     Invoke-SuiteStep 'sectors' { node tests/emulator/sectors.mjs $app $editor $vu }
     Invoke-SuiteStep 'effects' { node tests/emulator/effects.mjs $app $editor }
+    Invoke-SuiteStep 'vehicles' { node tests/emulator/vehicles.mjs $app $editor $raceDump }
     Invoke-SuiteStep 'walkthrough' { node tests/emulator/walkthrough.mjs $app }
     Invoke-SuiteStep 'boot' { node tests/emulator/boot.mjs "$r/plat" $app }
     Invoke-SuiteStep 'memory' { node tests/emulator/memory.mjs "$r/plat" }

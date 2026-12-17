@@ -296,6 +296,71 @@ static void particleFields(const fs::path& dir)
           e->particles->endColor[1] == 20 && e->particles->endColor[3] == 40);
 }
 
+// The Vehicle, Track point and Chase camera components and the Laps setting are
+// added, undone, redone and saved, and a copy's camera follows the copy.
+static void vehicleFields(const fs::path& dir)
+{
+    p2e::createProject(dir, "Vehicles");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+    CHECK(d.scene.laps == 3);
+    const p2e::Id group = d.add(p2e::NewEntity::Empty, 0);
+    const p2e::Id car = d.add(p2e::NewEntity::Empty, group);
+    const p2e::Id eye = d.add(p2e::NewEntity::Empty, group);
+    d.commit();
+    d.scene.find(car)->vehicle.emplace();
+    d.scene.find(car)->trackPoint.emplace();
+    d.scene.find(eye)->chaseCamera = p2e::ChaseCamera{car, 6, 2.5f, 6};
+    d.touch();
+    d.commit();
+    d.scene.find(car)->vehicle->driver = p2e::Driver::Computer;
+    d.scene.find(car)->vehicle->topSpeed = 44;
+    d.scene.find(car)->trackPoint->checkpoint = true;
+    d.scene.find(eye)->chaseCamera->distance = 9;
+    d.scene.laps = 5;
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.laps == 3 && d.scene.find(car)->vehicle->topSpeed == 30 && d.scene.find(eye)->chaseCamera->distance == 6);
+    CHECK(d.scene.find(car)->vehicle->driver == p2e::Driver::Pad && !d.scene.find(car)->trackPoint->checkpoint);
+    d.undo();
+    CHECK(!d.scene.find(car)->vehicle && !d.scene.find(car)->trackPoint && !d.scene.find(eye)->chaseCamera);
+    d.redo();
+    d.redo();
+    d.save();
+    d.open(dir / "project.p2proj");
+    const p2e::Entity* c = d.scene.find(car);
+    const p2e::Entity* e = d.scene.find(eye);
+    CHECK(d.scene.laps == 5 && c->vehicle && c->vehicle->driver == p2e::Driver::Computer && c->vehicle->topSpeed == 44);
+    CHECK(c->trackPoint && c->trackPoint->checkpoint && e->chaseCamera && e->chaseCamera->distance == 9 &&
+          e->chaseCamera->target == car);
+
+    const p2e::Id copy = d.duplicate(group);
+    int followers = 0;
+    for (const auto& each : d.scene.entities)
+        if (each.chaseCamera && each.id != eye) {
+            followers++;
+            const p2e::Entity* target = d.scene.find(each.chaseCamera->target);
+            CHECK(target && target->id != car && target->parent == copy && target->vehicle);
+        }
+    CHECK(followers == 1);
+
+    // A prefab instance's camera follows the instance's own car.
+    const std::string prefab = p2e::savePrefab(d.project, d.scene, group, "rig");
+    const p2e::Id instance = p2e::instantiatePrefab(d.scene, p2e::loadPrefab(d.project, prefab), prefab, 0);
+    bool own = false;
+    for (const auto& each : d.scene.entities)
+        if (each.parent == instance && each.chaseCamera) {
+            const p2e::Entity* target = d.scene.find(each.chaseCamera->target);
+            own = target && target->parent == instance;
+        }
+    CHECK(own);
+
+    // A scene saved before vehicles reads as it did: no components, three laps.
+    const std::string plain = p2e::sceneToJson(p2e::Scene{});
+    CHECK(plain.find("laps") == std::string::npos && p2e::sceneFromJson(plain).laps == 3);
+}
+
 // The scene's Sky setting is undone and saved.
 static void skySetting(const fs::path& dir)
 {
@@ -538,6 +603,7 @@ int main()
     animationFields(dir / "animation");
     sectorFields(dir / "sectors");
     particleFields(dir / "particles");
+    vehicleFields(dir / "vehicles");
     skySetting(dir / "sky");
     extensions(dir / "extensions-test");
     fs::remove_all(dir);

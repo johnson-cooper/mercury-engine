@@ -71,6 +71,40 @@ const P2eCamera *p2e_active_camera(const P2eWorld *w);
 void p2e_rotate_quat(float q[4], int axis, float radians);
 void p2e_quat_mul(float out[4], const float a[4], const float b[4]); /* out = a*b; out may alias */
 
+/* Vehicles (vehicle.c, race.c, driver.c, chase.c), only with P2E_FEATURE_VEHICLES. */
+#if P2E_FEATURE_VEHICLES
+#define P2E_VEHICLE_CLEARANCE 0.02f /* the sphere rides this far off the ground */
+struct P2eVehicles {
+    uint32_t count, points, checkpoints; /* 0 points: no track */
+    uint8_t gate[P2E_MAX_CHECKPOINTS];   /* the point of each checkpoint */
+    float along[P2E_MAX_TRACK_POINTS + 1u]; /* track length from point 0; [points] is a lap */
+    float radius[P2E_MAX_TRACK_POINTS];     /* of the turn at each point, 0 where straight */
+    float point[P2E_MAX_TRACK_POINTS][3];
+    float direction[P2E_MAX_TRACK_POINTS][3]; /* of the gate there, horizontal */
+    P2eVehicleState state[P2E_MAX_VEHICLES];
+};
+size_t p2e_vehicles_memory(const P2eSceneHeader *scene);
+void p2e_vehicles_init(P2eWorld *w, uint8_t *arena); /* after the first transforms */
+void p2e_vehicles_update(P2eWorld *w, float dt);     /* one step */
+void p2e_vehicles_reset(P2eWorld *w, uint32_t entity); /* it or anything below it was activated */
+/* Sets the sphere down on the ground below, if there is any within reach; 0 if not. */
+int p2e_vehicle_ground(const P2eWorld *w, float center[3], float radius);
+void p2e_race_init(P2eWorld *w); /* reads the track */
+void p2e_race_enter(const P2eWorld *w, P2eVehicleState *state); /* a vehicle at the start of its race */
+/* After the movement of a step: `was` is where each centre was before it. */
+void p2e_race_update(P2eWorld *w, float was[][3], const uint8_t *active);
+/* Back on the track where it last got on, at rest, facing along it. */
+void p2e_race_put_back(P2eWorld *w, P2eVehicleState *state, float radius);
+/* How far round the lap a vehicle is, in metres from point 0. */
+float p2e_race_distance(const P2eWorld *w, const P2eVehicleState *state);
+/* The computer driver's controls for the step. */
+void p2e_driver_controls(P2eWorld *w, P2eVehicleState *state, const P2eVehicle *record);
+/* Moves the chase cameras; dt of a second or more puts them where they belong. */
+void p2e_chase_update(P2eWorld *w, float dt);
+#endif
+/* The quaternion that takes x, y and z to three unit columns at right angles. */
+void p2e_quat_from_axes(float q[4], const float x[3], const float y[3], const float z[3]);
+
 /* Particles (particles.c), only with P2E_FEATURE_PARTICLES. */
 #if P2E_FEATURE_PARTICLES
 typedef struct P2eParticle {

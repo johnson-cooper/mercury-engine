@@ -374,6 +374,7 @@ Id Document::copySubtree(Id id)
         remap(c.parent);
         if (c.trigger) remap(c.trigger->target); // references inside the copy stay inside it
         if (c.script) remap(c.script->target);
+        if (c.chaseCamera) remap(c.chaseCamera->target);
         if (!instance) c.prefabPart = false; // a copy taken out of an instance is the user's own
     }
     scene.entities.insert(scene.entities.end(), copies.begin(), copies.end());

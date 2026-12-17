@@ -234,7 +234,7 @@ static void cooking(const fs::path& dir)
     P2ePak pak{};
     CHECK(p2e_pak_open(&pak, data.data(), cooked.pak.size()) == P2E_OK);
     if (!pak.header) return;
-    CHECK(pak.header->version == 13);
+    CHECK(pak.header->version == 14);
     const std::uint32_t modules = pak.header->required_modules;
     CHECK((modules & P2E_MODULE_PARTICLES) && (modules & P2E_MODULE_2D) && (modules & P2E_MODULE_3D));
     CHECK(p2e_pak_supported(&pak, P2E_MODULE_MASK));

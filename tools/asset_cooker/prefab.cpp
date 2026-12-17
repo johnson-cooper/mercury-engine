@@ -59,6 +59,7 @@ std::vector<Entity> expand(const Scene& prefab, Id rootId)
         remap(e.parent);
         if (e.trigger) remap(e.trigger->target);
         if (e.script) remap(e.script->target);
+        if (e.chaseCamera) remap(e.chaseCamera->target);
         e.prefab.clear();
         e.prefabPart = i > 0;
     }

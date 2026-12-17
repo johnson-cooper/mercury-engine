@@ -14,11 +14,12 @@ assert.equal(JSON.parse(status).running, false);
 mkdirSync('runtime/ps2/build', {recursive: true});
 const root = resolve(mkdtempSync('runtime/ps2/build/features-'));
 console.log(root);
-const all = ['2d', '3d', 'audio', 'music-stream', 'save', 'mmce', 'skinning', 'sectors', 'particles'];
+const all = ['2d', '3d', 'audio', 'music-stream', 'save', 'mmce', 'skinning', 'sectors', 'particles', 'vehicles'];
 const without = (...off) => all.filter(f => !off.includes(f));
 const cases = {
-  default: all, full: all, no2d: without('2d'), no3d: without('3d', 'skinning', 'sectors'), noskin: without('skinning'),
+  default: all, full: all, no2d: without('2d'), no3d: without('3d', 'skinning', 'sectors', 'vehicles'), noskin: without('skinning'),
   nosectors: without('sectors'), noparticle: without('particles'),
+  novehicle: without('vehicles'),
   silent: without('audio', 'music-stream'), resident: without('music-stream'),
   nosave: without('save'), nommce: without('mmce'), only2d: ['2d'], only3d: ['3d']
 };
@@ -61,6 +62,8 @@ function inspect(stage, elf, features) {
   check(ee, has('sectors') && has('music-stream'), 'audio_reader_lock');
   check(ee, has('particles'), 'p2e_particles_init', 'p2e_particles_memory', 'p2e_particles_streams');
   check(ee, has('particles') && has('3d'), 'mesh_particles');
+  check(ee, has('vehicles'), 'p2e_vehicles_init', 'p2e_vehicles_update', 'p2e_race_update', 'p2e_driver_controls',
+        'p2e_chase_update');
   check(ee, has('save'), 'card_init', 'boot_load_card_modules', 'mcInit', 'g_libmc_internal_data');
   assert.equal(commands.some(c => c.file.endsWith('.vcl')), has('3d'));
   assert.equal(existsSync(join(out, 'bin/p2audio.irx')), has('audio'));
@@ -142,6 +145,8 @@ assert(rows.full.bss > rows.nosave.bss);
 assert(rows.full.bss - rows.noskin.bss >= 384 * 1024);
 assert(rows.full.bss - rows.nosectors.bss >= 16384); // the reader's stack and its slot records
 assert(rows.full.bss - rows.noparticle.bss >= 1024); // the corner table of the quads
+assert.equal(rows.full.bss, rows.novehicle.bss); // vehicles are only in a scene's arena
+assert(rows.full.load > rows.novehicle.load);
 assert(rows.resident.free > rows.full.free);
 writeFileSync(join(root, 'sizes.json'), JSON.stringify(rows, null, 2));
 

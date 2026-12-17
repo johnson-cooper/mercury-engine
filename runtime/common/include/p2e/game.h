@@ -403,6 +403,62 @@ void p2e_emission(P2eWorld *w, uint32_t entity, int on);
 /* The living particles, and those asked for in this step. */
 uint32_t p2e_particle_count(const P2eWorld *w, uint32_t entity);
 
+/* --- Vehicles and races (the `vehicles` feature, C22) ---------------------- */
+/* Everything about one vehicle, in one plain struct that a later snapshot can
+ * carry. It is not saved. Times are steps of 1/60 s. Scripts read it through
+ * p2e_vehicle and change it only with the calls below. */
+typedef struct P2eVehicleState {
+    uint32_t entity;
+    float position[3]; /* the centre of its collision sphere, in the world */
+    float velocity[3]; /* metres a second; y is only used off the ground */
+    float yaw;         /* heading in radians: 0 looks along -Z, more turns left */
+    float up[3];       /* the ground it tilts with */
+    float throttle, brake, steer; /* what its driver asks for; steer 1 is right */
+    uint8_t handbrake;
+    uint8_t grounded;
+    uint8_t control;   /* 0: scripts took it away, and the driver is not heard */
+    uint8_t wrong_way; /* driving against the track for half a second */
+    /* The race. */
+    uint32_t lap;        /* laps completed */
+    uint32_t checkpoint; /* the next one to cross; 0 is the start and finish line */
+    uint32_t place;      /* 1 leads; 0 in a scene without a track */
+    uint32_t lap_steps;  /* of the lap under way */
+    uint32_t last_lap_steps, best_lap_steps; /* 0 until a lap is done */
+    uint32_t finish_steps; /* 0 until finished, then since it first had control */
+    uint32_t race_steps;   /* since it first had control, until it finished */
+    /* Of the race rules and the computer driver. */
+    uint32_t point; /* the nearest track point */
+    uint32_t wrong_steps, stuck_steps, reverse_steps, stall_steps;
+    float best_progress; /* metres of track, laps included */
+    uint32_t best_point; /* where it was then: where it is put back */
+} P2eVehicleState;
+
+/* Sent to the vehicle's own entity. A lap that counts sends CHECKPOINT for the
+ * line (value 0), then LAP, then FINISH if it was the last. */
+#define P2E_EVENT_CHECKPOINT p2e_hash("p2e.checkpoint") /* value: the checkpoint */
+#define P2E_EVENT_LAP p2e_hash("p2e.lap")               /* value: laps completed */
+#define P2E_EVENT_FINISH p2e_hash("p2e.finish")         /* value: the place */
+
+/* NULL for an entity without a Vehicle component. Valid as long as the world. */
+const P2eVehicleState *p2e_vehicle(const P2eWorld *w, uint32_t entity);
+/* The controls of a script-driven vehicle, held until changed: throttle and
+ * brake 0 to 1 (values are clamped to -1..1 and a negative one is nothing),
+ * steer -1 (left) to 1 (right). Returns 0, changing nothing, for a vehicle that
+ * the pad or the computer drives, or a value that is not a number. */
+int p2e_vehicle_drive(P2eWorld *w, uint32_t entity, float throttle, float brake, float steer, int handbrake);
+/* Takes control from a vehicle's driver (0) or gives it back, for a countdown:
+ * without it the vehicle coasts to a stop. The race clock of a vehicle starts
+ * at the first step it has control. Returns 0 without a vehicle. */
+int p2e_vehicle_control(P2eWorld *w, uint32_t entity, int on);
+/* Forward speed in metres a second, negative when reversing. */
+float p2e_vehicle_speed(const P2eWorld *w, uint32_t entity);
+/* The scene's laps and checkpoints; 0 without a track. */
+uint32_t p2e_race_laps(const P2eWorld *w);
+uint32_t p2e_race_checkpoints(const P2eWorld *w);
+/* The direction of a gate across the track at `at`, between the points before
+ * and after it, level and of length 1. Engine code and the editor use it. */
+void p2e_track_direction(const float previous[3], const float at[3], const float next[3], float out[3]);
+
 #ifdef __cplusplus
 }
 #endif

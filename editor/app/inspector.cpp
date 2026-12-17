@@ -355,6 +355,40 @@ bool keyframes(KeyframeAnimation& a, bool flat)
     return changed;
 }
 
+bool vehicle(Vehicle& v)
+{
+    static const char* const drivers[] = {"Pad", "Computer", "Script"};
+    const auto clamp = ImGuiSliderFlags_AlwaysClamp;
+    bool changed = enumCombo("Driver", v.driver, drivers, 3);
+    ImGui::SetItemTooltip("Pad: cross accelerates, square brakes and reverses, the left stick or D-pad\n"
+                          "steers, circle is the handbrake. Script: p2e_vehicle_drive.");
+    changed |= ImGui::DragFloat("Top speed (m/s)", &v.topSpeed, 0.5f, 1.0f, P2E_MAX_VEHICLE_SPEED, "%.1f", clamp);
+    changed |= ImGui::DragFloat("Reverse speed", &v.reverseSpeed, 0.2f, 0.0f, P2E_MAX_VEHICLE_SPEED, "%.1f", clamp);
+    changed |= ImGui::DragFloat("Acceleration (m/s2)", &v.acceleration, 0.2f, 0.1f, 200.0f, "%.1f", clamp);
+    changed |= ImGui::DragFloat("Braking (m/s2)", &v.braking, 0.5f, 0.1f, 200.0f, "%.1f", clamp);
+    changed |= ImGui::DragFloat("Coasting drag", &v.drag, 0.1f, 0.0f, 200.0f, "%.1f", clamp);
+    changed |= ImGui::DragFloat("Steering (deg/s)", &v.steering, 1.0f, 0.0f, 600.0f, "%.0f", clamp);
+    changed |= ImGui::DragFloat("Left at top speed", &v.steeringAtSpeed, 0.01f, 0.0f, 1.0f, "%.2f", clamp);
+    ImGui::SetItemTooltip("The share of the steering that is left at top speed.");
+    changed |= ImGui::DragFloat("Grip", &v.grip, 0.1f, 0.0f, 60.0f, "%.1f", clamp);
+    ImGui::SetItemTooltip("How fast sideways speed dies, per second.");
+    changed |= ImGui::DragFloat("Handbrake grip", &v.handbrakeGrip, 0.1f, 0.0f, 60.0f, "%.1f", clamp);
+    changed |= ImGui::DragFloat("Collision radius (m)", &v.radius, 0.02f, P2E_MIN_VEHICLE_RADIUS, P2E_MAX_VEHICLE_RADIUS, "%.2f", clamp);
+    changed |= ImGui::DragFloat("Ride height (m)", &v.rideHeight, 0.01f, 0.0f, 10.0f, "%.2f", clamp);
+    ImGui::SetItemTooltip("How far above the ground the entity is carried.");
+    if (v.driver == Driver::Computer) changed |= ImGui::DragFloat("Skill", &v.skill, 0.01f, 0.1f, 1.0f, "%.2f", clamp);
+    return changed;
+}
+
+// The number after the highest of the scene's track points.
+int nextTrackNumber(const Scene& scene, Id without)
+{
+    int next = 0;
+    for (const Entity& each : scene.entities)
+        if (each.trackPoint && each.id != without) next = std::max(next, each.trackPoint->number + 1);
+    return next;
+}
+
 bool entityComponents(Editor& e, Entity& entity)
 {
     bool changed = false;
@@ -598,6 +632,23 @@ bool entityComponents(Editor& e, Entity& entity)
     if (component(e, "Spin", entity.spin)) changed |= ImGui::DragFloat3("Degrees/s", entity.spin->degreesPerSecond.data(), 1.0f);
     if (component(e, "Script", entity.script)) changed |= script(e, *entity.script);
     if (component(e, "Keyframes", entity.keyframes)) changed |= keyframes(*entity.keyframes, entity.is2D());
+    if (component(e, "Vehicle", entity.vehicle)) changed |= vehicle(*entity.vehicle);
+    if (component(e, "Track point", entity.trackPoint)) {
+        TrackPoint& t = *entity.trackPoint;
+        changed |= ImGui::InputInt("Number", &t.number);
+        ImGui::SetItemTooltip("Its place along the lap; 0 is the start and finish line.");
+        changed |= ImGui::DragFloat("Half width (m)", &t.halfWidth, 0.1f, 0.5f, 200.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        if (t.number) changed |= ImGui::Checkbox("Checkpoint", &t.checkpoint);
+        else ImGui::TextDisabled("The start and finish line.");
+    }
+    if (component(e, "Chase camera", entity.chaseCamera)) {
+        ChaseCamera& c = *entity.chaseCamera;
+        changed |= entityCombo(e, "Follows##chase", "(choose)", c.target);
+        changed |= ImGui::DragFloat("Distance (m)", &c.distance, 0.1f, 0.5f, 100.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Height (m)", &c.height, 0.05f, -10.0f, 50.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat("Stiffness", &c.stiffness, 0.1f, 0.5f, 60.0f, "%.1f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SetItemTooltip("How fast it catches up, per second.");
+    }
     return changed;
 }
 
@@ -672,6 +723,10 @@ void drawInspector(Editor& e)
                                         ImGuiSliderFlags_AlwaysClamp);
             ImGui::SetItemTooltip("How many sectors are in memory at once. Each takes room for the largest one.");
         }
+        const bool raced = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(),
+                                       [](const Entity& each) { return each.trackPoint.has_value(); });
+        if (raced || e.doc.scene.laps != 3)
+            changed |= ImGui::SliderInt("Laps", &e.doc.scene.laps, 1, int(P2E_MAX_LAPS), "%d", ImGuiSliderFlags_AlwaysClamp);
         const bool three = std::any_of(e.doc.scene.entities.begin(), e.doc.scene.entities.end(), [](const Entity& each) {
             return each.mesh.has_value() || (each.particles && !each.is2D());
         });
@@ -736,6 +791,22 @@ void drawInspector(Editor& e)
             item("FpsPlayer", entity->fpsPlayer);
             item("Collider", entity->collider);
             item("Script", entity->script);
+            item("Vehicle", entity->vehicle);
+            if (ImGui::MenuItem("Track point", nullptr, false, !entity->trackPoint)) {
+                entity->trackPoint.emplace();
+                entity->trackPoint->number = nextTrackNumber(e.doc.scene, entity->id);
+                entity->trackPoint->checkpoint = entity->trackPoint->number % 4 == 0;
+                changed = true;
+            }
+            if (ImGui::MenuItem("Chase camera", nullptr, false, !entity->chaseCamera)) {
+                entity->chaseCamera.emplace();
+                if (!entity->camera) entity->camera.emplace(); // it moves a camera
+                for (const Entity& each : e.doc.scene.entities)
+                    if (each.vehicle && each.id != entity->id &&
+                        (!entity->chaseCamera->target || each.vehicle->driver == Driver::Pad))
+                        entity->chaseCamera->target = each.id;
+                changed = true;
+            }
             if (ImGui::MenuItem("Keyframes", nullptr, false, !entity->keyframes)) {
                 entity->keyframes.emplace();
                 entity->keyframes->keys = {Keyframe{}, Keyframe{1.0f}};

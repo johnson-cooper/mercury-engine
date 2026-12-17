@@ -39,17 +39,21 @@ FetchContent_Declare(cgltf
 FetchContent_MakeAvailable(json stb cgltf)
 
 add_library(p2e_runtime STATIC
+  runtime/common/src/chase.c
   runtime/common/src/collision.c
+  runtime/common/src/driver.c
   runtime/common/src/fps.c
   runtime/common/src/gameplay.c
   runtime/common/src/math.c
   runtime/common/src/mixer.c
   runtime/common/src/pak.c
   runtime/common/src/player2d.c
+  runtime/common/src/race.c
   runtime/common/src/render.c
   runtime/common/src/save.c
   runtime/common/src/sector.c runtime/common/src/particles.c
   runtime/common/src/skin.c
+  runtime/common/src/vehicle.c
   runtime/common/src/world.c)
 target_include_directories(p2e_runtime PUBLIC runtime/common/include)
 if(NOT MSVC)
@@ -131,7 +135,7 @@ add_executable(p2e_tests
   tests/unit/core/test_sample.cpp
   tests/unit/core/test_scale.cpp
   tests/unit/core/test_skin.cpp
-  tests/unit/core/test_sectors.cpp tests/unit/core/test_particles.cpp tests/unit/core/test_sky.cpp tests/unit/core/test_decals.cpp
+  tests/unit/core/test_sectors.cpp tests/unit/core/test_particles.cpp tests/unit/core/test_sky.cpp tests/unit/core/test_decals.cpp tests/unit/core/test_vehicles.cpp
   tests/unit/core/test_text.cpp
   samples/gameplay/scripts/lantern.c)
 target_link_libraries(p2e_tests PRIVATE p2e_cooker nlohmann_json::nlohmann_json)
@@ -140,7 +144,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text skinning animation atlas sectors particles sky decals)
+    streaming golden replay roundtrip collision actors text skinning animation atlas sectors particles sky decals vehicles)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 
@@ -159,6 +163,10 @@ add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-ho
 # Host half of the PCSX2 skinning check (tests/emulator/skinning.mjs).
 add_executable(p2e_skin_dump tests/unit/skin_dump.c)
 target_link_libraries(p2e_skin_dump PRIVATE p2e_runtime)
+
+# Host half of the PCSX2 vehicle check (tests/emulator/vehicles.mjs).
+add_executable(p2e_race_dump tests/unit/race_dump.c)
+target_link_libraries(p2e_race_dump PRIVATE p2e_runtime)
 
 # Host half of the PCSX2 animation check (tests/emulator/anim.mjs): it runs the
 # same behaviours as the console.

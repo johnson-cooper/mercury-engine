@@ -19,6 +19,10 @@ extern "C" {
 #ifndef P2E_FEATURE_PARTICLES
 #define P2E_FEATURE_PARTICLES 1
 #endif
+/* Nor one without `vehicles` cars, races or chase cameras. */
+#ifndef P2E_FEATURE_VEHICLES
+#define P2E_FEATURE_VEHICLES 1
+#endif
 
 #define P2E_CANVAS_WIDTH 640
 #define P2E_CANVAS_HEIGHT 448
@@ -267,6 +271,7 @@ typedef struct P2eWorld {
     struct P2eNav *nav;    /* path searches; NULL in a scene without a grid */
     struct P2eSectors *sectors; /* NULL in a scene without sectors */
     struct P2eParticles *particles; /* NULL in a scene without emitters */
+    struct P2eVehicles *vehicles;   /* NULL in a scene without vehicles or a track */
     uint32_t nav_expanded; /* node expansions of the last step */
     uint32_t nav_open_limit; /* P2E_NAV_OPEN; a test may lower it */
     uint8_t menu_highlight[4];
@@ -389,6 +394,9 @@ void p2e_sector_failed(P2eWorld *world, uint32_t sector);
  * view shows them. Off: back to what the camera wants, as at the scene's start.
  * Needs the whole file in memory; sends no events. */
 void p2e_sector_show_all(P2eWorld *world, int on);
+/* For the editor's still views. On: chase cameras behind what they follow, as
+ * at the scene's start. Off: where they were authored. */
+void p2e_chase_show(P2eWorld *world, int on);
 /* One fixed step. */
 void p2e_world_update(P2eWorld *world, float dt, const P2eInput *input);
 /* The rotation of a first-person actor looking along yaw (zero is -Z) and

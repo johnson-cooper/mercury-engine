@@ -16,7 +16,7 @@ class PlayDevices {
 public:
     PlayDevices() { p2e_mixer_init(&mixer_); }
     // Keyboard and the first gamepad, as a DualShock 2 would report them.
-    P2eInput input(bool keyboard, bool firstPerson);
+    P2eInput input(bool keyboard, bool firstPerson, bool driving);
 
     // When a world has been loaded: stops the last one's loops, and starts or
     // keeps the scene's music.
