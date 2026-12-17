@@ -110,6 +110,28 @@ retry READY with a new sequence at bounded intervals until one is acknowledged. 
 WELCOME must preserve the existing sequence counters. Rate and expiry policy belong to the
 session implementation.
 
+### Seats and half-open handshakes
+
+A HELLO reserves a seat until its READY, or for 10 seconds. HELLO costs a sender nothing, so
+reservations alone must not keep anyone out: when every seat that nobody sits in is reserved, a
+further HELLO from a new endpoint is still answered with WELCOME, but the server keeps nothing
+for it. The session ID of such a WELCOME is derived from the endpoint, the seat offered, the
+time and a number of the server's run, and has its top bit set; reserved sessions count up from
+1. A READY from that endpoint with that ID within 10 seconds takes the seat, ending whatever
+reservation was on it. REJECT reason 2 therefore means that every seat has a client in it, or
+that the endpoint already holds a session of another attempt.
+
+Two clients that are offered the same seat this way cannot both have it: the second's READY is
+not answered, and it tries again. That happens only when more clients ask at once than there
+are free seats, or while such HELLOs arrive. A client's messages are the same in both cases.
+
+This does not make the server safe against a hostile network. The ID is not a secret from
+anyone who reads the traffic; a peer that completes the handshake holds a seat like any player;
+and a sender that forges a player's address and port and uses its session ID can move that
+player's receive window ahead, after which the server drops the player's own datagrams until
+it frees the seat and the client joins again. A flood fast enough to fill the server's socket
+buffer loses honest datagrams with its own.
+
 ### Version 1
 
 A 1.0 HELLO (44 bytes, otherwise well formed) is answered with a 40-byte 1.0 REJECT that echoes

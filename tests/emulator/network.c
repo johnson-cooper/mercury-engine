@@ -92,6 +92,34 @@ static unsigned us(uint64_t ticks)
     return (unsigned)(ticks * 1000000u / kBUSCLK);
 }
 
+/* Frame work of the connected frames, by 20 us; longer shares the last bin. */
+enum { WORK_BINS = 2000, WORK_BIN_US = 20, CHECK_TICKS = 600 };
+static unsigned work_bins[WORK_BINS], work_count;
+
+static unsigned work_at(unsigned percent)
+{
+    const unsigned wanted = (unsigned)(((unsigned long long)work_count * percent + 99u) / 100u);
+    unsigned i, seen = 0;
+    for (i = 0; i < WORK_BINS; ++i) {
+        seen += work_bins[i];
+        if (seen && seen >= wanted) return (i + 1u) * WORK_BIN_US;
+    }
+    return 0;
+}
+
+static void percentiles(const char *when)
+{
+    printf("P2E nettest work=%s p50_us=%u p95_us=%u p99_us=%u over=%u\n", when, work_at(50), work_at(95), work_at(99),
+           work_count);
+}
+
+static void count_work(unsigned microseconds)
+{
+    const unsigned bin = microseconds / WORK_BIN_US;
+    ++work_bins[bin < WORK_BINS ? bin : WORK_BINS - 1u];
+    ++work_count;
+}
+
 static void costs(const char *when)
 {
     const unsigned n = cost.frames ? cost.frames : 1u;
@@ -101,6 +129,7 @@ static void costs(const char *when)
     printf("P2E nettest feel=%s predict_avg_us=%u predict_max_us=%u interpolate_avg_us=%u "
            "interpolate_max_us=%u\n", when, us(predicting.sum / n), us(predicting.worst), us(drawing.sum / n),
            us(drawing.worst));
+    percentiles(when);
 }
 
 /* What prediction did, distances in thousandths of a unit. */
@@ -134,7 +163,19 @@ int __wrap_network_frame(P2eWorld *w, unsigned buttons)
                (unsigned)play->game.world->view_slot);
         costs("match");
     }
+#ifdef P2E_SOAK
+    /* The long run: a match follows a match, and nothing ends the retrying. */
+    dumped = 1;
+    static unsigned taken;
+    if (play->state == P2E_NETPLAY_PLAYING && arena->link.accepted != taken && arena->link.next_tick % CHECK_TICKS == 0) {
+        p2e_netarena_client_authority(arena, w);
+        arena_write_client(stdout, arena, play->game.world);
+    }
+    taken = arena->link.accepted;
+    if (p2e_netplay_retryable((P2eNetPlayState)play->state)) {
+#else
     if (!dumped && p2e_netplay_retryable((P2eNetPlayState)play->state)) {
+#endif
         if (++waited >= RETRY_FRAMES) {
             waited = 0;
             buttons |= P2E_PAD_START;
@@ -172,6 +213,7 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
         ++cost.frames;
         cost.late += (unsigned)late;
         cost.work += work;
+        count_work(us(work));
         cost.update += update;
         if (work > cost.worst_work) cost.worst_work = work;
         if (update > cost.worst_update) cost.worst_update = update;

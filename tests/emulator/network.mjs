@@ -3,7 +3,11 @@
 // repository root with this worktree's private instance stopped:
 //   node tests/emulator/network.mjs <p2cook> <netplay_arena_server> <netplay_arena_desktop>
 //        <netplay_rpg_server> <netplay_rpg_desktop> [LAN IPv4]
-// P2E_NETWORK_ONLY=arena or coop runs one game's checks.
+// P2E_NETWORK_ONLY=arena or coop runs one game's checks. P2E_NETWORK_SOAK=30
+// runs, in place of the checks, 30 minutes of each game (or of the one named)
+// with a changing bad network, restarts and clients that come and go
+// (network_soak.mjs); it needs netplay_arena_bot and netplay_rpg_bot beside
+// the servers.
 //
 // The console's datagrams go to a relay on this computer's private LAN address
 // (PCSX2's Sockets backend does not reach 127.0.0.1), which hands them to the
@@ -19,6 +23,7 @@ import {basename, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
 import {EMU_DIR, RUN_FILE, readJson} from '../../tools/emulator/lib.mjs';
 import {setIni, superblock} from './card.mjs';
+import {prepareSoak} from './network_soak.mjs';
 import {stageRuntime} from './stage.mjs';
 
 const [cook, serverExe, desktopExe, rpgServerExe, rpgDesktopExe, given] = process.argv.slice(2);
@@ -29,6 +34,8 @@ for (const file of [cook, serverExe, desktopExe, rpgServerExe, rpgDesktopExe])
   assert(existsSync(file), `${file} is not built`);
 const only = process.env.P2E_NETWORK_ONLY;
 assert(!only || only === 'arena' || only === 'coop', 'P2E_NETWORK_ONLY is arena or coop');
+// The long run in place of the checks (tests/emulator/network_soak.mjs).
+const soakMinutes = Number(process.env.P2E_NETWORK_SOAK ?? 0);
 
 const privateAddress = /^(?:10\.|192\.168\.|172\.(?:1[6-9]|2\d|3[01])\.)/;
 const lans = Object.entries(networkInterfaces())
@@ -64,7 +71,8 @@ function build(folder, title, template, sources, wraps) {
   execFileSync(cook, ['ps2yaml', manifest, 'runtime/ps2/staged.yaml', yaml]);
   const text = readFileSync(yaml, 'utf8');
   assert(text.includes('P2E_FEATURE_NETWORK=1') && text.includes('ldflags: ['));
-  writeFileSync(yaml, text.replace('P2E_FEATURE_NETWORK=1', 'P2E_FEATURE_NETWORK=1, P2E_PROFILE=1')
+  const driver = `P2E_FEATURE_NETWORK=1, P2E_PROFILE=1${soakMinutes ? ', P2E_SOAK=1' : ''}`;
+  writeFileSync(yaml, text.replace('P2E_FEATURE_NETWORK=1', driver)
     .replace('ldflags: [', `ldflags: [${wraps.map(w => `"-Wl,--wrap=${w}", `).join('')}`));
   copyFileSync(sources[0], join(stage, 'ps2/ee/network_test.c'));
   for (const header of sources.slice(1)) copyFileSync(header, join(stage, 'ps2/ee', basename(header)));
@@ -486,10 +494,33 @@ async function arenaChecks(dhcp) {
 
 }
 
+async function soakRuns() {
+  for (const name of only ? [only] : ['coop', 'arena']) {
+    const built = name === 'coop' ? coop : arena;
+    running = built;
+    const run = await prepareSoak({name, minutes: soakMinutes, root, lan, pak: built.pak, config: built.config,
+                                   server: name === 'coop' ? rpgServerExe : serverExe, emulog});
+    try {
+      await console_(`soak-${name}`, true, run.configure, async () => {
+        results[`soak-${name}`] = await run.body();
+      });
+    } finally {
+      await run.close();
+    }
+    const done = results[`soak-${name}`];
+    console.log(name, done);
+    assert(!done.failed.length && !done.mismatches, `the long run failed: ${done.report}`);
+  }
+  running = arena;
+}
+
 try {
   const dhcp = () => writeConfig('ip=dhcp\r\n');
-  if (only !== 'arena') await coopChecks(dhcp);
-  if (only !== 'coop') await arenaChecks(dhcp);
+  if (soakMinutes) await soakRuns();
+  else {
+    if (only !== 'arena') await coopChecks(dhcp);
+    if (only !== 'coop') await arenaChecks(dhcp);
+  }
   results.largest_datagram = relay.largest;
   writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));
   console.log(`PASS network: pictures and results.json in ${root}`);
