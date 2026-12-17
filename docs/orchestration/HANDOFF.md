@@ -76,7 +76,8 @@ is checked from a disc image too.
 D-035).
 **M-050 is done** (R-073: co-op role-playing over the network, contract C24; D-036).
 **M-051 is done** (R-074: long and hostile network runs; D-037).
-**Next:** M-052 (a late frame by timing phase in `sectors.mjs`), then the full emulator suite to
+**Running now:** M-052 (brief `tasks/M-052-brief.md`), one Claude worker.
+**Next:** review and merge it, then the full emulator suite to
 close P3. After that M-053 (prediction replay cost) and M-054 (console receives nothing for
 seconds), then P4.
 Disk on `E:` had 16 GB free on 2026-12-17, after the compiled output of the worktrees for M-040,

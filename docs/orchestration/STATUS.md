@@ -8,7 +8,7 @@ As of 2026-12-17. Synced with code at: `f25e2b5`
 | Active milestone | Closing P3: M-052, then the phase-end suite. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | None |
+| Workers running | M-052 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
