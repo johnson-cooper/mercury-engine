@@ -39,12 +39,52 @@ P2eNetInputSample __wrap_network_held(P2eWorld *w, const P2eInput *pad)
 {
     P2eNetInputSample none = {0};
     (void)pad;
-    return network_play()->state == P2E_NETPLAY_PLAYING ? rpg_bot(&bot, w) : none;
+    if (network_play()->state != P2E_NETPLAY_PLAYING) return none;
+#ifdef P2E_SOAK
+    /* The long run: from the ending back to the title for another game, with
+     * the other rules when the console sits first. */
+    static unsigned ended, games;
+    if (p2e_var(w, RPG_V_PLACE) == RPG_ENDING) {
+        if (!ended) bot.rules = (uint8_t)(++games & 1u ? RPG_TURNS : RPG_REAL);
+        if (++ended > 360 && ended / 15 % 2) none.buttons = P2E_PAD_CROSS;
+        return none;
+    }
+    ended = 0;
+#endif
+    return rpg_bot(&bot, w);
 }
 
 static unsigned us(uint64_t ticks)
 {
     return (unsigned)(ticks * 1000000u / kBUSCLK);
+}
+
+/* Frame work of the connected frames, by 20 us; longer shares the last bin. */
+enum { WORK_BINS = 2000, WORK_BIN_US = 20, CHECK_TICKS = 600 };
+static unsigned work_bins[WORK_BINS], work_count;
+
+static unsigned work_at(unsigned percent)
+{
+    const unsigned wanted = (unsigned)(((unsigned long long)work_count * percent + 99u) / 100u);
+    unsigned i, seen = 0;
+    for (i = 0; i < WORK_BINS; ++i) {
+        seen += work_bins[i];
+        if (seen && seen >= wanted) return (i + 1u) * WORK_BIN_US;
+    }
+    return 0;
+}
+
+static void percentiles(const char *when)
+{
+    printf("P2E nettest work=%s p50_us=%u p95_us=%u p99_us=%u over=%u\n", when, work_at(50), work_at(95), work_at(99),
+           work_count);
+}
+
+static void count_work(unsigned microseconds)
+{
+    const unsigned bin = microseconds / WORK_BIN_US;
+    ++work_bins[bin < WORK_BINS ? bin : WORK_BINS - 1u];
+    ++work_count;
 }
 
 static void costs(const char *when)
@@ -54,6 +94,7 @@ static void costs(const char *when)
            "update_max_us=%u sounds=%u loads=%u load_max_us=%u\n", when, cost.frames, cost.late,
            us(cost.work / n), us(cost.worst_work), us(cost.update / n), us(cost.worst_update), sounds,
            cost.loads, us(cost.worst_load));
+    percentiles(when);
 }
 
 static void photograph(const P2eWorld *w)
@@ -81,6 +122,23 @@ int __wrap_network_frame(P2eWorld *w, unsigned buttons)
     const P2eNetPlay *play = network_play();
     P2eNetPartyClient *party = play->game.self;
     if (play->state == P2E_NETPLAY_PLAYING) photograph(w);
+#ifdef P2E_SOAK
+    dumped = 1;
+    static unsigned taken, waited;
+    if (play->state == P2E_NETPLAY_PLAYING && party->link.accepted != taken && party->link.next_tick % CHECK_TICKS == 0 &&
+        party->latest.scene_id == party->link.scene_id) {
+        p2e_netparty_client_authority(party, w);
+        rpg_write_state(stdout, party->link.next_tick, w, &party->game);
+    }
+    taken = party->link.accepted;
+    if (!p2e_netplay_retryable((P2eNetPlayState)play->state)) {
+        waited = 0;
+    } else if (++waited >= 240) {
+        waited = 0;
+        buttons |= P2E_PAD_START;
+        printf("P2E nettest retry state=%s\n", p2e_netplay_name((P2eNetPlayState)play->state));
+    }
+#endif
     /* Once, when the server has gone after the ending. */
     if (!dumped && play->state == P2E_NETPLAY_SERVER_GONE && party->game.var[RPG_V_PLACE] == RPG_ENDING) {
         dumped = 1;
@@ -122,6 +180,7 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
             ++cost.frames;
             cost.late += (unsigned)late;
             cost.work += work;
+            count_work(us(work));
             cost.update += update;
             if (work > cost.worst_work) cost.worst_work = work;
             if (update > cost.worst_update) cost.worst_update = update;

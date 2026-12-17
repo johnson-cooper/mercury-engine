@@ -122,6 +122,44 @@ static int wire_receive(Wire *wire, P2eUdpEndpoint *peer, uint8_t *data, size_t 
     return 1;
 }
 
+/* --- Tick times ------------------------------------------------------------ */
+
+/* A histogram by the microsecond, fixed in size; longer times share the last
+ * bin, and the longest is kept apart. */
+#define TIME_BINS 20000u
+
+typedef struct Times {
+    uint32_t bins[TIME_BINS];
+    uint32_t count, worst;
+} Times;
+
+static inline void times_add(Times *t, uint64_t us)
+{
+    ++t->bins[us < TIME_BINS ? us : TIME_BINS - 1u];
+    ++t->count;
+    if (us > t->worst) t->worst = us > UINT32_MAX ? UINT32_MAX : (uint32_t)us;
+}
+
+/* The time that `percent` of those counted did not exceed. */
+static inline uint32_t times_at(const Times *t, unsigned percent)
+{
+    const uint64_t wanted = ((uint64_t)t->count * percent + 99u) / 100u;
+    uint64_t seen = 0;
+    uint32_t i;
+    for (i = 0; i < TIME_BINS; ++i) {
+        seen += t->bins[i];
+        if (seen && seen >= wanted) return i;
+    }
+    return 0;
+}
+
+static inline void times_write(FILE *out, const Times *t)
+{
+    fprintf(out, "tick us p50 %lu p95 %lu p99 %lu worst %lu over %lu ticks",
+            (unsigned long)times_at(t, 50), (unsigned long)times_at(t, 95), (unsigned long)times_at(t, 99),
+            (unsigned long)t->worst, (unsigned long)t->count);
+}
+
 /* --- Loading --------------------------------------------------------------- */
 
 /* The whole PAK, allocated once at start and kept until exit. */
@@ -172,6 +210,8 @@ typedef struct Options {
     uint32_t players;     /* arena server only */
     uint32_t join;        /* arena and rpg servers: seconds to wait for players, 0 for ever */
     uint32_t after_result; /* arena and rpg servers: ticks to run on after the end, then stop */
+    uint32_t check;        /* arena and rpg: write the state at every tick that divides by this */
+    uint32_t stats;        /* arena and rpg servers: seconds between lines of counters */
     int rules;            /* rpg desktop: what its bot picks, 1 real time or 2 turns */
     const char *screenshot;
 } Options;
@@ -279,6 +319,12 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         } else if (matches && !strcmp(name, "--join")) {
             if (!parse_number(value, 10, 86400, &number)) return 0;
             o->join = (uint32_t)number;
+        } else if (matches && !strcmp(name, "--check")) {
+            if (!parse_number(value, 10, 86400, &number) || number % P2E_NETGAME_SNAPSHOT_TICKS) return 0;
+            o->check = (uint32_t)number;
+        } else if (matches && !strcmp(name, "--stats")) {
+            if (!parse_number(value, 10, 86400, &number)) return 0;
+            o->stats = (uint32_t)number;
         } else if (matches && !strcmp(name, "--after-result")) {
             if (!parse_number(value, 10, UINT32_C(0x7fffffff), &number) || !number) return 0;
             o->after_result = (uint32_t)number;
@@ -289,6 +335,13 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         o->actors[o->actor_count++] = P2E_NETARENA_TEMPLATE_GUEST;
     if (rpg && !o->actor_count) o->actors[o->actor_count++] = P2E_NETPARTY_TEMPLATE_GUEST;
     return o->pak && o->actor_count;
+}
+
+/* For P2eNetServer.secret: something else in every run. */
+static inline uint64_t host_secret(void)
+{
+    static uint64_t here;
+    return (host_us() ^ (uint64_t)(uintptr_t)&here) * UINT64_C(0x9e3779b97f4a7c15);
 }
 
 static void wire_seed(Wire *wire, const Options *o, uint64_t salt)

@@ -106,6 +106,58 @@ players dropping and returning in a dialogue, in the village, in a fight and in 
 where a player is downed and helped up and then both fall. It compares each client's state with
 the server's at checkpoints and prints bytes per second.
 
+## Long and hostile network runs
+
+These are not part of CTest or the suite. They need a Release build (no editor needed) and Node,
+use only this computer, and are repeated with their settings from `--seed`.
+
+```powershell
+node tools/netplay/soak.mjs --build build --out build/soak30            # 30 minutes
+node tools/netplay/hostile.mjs --build build --out build/hostile         # about 6 minutes
+```
+
+`soak.mjs` runs the arena (four players) and the role-playing game (two) at once: the dedicated
+server, scripted clients with no window (`netplay_arena_bot`, `netplay_rpg_bot`: the console's
+client states over a real socket, pressing Start when it is offered) and a relay between them
+(`tools/netplay/relay.mjs`). Thirteen stretches change the network and stop things:
+
+| Impairment, each way | Delay + jitter ms | Loss | Duplicated | Held 150 ms more |
+|---|---|---:|---:|---:|
+| clean | 0 | 0 | 0 | 0 |
+| mild | 40 + 0..30 | 5% | 2% | 0 |
+| harsh | 100 + 0..60 | 10% | 5% | 5% |
+| lossy | 20 + 0..10 | 25% | 0 | 0 |
+
+The others are mild or harsh with total silence for 4, 8 and 20 s, or for one client's link for
+20 s; clients stopped without a word and started again; and the server stopped and started
+again, once while the network is harsh. Jitter and holding reorder datagrams. A client writes
+what it holds after every 300th tick's snapshot and the run compares it with the server's own
+state of that tick. A stretch passes when nothing differed and every running client ends it
+playing, having agreed within its last 40 s. `report.json` has each client's states and bytes a
+second, the server's tick time percentiles and its process memory.
+
+`hostile.mjs` sends junk, oversized, truncated, damaged and replayed datagrams, wrong and old
+sessions, far-future sequences and ticks and HELLOs from many ports at its own servers while
+scripted players play; an honest client takes a free seat during it; a hostile player joins
+properly and lies; the server is restarted; and a forger uses a player's own port and session
+(which the protocol does not defend against: that player must be able to come back). To run it
+against servers built with the address sanitizer:
+
+```powershell
+cmake -S . -B build-asan -DP2E_ASAN=ON -DP2E_BUILD_EDITOR=OFF
+cmake --build build-asan --config Release --target netplay_arena_server netplay_rpg_server
+node tools/netplay/hostile.mjs --build build --servers build-asan --out build/hostile-asan
+```
+
+The sanitizer's runtime library must be on `PATH` (a Visual Studio developer prompt has it).
+
+The console's long run is `network.mjs` with `P2E_NETWORK_SOAK` set to the minutes for each
+game, or for the one `P2E_NETWORK_ONLY` names. The console's build plays by the same plan
+against desktop bots; `soak-<game>.json` in the output folder has its states, state checks, late
+frames, frame work percentiles and EE and IOP memory over the run. Its `server_gone` lists
+each time the console said the server had stopped answering, with the datagrams the relay had
+passed to it in the 3 s before: none for a silence the plan made.
+
 ## Particles, sky and decals
 
 `node tests/emulator/effects.mjs <p2cook> <mercury-engine>`, with the private instance set up and

@@ -577,6 +577,26 @@ decoded snapshot (under 1 KiB) and the smoothing points of up to 50 moved things
 one world and four recent sounds. A message is at most 832 bytes and the sample's largest was 275.
 None of this is measured on hardware.
 
+## Long network sessions (M-051)
+
+PCSX2, 2026-12-17, not hardware. The console's `P2E mem` line, once a second, over 30 minutes of
+each game with a bad network and three runs of its server: co-op with 63 scene loads and 12
+reconnections, the arena with four players and 23 reconnections.
+
+| | Co-op at boot | highest and at the end | Arena at boot | highest and at the end |
+|---|---:|---:|---:|---:|
+| EE heap high-water, of 524,288 | 2,844 | 11,036 | 4,636 | 12,828 |
+| Main stack used, of 131,072 | 5,856 | 10,320 | 6,160 | 13,024 |
+| Scene arena used | 19,104 | 19,104 | 60,608 | 60,608 |
+| Scene package in use | 284,672 | 292,864 | 1,142,784 | 1,142,784 |
+| IOP free | 1,427,200 | 1,191,936 | 1,427,200 | 1,191,936 |
+
+Heap and IOP free reached their values when the network first started and did not move again;
+the arena's stack took its last 48 bytes in the fourteenth minute. The co-op package figure
+follows the scene that is loaded (284,672, 286,720 or 292,864), the same three from the first
+minute to the last. The server's session is 1,056 bytes, of which the half-open handshakes added
+16.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

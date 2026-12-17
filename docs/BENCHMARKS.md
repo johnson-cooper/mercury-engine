@@ -256,3 +256,66 @@ collision triangles near the cars costs more for each sweep. The finishing order
 matched the desktop's; lap times differed by at most one step in 743 (0.13%), since the EE's
 floating point rounds differently.
 
+
+## Long network sessions (M-051)
+
+2026-12-17. Windows 11, MSVC 19.44 Release for the servers and the scripted clients; the console
+figures are PCSX2's (software GS, retail memory, NTSC), **not a console's**. One computer, so the
+network is the impairment relay's, not a real one. Commands: [testing](TESTING.md#long-and-hostile-network-runs).
+
+### Desktop, 30 minutes of each game (`soak.mjs`)
+
+Server tick time is one step and its publishing, from the server's own histogram. Each game's
+server was started three times; the table has the range over the three.
+
+| | Arena, four clients | Co-op, two clients |
+|---|---:|---:|
+| Server ticks measured | 101,029 | 99,591 |
+| Tick time p50 (us) | 29 to 34 | 22 to 24 |
+| Tick time p95 (us) | 105 to 112 | 83 to 92 |
+| Tick time p99 (us) | 185 to 233 | 139 to 164 |
+| Worst tick (us) | 9,478 | 3,626 |
+| Client receives, clean network (B/s) | 8,726 | 3,677 |
+| Client sends, clean network (B/s) | 4,538 | 4,537 |
+| Largest datagram (bytes) | 602 | 267 |
+| State checkpoints compared / differing | 1,225 / 0 | 602 / 0 |
+
+Bytes are UDP payload as the client sent and was sent them. With the other impairments they
+stayed within 2% of these while a client was connected; stretches with a client away, a
+server stopped or silence are lower by that time.
+
+Server process memory (private bytes), at the start, in the middle and at the end of each of the
+three runs of the server:
+
+| | Run 1 | Run 2 | Run 3 |
+|---|---|---|---|
+| Arena | 2,596,864 / 2,506,752 / 2,506,752 | 2,592,768 / 2,531,328 / 2,531,328 | 2,617,344 / 2,519,040 / 2,519,040 |
+| Co-op | 1,662,976 / 1,572,864 / 1,572,864 | 1,662,976 / 1,605,632 / 1,605,632 | 1,667,072 / 1,581,056 / 1,581,056 |
+
+Working sets were 5.0 to 6.3 MB. Nothing grew.
+
+### Console client, 30 minutes of each game (`network.mjs`, `P2E_NETWORK_SOAK=30`)
+
+One console client with desktop scripted clients: one in co-op, three in the arena. The arena was
+run twice; where the second run's worst differs it follows the first. "Frame work"
+is the EE's, per connected frame, in 20 us steps; the build carries the test driver.
+
+| Figure | Co-op | Arena, four players |
+|---|---:|---:|
+| Connected frames | 102,000 | 99,000 |
+| Late frames outside a scene load | 0 | 0 |
+| Frame work p50 / p95 / p99 (us) | 660 / 860 / 2,240 | 1,480 / 3,040 / 4,400 |
+| Frame work average / worst (us) | 701 / 4,470 | 1,710 / 13,675, then 16,083 |
+| Update average / worst (us) | 266 / 2,614 | 678 / 12,631, then 15,001 |
+| Prediction, one call, average / worst (us) | none | 259 / 11,553, then 14,017 |
+| Scene loads / longest (us) | 63 / 16,684 (one frame, over `host:`) | 0 |
+| State checkpoints compared / differing | 156 / 0 | 151 and 157 / 0 |
+| Console sends / receives over the run (B/s) | 4,352 / 3,542 | 4,234 / 8,417 |
+| Server tick p50 / p95 / p99 (us), three runs | 29 to 30 / 91 to 95 / 122 to 128 | 29 to 32 / 104 to 123 / 164 to 221 |
+| Server private bytes, start / end of the runs | 1,634,304 to 1,671,168 / 1,576,960 to 1,605,632 | 2,605,056 to 2,613,248 / 2,514,944 to 2,551,808 |
+
+The bytes are over the whole run, silences and stopped servers included. The arena's worst
+prediction call, which is most of its worst frame, is far above its average: the client replays
+up to 64 commands in one call, and the worst frame left 0.6 ms of an NTSC frame. No frame was
+late, but a level with more to collide with, or a real console, could miss one there. Memory is
+in [memory budgets](MEMORY_BUDGETS.md#long-network-sessions-m-051).

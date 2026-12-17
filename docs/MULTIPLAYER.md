@@ -235,6 +235,43 @@ link, under both rule sets, with players leaving and rejoining. Each client ther
 3.7 KB/s of UDP payload and sent 3.6 to 4.6 KB/s. A scripted client, `--pattern bot` (with
 `--rules real` or `turns` if it sits first), plays the game by itself.
 
+## Long games and bad networks
+
+What happens to a player when the network or the server fails, for both games:
+
+| What happens | What the client does |
+|---|---|
+| Delay, jitter, loss, duplicated and reordered datagrams | Plays on. Held controls and the next snapshot make up what was lost |
+| Silence shorter than 3 s | Plays on |
+| Silence of 3 s or more | The console says the server stopped answering. If the network returns while the server still holds the seat, it carries on by itself |
+| Silence longer than the server waits (arena 15 s, party 5 s) | The server has freed the seat. The same client, or another, takes it by connecting again: Start on the console |
+| Connecting again while the server still holds the old seat | "The server is full" for up to that time; Start again |
+| The server is stopped and started | Every client says so, and joins the new server by the same action |
+
+A desktop client does not connect again by itself: the arena's says `Server gone` after 15 s and
+the party's exits. Restart it.
+
+The server has **no authentication**, as for a controlled local network:
+
+- A stranger who completes the handshake with the same game data holds a seat like any player.
+- Anyone who can send datagrams with a player's address, port and session can stop that player
+  being heard until the server frees the seat and the player joins again.
+- HELLOs alone cannot keep players out: a seat only reserved by one is given to whoever
+  completes the handshake ([protocol](NETWORK_PROTOCOL.md#seats-and-half-open-handshakes)).
+- A flood large enough to fill the socket's buffers loses honest players' datagrams too.
+
+Two things seen in the long PCSX2 runs:
+
+- The arena client replays up to 64 commands in one frame after a late snapshot. The worst such
+  frame took 16.1 of the 16.7 ms; none was late.
+- In one of two 30-minute arena runs the console twice received nothing for 5 to 11 s on a clean
+  network, said the server had stopped answering and connected again. The datagrams it had been
+  sent arrived afterwards in one burst. The cause, below the engine's sockets, was not found.
+
+The runs that show this, and how to repeat them, are in
+[testing](TESTING.md#long-and-hostile-network-runs). They use scripted players on one computer and
+PCSX2; no people, no second computer and no console.
+
 ## PlayStation 2 client
 
 A build of the arena or of the role-playing game with the **Network** feature joins that game's
