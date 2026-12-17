@@ -252,6 +252,53 @@ static uint32_t allocate_id(P2eNetServer *server)
     return 0;
 }
 
+/* Session IDs that hold no seat have the top bit set; reserved ones count up
+ * from 1 and are told apart by the slot that holds them. */
+#define OFFERED UINT32_C(0x80000000)
+#define OFFER_SECONDS (P2E_NET_PENDING_MS / 1000u)
+
+/* The ID of seat `seat` offered to `peer` in the second `second`. Not a
+ * secret from anyone who reads the traffic: nothing here authenticates. */
+static uint32_t offer_id(const P2eNetServer *server, const P2eUdpEndpoint *peer, unsigned seat, uint64_t second)
+{
+    uint64_t x = server->secret ^ (second * UINT64_C(0x9e3779b97f4a7c15));
+    x ^= (uint64_t)peer->address[0] | (uint64_t)peer->address[1] << 8 | (uint64_t)peer->address[2] << 16 |
+         (uint64_t)peer->address[3] << 24 | (uint64_t)peer->port << 32 | (uint64_t)seat << 48;
+    x = (x ^ (x >> 30)) * UINT64_C(0xbf58476d1ce4e5b9);
+    x = (x ^ (x >> 27)) * UINT64_C(0x94d049bb133111eb);
+    return (uint32_t)(x >> 31) | OFFERED;
+}
+
+/* A seat only half taken, each in turn so that two who ask together are likely
+ * offered different ones; capacity when every seat has someone in it. */
+static unsigned half_open(P2eNetServer *server, uint64_t now_ms)
+{
+    unsigned n;
+    for (n = 0; n < server->capacity; ++n) {
+        const unsigned i = (server->next_offer + n) % server->capacity;
+        if (live(server, &server->slots[i], now_ms) && !server->slots[i].established) {
+            server->next_offer = (uint8_t)(i + 1u);
+            return i;
+        }
+    }
+    return server->capacity;
+}
+
+static P2eNetAction welcome(const P2eNetServer *server, uint64_t nonce, uint32_t session, uint32_t tick,
+                            unsigned seat, const P2eUdpEndpoint *peer, P2eNetSend send, void *context)
+{
+    P2eNetPacket reply = {0};
+    reply.kind = P2E_NET_WELCOME;
+    reply.nonce = nonce;
+    reply.session = session;
+    reply.fingerprint = server->fingerprint;
+    reply.server_tick = tick;
+    reply.player_slot = (uint8_t)seat;
+    reply.simulation_hz = server->simulation_hz;
+    reply.snapshot_hz = server->snapshot_hz;
+    return emit(&reply, peer, send, context);
+}
+
 static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
                           const P2eUdpEndpoint *peer, const P2eNetPacket *request,
                           P2eNetSend send, void *context)
@@ -259,6 +306,7 @@ static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
     P2eNetPacket reply = {0};
     P2eNetSlot *slot = NULL;
     unsigned i;
+    int bound = 0; /* the endpoint holds a session of another attempt */
     reply.kind = P2E_NET_REJECT;
     reply.nonce = request->nonce;
     if (request->fingerprint != server->fingerprint) {
@@ -273,10 +321,15 @@ static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
             if (!slot) slot = candidate;
         } else if (same_peer(&candidate->peer, peer)) {
             slot = candidate->nonce == request->nonce ? candidate : NULL;
+            bound = !slot;
             break;
         }
     }
     if (!slot) {
+        const unsigned seat = bound ? server->capacity : half_open(server, now_ms);
+        if (seat < server->capacity)
+            return welcome(server, request->nonce, offer_id(server, peer, seat, now_ms / 1000u), tick, seat, peer,
+                           send, context);
         reply.reason = P2E_NET_CAPACITY_UNAVAILABLE;
         return emit(&reply, peer, send, context);
     }
@@ -293,14 +346,8 @@ static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
 
     /* The cached fields and immutable server settings reproduce the original
      * bytes, including the old tick, without another byte buffer per peer. */
-    reply.kind = P2E_NET_WELCOME;
-    reply.session = slot->session;
-    reply.fingerprint = server->fingerprint;
-    reply.server_tick = slot->server_tick;
-    reply.player_slot = (uint8_t)(slot - server->slots);
-    reply.simulation_hz = server->simulation_hz;
-    reply.snapshot_hz = server->snapshot_hz;
-    return emit(&reply, peer, send, context);
+    return welcome(server, request->nonce, slot->session, slot->server_tick, (unsigned)(slot - server->slots), peer,
+                   send, context);
 }
 
 /* A 1.0 client would time out against silence. Tell it, in its own version,
@@ -319,6 +366,52 @@ static P2eNetAction refuse_version_1(const P2eUdpEndpoint *peer, const uint8_t *
     return send(context, peer, reply, sizeof reply) ? P2E_NET_SENT : P2E_NET_SEND_FAILED;
 }
 
+/* The reply to the READY that confirmed a slot. */
+static P2eNetAction confirm(P2eNetSlot *slot, const P2eUdpEndpoint *peer, P2eNetSend send, void *context)
+{
+    P2eNetPacket reply = {0};
+    P2eNetAction result;
+    slot->established = 1;
+    reply.kind = P2E_NET_ACK_ONLY;
+    reply.session = slot->session;
+    reply.sequence = slot->next_sequence;
+    reply.ack = slot->received;
+    result = emit(&reply, peer, send, context);
+    if (result == P2E_NET_SENT) advance(&slot->next_sequence, &slot->sequence_wrapped);
+    return result;
+}
+
+/* A READY with a session that no slot holds: one offered without reserving
+ * anything, if it is this endpoint's, recent enough and its seat still free. */
+static P2eNetAction take_offer(P2eNetServer *server, uint64_t now_ms, uint32_t tick, const P2eUdpEndpoint *peer,
+                               const P2eNetPacket *packet, P2eNetSend send, void *context)
+{
+    const uint64_t second = now_ms / 1000u;
+    unsigned seat, i, age;
+    if (!(packet->session & OFFERED) || packet->ack.valid) return P2E_NET_IGNORED;
+    for (i = 0; i < server->capacity; ++i)
+        if (live(server, &server->slots[i], now_ms) && server->slots[i].established &&
+            same_peer(&server->slots[i].peer, peer)) return P2E_NET_IGNORED;
+    for (seat = 0; seat < server->capacity; ++seat) {
+        P2eNetSlot *slot = &server->slots[seat];
+        if (live(server, slot, now_ms) && slot->established) continue;
+        for (age = 0; age < OFFER_SECONDS && age <= second; ++age)
+            if (offer_id(server, peer, seat, second - age) == packet->session) break;
+        if (age == OFFER_SECONDS || age > second) continue;
+        for (i = 0; i < server->capacity; ++i)
+            if (server->slots[i].session && same_peer(&server->slots[i].peer, peer))
+                memset(&server->slots[i], 0, sizeof server->slots[i]);
+        memset(slot, 0, sizeof *slot);
+        slot->peer = *peer;
+        slot->session = packet->session;
+        slot->server_tick = tick;
+        slot->last_ms = now_ms;
+        p2e_net_record(&slot->received, packet->sequence);
+        return confirm(slot, peer, send, context);
+    }
+    return P2E_NET_IGNORED;
+}
+
 static P2eNetAction server_receive(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
                                    const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                    P2eNetSend send, void *context,
@@ -333,8 +426,6 @@ static P2eNetAction server_receive(P2eNetServer *server, uint64_t now_ms, uint32
         !(input && packet.kind == P2E_NET_INPUT)) return P2E_NET_IGNORED;
     for (i = 0; i < server->capacity; ++i) {
         P2eNetSlot *slot = &server->slots[i];
-        P2eNetPacket reply = {0};
-        P2eNetAction result;
         if (slot->session != packet.session || !same_peer(&slot->peer, peer) || !live(server, slot, now_ms))
             continue;
         if (!slot->established && packet.kind != P2E_NET_READY) return P2E_NET_IGNORED;
@@ -351,15 +442,9 @@ static P2eNetAction server_receive(P2eNetServer *server, uint64_t now_ms, uint32
             *input = packet.game.input;
             return P2E_NET_DELIVERED;
         }
-        slot->established = 1;
-        reply.kind = P2E_NET_ACK_ONLY;
-        reply.session = slot->session;
-        reply.sequence = slot->next_sequence;
-        reply.ack = slot->received;
-        result = emit(&reply, peer, send, context);
-        if (result == P2E_NET_SENT) advance(&slot->next_sequence, &slot->sequence_wrapped);
-        return result;
+        return confirm(slot, peer, send, context);
     }
+    if (packet.kind == P2E_NET_READY) return take_offer(server, now_ms, tick, peer, &packet, send, context);
     return P2E_NET_IGNORED;
 }
 

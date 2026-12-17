@@ -26,6 +26,7 @@ static P2eNetServer session;
 static P2eNetPartyServer game;
 static Wire wire, at_start, at_finish;
 static uint64_t step_total_us, step_worst_us;
+static Times tick_times; /* a step and, when due, its snapshot */
 static uint32_t steps, largest_snapshot, snapshots[P2E_NET_PARTY_PLAYERS];
 
 static unsigned established(void)
@@ -93,6 +94,17 @@ static void progress(void)
            (long)game.game.var[29]);
 }
 
+/* One line of counters, for a run that is watched or stopped from outside. */
+static void counters(void)
+{
+    printf("stats tick %lu seated %u ", (unsigned long)game.tick, established());
+    times_write(stdout, &tick_times);
+    printf(" received %lu bytes %llu sent %lu bytes %llu bad %lu refused %lu omitted %lu scenes %lu rejoins %lu\n",
+           (unsigned long)wire.received, (unsigned long long)wire.received_bytes, (unsigned long)wire.sent,
+           (unsigned long long)wire.sent_bytes, (unsigned long)wire.bad, (unsigned long)wire.refused,
+           (unsigned long)game.omitted_moved, (unsigned long)game.scene_changes, (unsigned long)game.rejoins);
+}
+
 static void report(FILE *out, uint64_t us)
 {
     unsigned i;
@@ -110,6 +122,8 @@ static void report(FILE *out, uint64_t us)
             (unsigned long)game.scene_changes, (unsigned long)game.rejoins);
     fprintf(out, "step us average %.1f worst %lu over %lu ticks\n",
             steps ? (double)step_total_us / steps : 0.0, (unsigned long)step_worst_us, (unsigned long)steps);
+    times_write(out, &tick_times);
+    fprintf(out, "\n");
     write_wire(out, &wire, &at_start, &at_finish, us);
     fprintf(out, "state bytes slot %lu + %lu, server %lu + %lu, arena %lu\n",
             (unsigned long)sizeof(P2eNetSlot), (unsigned long)sizeof(P2eNetGameSlot),
@@ -125,6 +139,7 @@ int main(int argc, char **argv)
     P2eUdpEndpoint local;
     P2eResult result;
     uint64_t now, start, next_step = 0, next_keepalive, finish = 0, stepped_from = 0, dropped_ticks = 0;
+    uint64_t next_stats;
     uint32_t last_tick = 0;
     int started = 0;
 
@@ -153,6 +168,7 @@ int main(int argc, char **argv)
     if (!p2e_net_server_init(&session, P2E_NET_PARTY_PLAYERS, p2e_netparty_fingerprint(&pak),
                              P2E_NETGAME_SIMULATION_HZ, P2E_NETGAME_SNAPSHOT_HZ)) return 1;
     session.idle_ms = P2E_NETPARTY_IDLE_MS;
+    session.secret = host_secret();
     wire_seed(&wire, &o, 0);
     if (p2e_udp_open(&wire.socket, &o.address) != P2E_UDP_OK ||
         p2e_udp_local(&wire.socket, &local) != P2E_UDP_OK) {
@@ -168,6 +184,7 @@ int main(int argc, char **argv)
 
     start = next_keepalive = host_us();
     last_tick = o.ticks;
+    next_stats = start;
     for (;;) {
         unsigned ran = 0;
         now = host_us();
@@ -212,6 +229,8 @@ int main(int argc, char **argv)
                 publish(now);
                 next_keepalive = now + KEEPALIVE_US;
             }
+            times_add(&tick_times, host_us() - before);
+            if (o.check && game.tick % o.check == 0) rpg_write_state(stdout, game.tick, &game.world, &game.game);
         }
         /* Too far behind to catch up: give the lost time up and count it. */
         if (started && !finish && now > next_step + NETPLAY_CATCH_UP * NETPLAY_TICK_US) {
@@ -225,6 +244,10 @@ int main(int argc, char **argv)
             next_keepalive = now + KEEPALIVE_US;
         }
         if (finish && now >= finish) break;
+        if (o.stats && now >= next_stats) {
+            counters();
+            next_stats = now + (uint64_t)o.stats * 1000000u;
+        }
         host_sleep();
     }
 

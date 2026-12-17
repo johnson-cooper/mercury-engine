@@ -108,7 +108,11 @@ typedef struct P2eNetServer {
     /* A silent established slot is freed after this many ms: 0, which init
      * leaves, means P2E_NET_IDLE_MS. A game may set it after init. */
     uint32_t idle_ms;
+    /* What makes the session IDs that hold no seat this run's own: 0, which
+     * init leaves, works, and a host sets something that changes between runs. */
+    uint64_t secret;
     uint8_t capacity, simulation_hz, snapshot_hz;
+    uint8_t next_offer; /* the half-open seat offered last, plus one */
 } P2eNetServer;
 
 int p2e_net_server_init(P2eNetServer *server, unsigned capacity, uint64_t fingerprint,
@@ -117,7 +121,14 @@ int p2e_net_server_init(P2eNetServer *server, unsigned capacity, uint64_t finger
  * before processing input. Only a matching HELLO can reuse an expired slot. */
 void p2e_net_server_expire(P2eNetServer *server, uint64_t now_ms);
 /* tick is sampled only at allocation. A failed WELCOME or ACK send leaves
- * the accepted HELLO or READY in force, so the client can retry. */
+ * the accepted HELLO or READY in force, so the client can retry.
+ *
+ * A HELLO reserves a seat until READY, or for P2E_NET_PENDING_MS. When such
+ * half-open reservations hold every seat that nobody sits in, a further HELLO
+ * is still welcomed, but nothing is kept for it: its session ID is derived from
+ * the endpoint, the seat offered and the time, and a READY that brings it back
+ * within P2E_NET_PENDING_MS takes that seat from the reservation. So HELLOs
+ * alone, however many, keep nobody out. REJECT says that every seat is taken. */
 P2eNetAction p2e_net_server_receive(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
                                     const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                     P2eNetSend send, void *context);

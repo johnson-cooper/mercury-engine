@@ -122,6 +122,7 @@ int main(int argc, char **argv)
                 (unsigned long)game.unbound_scripts);
     if (!p2e_net_server_init(&session, P2E_NETGAME_PLAYERS, p2e_netgame_fingerprint(&pak),
                              P2E_NETGAME_SIMULATION_HZ, P2E_NETGAME_SNAPSHOT_HZ)) return 1;
+    session.secret = host_secret();
     wire_seed(&wire, &o, 0);
     if (p2e_udp_open(&wire.socket, &o.address) != P2E_UDP_OK ||
         p2e_udp_local(&wire.socket, &local) != P2E_UDP_OK) {

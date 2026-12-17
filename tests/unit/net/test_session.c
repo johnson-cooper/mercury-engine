@@ -119,6 +119,8 @@ static Datagram rejection(P2eNetServer *server, uint64_t now, P2eUdpEndpoint fro
     return d;
 }
 
+static Datagram send_input(P2eNetClient *client, uint64_t now);
+
 static void test_loss(void)
 {
     P2eNetClient client;
@@ -369,6 +371,72 @@ static void test_windows(void)
     drop_client(&client, 4, host, encode(p));
 }
 
+/* HELLOs that are never followed by READY, from as many ports as they like,
+ * must not keep an honest client out of a seat nobody sits in (M-051). */
+static void test_half_open(void)
+{
+    static const P2eUdpEndpoint second = {{127,0,0,1}, 7002}, third = {{127,0,0,1}, 7003};
+    P2eNetServer server;
+    P2eNetClient one, two, late;
+    P2eNetPacket flood = {.kind = P2E_NET_HELLO, .nonce = 1, .fingerprint = CONTENT}, p;
+    P2eUdpEndpoint from = {{127,0,0,1}, 20000};
+    Datagram hello, welcome, ready, ack, stale;
+    Link link = {.destination = player};
+    P2eNetInput got;
+    unsigned i, slot;
+    CHECK(p2e_net_server_init(&server, 2, CONTENT, 60, 15));
+    for (i = 0; i < 1000; ++i, ++from.port, ++flood.nonce) reply(&server, 1, from, encode(flood));
+
+    CHECK(p2e_net_client_start(&one, &host, NONCE, CONTENT, 10));
+    hello = poll_client(&one, 10);
+    welcome = reply(&server, 10, player, hello);
+    CHECK(decode(welcome).kind == P2E_NET_WELCOME);
+    consume(&one, 11, welcome);
+    for (i = 0; i < 1000; ++i, ++from.port, ++flood.nonce) reply(&server, 12, from, encode(flood));
+    ready = poll_client(&one, 20);
+
+    /* Only the port it was given to, and only unaltered. */
+    drop_server(&server, 20, second, ready);
+    p = decode(ready);
+    ++p.session;
+    drop_server(&server, 20, player, encode(p));
+
+    ack = reply(&server, 20, player, ready);
+    CHECK(decode(ack).kind == P2E_NET_ACK_ONLY);
+    consume(&one, 21, ack);
+    CHECK(one.phase == P2E_NET_ESTABLISHED && server.slots[one.player_slot].established &&
+          server.slots[one.player_slot].session == one.session);
+    stale = send_input(&one, 22);
+    CHECK(p2e_net_server_receive_input(&server, 22, 0, &player, stale.bytes, stale.length, enqueue, &link,
+                                       &slot, &got) == P2E_NET_DELIVERED && slot == one.player_slot);
+
+    /* The second takes the other seat; a third then hears that it is full. */
+    CHECK(p2e_net_client_start(&two, &host, NONCE + 1, CONTENT, 30));
+    hello = poll_client(&two, 30);
+    welcome = reply(&server, 30, second, hello);
+    consume(&two, 31, welcome);
+    CHECK(two.player_slot != one.player_slot);
+    link.destination = second;
+    ready = poll_client(&two, 40);
+    consume(&two, 41, reply(&server, 40, second, ready));
+    CHECK(two.phase == P2E_NET_ESTABLISHED && server.slots[two.player_slot].session == two.session);
+    CHECK(p2e_net_client_start(&late, &host, NONCE + 2, CONTENT, 50));
+    p = decode(reply(&server, 50, third, poll_client(&late, 50)));
+    CHECK(p.kind == P2E_NET_REJECT && p.reason == P2E_NET_CAPACITY_UNAVAILABLE);
+
+    /* A READY that comes too late for its WELCOME takes nothing. */
+    CHECK(p2e_net_server_init(&server, 1, CONTENT, 60, 15));
+    reply(&server, 0, from, encode(flood));
+    CHECK(p2e_net_client_start(&late, &host, NONCE, CONTENT, 1000));
+    welcome = reply(&server, 1000, player, poll_client(&late, 1000));
+    consume(&late, 1001, welcome);
+    ready = poll_client(&late, 1001);
+    drop_server(&server, 1000 + P2E_NET_PENDING_MS, player, ready);
+    /* Nor does one another run of a server gave out. */
+    server.secret = 99;
+    drop_server(&server, 1002, player, ready);
+}
+
 static void test_pool(void)
 {
     P2eNetServer server, before;
@@ -400,7 +468,11 @@ static void test_pool(void)
         ++from.port;
     }
     CHECK(server.slots[1].session == UINT32_MAX && server.slots[2].session == 2);
-    rejection(&server, 16, from, hello, P2E_NET_CAPACITY_UNAVAILABLE);
+    /* Every seat half taken: welcomed, with nothing kept (test_half_open). */
+    memcpy(&before, &server, sizeof before);
+    welcome = decode(reply(&server, 16, from, encode(hello)));
+    CHECK(welcome.kind == P2E_NET_WELCOME && welcome.player_slot < 16 && (welcome.session & UINT32_C(0x80000000)));
+    CHECK(!memcmp(before.slots, server.slots, sizeof before.slots));
     --from.port;
     identical(cached, reply(&server, 17, from, encode(hello)));
     p2e_net_server_expire(&server, P2E_NET_PENDING_MS - 1u);
@@ -852,6 +924,7 @@ int main(void)
     test_reordered_receipts();
     test_server_receipts();
     test_windows();
+    test_half_open();
     test_pool();
     test_reject();
     test_blocked_hello();
