@@ -233,9 +233,9 @@ to 1800, against the same scene with the cars as plain meshes.
 | | `update_us` | Whole frame's EE work |
 |---|---|---|
 | Without vehicles | 50 us | 239 us |
-| 8 vehicles racing | 473 us | 637 us |
+| 8 vehicles racing | 456 us | 620 us |
 
-So eight cars cost 423 us, about 53 us each, and no frame was late. A level with many more
+So eight cars cost 406 us, about 51 us each, and no frame was late. A level with many more
 collision triangles near the cars costs more for each sweep. The finishing order and lap counts
 matched the desktop's; lap times differed by at most one step in 743 (0.13%), since the EE's
 floating point rounds differently.
