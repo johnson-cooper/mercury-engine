@@ -223,6 +223,9 @@ struct Net {
             const std::uint32_t tick = game->tick;
             CHECK(p2e_netparty_server_step(game.get()) == P2E_OK);
             if (game->tick != tick) publish = p2e_netparty_server_snapshot_due(game.get()) != 0;
+            /* Any tick can be the one a snapshot shows: never an empty talk box. */
+            const std::uint32_t box = p2e_find(&game->world, p2e_hash("talk-ui"), P2E_NONE);
+            CHECK(game->world.dialogue || box == P2E_NONE || !p2e_enabled(&game->world, box));
         }
         /* A change of scene meets a bad link. */
         if (game->world.pending_scene != P2E_NONE && game->world.pending_scene != pending)

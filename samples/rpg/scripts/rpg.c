@@ -503,12 +503,13 @@ static void present_party(P2eWorld *w)
     static const char *const kTalk[] = {"talk-1", "talk-2"}, *const kTurn[] = {"turn-1", "turn-2"},
                              *const kBag[] = {"bag-1", "bag-2"};
     const int mode = var(w, V_MODE), open = mode == MODE_BAG || mode == MODE_BATTLE_BAG;
+    const int talking = mode == MODE_TALK && p2e_dialogue_open(w);
     uint32_t slot;
     for (slot = 0; slot < 2; slot++) {
         const int mine = lead(w) == slot, down = there(w, slot) && var(w, health_of(slot)) <= 0;
         const uint32_t label = p2e_find(w, p2e_hash(kDown[slot]), P2E_NONE);
         show(w, kAway[slot], !there(w, slot));
-        show(w, kTalk[slot], mine && mode == MODE_TALK);
+        show(w, kTalk[slot], mine && talking);
         show(w, kTurn[slot], mine && (mode == MODE_COMMAND || mode == MODE_REPLY));
         show(w, kBag[slot], mine && open);
         if (label == P2E_NONE) continue;
@@ -531,8 +532,9 @@ static void present(P2eWorld *w)
     const int mode = var(w, V_MODE), open = mode == MODE_BAG || mode == MODE_BATTLE_BAG;
     const uint32_t foe = var(w, V_FOE) ? (uint32_t)var(w, V_FOE) - 1u : P2E_NONE;
     const int shown = foe != P2E_NONE && p2e_health(w, foe) && mode != MODE_BAG && mode != MODE_BATTLE_BAG;
-    show(w, "talk-ui", mode == MODE_TALK);
-    if (mode != MODE_TALK) show(w, "choice", 0);
+    /* The last line closes a tick before the mode changes: no empty box. */
+    show(w, "talk-ui", mode == MODE_TALK && p2e_dialogue_open(w));
+    if (mode != MODE_TALK || !p2e_dialogue_open(w)) show(w, "choice", 0);
     show(w, "bag-ui", open);
     show(w, "bag-hp", open && !party(w));
     if (!open) {
