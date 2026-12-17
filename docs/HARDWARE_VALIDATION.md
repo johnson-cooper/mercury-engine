@@ -519,3 +519,10 @@ separate from emulator samples.
    card and host. Check the browser title, crystal, copy and delete actions.
    Measure save stalls and check pad and audio recovery, card reinsertion,
    low free space and interrupted writes using expendable test data.
+
+## The game as a network client (M-048)
+
+After the probe above passes, try the PS2 client of the arena against the dedicated server:
+[PlayStation 2 client](MULTIPLAYER.md#playstation-2-client). Note how long the link and the
+address take, and pull the cable once in a match. The console is the first place this can be
+checked.

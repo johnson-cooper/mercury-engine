@@ -604,8 +604,8 @@ Same results on desktop and PS2 for the same inputs.
 ## Arena replication (C14, implemented)
 
 Two desktop clients play the arena against the dedicated server. The server alone simulates.
-No PAK or save change. The two-actor 2D game and its messages stay as they are. No PS2 client
-(M-013), no client prediction and no lag compensation: the camera follows the server's position
+No PAK or save change. The two-actor 2D game and its messages stay as they are. The PS2 client came later (C23). No
+client prediction and no lag compensation: the camera follows the server's position
 and angles, and a shot is judged against the server's world.
 
 **Actors.** `p2e_actors_bind` also accepts a first-person scene. The second actor is an authored

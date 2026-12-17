@@ -437,7 +437,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Status: done
 - Priority: 2
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-048-brief.md`.
-- Depends on: M-013, M-045
+- Depends on: M-045
+- Note: it also listed M-013. What it needed from M-013, the lwIP exchange in PCSX2, passed
+  (R-013, R-021); M-013's console gate is still open and applies to this client too.
 - Acceptance: a `network` feature that links EE lwIP only when on, loads its modules, never waits
   on a socket in the frame, and reports link loss; the two-player arena's PS2 client plays against
   the headless server from PCSX2's emulated adapter, with measured EE and IOP cost. A console
@@ -494,6 +496,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Agent: the user
 - Depends on: M-002
 - Acceptance: `P2EDIAG` and the checklist results recorded in `HARDWARE_TEST_RESULTS.md`.
+  With a network adapter: the M-013 probe, then the M-048 client against the arena server
+  (`docs/MULTIPLAYER.md`).
 - Blocked by: B-001.
 
 ## Release 0.1.0 (history)
