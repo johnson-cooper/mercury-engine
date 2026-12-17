@@ -4,11 +4,11 @@ As of 2026-12-17. Synced with code at: `5145fc5`
 
 | | |
 |---|---|
-| Phase | P3 of the general-purpose engine; P2 closed with R-068 ([roadmap](ROADMAP.md)) |
-| Active milestone | Closing P3, then P4. M-013 awaits console Ethernet validation |
+| Phase | P4 of the general-purpose engine; P3 closed with R-075 on desktop and PCSX2 ([roadmap](ROADMAP.md)) |
+| Active milestone | P4: M-055 match lifecycle, lobby and server configuration. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | None |
+| Workers running | M-055 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

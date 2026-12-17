@@ -4,7 +4,8 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
-**Running now:** none. M-032 to M-052 are merged. M-035 was taken over from Codex dispatch
+**Running now:** M-055, Claude Sonnet 5.5 (high), task `task_7590582edbde`, dispatch
+`ctx_2208ef3ab834`, branch `johnson-cooper/mercury-lobby`. M-032 to M-052 are merged. M-035 was taken over from Codex dispatch
 `ctx_73184b12be28` (weekly limit) by Claude dispatch `ctx_7b3c0209e7f1`.
 
 M-012: Claude sonnet-5-5 (high), task `task_56451f9d5207`, dispatch `ctx_5c7aa8acb367`, branch
@@ -67,6 +68,7 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | `E:/orca/workspaces/ps2game-engine/mercury-coop` | `johnson-cooper/mercury-coop` | M-050 | Claude sonnet-5-5, task `task_19f7f69e8a5a`, dispatch `ctx_76c34c4103cc`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-netstress` | `johnson-cooper/mercury-netstress` | M-051 | Claude sonnet-5-5, task `task_1a3612ee15f3`, dispatch `ctx_e12d6908b181`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-latephase` | `johnson-cooper/mercury-latephase` | M-052 | Claude sonnet-5-5, task `task_c6e3f66fa4a3`, dispatch `ctx_d25845cb2b73`; merged |
+| `E:/orca/workspaces/ps2game-engine/mercury-lobby` | `johnson-cooper/mercury-lobby` | M-055 | Claude sonnet-5-5, task `task_7590582edbde`, dispatch `ctx_2208ef3ab834`; running |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
