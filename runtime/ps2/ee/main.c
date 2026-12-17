@@ -9,6 +9,9 @@
 #include "probe.h"
 #include "renderer.h"
 #include "sectors.h"
+#if P2E_FEATURE_NETWORK
+#include "../net/network.h"
+#endif
 
 #include <stdio.h>
 #include <string.h>
@@ -133,6 +136,11 @@ int main(int argc, char **argv)
     size_t used = p2e_pak_world_memory(&pak); // the largest scene
     if (used > sizeof arena) fatal("A scene needs more memory than the arena holds");
     start_scene(&world, &pak, scene);
+#if P2E_FEATURE_NETWORK
+    crash.subsystem = CR_NETWORK;
+    error = network_init(&pak, &world, arena, sizeof arena);
+    if (error) fatal(error);
+#endif
 
     crash.subsystem = CR_PAD;
     error = boot_load_pad_modules();
@@ -194,13 +202,24 @@ int main(int argc, char **argv)
         int saving = ready && profile_pad(input.buttons);
         if (saving) previous = GetTimerSystemTime(); // no catch-up for synchronous I/O
 #endif
+#if P2E_FEATURE_NETWORK
+        crash.subsystem = CR_NETWORK;
+        if (network_frame(&world, input.buttons)) {
+            previous = GetTimerSystemTime(); // loading and file I/O are not game time
+            pending = 0;
+        }
+#endif
         if (pending >= (MAX_STEPS + 1) * STEP_TICKS) {
             dropped += (unsigned)(pending / STEP_TICKS) - MAX_STEPS;
             pending = MAX_STEPS * STEP_TICKS + pending % STEP_TICKS;
         }
         while (pending >= STEP_TICKS) {
             crash.subsystem = CR_UPDATE;
+#if P2E_FEATURE_NETWORK
+            network_tick(&world, &input); // the server simulates; this runs the views
+#else
             p2e_world_update(&world, 1.0f / 60.0f, &input);
+#endif
             unsigned request = game.request;
             crash.subsystem = CR_CARD;
 #if P2E_PROFILE
@@ -230,6 +249,9 @@ int main(int argc, char **argv)
 #endif
         crash.subsystem = CR_AUDIO;
         audio_update(&world); // before a scene change discards the events
+#if P2E_FEATURE_NETWORK
+        world.next_scene = P2E_NONE; // the server decides the scene
+#endif
 #if P2E_PROFILE
         u64 audio = GetTimerSystemTime() - audio_start;
 #endif

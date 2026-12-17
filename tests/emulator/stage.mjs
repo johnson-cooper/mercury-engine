@@ -6,6 +6,7 @@ export function stageRuntime(stage, project) {
   const scripts = project && join(project, 'scripts');
   const custom = scripts && existsSync(scripts) && readdirSync(scripts).some(name => name.endsWith('.c'));
   cpSync(custom ? scripts : 'runtime/scripts', join(stage, 'scripts'), {recursive: true});
-  for (const dir of ['common', 'ps2/ee', 'ps2/iop'])
+  // The network sources are compiled only by a build file that names them.
+  for (const dir of ['common', 'ps2/ee', 'ps2/iop', 'ps2/net', 'net/include', 'net/src'])
     cpSync(join('runtime', dir), join(stage, dir), {recursive: true});
 }

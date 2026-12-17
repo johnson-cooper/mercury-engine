@@ -22,7 +22,7 @@
 
 enum {
     LOAD_TRIES = 3, // whole reads of a sector; each part of one is retried too
-    LOADER_PRIORITY = 63, MAIN_PRIORITY = 64,
+    LOADER_PRIORITY = 63, MAIN_PRIORITY = P2E_MAIN_PRIORITY,
     PACE_US = 2000,  // sleep after each slice of the checks
     LATE_US = 25000, // a frame and a half
     LINES = 8, LINE_BYTES = 128

@@ -295,6 +295,18 @@ const char *boot_pak_path(void)
     return pak_path;
 }
 
+#if P2E_FEATURE_NETWORK
+int boot_sibling(const char *name, char *out, size_t size)
+{
+    // The PAK's path ends in its name, with ";1" on a disc.
+    const char *version = device == DISC ? ";1" : "";
+    const size_t tail = strlen("GAME.PAK") + strlen(version), length = strlen(pak_path);
+    if (length < tail) return 0;
+    const int written = snprintf(out, size, "%.*s%s%s", (int)(length - tail), pak_path, name, version);
+    return written >= 0 && (size_t)written < size;
+}
+#endif
+
 #if P2E_FEATURE_MUSIC_STREAM
 const char *boot_pak_full_path(void)
 {

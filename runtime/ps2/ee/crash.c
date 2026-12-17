@@ -1,4 +1,5 @@
 #include "crash.h"
+#include "p2e_features.h"
 
 #include <kernel.h>
 #include <sio.h>
@@ -147,7 +148,10 @@ void crash_report(void)
 {
     static const char *const names[] = {
         "boot", "pak", "group", "world", "pad", "video", "texture",
-        "audio", "card", "update", "draw", "profile"
+        "audio", "card", "update", "draw", "profile",
+#if P2E_FEATURE_NETWORK
+        "network"
+#endif
     };
     static volatile unsigned entered;
     if (!entered) {

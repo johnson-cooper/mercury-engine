@@ -681,6 +681,61 @@ static void draw_notice(const char *message, int ok)
     }
 }
 
+#if P2E_FEATURE_NETWORK
+// The network's messages: the game need not contain a font, and unlike the
+// notices above they name addresses and file settings.
+enum { MESSAGE_LINES = 3, MESSAGE_CHARS = 50, ADVANCE = 12, LINE_HEIGHT = 24, MESSAGE_Y = 190 };
+static char message_text[MESSAGE_LINES][MESSAGE_CHARS + 1];
+static unsigned message_lines;
+
+void renderer_message(const char *lines, unsigned stride, unsigned count)
+{
+    message_lines = count < MESSAGE_LINES ? count : MESSAGE_LINES;
+    for (unsigned i = 0; i < message_lines; ++i) snprintf(message_text[i], sizeof message_text[i], "%s", lines + i * stride);
+}
+
+// Three by five cells, the top row in the high bits.
+static unsigned glyph(char c)
+{
+    static const char known[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:=-/()'";
+    static const uint16_t cells[] = {
+        0x2bed, 0x6bae, 0x3923, 0x6b6e, 0x79a7, 0x79a4, 0x396b, 0x5bed, 0x7497, 0x126a,
+        0x5bad, 0x4927, 0x5fed, 0x6b6d, 0x2b6a, 0x6ba4, 0x2b7b, 0x6bad, 0x388e, 0x7492,
+        0x5b6f, 0x5b6a, 0x5bfd, 0x5aad, 0x5a92, 0x72a7, 0x7b6f, 0x2c97, 0x62a7, 0x628e,
+        0x5bc9, 0x798e, 0x39ef, 0x7292, 0x7bef, 0x7bce, 0x0002, 0x0014, 0x0410, 0x0e38,
+        0x01c0, 0x12a4, 0x2922, 0x224a, 0x2400
+    };
+    const char *at = strchr(known, c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
+    return c && at ? cells[at - known] : 0;
+}
+
+static void draw_message(void)
+{
+    if (!message_lines || !reserve(8)) return;
+    unsigned widest = 0;
+    for (unsigned i = 0; i < message_lines; ++i)
+        if (strlen(message_text[i]) > widest) widest = strlen(message_text[i]);
+    const unsigned width = widest * ADVANCE, height = message_lines * LINE_HEIGHT;
+    reg(GS_REG_TEST, GS_SET_TEST(0, 0, 0, 0, 0, 0, 1, 1));
+    reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 1));
+    reg(GS_REG_PRIM, GIF_PRIM_SPRITE);
+    reg(GS_REG_RGBAQ, GS_SET_RGBAQ(16, 16, 24, 128, 0x3f800000));
+    notice_box(WIDTH / 2 - width / 2 - 12, MESSAGE_Y - 12, width + 24, height + 15);
+    for (unsigned i = 0; i < message_lines; ++i) {
+        const unsigned x0 = WIDTH / 2 - strlen(message_text[i]) * ADVANCE / 2, y0 = MESSAGE_Y + i * LINE_HEIGHT;
+        for (unsigned k = 0; message_text[i][k]; ++k) {
+            const unsigned cells = glyph(message_text[i][k]);
+            if (!cells || !reserve(2 * 15 + 1)) continue;
+            reg(GS_REG_RGBAQ, GS_SET_RGBAQ(232, 232, 240, 128, 0x3f800000));
+            for (unsigned y = 0; y < 5; ++y)
+                for (unsigned x = 0; x < 3; ++x)
+                    if (cells & (1u << ((4 - y) * 3 + 2 - x)))
+                        notice_box(x0 + k * ADVANCE + x * 3, y0 + y * 3, 3, 3);
+        }
+    }
+}
+#endif
+
 #if P2E_FEATURE_PARTICLES
 // Canvas particles: one sprite each with its own colour, over the frame as
 // every 2D item is. Additive ones change the blend equation and put it back.
@@ -779,6 +834,9 @@ const char *renderer_frame(const P2eWorld *world, RenderStats *out)
         int notice = profile_notice();
         if (notice) draw_notice(notice > 0 ? "PERF SAVED" : "PERF FAILED", notice > 0);
     }
+#endif
+#if P2E_FEATURE_NETWORK
+    draw_message();
 #endif
     finish();
     if (error) return error;

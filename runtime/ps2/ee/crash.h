@@ -4,7 +4,7 @@
 // Never follow a game pointer from exception context.
 enum {
     CR_BOOT, CR_PAK, CR_GROUP, CR_WORLD, CR_PAD, CR_VIDEO, CR_TEXTURE,
-    CR_AUDIO, CR_CARD, CR_UPDATE, CR_DRAW, CR_PROFILE
+    CR_AUDIO, CR_CARD, CR_UPDATE, CR_DRAW, CR_PROFILE, CR_NETWORK
 };
 
 typedef struct {
