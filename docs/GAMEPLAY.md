@@ -738,7 +738,7 @@ missed one means no lap. Cars start behind the line, so their first crossing cou
 It steers for a place a little way along the points, slows for the turns it can see coming and,
 if it went past a checkpoint without crossing it, turns back for it. Standing still with the
 throttle on for a second, it reverses; after 6 s without getting a metre further it is put back
-on the track where it last got on. It does not steer around obstacles or other cars, so keep the
+on the track, at the last track point it reached. It does not steer around obstacles or other cars, so keep the
 line between points clear of them. It drives by where the points are: give a tight turn several
 points. The same inputs give the same race on the same build.
 

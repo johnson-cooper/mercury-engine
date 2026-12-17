@@ -183,7 +183,7 @@ static float power(const P2eVehicle *r, float speed, float throttle, float brake
 {
     if (brake > 0.0f) {
         if (speed > 0.001f) return approach(speed, 0.0f, r->braking * brake * dt);
-        if (speed > -r->reverse_speed) return approach(speed, -r->reverse_speed, r->acceleration * brake * dt);
+        if (speed >= -r->reverse_speed) return approach(speed, -r->reverse_speed, r->acceleration * brake * dt);
     } else if (throttle > 0.0f) {
         if (speed < 0.0f) return approach(speed, 0.0f, r->braking * throttle * dt);
         if (speed <= r->top_speed) return approach(speed, r->top_speed, r->acceleration * throttle * dt);

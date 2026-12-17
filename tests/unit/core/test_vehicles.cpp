@@ -1,5 +1,6 @@
 // Arcade vehicles and tracks (contract C22): what the cooker writes and
 // refuses, what the loader refuses, and the driving, race and camera rules.
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstring>
@@ -1195,6 +1196,77 @@ static void driverRecovers(const fs::path& dir)
     CHECK(std::fabs(fifth.state(lone).position[2] - 4) < 0.01f);
 }
 
+static void unevenTracks(const fs::path& dir)
+{
+    // With no reverse gear, holding the brake at rest keeps a car where it is.
+    Level still = level(dir);
+    const p2e::Id parked = still.add(car("Car", 0, 0));
+    still.at(parked).vehicle->reverseSpeed = 0;
+    Run held(still);
+    if (!held.ready) return;
+    held.drive(parked, 0, 1);
+    held.step(600);
+    CHECK(std::fabs(held.state(parked).position[2]) < 0.001f && held.speed(parked) == 0);
+
+    // Checkpoints close together: what is left of the lap is one long stretch,
+    // and a driver on it has not gone past the line.
+    Level close = level(dir);
+    close.add(point(0, 0, 0, true));
+    close.add(point(1, 0, -12, true));
+    close.add(point(2, 0, -40, false));
+    close.add(point(3, 40, -40, false));
+    close.add(point(4, 40, 40, false));
+    close.add(point(5, 0, 40, false));
+    close.scene.laps = 2;
+    const p2e::Id uneven = close.add(car("Car", 0, 4, 0, p2e::Driver::Computer));
+    Run lopsided(close);
+    if (!lopsided.ready) return;
+    const Result laps = race(lopsided, {uneven}, 60 * 120);
+    CHECK(laps.laps[0] == 2 && laps.putBack == 0);
+    // Slowly through the checkpoint, with the line 228 m ahead: it goes on.
+    Run slow(close);
+    if (!slow.ready) return;
+    pass(slow, uneven, 0, -12, 0, -1, 30);
+    CHECK(slow.state(uneven).checkpoint == 0);
+    slow.step(120);
+    CHECK(slow.state(uneven).position[2] < -16 && std::fabs(slow.state(uneven).yaw) < 0.5f);
+
+    // Put back is never further on: a wall nearer the next point than the last.
+    Level walled = circuit(dir, 1);
+    walled.add(box("Wall", 0, 2, -30, 12, 2, 0.5f));
+    const p2e::Id held_back = walled.add(car("Car", 0, 4, 0, p2e::Driver::Computer));
+    Run against(walled);
+    if (!against.ready) return;
+    float nearest = 0;
+    for (int i = 0; i < 60 * 30; i++) {
+        against.step();
+        nearest = std::min(nearest, against.state(held_back).position[2]);
+    }
+    CHECK(nearest < -25 && nearest > -29.5f);
+
+    // A long straight with no points along it, and the way back 16 m beside it:
+    // a car on the straight stays on its own part of the track.
+    Level long_legs = level(dir);
+    long_legs.add(point(0, 0, 0, true));
+    long_legs.add(point(1, 0, -100, true));
+    long_legs.add(point(2, 16, -100, false));
+    long_legs.add(point(3, 16, -50, true));
+    long_legs.add(point(4, 16, 12, false));
+    long_legs.add(point(5, 0, 12, false));
+    long_legs.scene.laps = 1;
+    const p2e::Id straight = long_legs.add(car("Car", 0, 4, 0, p2e::Driver::Computer));
+    Run beside(long_legs);
+    if (!beside.ready) return;
+    bool strayed = false;
+    for (int i = 0; i < 60 * 60 && beside.state(straight).checkpoint == 1; i++) {
+        beside.step();
+        strayed = strayed || beside.state(straight).point > 1;
+    }
+    CHECK(!strayed && beside.state(straight).checkpoint == 2);
+    const Result round = race(beside, {straight}, 60 * 120);
+    CHECK(round.laps[0] == 1 && round.putBack == 0);
+}
+
 } // namespace vehicles
 
 void vehicleTests(const fs::path& dir)
@@ -1220,4 +1292,5 @@ void vehicleTests(const fs::path& dir)
     vehicles::chasing(dir);
     vehicles::driver(dir);
     vehicles::driverRecovers(dir);
+    vehicles::unevenTracks(dir);
 }

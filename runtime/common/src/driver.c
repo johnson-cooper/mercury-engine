@@ -80,9 +80,15 @@ void p2e_driver_controls(P2eWorld *w, P2eVehicleState *s, const P2eVehicle *r)
     if (!s->finish_steps) {
         /* Not past the next checkpoint: a turn cut too far would miss it. */
         const uint32_t gate = v->gate[s->checkpoint];
-        float to_gate = v->along[gate] - here;
+        const uint32_t passed = v->gate[(s->checkpoint + v->checkpoints - 1u) % v->checkpoints];
+        float to_gate = v->along[gate] - here, rest = v->along[passed] - v->along[gate], past;
         if (to_gate < 0.0f) to_gate += lap;
-        if (to_gate > lap - OVERSHOOT && to_gate < lap - 1.0f) {
+        if (rest < 0.0f) rest += lap;
+        /* `rest` of the lap lies from the next gate round to the one passed:
+         * the half next to the next gate counts as gone by it, and the other
+         * as not yet clear of the one passed. */
+        past = lap - to_gate;
+        if (past > 1.0f && past < OVERSHOOT && past < rest * 0.5f) {
             /* Gone by it without crossing: back to a place before it. */
             ahead = to_gate - 8.0f;
             if (ahead < 0.0f) ahead += lap;
