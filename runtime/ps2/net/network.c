@@ -55,6 +55,7 @@ static struct {
     uint8_t adapter; // P2eNetPlayAdapter
     uint8_t config_ok, config_wanted, shown, linked, dhcp_asked, dhcp_bound, dhcp_failed, dhcp_off;
     u64 started; // when the adapter did
+    char lease[16]; // the address DHCP gave, until it is printed
     unsigned frames, opens, buttons;
     int said; // the state last printed
 } net;
@@ -233,7 +234,7 @@ static P2eNetPlayAddress address(int link_up)
     if (!net.dhcp_bound && net.dhcp_asked && net.frames % DHCP_POLL_FRAMES == 0 &&
         ps2ip_getconfig(name, &info) && info.dhcp_status == DHCP_STATE_BOUND && info.ipaddr.s_addr) {
         net.dhcp_bound = 1;
-        printf("P2E net address=%s\n", inet_ntoa(info.ipaddr));
+        snprintf(net.lease, sizeof net.lease, "%s", inet_ntoa(info.ipaddr));
     }
     return net.dhcp_bound ? P2E_NETPLAY_ADDRESS_READY : P2E_NETPLAY_ADDRESS_PENDING;
 }
@@ -263,7 +264,12 @@ static void report(void)
     const P2eNetPlay *play = &net.play;
     const P2eNetGameClient *link = &net.client.link;
     const int changed = net.said != play->state;
-    if (sectors_reading() || (!changed && net.frames % REPORT_FRAMES)) return; // a line would wait for a read
+    if (sectors_reading()) return; // a line would wait for the read
+    if (net.lease[0]) {
+        printf("P2E net address=%s\n", net.lease);
+        net.lease[0] = 0;
+    }
+    if (!changed && net.frames % REPORT_FRAMES) return;
     net.said = play->state;
     printf("P2E net state=%s frame=%u attempt=%u datagrams=%u dropped=%u tick=%u taken=%u stale=%u rtt=%u\n",
            p2e_netplay_name((P2eNetPlayState)play->state), net.frames, (unsigned)play->attempts,
