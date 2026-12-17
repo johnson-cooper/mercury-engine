@@ -80,18 +80,24 @@ static float leg_distance2(const struct P2eVehicles *v, const float at[3], uint3
     return level_distance2(foot, at);
 }
 
-/* Makes `i` the best point if the legs that meet there pass closer than the
- * best one's, or as close and the point itself is nearer. By the legs, a car
- * half way along a long one is not taken for being somewhere else. */
-static void closer(const struct P2eVehicles *v, const float at[3], uint32_t i, float *leg, float *point, uint32_t *best)
+/* Looks at `count` points from `first` on, and keeps as `best` the one whose
+ * legs pass closest, of two as close the nearer point. By the legs, a car half
+ * way along a long one is not taken for being somewhere else. */
+static void search(const struct P2eVehicles *v, const float at[3], uint32_t first, uint32_t count, float *leg,
+                   float *point, uint32_t *best)
 {
-    const float before = leg_distance2(v, at, (i + v->points - 1u) % v->points, NULL);
-    const float after = leg_distance2(v, at, i, NULL);
-    const float l = before < after ? before : after, p = level_distance2(v->point[i], at);
-    if (l < *leg || (l == *leg && p < *point)) {
-        *leg = l;
-        *point = p;
-        *best = i;
+    float before = leg_distance2(v, at, (first + v->points - 1u) % v->points, NULL);
+    uint32_t n;
+    for (n = 0; n < count; n++) {
+        const uint32_t i = (first + n) % v->points;
+        const float after = leg_distance2(v, at, i, NULL);
+        const float l = before < after ? before : after, p = level_distance2(v->point[i], at);
+        if (l < *leg || (l == *leg && p < *point)) {
+            *leg = l;
+            *point = p;
+            *best = i;
+        }
+        before = after;
     }
 }
 
@@ -100,27 +106,25 @@ static void closer(const struct P2eVehicles *v, const float at[3], uint32_t i, f
 static uint32_t nearest_point(const P2eWorld *w, const float at[3], uint32_t near)
 {
     const struct P2eVehicles *v = w->vehicles;
-    uint32_t best = near, i;
+    uint32_t best = near;
     float leg = 1e30f, point = 1e30f, limit;
-    closer(v, at, near, &leg, &point, &best);
-    for (i = 0; i <= NEAR_BEHIND + NEAR_AHEAD; i++)
-        closer(v, at, (near + v->points * NEAR_BEHIND + i - NEAR_BEHIND) % v->points, &leg, &point, &best);
+    search(v, at, (near + v->points * NEAR_BEHIND - NEAR_BEHIND) % v->points, NEAR_BEHIND + NEAR_AHEAD + 1u, &leg,
+           &point, &best);
     limit = 2.0f * track_of(w)[best].half_width + 10.0f;
     if (leg <= limit * limit) return best;
-    for (i = 0; i < v->points; i++) closer(v, at, i, &leg, &point, &best);
+    search(v, at, 0, v->points, &leg, &point, &best);
     return best;
 }
 
 void p2e_race_enter(const P2eWorld *w, P2eVehicleState *s)
 {
     const struct P2eVehicles *v = w->vehicles;
-    uint32_t i;
     float leg = 1e30f, point = 1e30f;
     s->checkpoint = v->points ? 1u : 0u;
     s->best_progress = -1e30f;
     if (!v->points) return;
     s->point = 0;
-    for (i = 0; i < v->points; i++) closer(v, s->position, i, &leg, &point, &s->point);
+    search(v, s->position, 0, v->points, &leg, &point, &s->point);
     s->best_point = s->point;
 }
 
