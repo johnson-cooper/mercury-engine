@@ -2,7 +2,12 @@
 
 ## Unreleased
 
-- **Network** feature (3D, off unless you turn it on): a PS2 build of the arena joins the
+- Two-player co-op for the role-playing template, *The Quiet Bell*, on the new dedicated server
+  `netplay_rpg_server`. The bag, quest and level are shared and each player has their own health;
+  a downed player can be helped up, and either can drop out and rejoin. The desktop client or a
+  PS2 build with the Network feature can play, and the feature no longer needs 3D. A co-op game
+  cannot be saved. Scripted players only, and the PS2 side in PCSX2 only.
+- **Network** feature (off unless you turn it on): a PS2 build of the arena joins the
   dedicated server over the console's Ethernet adapter as one of its two players. Settings go in
   `NETWORK.CFG` beside the game, and the screen says what is wrong when it cannot connect.
   Checked in PCSX2 only, never on a console or a real network. The feature adds lwIP's license

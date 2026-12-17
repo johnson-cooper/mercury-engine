@@ -1093,23 +1093,49 @@ obstacles. A chase camera has no parent. See D-032.
 
 ## C23 PS2 network client (implemented, M-048)
 
-**Feature.** `network` (bit 10) in the project's list; needs `3d`; not in `kDefaultFeatures`,
+**Feature.** `network` (bit 10) in the project's list; needs no other feature (M-050; M-048 needed
+`3d`); not in `kDefaultFeatures`,
 so new and older projects lack it. Not a PAK module: `P2E_MODULE_*`, the ELF marker and the
 cooked PAK are the same either way. Staging states `P2E_FEATURE_NETWORK` 0 or 1 and only with
-1 adds `ps2/net/*.c`, `net/src/{codec,window,session,netgame,netarena,netplay,predict,interpolate,lagcomp,netconfig}.c`,
+1 adds `ps2/net/*.c`, `net/src/{codec,window,session,netgame,netparty,netplay,netconfig}.c`
+(and with `3d` also `netarena,predict,interpolate,lagcomp`),
 `net/include`, libraries `ps2ip, netman` and modules `dev9, netman, smap`.
 
 **Settings.** `NETWORK.CFG` beside `GAME.PAK`, at most 1,024 bytes, `key=value` with `server`
 (required), `port`, `ip` (`dhcp` or fixed), `netmask`, `gateway`, `actor`, `actor3`, `actor4`; `p2e/netconfig.h`
 parses it and any unknown, repeated or bad entry refuses the file.
 
-**Client.** A build with the feature is a client of its startup scene, which has two to
-four first-person players; it has no offline play. `p2e/netplay.h` holds the states and messages
-over `p2e/session.h` and `p2e/netarena.h`: no sockets, clocks or allocation. The caller reports
+**Client.** A build with the feature is a client of one game: the arena when the startup scene
+has first-person players (two to four), and otherwise the party game (C24). It has no offline
+play. `p2e/netplay.h` holds the states and messages over `p2e/session.h` and a game's client
+(`P2eNetPlayGame`, from `p2e/netarena.h` or `p2e/netparty.h`): no sockets, clocks or allocation. The caller reports
 adapter, link and address and supplies open, close, send and nonblocking receive. On PS2 the
 main thread alone calls it, at priority 96 so that lwIP's and NetMan's threads run;
-`network_tick` replaces `p2e_world_update`, only views run and scene changes are not followed.
+`network_tick` replaces `p2e_world_update` and only views run; the party client follows the
+server's scene changes and the arena client does not.
 At most 64 datagrams are taken a frame.
 
 **Session.** Wire 2.0 (C14). A client with no command to send sends ACK_ONLY once a
 second; every new attempt uses a new source port and nonce.
+
+## C24 Network party game (implemented, M-050)
+
+Two players of a 2D top-down game on a dedicated server (`p2e/netparty.h`, wire kind 9
+`PARTY_SNAPSHOT`, version 2.0, fingerprint FNV-1a-64 of `MERCURY-PARTY-1` and the PAK content
+hash). The server alone runs rules behaviours; a client sends INPUT, runs only `.view`
+behaviours and predicts nothing. Each snapshot is complete state, so a lost one costs nothing:
+variables 0 to 31, items, quest stages, equipment, dialogue and node, menu focus, a fade level,
+enabled bits, up to 48 moved entities and the four newest sounds, numbered. A scene has at most
+512 entities, and every scene with a 2D player has a second one with the ID `52b0000000000002`,
+disabled as authored.
+
+**Party variables.** `var[31]` (`P2E_PARTY_VAR`) is 0 in single player, else 4 plus a bit for
+each seat taken. `var[30]` (`P2E_PARTY_LEAD_VAR`) is who holds the menu, talk or turn. Rules
+branch on these; single player behaves as before.
+
+**Seats.** A seat silent for 5 s is free and its body leaves the level; whoever joins next takes
+it and the whole state. With nobody seated no tick passes. Nothing is saved.
+
+**Runtime calls.** `p2e_actor_menu_update`, `p2e_actor_inside` and `P2eWorld.follow` (the
+entity a 2D client's camera follows, plus one). Layout and message details are in
+`docs/NETWORK_PROTOCOL.md`, game rules in `docs/MULTIPLAYER.md`. See D-036.

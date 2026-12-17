@@ -60,10 +60,12 @@ font or your own TrueType fonts, with wrapping and alignment.
 arena shooter with two weapons and bots, a small role-playing game with a village, a dungeon
 and real-time or turn-based combat, and a three-lap race against computer drivers.
 
-**Two to four players over a network**: the arena template runs on a dedicated server, with
-movement prediction and lag-compensated rifle shots. A client can be the desktop program or a
-PS2 build with the Network feature, which has been run in PCSX2 only, never on a console. See
-[netplay](docs/MULTIPLAYER.md#first-person-arena).
+**Over a network**, through a dedicated server: the arena template takes two to four players,
+with movement prediction and lag-compensated rifle shots
+([arena](docs/MULTIPLAYER.md#first-person-arena)), and the role-playing template can be played
+through by two in co-op ([co-op](docs/MULTIPLAYER.md#co-op-role-playing-game)). A client can be
+the desktop program or a PS2 build with the Network feature, which has been run in PCSX2 only,
+never on a console.
 
 **3D**: OBJ and glTF/GLB models, including ones with several textures; skinned glTF characters with animation clips, blending, clip
 events, joint attachments and root motion, skinned on the CPU; a VU1 renderer with lighting and fog; baked light; levels of detail and
@@ -95,7 +97,7 @@ with volume, pan, priority, pitch and world position.
 | ![Setup](website/img/setup.png) Set up your tools: the command is shown before anything runs | ![TrueType text](website/img/fonts.png) TrueType text with wrapping and alignment |
 | ![Arena shooter](website/img/arena.png) Foundry Circuit, the arena shooter sample | ![Game data](website/img/gamedata.png) Items, quests and dialogue |
 | ![Role-playing game](website/img/rpg.png) The Quiet Bell, the role-playing sample | ![Two players](website/img/arena-net.png) Both players' views of one networked arena match |
-| ![Racing game](website/img/racing.png) Sunspur Circuit, the racing sample | |
+| ![Racing game](website/img/racing.png) Sunspur Circuit, the racing sample | ![Co-op](website/img/coop-net.png) Both players' views of the role-playing sample in co-op |
 
 ## Install
 

@@ -107,8 +107,8 @@
 - A shared default PCSX2 install silently shares port 21512 between instances
   (see `docs/EMULATOR_INSTANCES.md`).
 - The PS2 network client has never run on a console or a real network. A build with the Network
-  feature is only a client of the arena server: it has no offline play, and another game needs a
-  server built with its own rules.
+  feature is only a client of the arena or co-op role-playing server: it has no offline play, and
+  another game needs a server built with its own rules.
 - Network play predicts movement and looking only: muzzle flash, hit marker, damage, pickups
   and score wait for the server. Only rifle shots are lag compensated.
 - A predicted player meets moving colliders where they are drawn, about 130 ms in the past, so a
@@ -123,5 +123,14 @@
   supported.
 - `p2cook budget` does not count the network's memory, and `p2cook export --elf` cannot tell
   that a supplied ELF was built without the feature.
+- Co-op role-playing: it cannot be saved; your own walking is not predicted, so it lags by the
+  round trip; some messages still say "you" for the party. A PS2 client that lost its connection
+  can be refused as full for about 2 s, until the server frees the seat; press Start again. The
+  desktop client and server have no `--actor`, so `actor=` in `NETWORK.CFG` is only of use
+  against a server built for that entity.
+- A co-op build exported with `p2cook export` has not been booted from the exported files.
+- In a profiling build booted from a disc image, a sector can load with one late frame,
+  depending on timing: the automated `sectors` check can fail for this (M-052). The suspected
+  cause, unproven, is a report line waiting behind a music read.
 - With PCSX2's Ethernet adapter enabled, a sector read from a disc image made one frame late,
   also in builds without the feature. The cause is not known and no console has been tried.
