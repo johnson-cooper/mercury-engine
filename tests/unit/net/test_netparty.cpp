@@ -395,15 +395,55 @@ bool lose(Drop& d, Net& net)
     return true;
 }
 
-void play(const Data& data, int rules, std::vector<Drop> drops)
+// The wounds rules, which the scripted players are too good to meet: health is
+// taken from the server's state, and the game does the rest.
+void wound(int& step, Net& net)
+{
+    P2eNetPartyServer& g = *net.game;
+    const int place = net.var(RPG_V_PLACE), mode = net.var(RPG_V_MODE);
+    int32_t* health[2] = {&g.game.var[RPG_V_HP], &g.game.var[RPG_V_HP2]};
+    const auto shown = [&](const char* tag) {
+        const std::uint32_t e = p2e_find(&g.world, p2e_hash(tag), P2E_NONE);
+        return e != P2E_NONE && p2e_enabled(&g.world, e);
+    };
+    if (step == 0 && place == RPG_VAULT && mode == RPG_WALK) {
+        *health[1] = 0;
+        step = 1;
+    } else if (step == 1) {
+        net.run(30);
+        CHECK(shown("down-2") && !shown("down-1"));
+        net.agree("with one down");
+        step = 2;
+    } else if (step == 2 && *health[1] > 0) {
+        CHECK(*health[1] == 10); // helped up by the other
+        net.run(2);
+        CHECK(!shown("down-2"));
+        net.agree("helped up");
+        step = 3;
+    } else if (step == 3 && place == RPG_VAULT && mode == RPG_WALK && net.var(RPG_V_BEATEN)) {
+        *health[0] = *health[1] = 0;
+        step = 4;
+    } else if (step == 4 && place == RPG_TOWN) {
+        CHECK(*health[0] == 30 && *health[1] == 30 && net.var(RPG_V_FALLS) == 1);
+        net.agree("after the fall");
+        std::printf("  one down and helped up; both down and back in the village\n");
+        step = 5;
+    }
+}
+
+void play(const Data& data, int rules, std::vector<Drop> drops, bool wounds = false)
 {
     auto net = std::make_unique<Net>(data, rules);
     std::array<int, 4> last{};
     std::size_t drop = 0;
     bool ended = false;
+    int wounded = 0;
+    unsigned turns = 0; // who has had one, a bit each
     for (int i = 0; i < 90000 && !ended; i++) {
         net->tick();
         if (drop < drops.size() && !lose(drops[drop], *net)) drop++;
+        if (wounds) wound(wounded, *net);
+        if (net->var(RPG_V_MODE) == RPG_COMMAND) turns |= 1u << (net->var(P2E_PARTY_LEAD_VAR) & 1);
         const std::array<int, 4> now = {net->var(RPG_V_PLACE), net->game->game.stages[0], net->var(RPG_V_CHESTS),
                                         net->var(RPG_V_BEATEN)};
         // A checkpoint whenever the party gets somewhere and all are playing.
@@ -420,6 +460,8 @@ void play(const Data& data, int rules, std::vector<Drop> drops)
     if (!ended) rpg_write_state(stderr, g.tick, &g.world, &g.game);
     CHECK(ended);
     CHECK(drop == drops.size());
+    CHECK(!wounds || wounded == 5);
+    CHECK(rules != RPG_TURNS || turns == 3);
     CHECK(g.game.stages[0] == 255 && net->var(RPG_V_BEATEN) == 31 && net->var(RPG_V_CHESTS) == 3);
     CHECK(!g.omitted_moved);
     net->agree("at the end");
@@ -485,5 +527,6 @@ int main()
     play(data, RPG_REAL, {{"dialogue", false, false}, {"village", false, false}, {"fight", true, false}});
     play(data, RPG_TURNS,
          {{"dialogue", true, false}, {"village", false, false}, {"fight", false, false}, {"vault", false, true}});
+    play(data, RPG_REAL, {}, true);
     return checkResult();
 }

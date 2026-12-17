@@ -623,6 +623,167 @@ static void world_snapshot(void)
     }
 }
 
+/* PARTY_SNAPSHOT, written from the offsets of the wire document: ten entities,
+ * two of them moved, two items, one quest. */
+#define PARTY_SIZE 245u
+static const uint8_t party_bytes[PARTY_SIZE] = {
+    0x4d,0x45,0x52,0x43, 2,0,9,1, 1,2,3,0x84, 5,0,0,0, 4,0,0,0, 1,0,0,0, 217,0,0,0,
+    [28] = 0x10,0x20,0x30,0x40,
+    [32] = 0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01,
+    [40] = 10,0, 2, 2, 1, 128, 3,0, 5,0, 7,0,
+    [52] = 255,196,72,255, 0x02,0x01, 2, 0, 9,0, 0x2c,0x01,
+    /* player 1 at (400, 272), running and here; player 2 at (-1, 1/256), here and facing left */
+    [68] = 0x00,0x90,0x01,0x00, 0x00,0x10,0x01,0x00, 1, 1,
+    [80] = 0x00,0xff,0xff,0xff, 0x01,0,0,0, 0, 3,
+    [92] = 2,4,0,0,
+    [96] = 7,0,0,0,
+    [220] = 0xfe,0xff,0xff,0xff,
+    [224] = 1,6, 255, 0x01,0x02,
+    [229] = 3,0, 0xfc,0xff, 0x40,0x06, 0, 0,
+    [237] = 9,0, 0xff,0x7f, 0x00,0x80, 4, 0
+};
+
+static P2eNetPacket party_packet(void)
+{
+    P2eNetPacket p;
+    memset(&p, 0, sizeof p);
+    p.kind = P2E_NET_PARTY_SNAPSHOT;
+    p.session = SESSION;
+    p.sequence = 5;
+    p.ack.valid = 1;
+    p.ack.newest = 4;
+    p.ack.history = 1;
+    p.game.party.next_tick = 0x40302010;
+    p.game.party.scene_id = NONCE;
+    p.game.party.entity_count = 10;
+    p.game.party.moved_count = 2;
+    p.game.party.item_count = 2;
+    p.game.party.quest_count = 1;
+    p.game.party.fade = 128;
+    p.game.party.dialogue = 3;
+    p.game.party.node = 5;
+    p.game.party.focus = 7;
+    p.game.party.highlight[0] = 255;
+    p.game.party.highlight[1] = 196;
+    p.game.party.highlight[2] = 72;
+    p.game.party.highlight[3] = 255;
+    p.game.party.sound_newest = 0x0102;
+    p.game.party.sound_count = 2;
+    p.game.party.sounds[0] = 9;
+    p.game.party.sounds[1] = 300;
+    p.game.party.players[0] = (P2eNetPartyPlayer){400 * 256, 272 * 256, 1, P2E_NET_PARTY_HERE};
+    p.game.party.players[1] = (P2eNetPartyPlayer){-256, 1, 0, P2E_NET_PARTY_HERE | P2E_NET_PARTY_FACE_LEFT};
+    p.game.party.equipped[0] = 2;
+    p.game.party.equipped[1] = 4;
+    p.game.party.var[0] = 7;
+    p.game.party.var[31] = -2;
+    p.game.party.items[0] = 1;
+    p.game.party.items[1] = 6;
+    p.game.party.stages[0] = 255;
+    p.game.party.enabled[0] = 0x01;
+    p.game.party.enabled[1] = 0x02;
+    p.game.party.moved[0] = (P2eNetPartyMoved){3, -4, 1600, 0};
+    p.game.party.moved[1] = (P2eNetPartyMoved){9, 32767, -32768, 4};
+    return p;
+}
+
+static void party_snapshot(void)
+{
+    static const struct { unsigned offset, value; } cases[] = {
+        {4, 1},              /* the old version */
+        {8, 0},              /* session */
+        {24, 216},           /* body length */
+        {26, 1},             /* reserved */
+        {40, 0},             /* no entities */
+        {41, 3},             /* more entities than a scene may have */
+        {42, 1}, {42, 3}, {43, 1}, {43, 3}, {44, 0}, /* counts and length disagree */
+        {46, 0},             /* a node with no conversation */
+        {50, 10},            /* focus past the entities */
+        {58, 5},             /* too many sounds */
+        {58, 1},             /* a sound past the count */
+        {59, 1},             /* reserved */
+        {76, 4}, {77, 4},    /* player clip and flags */
+        {78, 1}, {95, 1},    /* reserved */
+        {228, 0x06},         /* an entity past the count shown */
+        {229, 10}, {237, 3}, {237, 10}, /* moved entities out of range or order */
+        {235, 5}, {236, 1},  /* clip, reserved */
+    };
+    uint8_t data[P2E_NET_MAX_BYTES + 1], buffer[P2E_NET_MAX_BYTES];
+    P2eNetPacket p = party_packet(), result;
+    size_t n, size;
+    unsigned i;
+
+    CHECK(p2e_net_encode(&p, data, sizeof data) == PARTY_SIZE);
+    CHECK(!memcmp(data, party_bytes, PARTY_SIZE));
+    CHECK(p2e_net_decode(&result, party_bytes, PARTY_SIZE));
+    CHECK(result.kind == P2E_NET_PARTY_SNAPSHOT && result.session == SESSION && result.sequence == 5);
+    CHECK(result.game.party.players[1].x == -256 && result.game.party.var[31] == -2 &&
+          result.game.party.moved[1].y == -32768 && result.game.party.sounds[1] == 300);
+    CHECK(p2e_net_encode(&result, buffer, sizeof buffer) == PARTY_SIZE && !memcmp(buffer, party_bytes, PARTY_SIZE));
+
+    /* Every truncation, one byte too many, and too little room. */
+    for (n = 0; n < PARTY_SIZE; ++n) {
+        memcpy(buffer + sizeof buffer - n, party_bytes, n);
+        invalid_wire(buffer + sizeof buffer - n, n);
+        CHECK(!p2e_net_encode(&p, data, n));
+    }
+    memcpy(data, party_bytes, PARTY_SIZE);
+    data[PARTY_SIZE] = 0;
+    invalid_wire(data, PARTY_SIZE + 1u);
+    ++data[24];
+    invalid_wire(data, PARTY_SIZE + 1u);
+
+    /* One damaged field at a time. */
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        memcpy(data, party_bytes, PARTY_SIZE);
+        data[cases[i].offset] = (uint8_t)cases[i].value;
+        if (cases[i].offset == 8) memset(data + 8, 0, 4);
+        invalid_wire(data, PARTY_SIZE);
+    }
+    memcpy(data, party_bytes, PARTY_SIZE);
+    memset(data + 32, 0, 8); /* no scene */
+    invalid_wire(data, PARTY_SIZE);
+
+    /* The largest there can be. */
+    p.game.party.entity_count = P2E_NET_PARTY_ENTITIES;
+    p.game.party.item_count = P2E_NET_PARTY_ITEMS;
+    p.game.party.quest_count = P2E_NET_PARTY_QUESTS;
+    p.game.party.moved_count = P2E_NET_PARTY_MOVED;
+    for (i = 0; i < P2E_NET_PARTY_MOVED; ++i) p.game.party.moved[i] = (P2eNetPartyMoved){(uint16_t)i, 1, 1, 0};
+    size = p2e_net_encode(&p, data, sizeof data);
+    CHECK(size == 832u && size <= P2E_NET_MAX_BYTES);
+    CHECK(p2e_net_decode(&result, data, size) && result.game.party.moved_count == P2E_NET_PARTY_MOVED);
+    p.game.party.moved_count = P2E_NET_PARTY_MOVED + 1;
+    invalid_packet(p);
+    p = party_packet();
+    p.game.party.entity_count = P2E_NET_PARTY_ENTITIES + 1;
+    invalid_packet(p);
+    p = party_packet();
+    p.game.party.items[2] = 1; /* past the count */
+    invalid_packet(p);
+    p = party_packet();
+    p.session = 0;
+    invalid_packet(p);
+
+    /* Random damage never gets through as anything but a canonical message. */
+    {
+        uint32_t seed = 0x70617274;
+        unsigned accepted = 0;
+        for (i = 0; i < 20000; ++i) {
+            unsigned j;
+            memcpy(data, party_bytes, PARTY_SIZE);
+            for (j = 0; j < 1u + i % 4u; ++j)
+                data[random_word(&seed) % PARTY_SIZE] ^= (uint8_t)(1u << (random_word(&seed) % 8));
+            if (p2e_net_decode(&result, data, PARTY_SIZE)) {
+                CHECK(p2e_net_encode(&result, buffer, sizeof buffer) == PARTY_SIZE);
+                CHECK(!memcmp(data, buffer, PARTY_SIZE));
+                ++accepted;
+            }
+        }
+        CHECK(accepted > 0 && accepted < 20000);
+    }
+}
+
 int main(void)
 {
     printf("bytes: packet %zu, window %zu, queue %zu, loopback %zu\n",
@@ -634,5 +795,6 @@ int main(void)
     exchange();
     fuzz();
     world_snapshot();
+    party_snapshot();
     return 0;
 }
