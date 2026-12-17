@@ -319,3 +319,17 @@ prediction call, which is most of its worst frame, is far above its average: the
 up to 64 commands in one call, and the worst frame left 0.6 ms of an NTSC frame. No frame was
 late, but a level with more to collide with, or a real console, could miss one there. Memory is
 in [memory budgets](MEMORY_BUDGETS.md#long-network-sessions-m-051).
+
+## Arena lifecycle (M-055)
+
+Emulator and desktop figures, not hardware. Commit `bbec8dd` and later.
+
+| Run | Result |
+|---|---|
+| PCSX2, `network.mjs` lobby boot: console, desktop client and bot, rotation of two maps, three matches in 72.7 s over the relay | 4200 connected frames, 0 late; frame work avg 1.61 ms, max 5.79 ms; 2 scene loads, 50.05 ms each; 7.4 KB/s down and 4.6 KB/s up; EE heap 12,572 bytes and stack 12,976 bytes at the end of the matches as after the first load; IOP free 1,191,936 bytes |
+| Real UDP, server and two bots, 9 matches over two maps (score limit 2) | server tick p99 about 130 us, 8.2 MiB; per client about 6.4 KB/s out, 4.5 KB/s in |
+| `soak.mjs --minutes 5`, arena of four bots with the lifecycle (rotation, 60 s matches) and the co-op game | all 13 stretches pass in both; 0 state mismatches; 0 deaths; arena tick p50 21 to 34 us, p99 197 to 219 us; arena server working set 7.26 to 7.33 MB over the run (15 samples); each bot about 8.3 KB/s down and 4.6 KB/s up in the last stretch |
+
+The lifecycle adds two bytes to every WORLD_SNAPSHOT (the largest datagram goes from 1196 to 1198
+bytes) and nothing to the other direction.
+
