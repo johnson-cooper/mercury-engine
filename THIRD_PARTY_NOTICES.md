@@ -34,6 +34,11 @@ For booting from an MMCE device, exported ELFs embed PS2SDK's `sio2man.irx`, `pa
 2024 MMCE Authors), all unmodified. The mmceman license text ships with exported games. For
 disc boots they link PS2SDK's `libcdvd` (AFL-2.0). Hashes are in `docs/LICENSING.md`.
 
+A game built with the Network feature also embeds PS2SDK's `ps2dev9.irx`, `netman.irx` and
+`smap.irx` (AFL-2.0), and links its `netman` library (AFL-2.0) and `ps2ip`, which is lwIP under
+a BSD license (Copyright (c) 2001-2004 Swedish Institute of Computer Science). An export adds
+the lwIP text to the game's `LICENSES.TXT`.
+
 The font cooking fixture includes the unmodified Roboto Medium TTF from Dear ImGui
 commit `144727fa` (the target of the pinned tag object `d0c9a5b2`), at
 `tests/fixtures/fonts/Roboto-Medium.ttf`. Copyright 2011 Google Inc.

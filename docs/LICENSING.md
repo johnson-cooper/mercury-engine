@@ -76,6 +76,10 @@ source was copied.
 | PS2SDK `mcserv.irx` (`9f1b2ee6eb5f7c1f`) | AFL-2.0 | Embedded, unmodified, for MMCE boots |
 | `world/mmceman` `mmceman.irx` (`1675c89c7f245028`) | MIT, Copyright (c) 2024 MMCE Authors | Embedded, unmodified |
 | PS2SDK `libcdvd` | AFL-2.0 | Linked into the ELF |
+| PS2SDK `ps2dev9.irx` (`37dd2fe892056041`) | AFL-2.0 | Embedded, unmodified, only with the network feature |
+| PS2SDK `netman.irx` (`e40690c30198d16c`) and EE `netman` library | AFL-2.0 | Embedded and linked, only with the network feature |
+| PS2SDK `smap.irx` (`dc81e511c1eb9aeb`) | AFL-2.0 | Embedded, unmodified, only with the network feature |
+| PS2SDK `ps2ip` (EE lwIP) | BSD-3-Clause, Copyright (c) 2001-2004 Swedish Institute of Computer Science | Linked into the ELF, only with the network feature. Its text goes into the exported `LICENSES.TXT` |
 
 `mmceman` upstream: [ps2-mmce/mmceman](https://github.com/ps2-mmce/mmceman), MIT,
 studied at `7ce3d72b0488396a90b6048a74ccb49dc100d672`. No source was copied.

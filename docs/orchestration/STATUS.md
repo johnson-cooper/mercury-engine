@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `faa81d1`
+As of 2026-12-17. Synced with code at: `09d2c90`
 
 | | |
 |---|---|
@@ -8,7 +8,7 @@ As of 2026-12-16. Synced with code at: `faa81d1`
 | Active milestone | P3: M-048 PS2 network client. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-048 (Claude) |
+| Workers running | None; M-048 is merged, its checks running |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

@@ -71,9 +71,10 @@ is checked from a disc image too.
 **M-045 is done** and **P2 is closed** (R-068: full suite 49 steps, benchmarks, PAK 13).
 **M-046 is done** (R-069: vehicles, tracks, chase camera, PAK 14; D-032).
 **M-047 is done** (R-070: racing template, on the website; D-033).
-**Running now:** M-048 (PS2 network client), one Claude worker, brief `tasks/M-048-brief.md`.
-On its report: review, merge, build, CTest, ASan, emulator checks, add contract C23 from its
-report, record. Then M-049 to M-051 in [TASKS.md](TASKS.md). Note for netplay: a two-player headless server disables sectors far from
+**Now:** M-048 (PS2 network client) is reviewed and merged (`00ac1f8`); CTest 42/42 and ASan
+39/39 passed on it. PCSX2 `network`, `sectors` and `features` are running, logs
+`build/tmp/{net,sectors,features}048.log`. Next: record them (R-071), add contract C23 from
+`tasks/M-048-progress.md`, close M-048. Then M-049 to M-051 in [TASKS.md](TASKS.md). Note for netplay: a two-player headless server disables sectors far from
 its own view (C20 as built).
 Disk on `E:` had 9 GB free on 2026-12-16. The user's permission to delete build outputs was
 for the worktrees finished then; ask again for later ones.
