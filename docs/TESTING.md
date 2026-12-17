@@ -171,7 +171,8 @@ show it. Both build their own ELF, so no `game.elf` may be given.
   themselves move the phase a little, so a delay that was late without it may not be with it.
 
 The code of both is `tests/emulator/sectors_timing.c`, put in place with the linker's `--wrap`.
-A game carries none of it.
+A game carries none of it. To see the IOP's side too, `tests/emulator/sectors_iop_trace.patch`
+(temporary, never committed to `runtime/`) times the music reader's own file calls.
 
 ## Particles, sky and decals
 
