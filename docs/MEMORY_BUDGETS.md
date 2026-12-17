@@ -477,6 +477,19 @@ directions, lengths and turn radii. A chase camera alone takes nothing. In the P
 track point 12 and a chase camera 20, and every scene header grew by 28 bytes. Nothing is
 allocated while the race runs.
 
+## Racing template (M-047)
+
+`p2cook budget` on the new project: GS textures 112 KiB and 8 KiB of palettes of 1296 KiB, SPU2
+46 of 1536 KiB, loaded data and PAK 972 of 9216 KiB, scene arena 110 of 512 KiB, 96 of 512
+particles, 5,021 triangles in the first view (budget 15,000) and 25 texture switches (48). No
+warnings.
+
+On the console build in PCSX2 (`racing.mjs`, 2026-12-17; the test's profile build, which adds its
+driver to the game): `.text` 378,136, `.data` 269,092, `.bss` 10,813,028 bytes; EE heap 5,276 of
+524,288; stack 12,312 of 131,072; scene arena 113,472 of 524,288; PAK 995,328 of 9,437,184; IOP
+1,427,200 bytes free at the lowest sample. The GS held 114,688 bytes of textures and 8,192 of
+palettes with no upload during the race.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches

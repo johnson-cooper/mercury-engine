@@ -836,6 +836,23 @@ for a respawn. The yaw is in radians, with zero looking down negative Z. The cal
 view and clears vertical motion. Like other script changes to a position, the new transform
 is available to collision queries after the next transform update.
 
+## Sunspur Circuit
+
+The `racing` template copies [racing.c](../samples/racing/scripts/racing.c) into the new project.
+One scene holds the menu, the race and the results, and the `director` moves between them; racing
+again reloads the scene. Each car's `car` behaviour sets its engine sound from
+`p2e_vehicle_speed`, leaves dust and skid marks when the car slides, and stalls a car that lost
+more than 2 m/s in one step without braking or touching another car.
+
+The rivals drive with the engine's computer driver, which corners at 0.8 of what the car can
+turn. So that skill 1 can still be beaten by good driving and beats poor driving, their cars
+steer 145 degrees a second against the player's 125, with skills 1.0, 0.95 and 0.9. The host test
+`core.racing` drives the same pad three ways: braking late with the stick wins the race, and
+holding the accelerator and steering late finishes behind.
+
+A changed circuit is built by `p2cook racetrack`; see
+[Starting from the Racing template](TUTORIALS.md#starting-from-the-racing-template).
+
 ## The Quiet Bell
 
 The `rpg` template copies [rpg.c](../samples/rpg/scripts/rpg.c) and its

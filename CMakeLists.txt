@@ -85,6 +85,7 @@ function(p2e_embed source header symbol)
 endfunction()
 p2e_embed(${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/scripts/rpg.c rpg_script.h kRpgScript)
 p2e_embed(${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/data/game.p2data rpg_data.h kRpgData)
+p2e_embed(${CMAKE_CURRENT_SOURCE_DIR}/samples/racing/scripts/racing.c racing_script.h kRacingScript)
 
 add_library(p2e_cooker STATIC
   tools/asset_cooker/arena.cpp
@@ -103,6 +104,7 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/platformer.cpp
   tools/asset_cooker/prefab.cpp
   tools/asset_cooker/project.cpp
+  tools/asset_cooker/racing.cpp
   tools/asset_cooker/rpg.cpp
   tools/asset_cooker/skin_import.cpp
   tools/asset_cooker/staging.cpp
@@ -158,6 +160,10 @@ add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/ar
 add_executable(p2e_rpg_tests tests/unit/rpg/play.cpp samples/rpg/scripts/rpg.c)
 target_link_libraries(p2e_rpg_tests PRIVATE p2e_cooker)
 add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/rpg/expected.txt")
+
+add_executable(p2e_racing_tests tests/unit/racing/play.cpp samples/racing/scripts/racing.c)
+target_link_libraries(p2e_racing_tests PRIVATE p2e_cooker)
+add_test(NAME core.racing COMMAND p2e_racing_tests "${CMAKE_CURRENT_BINARY_DIR}/racing-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/racing/expected.txt")
 
 # The golden PAK played by the runtime alone: no cooker, no editor.
 # Host half of the PCSX2 skinning check (tests/emulator/skinning.mjs).
@@ -268,7 +274,7 @@ endforeach()
 
 # Windows programs take file names and arguments as UTF-8, whatever the system's code page.
 if(WIN32)
-  foreach(program p2cook p2e_tests p2e_rpg_tests p2e_headless_tests p2e_net_tests p2e_session_tests
+  foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
       p2e_netgame_tests p2e_netarena_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
