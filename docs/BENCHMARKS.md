@@ -223,6 +223,22 @@ cost is `update_us` plus `submit_us`, less the same scene without emitters (151 
 That is about 3.2 us for a particle in the world and 1.7 us on the canvas, so no count within
 the limit of 512 costs 2 ms; the cooker has no warning below the limit. A console may differ.
 
+## Racing template (PCSX2, `tests/emulator/racing.mjs`)
+
+2026-12-17, PCSX2 software GS, retail memory, NTSC. Emulator figures, not a console's. Four cars,
+three laps, one replay of pad input. EE time per frame without the wait for the vertical blank:
+
+| Frames | Count | Late | Work average, worst | of which update average, worst |
+|---|---:|---:|---:|---:|
+| Whole run | 4,873 | 0 | 2,480 us, 6,267 us | 1,483 us, 4,411 us |
+| Racing | 4,062 | 0 | 2,509 us, 6,267 us | 1,514 us, 3,640 us |
+| Results | 510 | 0 | 2,235 us, 4,788 us | 1,399 us, 2,743 us |
+
+The two frames with memory card access are counted apart and were late: the save of the best lap,
+as the results appear, took 480 ms (`save_us`), and the load at start, from a card with no save,
+69 ms. The finishing order and laps matched the desktop's and each lap and finish time was within
+one step.
+
 ## Arcade vehicles (PCSX2, `tests/emulator/vehicles.mjs`)
 
 2026-12-16, PCSX2 software GS, retail memory, NTSC. Emulator figures, not a console's. Eight

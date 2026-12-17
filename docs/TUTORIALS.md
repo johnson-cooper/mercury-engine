@@ -111,6 +111,60 @@ Keep the meaning of the numbered variables listed at the top of the script, or o
 read wrongly. Opened chests and defeated foes are one bit each in a variable, so give each new
 one its own number. The bag lists the first eight items held.
 
+## Starting from the Racing template
+
+*Sunspur Circuit* is a small finished racing game: a start menu, a countdown, three laps against
+three computer drivers, results, and a best lap that is saved. All of its art and sound is
+generated. Choose **Racing (sample game)** in the New Project dialog, or:
+
+```text
+p2cook new <folder> <name> racing
+```
+
+### Drive it
+
+Press **Play**, then Enter to start (CROSS or START on a pad). On a pad CROSS accelerates, SQUARE
+brakes and then reverses, the left stick or D-pad steers and CIRCLE is the handbrake. In the editor
+use arrows or WASD, with Space for the handbrake. SELECT (Backspace) goes back to the menu.
+
+Brake before the tight turns. A car that hits a wall hard stalls: no engine, brakes or steering
+for three quarters of a second. That, and the walls taking speed, is what loses a race.
+
+### Change the track
+
+1. Open `data/track.txt` in the project folder. Each line is one `x z` point of the centre line,
+   in metres. The lap starts at the first point and runs towards the second.
+2. Move, add or remove points. A lap is 150 to 1000 m, turns need a radius of 11 m or more and
+   two parts of the circuit must stay about 21 m apart. The cars start behind the first point,
+   so keep the stretch that leads to it straight.
+3. Close the scene in the editor, then run:
+
+   ```text
+   p2cook racetrack <folder>/project.p2proj
+   ```
+
+4. Open the project again. The road, walls, track points, scenery and starting grid follow the new
+   line. A line that breaks a rule is refused with the place where it does, and the scene is left
+   as it was.
+
+The command replaces everything under the **Track (generated)** entity, so put your own scenery
+elsewhere. Outside it the command moves only the four cars and the menu's camera. A changed track
+forgets the saved best lap.
+
+### Where else to change things
+
+| To change | Edit |
+|---|---|
+| The opponents | each car's **Vehicle** component: **Skill**, **Top speed**, **Steering** |
+| Your car | the Vehicle component of the car tagged `car0` |
+| Number of laps | **Laps** in the scene settings, and the menu's "Subtitle" text, which names three |
+| Countdown, stall, skid marks, results | `scripts/racing.c` |
+| Art and sound | replace the files in `assets/` |
+
+The best lap is saved to slot 0 when the results appear, or when you leave a race that set one.
+Writing the card stops the picture for about half a second in PCSX2, which is why it is not done
+during the race.
+
 ## A 3D scene
 
 The **3D first-person** template shows all of this working.
