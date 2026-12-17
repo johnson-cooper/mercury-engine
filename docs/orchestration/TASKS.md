@@ -495,9 +495,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   if it is the engine's.
 
 ### M-052 A late frame by phase in the sectors check
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: coordinator or worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-052-brief.md`.
 - Depends on: M-044
 - Acceptance: the cause of the one late frame `sectors.mjs` can show in its disc run is measured,
   not supposed; the check passes with the music start delayed by 0, 50, 100 and 200 ms, without
