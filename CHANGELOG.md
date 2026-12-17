@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **Network** feature (3D, off unless you turn it on): a PS2 build of the arena joins the
+  dedicated server over the console's Ethernet adapter as one of its two players. Settings go in
+  `NETWORK.CFG` beside the game, and the screen says what is wrong when it cannot connect.
+  Checked in PCSX2 only, never on a console or a real network. There is no prediction yet, so
+  your own movement waits for the server. The feature adds lwIP's license to exports.
 - New template, **Racing**: *Sunspur Circuit*, three laps against three computer drivers, with a
   countdown, lap times, position, results and a saved best lap. Edit `data/track.txt` and run
   `p2cook racetrack` to change the circuit. Checked in PCSX2 with replayed input; no person has
@@ -75,7 +80,7 @@
   dungeon with real-time or turn-based combat, chosen at New Game. New call `p2e_item_held`.
 - Two-player arena over a network, on desktop: `netplay_arena_server` and
   `netplay_arena_desktop`. Scripts can mark a behaviour as a view and address the second
-  player. There is no PS2 client yet.
+  player.
 - Items, quests and dialogue: edit them in **File > Game data**, show them with text tokens and
   drive them from scripts. They are saved with the game; the largest save grew from 296 to
   1,868 bytes. Adds about 5.7 KB of EE code.

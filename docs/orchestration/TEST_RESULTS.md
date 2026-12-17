@@ -816,3 +816,28 @@ commit after the merge. No runtime, loader, format or contract change.
 - The save at the results is a late frame of about 480 ms and the load at start one of 70 ms
   (the memory card stall in KNOWN_ISSUES).
 - Not run: the full suite (no engine change); a console; a person playing or listening.
+
+### R-071 M-048 PS2 network client, 2026-12-17
+
+Claude worker `495b55b..c739f8e`; coordinator review; merged `00ac1f8`; no code fault found.
+
+- Worker: MSVC Release, no warnings; CTest and ASan 42/42. Full suite on `3c5b22e`, output
+  `runtime/ps2/build/suite-m048` in its worktree: 51 of 52, `sectors` failed with one late disc
+  frame. Its logs, read here as UTF-16, flag only that and the deliberate failure cases. The
+  worker traced it to the instance's `EthEnable = true`: the pre-M-048 build fails the same way
+  with it on and passes with it off. After the suite only the network message font changed,
+  rechecked with `network` alone.
+- Here, on the merge: MSVC Release, no warnings; CTest 42/42; ASan 39/39 (no editor).
+- Here, in PCSX2 on `09d2c90` with Ethernet off outside the network check:
+  - `network`: a match to its result clean and with 305 datagrams dropped (a tenth), console and
+    server final positions, variables and entity hash equal; server stopped, replaced and
+    rejoined from the pad; missing and unfinished settings, no server, other game data and no
+    adapter each said on screen. 0 late frames of 2,343, 2,352 and 600 connected frames; EE work
+    1.19 to 1.26 ms average, 3.25 ms worst; IOP free 1,191,936; largest datagram 76 bytes.
+    Pictures of waiting, playing, server gone and no server set looked at.
+  - `sectors`: passed. `features`: passed, including that a build without the feature links
+    none of the network code.
+- Not run: the full suite on the merge (only the test scripts differ from the worker's code);
+  console; a real network or second computer; a physical pad; link loss in the emulator (CTest
+  covers it against a fake network); a network build with sectors or streamed music; macOS;
+  Linux.

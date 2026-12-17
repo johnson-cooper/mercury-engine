@@ -106,3 +106,14 @@
 - Emulator tooling is Windows-only.
 - A shared default PCSX2 install silently shares port 21512 between instances
   (see `docs/EMULATOR_INSTANCES.md`).
+- The PS2 network client has never run on a console or a real network. A build with the Network
+  feature is only a client of the arena server: it has no offline play, and another game needs a
+  server built with its own rules.
+- There is no prediction: your own movement waits for the server.
+- A changed `NETWORK.CFG` is read again only while the game is showing that it cannot use it;
+  otherwise restart. The server address is IPv4 only. ps2link's own network stack is not
+  supported.
+- `p2cook budget` does not count the network's memory, and `p2cook export --elf` cannot tell
+  that a supplied ELF was built without the feature.
+- With PCSX2's Ethernet adapter enabled, a sector read from a disc image made one frame late,
+  also in builds without the feature. The cause is not known and no console has been tried.

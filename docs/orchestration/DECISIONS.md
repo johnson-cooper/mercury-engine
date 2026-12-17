@@ -280,3 +280,15 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   stalls the game.
 - The rivals' difficulty was set with three recorded pad bots, not by a person. It may need
   changing after someone plays.
+
+## D-034 M-048 PS2 network client choices (2026-12-17)
+
+- `network` is off unless chosen, in new and old projects, and is not a PAK module: it costs
+  memory most games do not need, and the same PAK serves the server and both kinds of build.
+  So `p2cook export --elf` cannot tell that a supplied ELF was built without it.
+- A network build is a client only. Not chosen: offline play in the same ELF, which needs a
+  menu to choose and both update paths.
+- The player edits `NETWORK.CFG`. Not chosen: on-screen address entry, which needs a font and
+  an input screen in the runtime.
+- Private emulator instances keep Ethernet off (`setup` and `suite.ps1` set it); the network
+  checks turn it on for their own runs.

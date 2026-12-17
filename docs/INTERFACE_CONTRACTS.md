@@ -823,7 +823,7 @@ loops. Loops sound through a scene's fade out and stop at the switch. Music also
 start-up. Handles count in `P2eGame.loop_serial`, which is not saved: a handle kept in a saved
 variable could match a new loop in a later session.
 
-## Animation events, sockets and root motion (C18, planned, M-040)
+## Animation events, sockets and root motion (C18, implemented, M-040)
 
 Extends C15. Shared code, part of `skinning`, no heap. PAK and blob version 11; scene format
 changes follow "Project files and migration", and old projects cook as before.
@@ -1082,3 +1082,26 @@ over throttle. A car 50 m below where it was authored is put back. At most one v
 pad's. What holds a vehicle may not turn, scale or move, and a vehicle carries no colliders. A
 vehicle in an unloaded or disabled sector stands still. The computer driver does not avoid
 obstacles. A chase camera has no parent. See D-032.
+
+## C23 PS2 network client (implemented, M-048)
+
+**Feature.** `network` (bit 10) in the project's list; needs `3d`; not in `kDefaultFeatures`,
+so new and older projects lack it. Not a PAK module: `P2E_MODULE_*`, the ELF marker and the
+cooked PAK are the same either way. Staging states `P2E_FEATURE_NETWORK` 0 or 1 and only with
+1 adds `ps2/net/*.c`, `net/src/{codec,window,session,netgame,netarena,netplay,netconfig}.c`,
+`net/include`, libraries `ps2ip, netman` and modules `dev9, netman, smap`.
+
+**Settings.** `NETWORK.CFG` beside `GAME.PAK`, at most 1,024 bytes, `key=value` with `server`
+(required), `port`, `ip` (`dhcp` or fixed), `netmask`, `gateway`, `actor`; `p2e/netconfig.h`
+parses it and any unknown, repeated or bad entry refuses the file.
+
+**Client.** A build with the feature is a client of its startup scene, which has two
+first-person players; it has no offline play. `p2e/netplay.h` holds the states and messages
+over `p2e/session.h` and `p2e/netarena.h`: no sockets, clocks or allocation. The caller reports
+adapter, link and address and supplies open, close, send and nonblocking receive. On PS2 the
+main thread alone calls it, at priority 96 so that lwIP's and NetMan's threads run;
+`network_tick` replaces `p2e_world_update`, only views run and scene changes are not followed.
+At most 64 datagrams are taken a frame.
+
+**Session.** Wire 1.0 is unchanged. A client with no command to send sends ACK_ONLY once a
+second; every new attempt uses a new source port and nonce.

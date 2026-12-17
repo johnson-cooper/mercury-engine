@@ -1,4 +1,4 @@
-# Development status (2026-12-16)
+# Development status (2026-12-17)
 
 Milestones 0 and 3 to 10 pass **in PCSX2 and on the desktop only** (with the gaps listed in
 `docs/ROADMAP.md`). [Release 0.1.0](https://github.com/johnson-cooper/mercury-engine/releases/tag/v0.1.0) is
@@ -9,7 +9,7 @@ real pad.** Emulator results are not hardware results.
 | Area | State |
 |---|---|
 | Isolated PCSX2 instances and MCP proxy | Tested in PCSX2 |
-| Shared runtime, cooked format 14 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins, clip events, attachments, world sectors, particle emitters, sky, vehicles, tracks) | Passed desktop integration and the combined private PCSX2 suite, 50 steps (R-069) |
+| Shared runtime, cooked format 14 (feature requirements, stable entity IDs, content fingerprint, font atlases, navigation grid, game data, skins, clip events, attachments, world sectors, particle emitters, sky, vehicles, tracks) | Passed desktop integration and the combined private PCSX2 suite, 50 steps (R-069); the M-048 run had 52, of which `sectors` passed only with the emulated Ethernet adapter off (R-071) |
 | World sectors | Tested on desktop; in PCSX2 sectors load and release along a camera path, from `host:` and from a disc image with streamed music, and pictures match the editor (R-067). Not tried: USB, memory card, a console, injected read errors, a level made by a person |
 | Particles, sky and placed decals | Tested on desktop; in PCSX2 the picture matches the editor with 512 particles, a sky and a mark placed by a script, no late frame (R-068). GS fill cost not measured; no effect made by an artist |
 | Arcade vehicles, tracks and chase camera | Tested on desktop; in PCSX2 8 computer cars race in the desktop's order, lap times within 0.13%, no late frame (R-069). No person has raced it; no physical pad; nothing on a console |
@@ -21,10 +21,11 @@ real pad.** Emulator results are not hardware results.
 | Arena shooter sample | A full match from scripted input matches between desktop and PCSX2; not played by a person |
 | Dialogue, inventory, quests | Tested on desktop; a scripted quest with memory card save and load matches in PCSX2 |
 | Role-playing sample | Finished by replay under both combat rule sets, same lines on desktop and PCSX2; not played by a person |
-| Networked arena (desktop) | Server and two clients tested on one machine, with simulated loss; no second computer, no gamepad, no PS2 client |
+| Networked arena (desktop) | Server and two clients tested on one machine, with simulated loss; no second computer, no gamepad |
+| PS2 network client (arena) | In PCSX2 a match against the server ends in the same state, also with a tenth of datagrams lost; server restart and each setup fault are reported; no late frame (R-071). No console, no real network, no prediction |
 | Menus: d-pad focus and activation | Tested on desktop; driven by injected input in PCSX2 (R-053) |
 | TrueType text: UTF-8, wrap, alignment | Tested on desktop; in PCSX2 one view matches the editor's Game view |
-| Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. Windowed desktop client checked by scripted input, not played by a person (R-054). No PS2 networking in the runtime. Retail Ethernet pending |
+| Optional networking foundations | Codec, bounded handshake and two actual desktop UDP loopback clients passed (R-032). Headless two-player server tested over loopback on one computer (R-049); command timing follows simulated round trips up to 800 ms (R-052). Standalone PS2 Ethernet probe passed in private PCSX2. Windowed desktop client checked by scripted input, not played by a person (R-054). The PS2 client is above, emulator only. Retail Ethernet pending |
 | PS2 scene loading, per-scene textures, streamed music | Tested in PCSX2 (`host:`, USB, memory card) |
 | PS2 mesh submission (prebuilt VIF1 lists) and LODs | Tested in PCSX2; VU1 time not measurable |
 | Native C scripts, events, timers, pools, keyframes, fades | Tested on desktop; the sample is played on the PS2 build in PCSX2 |

@@ -434,7 +434,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-070.
 
 ### M-048 PS2 network client
-- Status: in-progress
+- Status: done
 - Priority: 2
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-048-brief.md`.
 - Depends on: M-013, M-045
@@ -442,6 +442,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   on a socket in the frame, and reports link loss; the two-player arena's PS2 client plays against
   the headless server from PCSX2's emulated adapter, with measured EE and IOP cost. A console
   with an adapter is needed before it is called working.
+- Evidence: R-071. Emulator only: not called working on a console.
 
 ### M-049 Deathmatch feel: prediction and lag compensation
 - Status: planned
