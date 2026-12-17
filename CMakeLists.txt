@@ -221,6 +221,9 @@ add_executable(p2e_srvconfig_tests runtime/net/src/srvconfig.c tests/unit/net/te
 target_include_directories(p2e_srvconfig_tests PRIVATE runtime/net/include)
 add_test(NAME srvconfig COMMAND p2e_srvconfig_tests)
 
+add_executable(p2e_serverlog_tests tests/unit/net/test_serverlog.c)
+add_test(NAME serverlog COMMAND p2e_serverlog_tests WORKING_DIRECTORY ${CMAKE_CURRENT_BINARY_DIR})
+
 add_library(p2e_netgame STATIC ${net_test_sources} runtime/net/src/session.c runtime/net/src/netgame.c
   runtime/net/src/netarena.c runtime/net/src/netmatch.c runtime/net/src/srvconfig.c runtime/net/src/netparty.c runtime/net/src/netplay.c runtime/net/src/predict.c
   runtime/net/src/interpolate.c runtime/net/src/lagcomp.c)
@@ -322,7 +325,7 @@ endforeach()
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
-      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot p2e_netparty_tests p2e_netlobby_tests
+      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot p2e_netparty_tests p2e_netlobby_tests p2e_serverlog_tests
       p2e_netgame_tests p2e_netarena_tests p2e_netplay_tests p2e_netconfig_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)

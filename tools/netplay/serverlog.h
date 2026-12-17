@@ -7,6 +7,7 @@
 #define P2E_NETPLAY_SERVERLOG_H
 
 #include <stdarg.h>
+#include <stdint.h>
 #include <stdio.h>
 #include <string.h>
 #include <time.h>
@@ -28,7 +29,7 @@ static int log_open(ServerLog *log, const char *path, unsigned long cap, uint64_
     if (strlen(path) + 3 > sizeof log->path || cap < 4096u) return 0;
     snprintf(log->path, sizeof log->path, "%s", path);
     log->half = cap / 2u;
-    log->file = fopen(log->path, "w");
+    log->file = fopen(log->path, "wb");
     return log->file != NULL;
 }
 
@@ -39,7 +40,7 @@ static void log_rotate(ServerLog *log)
     snprintf(older, sizeof older, "%s.1", log->path);
     remove(older);
     rename(log->path, older);
-    log->file = fopen(log->path, "w");
+    log->file = fopen(log->path, "wb");
     log->bytes = 0;
     ++log->rotations;
 }
