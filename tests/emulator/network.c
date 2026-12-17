@@ -19,6 +19,59 @@ void __real_profile_frame(unsigned, unsigned, uint64_t, uint64_t, uint64_t, uint
 
 enum { RETRY_FRAMES = 240, REPORT_FRAMES = 600 };
 
+void __real_p2e_predict_command(P2ePredict *, P2eWorld *, uint32_t, uint32_t, const P2eNetInputSample *);
+void __real_p2e_predict_reconcile(P2ePredict *, P2eWorld *, uint32_t, const P2eNetWorldActor *, uint32_t, uint32_t);
+void __real_p2e_predict_show(P2ePredict *, P2eWorld *, uint32_t, unsigned);
+void __real_p2e_interpolate_push(P2eInterpolate *, const P2eNetWorldSnapshot *);
+void __real_p2e_interpolate_advance(P2eInterpolate *);
+void __real_p2e_interpolate_write(P2eWorld *, const uint8_t *, const P2eNetWorldSnapshot *,
+                                  const P2eNetWorldSnapshot *, float, uint32_t);
+
+/* EE time in the two, in the frame under way and over the connected frames. */
+static struct {
+    uint64_t now, sum, worst;
+} predicting, drawing;
+
+#define TIMED(part, call)                                   \
+    do {                                                    \
+        const uint64_t began = GetTimerSystemTime();        \
+        call;                                               \
+        part.now += GetTimerSystemTime() - began;           \
+    } while (0)
+
+void __wrap_p2e_predict_command(P2ePredict *p, P2eWorld *w, uint32_t slot, uint32_t tick,
+                                const P2eNetInputSample *sample)
+{
+    TIMED(predicting, __real_p2e_predict_command(p, w, slot, tick, sample));
+}
+
+void __wrap_p2e_predict_reconcile(P2ePredict *p, P2eWorld *w, uint32_t slot, const P2eNetWorldActor *actor,
+                                  uint32_t next_tick, uint32_t input_tick)
+{
+    TIMED(predicting, __real_p2e_predict_reconcile(p, w, slot, actor, next_tick, input_tick));
+}
+
+void __wrap_p2e_predict_show(P2ePredict *p, P2eWorld *w, uint32_t slot, unsigned ticks)
+{
+    TIMED(predicting, __real_p2e_predict_show(p, w, slot, ticks));
+}
+
+void __wrap_p2e_interpolate_push(P2eInterpolate *in, const P2eNetWorldSnapshot *snapshot)
+{
+    TIMED(drawing, __real_p2e_interpolate_push(in, snapshot));
+}
+
+void __wrap_p2e_interpolate_advance(P2eInterpolate *in)
+{
+    TIMED(drawing, __real_p2e_interpolate_advance(in));
+}
+
+void __wrap_p2e_interpolate_write(P2eWorld *w, const uint8_t *replicated, const P2eNetWorldSnapshot *from,
+                                  const P2eNetWorldSnapshot *to, float fraction, uint32_t skip)
+{
+    TIMED(drawing, __real_p2e_interpolate_write(w, replicated, from, to, fraction, skip));
+}
+
 static ArenaHunt hunt;
 static unsigned waited, sounds;
 static int dumped, connected_before;
@@ -45,6 +98,24 @@ static void costs(const char *when)
     printf("P2E nettest cost=%s frames=%u late=%u work_avg_us=%u work_max_us=%u update_avg_us=%u "
            "update_max_us=%u sounds=%u\n", when, cost.frames, cost.late, us(cost.work / n), us(cost.worst_work),
            us(cost.update / n), us(cost.worst_update), sounds);
+    printf("P2E nettest feel=%s predict_avg_us=%u predict_max_us=%u interpolate_avg_us=%u "
+           "interpolate_max_us=%u\n", when, us(predicting.sum / n), us(predicting.worst), us(drawing.sum / n),
+           us(drawing.worst));
+}
+
+/* What prediction did, distances in thousandths of a unit. */
+static void corrections(const P2eNetArenaClient *arena)
+{
+    const P2ePredictStats *s = &arena->predict.stats;
+    printf("P2E nettest predicted commands=%u replayed=%u reconciled=%u corrected=%u snapped=%u overflow=%u "
+           "error_avg_milli=%u error_max_milli=%u held=%u resyncs=%u actors=%u\n",
+           (unsigned)s->commands, (unsigned)s->replayed, (unsigned)s->reconciled, (unsigned)s->corrected,
+           (unsigned)s->snapped, (unsigned)s->overflow,
+           (unsigned)(s->corrected ? s->error_sum * 1000.0f / (float)s->corrected : 0.0f),
+           (unsigned)(s->error_max * 1000.0f), (unsigned)arena->interpolate.held,
+           (unsigned)arena->interpolate.resyncs,
+           (unsigned)(arena->interpolate.count
+                          ? arena->interpolate.ring[arena->interpolate.newest].actor_count : 0u));
 }
 
 int __wrap_network_frame(P2eWorld *w, unsigned buttons)
@@ -54,6 +125,7 @@ int __wrap_network_frame(P2eWorld *w, unsigned buttons)
     // Once, when the server has gone after a result: what this console holds.
     if (won && play->state == P2E_NETPLAY_SERVER_GONE && !dumped) {
         dumped = 1;
+        corrections(play->arena);
         printf("P2E nettest final\n");
         p2e_netarena_client_authority(play->arena, w); /* compare what the server sent */
         arena_write_client(stdout, play->arena, play->world);
@@ -90,6 +162,10 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     const int connected = state == P2E_NETPLAY_WAITING || state == P2E_NETPLAY_PLAYING;
     // A frame is one of the connection's when the one before it was too.
     if (connected && connected_before && previous) {
+        predicting.sum += predicting.now;
+        drawing.sum += drawing.now;
+        if (predicting.now > predicting.worst) predicting.worst = predicting.now;
+        if (drawing.now > drawing.worst) drawing.worst = drawing.now;
         const uint64_t work = gap > s->vsync_ticks ? gap - s->vsync_ticks : 0;
         const int late = gap > period * 3 / 2;
         ++cost.frames;
@@ -106,5 +182,6 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     }
     connected_before = connected;
     previous = end;
+    predicting.now = drawing.now = 0;
     __real_profile_frame(frame, scene, end, update, audio, draw, s, saving, dropped);
 }

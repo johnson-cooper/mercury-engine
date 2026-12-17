@@ -484,5 +484,5 @@ Change the level in the editor and edit `scripts/arena.c` to tune the weapons an
 ### Play it from a PlayStation 2
 
 Turn on the **Network** feature, run the dedicated server on a computer, and set its address in
-`NETWORK.CFG`. The console then plays as one of the two players. The steps, with the PCSX2
+`NETWORK.CFG`. The console then plays as one of two to four players. The steps, with the PCSX2
 settings, are under [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client).

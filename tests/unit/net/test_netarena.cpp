@@ -1012,8 +1012,11 @@ void crowd(const Data& data, unsigned players)
         CHECK(m->shown(i, "arena-lose") == (winner > static_cast<int>(players)));
         const char* scores[4] = {"arena-score-1", "arena-score-2", "arena-score-3", "arena-score-4"};
         const char* healths[4] = {"arena-hp", "arena-hp-2", "arena-hp-3", "arena-hp-4"};
+        // Among three or more the first two have their own line: the sides named "B" and "C" are people.
+        const char* crowded[2] = {"arena-score-1-all", "arena-score-2-all"};
         for (int k = 0; k < 4; k++) {
-            CHECK(m->shown(i, scores[k]) == (slot == k));
+            CHECK(m->shown(i, scores[k]) == (slot == k && (k >= 2 || players == 2)));
+            if (k < 2) CHECK(m->shown(i, crowded[k]) == (slot == k && players > 2));
             CHECK(m->shown(i, healths[k]) == (slot == k));
         }
         // Its own body is not drawn around its camera; the others' are.

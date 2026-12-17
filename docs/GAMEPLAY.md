@@ -806,16 +806,20 @@ The desktop and PS2 compilers differ, so build for PS2 before relying on a chang
 
 ## Two actors and views
 
-A scene can be driven by two players (the arena's
+A first-person scene can be driven by two to four players (the arena's
 [networked match](MULTIPLAYER.md#first-person-arena)). The script calls without a slot still mean
-the first. `p2e_actor_count` is 2 then and 1 otherwise, and `p2e_actor_entity`, `p2e_actor_input`,
-`p2e_actor_pressed`, `p2e_actor_aim` and `p2e_actor_place` take the slot.
+the first. `p2e_actor_count` says how many there are, 1 to 4, and `p2e_actor_entity`,
+`p2e_actor_input`, `p2e_actor_pressed`, `p2e_actor_aim` and `p2e_actor_place` take the slot.
+
+For a person's instant-hit weapon call `p2e_actor_hitscan(w, slot, ...)` instead of
+`p2e_hitscan`: on a network server it judges the shot against what that person saw
+([lag compensation](NETWORK_PROTOCOL.md#lag-compensation)); everywhere else it is the same call.
 
 A project whose script is to run over a network is split in two. A behaviour registered with
 `.view = 1` is a **view**: it runs in single player and on a client, and may only read the world and
 change what is shown or heard (2D entities, sounds, the camera through `p2e_set_camera`). The other
 behaviours are **rules** and run only where the game is simulated: in single player and on the
-server. A client therefore sees of the rules only what a snapshot carries: actors, variables 0–31,
+server. A client therefore sees of the rules only what a snapshot carries: actors, variables 0–47,
 and the enabled flag, position and rotation of entities. Keep what a view needs in those variables,
 and count things such as shots so a view can notice a rise. `p2e_view_slot` says whose eyes a view
 draws for. `p2e_scale` returns an entity's local scale, which is not replicated; the arena's view

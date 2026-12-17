@@ -462,6 +462,7 @@ static void view_step(P2eWorld *w, P2eScript *self, float dt)
     const int weapon = p2e_var(w, human_var[side][WEAPON]);
     const int drone_won = winner > people;
     static const char *const seats[HUMANS] = {"arena-score-1", "arena-score-2", "arena-score-3", "arena-score-4"};
+    static const char *const crowded[2] = {"arena-score-1-all", "arena-score-2-all"};
     static const char *const healths_of[HUMANS] = {"arena-hp", "arena-hp-2", "arena-hp-3", "arena-hp-4"};
     static const char *const launchers[HUMANS] = {"arena-launcher", "arena-launcher-2", "arena-launcher-3",
                                                   "arena-launcher-4"};
@@ -482,7 +483,8 @@ static void view_step(P2eWorld *w, P2eScript *self, float dt)
 
     show(w, "arena-score", people == 1);
     for (i = 0; i < HUMANS; i++) {
-        show(w, seats[i], people > 1 && side == i);
+        show(w, seats[i], side == i && (i < 2 ? people == 2 : people > 1));
+        if (i < 2) show(w, crowded[i], side == i && people > 2);
         show(w, healths_of[i], side == i);
     }
     show(w, "arena-result", winner != 0);

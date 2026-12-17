@@ -198,6 +198,11 @@ struct Arena {
         label("Scores", 270, 18, "YOU {v0}  A {v1} B {v2} C {v3}", 11, neutral, "arena-score");
         label("Scores, first player", 270, 18, "YOU {v0}  P2 {v1} B {v2} C {v3}", 11, neutral, "arena-score-1", false);
         label("Scores, second player", 270, 18, "P1 {v0}  YOU {v1} B {v2} C {v3}", 11, neutral, "arena-score-2", false);
+        // Among three or more, the other sides are people too, so nobody is "B".
+        label("Scores, first of several", 270, 18, "P1  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-1-all",
+              false);
+        label("Scores, second of several", 270, 18, "P2  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-2-all",
+              false);
         label("Scores, third player", 270, 18, "P3  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-3", false);
         label("Scores, fourth player", 270, 18, "P4  1:{v0} 2:{v1} 3:{v2} 4:{v3}", 11, neutral, "arena-score-4", false);
         label("Health", 27, 395, "HP {v4}", 17, ice, "arena-hp");
