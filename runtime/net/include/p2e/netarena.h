@@ -1,12 +1,14 @@
 /* The first-person arena over Mercury 2.0 messages (contract C14). The server
  * alone simulates and runs the rules behaviours; a client sends held input,
  * takes WORLD_SNAPSHOTs and runs only the view behaviours. It predicts its own
- * actor's movement (p2e/predict.h). As p2e/netgame.h: no sockets, no clocks, no allocation,
+ * actor's movement (p2e/predict.h) and draws the rest between snapshots
+ * (p2e/interpolate.h). As p2e/netgame.h: no sockets, no clocks, no allocation,
  * and one caller owns each object. Commands, their repeat and neutral rules,
  * the command clock and sessions are those of the two-actor game. */
 #ifndef P2E_NETARENA_H
 #define P2E_NETARENA_H
 
+#include "p2e/interpolate.h"
 #include "p2e/netgame.h"
 #include "p2e/predict.h"
 
@@ -86,7 +88,7 @@ typedef struct P2eNetArenaClient {
     P2eActorSet actors;
     uint8_t replicated[P2E_NETARENA_MASK_BYTES];
     P2ePredict predict;        /* one's own actor */
-    P2eNetWorldSnapshot latest; /* the newest taken */
+    P2eInterpolate interpolate; /* the others; holds the snapshots */
     uint8_t slot;              /* from p2e_netarena_client_slot */
 } P2eNetArenaClient;
 
@@ -101,9 +103,9 @@ P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, c
 void p2e_netarena_client_reset(P2eNetArenaClient *client);
 /* The slot WELCOME gave: whose eyes the views draw for, and who is predicted. */
 void p2e_netarena_client_slot(P2eNetArenaClient *client, P2eWorld *world, unsigned slot);
-/* Take a delivered WORLD_SNAPSHOT and write it into the world: the variables,
- * both actors, and every other 3D entity (as authored unless listed). Only one
- * newer than the last that names this scene and only replicated entities.
+/* Take a delivered WORLD_SNAPSHOT: the variables at once, the actors and every
+ * other 3D entity (as authored unless listed) as the render clock reaches it,
+ * and one's own actor predicted from it. Only one newer than the last that names this scene and only replicated entities.
  * Returns 1 if taken. `ack` is the session's snapshot_ack, or NULL. */
 int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
                                  const P2eNetWorldSnapshot *snapshot, const P2eNetWindow *ack);
@@ -112,11 +114,11 @@ int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
 P2eNetAction p2e_netarena_client_send(P2eNetArenaClient *client, P2eWorld *world, P2eNetClient *session,
                                       uint64_t now_ms, const P2eNetInputSample *held, P2eNetSend send,
                                       void *context);
-/* Once per 60 Hz tick: show the predicted actor and run the views, if a
- * snapshot has been taken. Play and clear world->sounds afterwards. */
+/* Once per 60 Hz tick: show the predicted actor, draw the rest at the render
+ * clock and run the views, if a snapshot has been taken. Play and clear world->sounds afterwards. */
 void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world);
 /* Write the newest snapshot into the world exactly as the server sent it, with
- * no prediction: for comparing with the server. The next tick or snapshot
+ * no prediction or interpolation: for comparing with the server. The next tick or snapshot
  * shows the client's own picture again. */
 void p2e_netarena_client_authority(P2eNetArenaClient *client, P2eWorld *world);
 

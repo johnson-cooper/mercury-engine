@@ -272,6 +272,7 @@ void snapshots(const Data& data)
     wrong = shot;
     wrong.count = 0;
     CHECK(p2e_netarena_client_snapshot(&c.game, &c.world, &wrong, nullptr));
+    p2e_netarena_client_authority(&c.game, &c.world); // what it says, not what is drawn yet
     const auto* authored = reinterpret_cast<const P2eEntity*>(
         reinterpret_cast<const std::uint8_t*>(c.world.scene) + c.world.scene->section[P2E_SEC_ENTITY].offset);
     CHECK(!std::memcmp(&c.world.entities[bot], &authored[bot], sizeof(P2eEntity)));
@@ -328,6 +329,7 @@ struct Match {
     const Data& data;
     Random random{0x6172656e61ull};
     std::uint32_t frame = 0, lost = 0;
+    unsigned loss = kLoss;
     Server server;
     P2eNetServer session{};
     Peer peers[2];
@@ -338,6 +340,15 @@ struct Match {
     std::uint32_t steps = 0;
     // Where the server had each player after the command of a tick, while it moved.
     std::map<std::uint32_t, std::array<float, 3>> truth[2];
+    // How the other player was drawn: each tick on which it was walking.
+    struct Smooth {
+        std::array<float, 3> last{};
+        bool have = false;
+        std::uint32_t walking = 0, still = 0, stillLatest = 0;
+        double largest = 0, away = 0, awayMost = 0;
+        std::array<float, 3> latest{};
+    } smooth[2];
+    float walk = 0; // units a tick
 
     explicit Match(const Data& d) : data(d), server(d)
     {
@@ -363,7 +374,7 @@ struct Match {
                 snapshotCount++;
                 largest = std::max(largest, length);
             }
-            if (random.next() % 100 < kLoss) {
+            if (random.next() % 100 < loss) {
                 lost++;
                 continue;
             }
@@ -443,6 +454,7 @@ struct Match {
                 p2e_netarena_client_tick(&c.game, &c.world);
                 p.sounds += c.world.sound_count;
                 c.world.sound_count = 0;
+                if (stepping) watch(i);
             }
             launch(p.up);
         }
@@ -465,6 +477,46 @@ struct Match {
         } else if (frame % P2E_NETGAME_SNAPSHOT_TICKS == 0 && g.tick) {
             publish();
         }
+    }
+    void walking(const P2eNetArenaServer& g)
+    {
+        const auto* fps = reinterpret_cast<const P2eFpsPlayer*>(
+            reinterpret_cast<const std::uint8_t*>(g.world.scene) + g.world.scene->section[P2E_SEC_FPS_PLAYER].offset);
+        walk = fps->move_speed / 60.0f;
+    }
+    // The rival as client `i` draws it now, against where the server had it at
+    // the tick being drawn.
+    void watch(unsigned i)
+    {
+        Peer& p = peers[i];
+        const Client& c = *p.client;
+        const unsigned other = p.session.player_slot ^ 1u;
+        const float* at = c.world.entities[p2e_actor_entity(&c.world, other)].position;
+        Smooth& m = smooth[i];
+        const std::uint32_t tick = c.game.interpolate.render + (c.game.interpolate.part >= 8u ? 1u : 0u);
+        const auto now_ = truth[other].find(tick - 1u), before = truth[other].find(tick - 2u);
+        const P2eNetWorldSnapshot& latest = c.game.interpolate.ring[c.game.interpolate.newest];
+        const float* newest = latest.actors[other].position;
+        const auto far = [](const float* a, const float* b) {
+            return std::sqrt((a[0] - b[0]) * (a[0] - b[0]) + (a[1] - b[1]) * (a[1] - b[1]) +
+                             (a[2] - b[2]) * (a[2] - b[2]));
+        };
+        if (m.have && now_ != truth[other].end() && before != truth[other].end()) {
+            const float moved = far(now_->second.data(), before->second.data());
+            if (moved > walk * 0.5f && moved < walk * 2.0f) {
+                const float step = far(at, m.last.data()), away = far(at, now_->second.data());
+                m.walking++;
+                if (step < walk * 0.1f) m.still++;
+                if (far(newest, m.latest.data()) < walk * 0.1f) m.stillLatest++;
+                if (step < walk * 8.0f) m.largest = std::max<double>(m.largest, step / walk); // not a respawn
+                if (away < 1.0f) {
+                    m.away += away;
+                    m.awayMost = std::max<double>(m.awayMost, away);
+                }
+            }
+        }
+        m.have = true;
+        for (unsigned k = 0; k < 3; k++) m.last[k] = at[k], m.latest[k] = newest[k];
     }
     // Hold the state on offer until the clients have it, then compare.
     void settle()
@@ -511,10 +563,27 @@ struct Match {
     }
 };
 
+/* With delay, jitter and duplication but nothing lost, what is drawn never
+ * stops. */
+void unbroken(const Data& data)
+{
+    auto m = std::make_unique<Match>(data);
+    m->loss = 0;
+    m->walking(*m->server.game);
+    for (int i = 0; i < 900; i++) m->tick();
+    for (unsigned i = 0; i < 2; i++) {
+        const Match::Smooth& s = m->smooth[i];
+        std::printf("no loss %u: still on %lu of %lu walking ticks, at most %.2f walking steps in one\n", i,
+                    static_cast<unsigned long>(s.still), static_cast<unsigned long>(s.walking), s.largest);
+        CHECK(s.walking > 150 && !s.still && s.largest < 2.0);
+    }
+}
+
 void match(const Data& data)
 {
     auto m = std::make_unique<Match>(data);
     P2eNetArenaServer& g = *m->server.game;
+    m->walking(g);
     for (int guard = 0; guard < 60 * 60 * 6 && !g.game.var[Winner]; guard++) m->tick();
     const std::int32_t* var = g.game.var;
     const int winner = var[Winner];
@@ -558,6 +627,24 @@ void match(const Data& data)
                     static_cast<unsigned long>(s.overflow));
         CHECK(median < 0.001f && most < 0.25f);
         CHECK(s.commands > 600 && s.reconciled > 150 && s.corrected * 5 < s.reconciled && !s.overflow);
+    }
+
+    // Interpolation: the other player moves at every tick, not fifteen times a
+    // second, and is where it was a moment ago.
+    for (unsigned i = 0; i < 2; i++) {
+        const Match::Smooth& s = m->smooth[i];
+        const P2eInterpolate& in = m->peers[i].client->game.interpolate;
+        CHECK(s.walking > 150);
+        std::printf("interpolation %u: of %lu ticks with the rival walking it was drawn still on %.1f%% "
+                    "(the newest snapshot alone: %.1f%%), at most %.2f walking steps in one, %.4f units from the "
+                    "server's at that tick on average and %.3f at most; %lu ticks held, %lu clock settings\n",
+                    i, static_cast<unsigned long>(s.walking), 100.0 * s.still / s.walking,
+                    100.0 * s.stillLatest / s.walking, s.largest, s.away / s.walking, s.awayMost,
+                    static_cast<unsigned long>(in.held), static_cast<unsigned long>(in.resyncs));
+        /* Still only where two snapshots in a row were lost, which the delay
+         * of two intervals does not cover. */
+        CHECK(s.still * 20 < s.walking && s.stillLatest * 2 > s.walking);
+        CHECK(s.largest < 3.0 && s.away / s.walking < 0.05);
     }
 
     // Each client's views drew its own match and made its own sounds.
@@ -608,6 +695,7 @@ int main()
     load(data);
     actors(data);
     snapshots(data);
+    unbroken(data);
     match(data);
     return checkResult();
 }

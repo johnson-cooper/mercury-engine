@@ -6,9 +6,12 @@
    actors, 48 variables; a 1.0 HELLO is answered with a 1.0 REJECT). `p2e/predict.h` replays the
    unapplied commands with `p2e_actor_move`. `netarena` CTest reports agreement and corrections.
 
+2. **Interpolation.** `p2e/interpolate.h`: other actors and replicated entities drawn 8 ticks
+   (133 ms) behind the newest snapshot; not across a respawn, a teleport or a jump.
+
 ## Next
 
-2. Interpolation. 3. Lag compensation. 4. Four players. Then docs, PCSX2, ASan, full suite.
+3. Lag compensation. 4. Four players. Then docs, PCSX2, ASan, full suite.
 
 ## Uncommitted
 

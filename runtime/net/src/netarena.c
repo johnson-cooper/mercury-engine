@@ -265,6 +265,7 @@ void p2e_netarena_client_reset(P2eNetArenaClient *client)
     client->link.pak = pak;
     client->link.scene_id = client->actors.scene_id;
     p2e_predict_reset(&client->predict);
+    p2e_interpolate_reset(&client->interpolate);
 }
 
 void p2e_netarena_client_slot(P2eNetArenaClient *client, P2eWorld *world, unsigned slot)
@@ -282,36 +283,25 @@ static int names_a_scene(const P2ePak *pak, uint64_t id)
     return 0;
 }
 
-/* The actors and entities of the newest snapshot, as the server has them. */
-static void write_snapshot(P2eNetArenaClient *client, P2eWorld *world)
+static const P2eNetWorldSnapshot *newest(const P2eNetArenaClient *client)
 {
-    const P2eNetWorldSnapshot *snapshot = &client->latest;
-    const P2eEntity *authored = (const P2eEntity *)section(world->scene, P2E_SEC_ENTITY);
-    uint32_t i;
-    unsigned k;
-    for (i = 0; i < P2E_ACTOR_SLOTS; ++i) {
-        const P2eNetWorldActor *actor = &snapshot->actors[i];
-        P2eEntity *entity = &world->entities[client->actors.slots[i].entity];
-        P2ePlayerState *state = i ? &client->actors.others[i - 1u] : &world->player;
-        const int present = i < snapshot->actor_count && (actor->flags & P2E_NET_ACTOR_ACTIVE);
-        entity->flags = (entity->flags & ~P2E_ENTITY_ENABLED) | (present ? P2E_ENTITY_ENABLED : 0u);
-        if (i >= snapshot->actor_count) continue;
-        for (k = 0; k < 3; ++k) entity->position[k] = actor->position[k];
-        state->yaw = (float)actor->yaw / 32767.0f * PI;
-        state->pitch = (float)actor->pitch / 32767.0f * PI;
-        state->rise = actor->rise;
-        state->grounded = (actor->flags & P2E_NET_ACTOR_GROUNDED) != 0;
-        p2e_look_rotation(entity->rotation, state->yaw, state->pitch);
-    }
-    for (i = 0; i < p2e_entity_count(world); ++i)
-        if (has(client->replicated, i)) world->entities[i] = authored[i];
-    for (i = 0; i < snapshot->count; ++i) {
-        const P2eNetWorldEntity *from = &snapshot->entities[i];
-        P2eEntity *entity = &world->entities[from->index];
-        entity->flags = (entity->flags & ~P2E_ENTITY_ENABLED) | (from->flags & P2E_ENTITY_ENABLED);
-        for (k = 0; k < 3; ++k) entity->position[k] = (float)from->position[k] / 64.0f;
-        for (k = 0; k < 4; ++k) entity->rotation[k] = (float)from->rotation[k] / 32767.0f;
-    }
+    return &client->interpolate.ring[client->interpolate.newest];
+}
+
+/* The world at the render clock. One's own actor is predicted: only whether it
+ * is there comes from the newest snapshot. */
+static void draw_state(P2eNetArenaClient *client, P2eWorld *world)
+{
+    const P2eNetWorldSnapshot *from, *to, *latest = newest(client);
+    float fraction;
+    P2eEntity *own;
+    if (!p2e_interpolate_around(&client->interpolate, &from, &to, &fraction)) return;
+    p2e_interpolate_write(world, client->replicated, from, to, fraction, client->slot);
+    own = &world->entities[client->actors.slots[client->slot].entity];
+    own->flags = (own->flags & ~P2E_ENTITY_ENABLED) |
+                 (client->slot < latest->actor_count &&
+                          (latest->actors[client->slot].flags & P2E_NET_ACTOR_ACTIVE)
+                      ? P2E_ENTITY_ENABLED : 0u);
 }
 
 int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
@@ -336,17 +326,18 @@ int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
         }
     }
 
-    client->latest = *snapshot;
+    p2e_interpolate_push(&client->interpolate, snapshot);
     for (i = 0; i < P2E_NET_WORLD_VARS; ++i) client->game.var[i] = snapshot->var[i];
-    write_snapshot(client, world);
-    p2e_world_transforms(world);
     p2e_netgame_client_advance(&client->link, snapshot->next_tick, ack);
-    if (client->slot < snapshot->actor_count) {
+    /* Predict against the level as the server now has it, then draw again. */
+    p2e_interpolate_write(world, client->replicated, snapshot, snapshot, 0.0f, P2E_NONE);
+    p2e_world_transforms(world);
+    if (client->slot < snapshot->actor_count)
         p2e_predict_reconcile(&client->predict, world, client->slot, &snapshot->actors[client->slot],
                               snapshot->next_tick, client->link.input_tick);
-        p2e_predict_show(&client->predict, world, client->slot, 0);
-        p2e_world_transforms(world);
-    }
+    draw_state(client, world);
+    p2e_predict_show(&client->predict, world, client->slot, 0);
+    p2e_world_transforms(world);
     return 1;
 }
 
@@ -368,6 +359,8 @@ P2eNetAction p2e_netarena_client_send(P2eNetArenaClient *client, P2eWorld *world
 void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world)
 {
     if (!client || !world || !client->link.have_snapshot) return;
+    p2e_interpolate_advance(&client->interpolate);
+    draw_state(client, world);
     p2e_predict_show(&client->predict, world, client->slot, 1);
     p2e_view_update(world, 1.0f / 60.0f);
 }
@@ -375,6 +368,6 @@ void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world)
 void p2e_netarena_client_authority(P2eNetArenaClient *client, P2eWorld *world)
 {
     if (!client || !world || !client->link.have_snapshot) return;
-    write_snapshot(client, world);
+    p2e_interpolate_write(world, client->replicated, newest(client), newest(client), 0.0f, P2E_NONE);
     p2e_world_transforms(world);
 }
