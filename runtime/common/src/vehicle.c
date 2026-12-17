@@ -392,6 +392,7 @@ void p2e_vehicles_update(P2eWorld *w, float dt)
         active[i] = (uint8_t)p2e_enabled(w, s->entity);
         if (!active[i]) continue;
         if (r->driver == P2E_DRIVER_PAD) pad_controls(w, s);
+        else if (r->driver == P2E_DRIVER_COMPUTER) p2e_driver_controls(w, s, r);
         memcpy(was[i], s->position, sizeof was[i]);
     }
     for (i = 0; i < v->count; i++)

@@ -115,6 +115,11 @@ static float lap_distance(const struct P2eVehicles *v, const float at[3], uint32
     return distance;
 }
 
+float p2e_race_distance(const P2eWorld *w, const P2eVehicleState *s)
+{
+    return lap_distance(w->vehicles, s->position, s->point);
+}
+
 /* Metres raced: the laps, and where the next gate is less what is left to it. */
 static float progress_of(const P2eWorld *w, const P2eVehicleState *s)
 {
@@ -246,7 +251,8 @@ void p2e_race_put_back(P2eWorld *w, P2eVehicleState *s, float radius)
     const uint32_t point = s->best_point;
     int k;
     for (k = 0; k < 3; k++) {
-        s->position[k] = v->point[point][k];
+        /* A little before the point, so that a gate there is crossed again. */
+        s->position[k] = v->point[point][k] - v->direction[point][k];
         s->velocity[k] = 0.0f;
         s->up[k] = k == 1 ? 1.0f : 0.0f;
     }

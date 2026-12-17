@@ -891,7 +891,7 @@ static void fallen(const fs::path& dir)
     int i = 0;
     while (i++ < 600 && s.position[1] < 0.5f + 100 && std::fabs(s.position[0] - 30) < 1) run.step();
     CHECK(i < 600);
-    CHECK(std::fabs(s.position[0]) < 0.01f && std::fabs(s.position[2]) < 0.01f); // back at point 0
+    CHECK(std::fabs(s.position[0]) < 0.01f && std::fabs(s.position[2] - 1) < 0.01f); // back, just before point 0
     CHECK(s.grounded && s.velocity[1] == 0 && std::fabs(s.yaw) < 1e-4f && std::fabs(s.position[1] - 0.92f) < 0.01f);
     // Without a track it is put where it started.
     Level bare = level(dir);
@@ -1055,6 +1055,142 @@ static void chasing(const fs::path& dir)
     CHECK(place(other, watcher)[2] > 5.5f);
 }
 
+// --- The computer driver ------------------------------------------------------
+
+struct Result {
+    std::vector<std::uint32_t> laps, finish, best, place;
+    int steps = 0, putBack = 0;
+};
+
+// Runs until every car has finished, or `limit` steps.
+static Result race(Run& run, const std::vector<p2e::Id>& cars, int limit)
+{
+    Result r;
+    std::vector<std::array<float, 3>> last;
+    for (const p2e::Id id : cars) {
+        const float* p = run.state(id).position;
+        last.push_back({p[0], p[1], p[2]});
+    }
+    for (bool done = false; !done && r.steps < limit; r.steps++) {
+        run.step();
+        done = true;
+        for (std::size_t c = 0; c < cars.size(); c++) {
+            const P2eVehicleState& s = run.state(cars[c]);
+            done = done && s.finish_steps;
+            // A car moves 1.7 m a step at the most; more is being put back.
+            if (std::fabs(s.position[0] - last[c][0]) + std::fabs(s.position[2] - last[c][2]) > 5) r.putBack++;
+            last[c] = {s.position[0], s.position[1], s.position[2]};
+        }
+    }
+    for (const p2e::Id id : cars) {
+        const P2eVehicleState& s = run.state(id);
+        r.laps.push_back(s.lap);
+        r.finish.push_back(s.finish_steps);
+        r.best.push_back(s.best_lap_steps);
+        r.place.push_back(s.place);
+    }
+    return r;
+}
+
+static std::vector<p2e::Id> grid(Level& l, int count)
+{
+    std::vector<p2e::Id> cars;
+    for (int i = 0; i < count; i++) {
+        cars.push_back(l.add(car("Car", float(i % 2) * 5 - 2.5f, 4 + float(i / 2) * 3, 0, p2e::Driver::Computer)));
+        l.at(cars.back()).vehicle->skill = 0.95f - float(i) * 0.05f;
+    }
+    return cars;
+}
+
+static void driver(const fs::path& dir)
+{
+    Level l = circuit(dir, 3);
+    const std::vector<p2e::Id> cars = grid(l, 8);
+    const p2e::CookResult cooked = p2e::cook(l.project, l.scene);
+    Run run(cooked);
+    if (!run.ready) return;
+    const Result first = race(run, cars, 60 * 200);
+    for (std::size_t c = 0; c < cars.size(); c++) {
+        CHECK(first.laps[c] == 3 && first.finish[c] > 0 && first.best[c] > 0);
+        // A lap of 240 m: between its top speed and a crawl.
+        CHECK(first.best[c] > 8 * 60 && first.best[c] < 30 * 60);
+    }
+    CHECK(first.putBack == 0);
+    // The same race again.
+    Run again(cooked);
+    const Result second = race(again, cars, 60 * 200);
+    CHECK(second.steps == first.steps && second.finish == first.finish && second.best == first.best &&
+          second.place == first.place);
+    // A slower driver takes longer.
+    Level one = circuit(dir, 1);
+    const std::vector<p2e::Id> solo = grid(one, 1);
+    std::uint32_t times[2];
+    for (int i = 0; i < 2; i++) {
+        one.at(solo[0]).vehicle->skill = i ? 0.5f : 1.0f;
+        Run timed(one);
+        times[i] = race(timed, solo, 60 * 100).finish[0];
+        CHECK(times[i] > 0);
+    }
+    CHECK(times[1] > times[0] * 5 / 4);
+}
+
+static void driverRecovers(const fs::path& dir)
+{
+    // Nose first against a wall beside the road: it backs off, turns and goes.
+    Level l = circuit(dir, 1);
+    l.add(box("Side", -5, 1, 4, 0.5f, 1, 6));
+    const p2e::Id id = l.add(car("Car", -3.55f, 4, 90, p2e::Driver::Computer));
+    Run run(l);
+    if (!run.ready) return;
+    bool reversed = false;
+    for (int i = 0; i < 300; i++) {
+        run.step();
+        if (run.speed(id) < -1) reversed = true;
+    }
+    CHECK(reversed);
+    const Result r = race(run, {id}, 60 * 100);
+    CHECK(r.laps[0] == 1 && r.putBack == 0);
+    // Walled in on the road: it cannot pass, and is put back again and again.
+    Level shut = circuit(dir, 1);
+    shut.add(box("Wall", 0, 2, -20, 12, 2, 0.5f));
+    const p2e::Id stuck = shut.add(car("Car", 0, 4, 0, p2e::Driver::Computer));
+    Run other(shut);
+    if (!other.ready) return;
+    bool backed = false;
+    int back = 0;
+    float z = 4;
+    for (int i = 0; i < 60 * 20; i++) {
+        other.step();
+        const P2eVehicleState& s = other.state(stuck);
+        if (other.speed(stuck) < -1) backed = true;
+        if (s.position[2] - z > 5) back++;
+        z = s.position[2];
+        CHECK(s.position[2] > -19.5f);
+    }
+    CHECK(backed && back >= 2);
+    // One turned the wrong way past a checkpoint comes back for it.
+    Level gone = circuit(dir, 1);
+    const p2e::Id lost = gone.add(car("Car", 9, -52, -90, p2e::Driver::Computer));
+    Run third(gone);
+    if (!third.ready) return;
+    const Result found = race(third, {lost}, 60 * 100);
+    CHECK(found.laps[0] == 1);
+    // Without control it waits; without a track it stands.
+    Level waits = circuit(dir, 1);
+    const p2e::Id waiting = waits.add(car("Car", 0, 4, 0, p2e::Driver::Computer));
+    Run fourth(waits);
+    if (!fourth.ready) return;
+    p2e_vehicle_control(&fourth.w, fourth.index(waiting), 0);
+    fourth.step(600);
+    CHECK(std::fabs(fourth.state(waiting).position[2] - 4) < 0.01f);
+    Level bare = level(dir);
+    const p2e::Id lone = bare.add(car("Car", 0, 4, 0, p2e::Driver::Computer));
+    Run fifth(bare);
+    if (!fifth.ready) return;
+    fifth.step(120);
+    CHECK(std::fabs(fifth.state(lone).position[2] - 4) < 0.01f);
+}
+
 } // namespace vehicles
 
 void vehicleTests(const fs::path& dir)
@@ -1078,4 +1214,6 @@ void vehicleTests(const fs::path& dir)
     vehicles::fallen(dir);
     vehicles::chaseCooking(dir);
     vehicles::chasing(dir);
+    vehicles::driver(dir);
+    vehicles::driverRecovers(dir);
 }

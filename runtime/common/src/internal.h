@@ -94,6 +94,10 @@ void p2e_race_enter(const P2eWorld *w, P2eVehicleState *state); /* a vehicle at 
 void p2e_race_update(P2eWorld *w, float was[][3], const uint8_t *active);
 /* Back on the track where it last got on, at rest, facing along it. */
 void p2e_race_put_back(P2eWorld *w, P2eVehicleState *state, float radius);
+/* How far round the lap a vehicle is, in metres from point 0. */
+float p2e_race_distance(const P2eWorld *w, const P2eVehicleState *state);
+/* The computer driver's controls for the step. */
+void p2e_driver_controls(P2eWorld *w, P2eVehicleState *state, const P2eVehicle *record);
 /* Moves the chase cameras; dt of a second or more puts them where they belong. */
 void p2e_chase_update(P2eWorld *w, float dt);
 #endif

@@ -41,6 +41,7 @@ FetchContent_MakeAvailable(json stb cgltf)
 add_library(p2e_runtime STATIC
   runtime/common/src/chase.c
   runtime/common/src/collision.c
+  runtime/common/src/driver.c
   runtime/common/src/fps.c
   runtime/common/src/gameplay.c
   runtime/common/src/math.c
