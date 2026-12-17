@@ -490,18 +490,21 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Priority: 4
 - Agent: coordinator or worker
 - Depends on: M-051
+- Note: first repeat the run with M-052's reader priority, which may change it: the network
+  driver's priority was not measured.
 - Acceptance: the silence of R-074 is reproduced with datagrams counted both at the EE socket
   and where they reach the emulated adapter; the cause is stated with that evidence, and fixed
   if it is the engine's.
 
 ### M-052 A late frame by phase in the sectors check
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-052-brief.md`.
 - Depends on: M-044
 - Acceptance: the cause of the one late frame `sectors.mjs` can show in its disc run is measured,
   not supposed; the check passes with the music start delayed by 0, 50, 100 and 200 ms, without
   relaxing what it checks. Found by M-050, reproduced by it on `40d9f5c` (R-073).
+- Evidence: R-075. PCSX2 only.
 
 ### M-039 Arena replication
 - Status: done

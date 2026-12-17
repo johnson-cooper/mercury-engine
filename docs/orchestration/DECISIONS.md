@@ -326,3 +326,15 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - It is not authentication; a stranger who completes the handshake still takes a seat.
 - The open console stall and the replay cost are separate tasks (M-054, M-053) rather than a
   reason to hold M-051: its acceptance is the session, faults injected and figures recorded.
+
+## D-038 M-052 the music reader runs below the file server (2026-12-17)
+
+- The reader is at IOP priority 120, the ROM's file server at 96. A disc read does not let a
+  thread of its priority or below run until it returns, and the server carries out every EE file
+  call and printed line, so a read that had to seek held a frame for the seek (35.5 ms measured).
+  Eight slots are seconds of music, so the reader can wait its turn.
+- Not chosen: holding the EE's prints while the stream reads (the EE cannot see the stream's
+  reads, and it would hide the wait, not remove it); a logging thread (a second thread at the
+  same SIF server, D-029).
+- The test delay (`P2E_MUSIC_DELAY_MS`) and the trace live in `tests/emulator/sectors_timing.c`
+  and are put in with `--wrap`; no game carries them.

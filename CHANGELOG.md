@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fixed: a game that streams music from a disc could drop a frame when a line was printed or a
+  file call made while the music's read was seeking, for example just after a world sector
+  loaded. The music reader now runs below the ROM's file server. Measured in PCSX2 only.
 - A dedicated server's seats can no longer all be held by join requests that are never
   finished, which kept real players out. Both networked games have now run for 30 minutes over
   a deliberately bad link and under hostile traffic, on one computer, with the PS2 side in PCSX2

@@ -913,3 +913,22 @@ Claude worker `1607982..da6aceb` from `fbd5267`; coordinator review and merge.
   6.7 ms.
 - Not run: the 30-minute runs again on the merge; two consoles; console; a real network or a
   second computer; a person playing; macOS; Linux.
+
+### R-075 M-052 the late frame by phase, 2026-12-17
+
+Claude worker `3534e6e..5145fc5` from `0bbc68c`; coordinator review; merged here.
+
+- Cause, measured on the EE and the IOP: a printed line (`P2E render`) waited 18.9 ms in
+  `fioWrite` for the music's seek-read (35.5 ms) on the IOP, which returned 0.2 ms before the
+  write did. The reader at priority 40 kept the file server (96) off the processor; bracketing
+  put the threshold between 96 (blocks) and 97 (does not).
+- Fix: reader priority 120 (`650a398`). Base code late at music delays 0 and 100, not at 50 and
+  200; fixed code passes at 0, 50, 100, 200 (3 runs each, identical because PCSX2 repeats
+  exactly) and at 25, 75, 125, 150, 175, 300, 400 (disc run). A build without profiling showed the
+  fault before and not after. Worker: MSVC no warnings, CTest 43/43, full suite 52/52 on
+  `650a398`; its UTF-16 logs read here show only the deliberate failure cases.
+- Here, on the merge: MSVC Release no warnings; CTest 43/43; `sectors.mjs` at delays 0 and 100
+  passed (path, disc, damaged; disc loads 735 ms at most, no late frame). The suite was not run
+  again: the merged code is the worker's code, and the records have changed since only.
+- Not run: console, other ROMs' file server priority, a drive's real seek time, the IOP's other
+  threads, the reader under a busy higher thread.

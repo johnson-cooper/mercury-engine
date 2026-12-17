@@ -76,10 +76,11 @@ is checked from a disc image too.
 D-035).
 **M-050 is done** (R-073: co-op role-playing over the network, contract C24; D-036).
 **M-051 is done** (R-074: long and hostile network runs; D-037).
-**Running now:** M-052 (brief `tasks/M-052-brief.md`), one Claude worker.
-**Next:** review and merge it, then the full emulator suite to
-close P3. After that M-053 (prediction replay cost) and M-054 (console receives nothing for
-seconds), then P4.
+**M-052 is done** (R-075: the music reader runs below the ROM's file server; D-038). Its full
+suite (52/52) ran on the code that is merged, so it is P3's phase-end suite.
+**Next:** break P4 into tasks and start the first; M-053 (prediction replay cost) and M-054
+(console receives nothing for seconds; repeat it first with the new reader priority) are
+follow-ups of P3.
 Disk on `E:` had 16 GB free on 2026-12-17, after the compiled output of the worktrees for M-040,
 M-043 to M-050 was deleted with the user's permission (`build` and `build-asan`; logs, emulator
 run folders and `runtime/ps2/build` kept). That permission covered those worktrees only:

@@ -99,8 +99,9 @@ just arrived.
 Streamed music is read by the IOP module ([stream.c](../runtime/ps2/iop/stream.c)),
 not by an EE thread. The data ends in the IOP and SPU2 either way, so this
 avoids two SIF transfers, and nothing on the EE can starve it: a long frame, a
-synchronous group load or a memory card write. A reader thread fills eight
-8 KiB slots in IOP memory. A higher priority thread polls the voice's next
+synchronous group load or a memory card write. A reader thread, at IOP priority 120,
+below the ROM's file server (96) because a disc read does not yield the processor to it,
+fills eight 8 KiB slots in IOP memory. A higher priority thread polls the voice's next
 address every 5 ms and refills the half of a 16 KiB SPU2 ring (at `0x1B8000`)
 that the voice has left. Block flags are rewritten so that the voice loops over
 the ring, and the file is read round, so the loop point needs no key-on. At
@@ -114,7 +115,7 @@ device. A refill that finds no slot plays silence and counts an underrun; a fail
 read is counted and retried, 50 times in a row at most. Both appear in the `P2E audio` log line, and
 `stream_underruns` in the profiler line.
 
-Unverified on hardware: USB seek and read latency, ps2link `host:`, MCMAN under
+Unverified on hardware: the file server's priority on other ROMs, the seek time of a real drive, USB seek and read latency, ps2link `host:`, MCMAN under
 a stream and a save, the audible result (nothing was listened to), clicks at
 refills or at the loop point, and SPU2 voice address timing.
 

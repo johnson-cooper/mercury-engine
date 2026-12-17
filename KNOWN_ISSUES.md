@@ -138,8 +138,5 @@
   desktop client and server have no `--actor`, so `actor=` in `NETWORK.CFG` is only of use
   against a server built for that entity.
 - A co-op build exported with `p2cook export` has not been booted from the exported files.
-- In a profiling build booted from a disc image, a sector can load with one late frame,
-  depending on timing: the automated `sectors` check can fail for this (M-052). The suspected
-  cause, unproven, is a report line waiting behind a music read.
 - With PCSX2's Ethernet adapter enabled, a sector read from a disc image made one frame late,
   also in builds without the feature. The cause is not known and no console has been tried.
