@@ -149,6 +149,7 @@ typedef struct P2ePlayerState {
     /* First person: eye spawn point, look angles in radians, vertical speed (+up). */
     float spawn3[3];
     float yaw, pitch, spawn_yaw, rise;
+    uint32_t warps; /* times it was put somewhere else: what a client must not smooth across */
 } P2ePlayerState;
 
 /* State that outlives a scene. The platform owns one, zeroed at boot. */

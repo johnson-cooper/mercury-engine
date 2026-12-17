@@ -293,6 +293,22 @@ static P2eNetAction hello(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
     return emit(&reply, peer, send, context);
 }
 
+/* A 1.0 client would time out against silence. Tell it, in its own version,
+ * that this server is not for it: REJECT with the reason it knows for "another
+ * game". The reply is smaller than the request. */
+static P2eNetAction refuse_version_1(const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
+                                     P2eNetSend send, void *context)
+{
+    enum { HELLO_BYTES = P2E_NET_HEADER_BYTES + 16, REJECT_BYTES = P2E_NET_HEADER_BYTES + 12 };
+    uint8_t reply[REJECT_BYTES] = {'M', 'E', 'R', 'C', 1, 0, P2E_NET_REJECT};
+    if (!data || length != HELLO_BYTES || memcmp(data, "MERC", 4) || data[4] != 1 || data[5] != 0 ||
+        data[6] != P2E_NET_HELLO || data[24] != 16 || data[25] || data[26] || data[27]) return P2E_NET_IGNORED;
+    reply[24] = REJECT_BYTES - P2E_NET_HEADER_BYTES;
+    memcpy(reply + P2E_NET_HEADER_BYTES, data + P2E_NET_HEADER_BYTES, 8); /* the nonce */
+    reply[P2E_NET_HEADER_BYTES + 8] = P2E_NET_CONTENT_MISMATCH;
+    return send(context, peer, reply, sizeof reply) ? P2E_NET_SENT : P2E_NET_SEND_FAILED;
+}
+
 static P2eNetAction server_receive(P2eNetServer *server, uint64_t now_ms, uint32_t tick,
                                    const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                    P2eNetSend send, void *context,
@@ -300,8 +316,8 @@ static P2eNetAction server_receive(P2eNetServer *server, uint64_t now_ms, uint32
 {
     P2eNetPacket packet;
     unsigned i;
-    if (!server || !server->capacity || !peer || !peer->port || !send ||
-        !p2e_net_decode(&packet, data, length)) return P2E_NET_IGNORED;
+    if (!server || !server->capacity || !peer || !peer->port || !send) return P2E_NET_IGNORED;
+    if (!p2e_net_decode(&packet, data, length)) return refuse_version_1(peer, data, length, send, context);
     if (packet.kind == P2E_NET_HELLO) return hello(server, now_ms, tick, peer, &packet, send, context);
     if (packet.kind != P2E_NET_READY && packet.kind != P2E_NET_ACK_ONLY &&
         !(input && packet.kind == P2E_NET_INPUT)) return P2E_NET_IGNORED;

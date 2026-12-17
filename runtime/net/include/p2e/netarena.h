@@ -1,13 +1,14 @@
-/* The first-person arena over Mercury 1.0 messages (contract C14). The server
+/* The first-person arena over Mercury 2.0 messages (contract C14). The server
  * alone simulates and runs the rules behaviours; a client sends held input,
- * takes WORLD_SNAPSHOTs and runs only the view behaviours. No prediction and no
- * lag compensation. As p2e/netgame.h: no sockets, no clocks, no allocation,
+ * takes WORLD_SNAPSHOTs and runs only the view behaviours. It predicts its own
+ * actor's movement (p2e/predict.h). As p2e/netgame.h: no sockets, no clocks, no allocation,
  * and one caller owns each object. Commands, their repeat and neutral rules,
  * the command clock and sessions are those of the two-actor game. */
 #ifndef P2E_NETARENA_H
 #define P2E_NETARENA_H
 
 #include "p2e/netgame.h"
+#include "p2e/predict.h"
 
 #ifdef __cplusplus
 extern "C" {
@@ -53,6 +54,9 @@ typedef struct P2eNetArenaServer {
     /* Over all snapshots taken: the most differing entities one had, and how
      * many did not fit (the lowest indices are sent). */
     uint32_t most_entities, omitted_entities;
+    /* Per actor, for the snapshot: changes when it is put somewhere else. */
+    uint32_t warps[P2E_ACTOR_SLOTS];
+    uint8_t serial[P2E_ACTOR_SLOTS];
     uint8_t replicated[P2E_NETARENA_MASK_BYTES]; /* 3D entities that are not actors */
     P2eResult status; /* not P2E_OK: stopped for good */
 } P2eNetArenaServer;
@@ -81,6 +85,9 @@ typedef struct P2eNetArenaClient {
     P2eGame game;          /* the variables, as last received */
     P2eActorSet actors;
     uint8_t replicated[P2E_NETARENA_MASK_BYTES];
+    P2ePredict predict;        /* one's own actor */
+    P2eNetWorldSnapshot latest; /* the newest taken */
+    uint8_t slot;              /* from p2e_netarena_client_slot */
 } P2eNetArenaClient;
 
 /* Initialize a world for the startup scene with the views of `behaviours`
@@ -92,17 +99,26 @@ P2eResult p2e_netarena_client_init(P2eNetArenaClient *client, P2eWorld *world, c
 /* Forget the last session before a new attempt: the command clock, the
  * snapshot history and a scene change. The world stays as last received. */
 void p2e_netarena_client_reset(P2eNetArenaClient *client);
-/* The slot WELCOME gave: whose eyes the views draw for. */
-void p2e_netarena_client_slot(const P2eNetArenaClient *client, P2eWorld *world, unsigned slot);
+/* The slot WELCOME gave: whose eyes the views draw for, and who is predicted. */
+void p2e_netarena_client_slot(P2eNetArenaClient *client, P2eWorld *world, unsigned slot);
 /* Take a delivered WORLD_SNAPSHOT and write it into the world: the variables,
  * both actors, and every other 3D entity (as authored unless listed). Only one
  * newer than the last that names this scene and only replicated entities.
  * Returns 1 if taken. `ack` is the session's snapshot_ack, or NULL. */
 int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
                                  const P2eNetWorldSnapshot *snapshot, const P2eNetWindow *ack);
-/* Once per 60 Hz tick: run the views, if a snapshot has been taken. Play and
- * clear world->sounds afterwards. */
+/* Once per 60 Hz tick: build and send the INPUT of the held state, as
+ * p2e_netgame_client_send, and predict what it does. */
+P2eNetAction p2e_netarena_client_send(P2eNetArenaClient *client, P2eWorld *world, P2eNetClient *session,
+                                      uint64_t now_ms, const P2eNetInputSample *held, P2eNetSend send,
+                                      void *context);
+/* Once per 60 Hz tick: show the predicted actor and run the views, if a
+ * snapshot has been taken. Play and clear world->sounds afterwards. */
 void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world);
+/* Write the newest snapshot into the world exactly as the server sent it, with
+ * no prediction: for comparing with the server. The next tick or snapshot
+ * shows the client's own picture again. */
+void p2e_netarena_client_authority(P2eNetArenaClient *client, P2eWorld *world);
 
 /* --- Wire units ------------------------------------------------------------ */
 

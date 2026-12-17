@@ -1,4 +1,4 @@
-/* Mercury 1.0 handshake and game message delivery for controlled peers. No
+/* Mercury 2.0 handshake and game message delivery for controlled peers. No
  * authentication or socket I/O. */
 #ifndef P2E_SESSION_H
 #define P2E_SESSION_H

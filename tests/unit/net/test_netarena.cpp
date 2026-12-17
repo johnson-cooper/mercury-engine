@@ -3,9 +3,11 @@
 // server and two scripted clients over a lossy, delaying in-process transport.
 // No sockets and no clocks but the one that times the server.
 #include <algorithm>
+#include <array>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
+#include <map>
 #include <memory>
 
 #include "../support/check.hpp"
@@ -316,6 +318,8 @@ struct Peer {
     Path up, down;
     ArenaHunt hunt{};
     std::uint32_t sounds = 0;
+    // Where the client had itself after the command of a tick, as first predicted.
+    std::map<std::uint32_t, std::array<float, 3>> predicted;
 };
 
 constexpr unsigned kLoss = 10, kDuplicate = 5, kDelay = 3, kJitter = 3; // percent, percent, ticks, ticks
@@ -332,6 +336,8 @@ struct Match {
     std::size_t largest = 0;
     double stepTotal = 0, stepWorst = 0;
     std::uint32_t steps = 0;
+    // Where the server had each player after the command of a tick, while it moved.
+    std::map<std::uint32_t, std::array<float, 3>> truth[2];
 
     explicit Match(const Data& d) : data(d), server(d)
     {
@@ -428,7 +434,11 @@ struct Match {
                 if (stepping) {
                     P2eNetInputSample held = arena_hunt(&c.world, p.session.player_slot, &p.hunt);
                     if (restart && c.game.game.var[Winner] && frame % 20u < 10u) held.buttons |= P2E_PAD_START;
-                    p2e_netgame_client_send(&c.game.link, &p.session, now(), &held, send, &p.up);
+                    const std::uint32_t at = c.game.link.input_tick;
+                    p2e_netarena_client_send(&c.game, &c.world, &p.session, now(), &held, send, &p.up);
+                    const P2ePredict& mine = c.game.predict;
+                    if (mine.known && mine.active && c.game.link.input_tick == at + 1u)
+                        p.predicted[at] = {mine.position[0], mine.position[1], mine.position[2]};
                 }
                 p2e_netarena_client_tick(&c.game, &c.world);
                 p.sounds += c.world.sound_count;
@@ -439,7 +449,14 @@ struct Match {
         if (!started) started = session.slots[0].established && session.slots[1].established;
         if (started && stepping) {
             const auto from = std::chrono::steady_clock::now();
+            const std::uint32_t applied = g.tick;
             CHECK(p2e_netarena_server_step(&g) == P2E_OK);
+            for (unsigned a = 0; a < 2; a++) {
+                const std::uint32_t entity = a ? g.guest : p2e_player(&g.world);
+                if (!p2e_enabled(&g.world, entity)) continue;
+                const float* at = g.world.entities[entity].position;
+                truth[a][applied] = {at[0], at[1], at[2]};
+            }
             const double us = std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - from).count();
             stepTotal += us;
             stepWorst = std::max(stepWorst, us);
@@ -460,12 +477,13 @@ struct Match {
     {
         const P2eNetArenaServer& g = *server.game;
         for (auto& p : peers) {
-            const Client& c = *p.client;
+            Client& c = *p.client;
+            p2e_netarena_client_authority(&c.game, &c.world);
             CHECK(c.game.link.have_snapshot && c.game.link.next_tick == g.tick && !c.game.link.mismatched);
             for (unsigned i = 0; i < P2E_NET_WORLD_VARS; i++) CHECK(c.game.game.var[i] == g.game.var[i]);
             const std::uint32_t entity[2] = {p2e_player(&g.world), g.guest};
-            const P2ePlayerState* state[2] = {&g.world.player, &g.actors.secondary};
-            const P2ePlayerState* seen[2] = {&c.world.player, &c.game.actors.secondary};
+            const P2ePlayerState* state[2] = {&g.world.player, &g.actors.others[0]};
+            const P2ePlayerState* seen[2] = {&c.world.player, &c.game.actors.others[0]};
             for (unsigned a = 0; a < 2; a++) {
                 for (unsigned k = 0; k < 3; k++)
                     CHECK(p2e_netarena_fine(c.world.entities[entity[a]].position[k]) ==
@@ -482,6 +500,8 @@ struct Match {
                 for (unsigned k = 0; k < 4; k++)
                     CHECK(p2e_netarena_unit(mine.rotation[k]) == p2e_netarena_unit(theirs.rotation[k]));
             }
+            p2e_netarena_client_tick(&c.game, &c.world); // the client's own picture again
+            c.world.sound_count = 0;
         }
     }
     bool shown(unsigned i, const char* tag) const
@@ -509,6 +529,36 @@ void match(const Data& data)
     for (int i = 0; i < 90; i++) m->tick();
     m->settle();
     m->agree();
+
+    // Prediction: each client ran ahead of the server and was right.
+    for (unsigned i = 0; i < 2; i++) {
+        const Peer& p = m->peers[i];
+        const P2ePredict& mine = p.client->game.predict;
+        const auto& theirs = m->truth[p.session.player_slot];
+        std::vector<float> off;
+        for (const auto& [tick, at] : p.predicted) {
+            const auto found = theirs.find(tick);
+            if (found == theirs.end()) continue;
+            const float x = at[0] - found->second[0], y = at[1] - found->second[1], z = at[2] - found->second[2];
+            off.push_back(std::sqrt(x * x + y * y + z * z));
+        }
+        CHECK(off.size() > 600);
+        std::sort(off.begin(), off.end());
+        const float median = off[off.size() / 2], most = off[off.size() * 99 / 100];
+        std::printf("prediction %u: %zu ticks as first predicted against the server, off by %.6f units at the "
+                    "median, %.4f at the 99th percentile, %.3f at most\n",
+                    i, off.size(), median, most, off.back());
+        const P2ePredictStats& s = mine.stats;
+        std::printf("corrections %u: %lu of %lu snapshots moved it (%lu blended, %lu snapped), %.4f units on "
+                    "average and %.3f at most; %lu commands, %lu replayed, %lu past the history\n",
+                    i, static_cast<unsigned long>(s.corrected), static_cast<unsigned long>(s.reconciled),
+                    static_cast<unsigned long>(s.blended), static_cast<unsigned long>(s.snapped),
+                    s.corrected ? s.error_sum / static_cast<float>(s.corrected) : 0.0f, s.error_max,
+                    static_cast<unsigned long>(s.commands), static_cast<unsigned long>(s.replayed),
+                    static_cast<unsigned long>(s.overflow));
+        CHECK(median < 0.001f && most < 0.25f);
+        CHECK(s.commands > 600 && s.reconciled > 150 && s.corrected * 5 < s.reconciled && !s.overflow);
+    }
 
     // Each client's views drew its own match and made its own sounds.
     for (unsigned i = 0; i < 2; i++) {

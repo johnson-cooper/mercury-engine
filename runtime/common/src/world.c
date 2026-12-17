@@ -542,12 +542,12 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
             P2ePlayer other = *player;
             other.entity = slot->entity;
             other.jump_sound = other.hurt_sound = P2E_NONE;
-            p2e_player2d_update(w, &other, &actors->secondary, dt, &slot->input, slot->pressed);
+            p2e_player2d_update(w, &other, &actors->others[0], dt, &slot->input, slot->pressed);
         } else {
             P2eFpsPlayer other = *fps;
             other.entity = slot->entity;
             other.jump_sound = other.hurt_sound = P2E_NONE;
-            p2e_fps_update(w, &other, &actors->secondary, dt, &slot->input, slot->pressed);
+            p2e_fps_update(w, &other, &actors->others[0], dt, &slot->input, slot->pressed);
         }
     }
     if (active || actors) p2e_update_transforms(w);
@@ -700,13 +700,13 @@ P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *w, uint64_t second_id)
     actors->slots[1].entity = second;
     actors->slots[1].entity_id = second_id;
     if (player) {
-        memcpy(actors->secondary.spawn, w->entities[second].position, sizeof actors->secondary.spawn);
+        memcpy(actors->others[0].spawn, w->entities[second].position, sizeof actors->others[0].spawn);
     } else {
         P2eFpsPlayer other = *fps;
         other.entity = second;
         w->entities[second].flags |= P2E_ENTITY_ENABLED;
         p2e_update_transforms(w);
-        p2e_fps_init(w, &other, &actors->secondary);
+        p2e_fps_init(w, &other, &actors->others[0]);
     }
     w->actors = actors;
     /* Normalize the world_init sentinel (~0u) to the logical 16-bit pad.

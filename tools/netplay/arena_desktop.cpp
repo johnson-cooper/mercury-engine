@@ -147,7 +147,7 @@ int run(const Options& options, Display& display)
             while (now >= nextTick && ran++ < NETPLAY_CATCH_UP) {
                 if (!reachedTick && session.phase == P2E_NET_ESTABLISHED) {
                     const P2eNetInputSample held = heldAt(options, display, inputs++);
-                    p2e_netgame_client_send(&client.link, &session, now / 1000u, &held, wire_send, &wire);
+                    p2e_netarena_client_send(&client, &world, &session, now / 1000u, &held, wire_send, &wire);
                 }
                 p2e_netarena_client_tick(&client, &world);
                 world.sound_count = 0; // no audio device in this client

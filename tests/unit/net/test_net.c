@@ -10,31 +10,31 @@
 
 /* Independent wire fixtures, starting with the protocol's golden HELLO. */
 static const uint8_t hello[] = {
-    0x4d,0x45,0x52,0x43, 1,0,1,0, 0,0,0,0, 0,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,1,0, 0,0,0,0, 0,0,0,0,
     0,0,0,0, 0,0,0,0, 16,0,0,0,
     0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01, 0x88,0x77,0x66,0x55,0x44,0x33,0x22,0x11
 };
 static const uint8_t welcome[] = {
-    0x4d,0x45,0x52,0x43, 1,0,2,0, 1,2,3,0x84, 0,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,2,0, 1,2,3,0x84, 0,0,0,0,
     0,0,0,0, 0,0,0,0, 24,0,0,0,
     0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01, 0x88,0x77,0x66,0x55,0x44,0x33,0x22,0x11,
     4,3,2,0xf1, 15,60,30,0
 };
 static const uint8_t reject[] = {
-    0x4d,0x45,0x52,0x43, 1,0,3,0, 0,0,0,0, 0,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,3,0, 0,0,0,0, 0,0,0,0,
     0,0,0,0, 0,0,0,0, 12,0,0,0,
     0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01, 2,0,0,0
 };
 static const uint8_t ack[] = {
-    0x4d,0x45,0x52,0x43, 1,0,4,1, 1,2,3,0x84, 9,8,7,0xf6,
+    0x4d,0x45,0x52,0x43, 2,0,4,1, 1,2,3,0x84, 9,8,7,0xf6,
     0x78,0x56,0x34,0x12, 1,0,0,0x80, 0,0,0,0
 };
 static const uint8_t ready[] = {
-    0x4d,0x45,0x52,0x43, 1,0,5,0, 1,2,3,0x84, 0,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,5,0, 1,2,3,0x84, 0,0,0,0,
     0,0,0,0, 0,0,0,0, 0,0,0,0
 };
 static const uint8_t input[] = {
-    0x4d,0x45,0x52,0x43, 1,0,6,1, 1,2,3,0x84, 2,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,6,1, 1,2,3,0x84, 2,0,0,0,
     1,0,0,0, 3,0,0,0, 48,0,0,0,
     1,0,0,0, 2,0,0,0,
     0x20,0x40, 1,0x80, 0xff,0x7f, 0xff,0xff, 0x34,0x12,
@@ -43,7 +43,7 @@ static const uint8_t input[] = {
     0,0, 0,0, 0,0, 0,0, 0,0
 };
 static const uint8_t snapshot[] = {
-    0x4d,0x45,0x52,0x43, 1,0,7,0, 1,2,3,0x84, 3,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,7,0, 1,2,3,0x84, 3,0,0,0,
     0,0,0,0, 0,0,0,0, 44,0,0,0,
     0xff,0xff,0xff,0xff, 0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01,
     1,0,0,0,0,0,0,0, 0,0,0,0x80, 0xff,0xff,0xff,0x7f,
@@ -151,7 +151,7 @@ static void rejection(void)
     size_t i;
     /* Change one field at a time. */
     static const struct { unsigned fixture, offset, value; } cases[] = {
-        {0,0,0}, {0,4,2}, {0,5,1}, {0,6,0}, {0,6,8}, {0,7,2}, {3,7,129},
+        {0,0,0}, {0,4,1}, {0,4,3}, {0,5,1}, {0,6,0}, {0,6,8}, {0,7,2}, {3,7,129},
         {0,16,1}, {0,23,1}, {0,24,0}, {0,25,1}, {0,26,1}, {0,27,1},
         {0,8,1}, {2,11,1}, {1,48,16}, {1,49,0}, {1,49,61}, {1,50,0},
         {1,50,61}, {1,51,1}, {2,36,0}, {2,36,3}, {2,37,1}, {2,38,1},
@@ -405,19 +405,22 @@ static void fuzz(void)
     printf("fuzz seed 0x6d657263: %u accepted, %u rejected\n", accepted, 100000 - accepted);
 }
 
-/* WORLD_SNAPSHOT, written from the offsets of the wire document: two
- * variables, one entity, everything else zero. */
-#define WORLD_SIZE 219u
+/* WORLD_SNAPSHOT, written from the offsets of the wire document: two actors,
+ * two variables, one entity, everything else zero. */
+#define WORLD_SIZE 302u
+#define WORLD_EMPTY 284u /* two actors and no entity */
 static const uint8_t world_bytes[WORLD_SIZE] = {
-    0x4d,0x45,0x52,0x43, 1,0,8,1, 1,2,3,0x84, 5,0,0,0, 4,0,0,0, 1,0,0,0, 191,0,0,0,
+    0x4d,0x45,0x52,0x43, 2,0,8,1, 1,2,3,0x84, 5,0,0,0, 4,0,0,0, 1,0,0,0, 0x12,0x01,0,0,
     [28] = 0x10,0x20,0x30,0x40,
     [32] = 0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01,
-    [40] = 0x00,0x01,0,0, 0x80,0x01,0,0, 0x00,0xfe,0xff,0xff, 0xff,0x7f, 0x01,0x80,
-    [56] = 0xff,0xff,0xff,0x7f, 0,0,0,0x80, 1,0,0,0, 0x02,0x80, 0x00,0x40,
-    [72] = 7,0,0,0,
-    [196] = 0xfe,0xff,0xff,0xff,
-    [200] = 1,
-    [201] = 0xff,0x07, 1, 0, 0x40,0x00, 0xc0,0xff, 0xff,0x7f, 0,0, 0xff,0x7f, 0,0, 0x01,0x80
+    [40] = 2, 1, 0, 0,
+    /* actor 0: (1, 1.5, -2), rising -3, yaw pi, pitch -pi, up and cross, both flags, serial 7 */
+    [44] = 0,0,0x80,0x3f, 0,0,0xc0,0x3f, 0,0,0,0xc0, 0,0,0x40,0xc0, 0xff,0x7f, 0x01,0x80, 0x10,0x40, 3, 7,
+    /* actor 1: the coordinate limits and 1/256 */
+    [68] = 0,0,0,0x48, 0,0,0,0xc8, 0,0,0x80,0x3b, 0,0,0,0, 0x02,0x80, 0x00,0x40, 0,0, 0, 255,
+    [92] = 7,0,0,0,
+    [280] = 0xfe,0xff,0xff,0xff,
+    [284] = 0xff,0x07, 1, 0, 0x40,0x00, 0xc0,0xff, 0xff,0x7f, 0,0, 0xff,0x7f, 0,0, 0x01,0x80
 };
 
 static P2eNetPacket world_packet(void)
@@ -432,10 +435,13 @@ static P2eNetPacket world_packet(void)
     p.ack.history = 1;
     p.game.world.next_tick = 0x40302010;
     p.game.world.scene_id = NONCE;
-    p.game.world.actors[0] = (P2eNetWorldActor){{256, 384, -512}, 32767, -32767};
-    p.game.world.actors[1] = (P2eNetWorldActor){{INT32_MAX, INT32_MIN, 1}, -32766, 16384};
+    p.game.world.actor_count = 2;
+    p.game.world.actors[0] = (P2eNetWorldActor){{1.0f, 1.5f, -2.0f}, -3.0f, 32767, -32767, 0x4010,
+                                                P2E_NET_ACTOR_GROUNDED | P2E_NET_ACTOR_ACTIVE, 7};
+    p.game.world.actors[1] = (P2eNetWorldActor){{P2E_NET_COORDINATE_MAX, -P2E_NET_COORDINATE_MAX, 0.00390625f},
+                                                0.0f, -32766, 16384, 0, 0, 255};
     p.game.world.var[0] = 7;
-    p.game.world.var[31] = -2;
+    p.game.world.var[47] = -2;
     p.game.world.count = 1;
     p.game.world.entities[0] = (P2eNetWorldEntity){2047, 1, {64, -64, 32767}, {0, 32767, 0, -32767}};
     return p;
@@ -444,11 +450,14 @@ static P2eNetPacket world_packet(void)
 static int same_world(const P2eNetWorldSnapshot *a, const P2eNetWorldSnapshot *b)
 {
     unsigned i, k;
-    if (a->scene_id != b->scene_id || a->next_tick != b->next_tick || a->count != b->count) return 0;
-    for (i = 0; i < 2; ++i) {
+    if (a->scene_id != b->scene_id || a->next_tick != b->next_tick || a->count != b->count ||
+        a->actor_count != b->actor_count) return 0;
+    for (i = 0; i < a->actor_count; ++i) {
+        const P2eNetWorldActor *x = &a->actors[i], *y = &b->actors[i];
         for (k = 0; k < 3; ++k)
-            if (a->actors[i].position[k] != b->actors[i].position[k]) return 0;
-        if (a->actors[i].yaw != b->actors[i].yaw || a->actors[i].pitch != b->actors[i].pitch) return 0;
+            if (x->position[k] != y->position[k]) return 0;
+        if (x->rise != y->rise || x->yaw != y->yaw || x->pitch != y->pitch || x->buttons != y->buttons ||
+            x->flags != y->flags || x->serial != y->serial) return 0;
     }
     for (i = 0; i < P2E_NET_WORLD_VARS; ++i)
         if (a->var[i] != b->var[i]) return 0;
@@ -468,7 +477,7 @@ static void world_snapshot(void)
     uint8_t data[P2E_NET_MAX_BYTES + 1], buffer[P2E_NET_MAX_BYTES];
     P2eNetPacket p = world_packet(), result;
     size_t n, size;
-    unsigned i;
+    unsigned i, actors;
 
     CHECK(p2e_net_encode(&p, data, sizeof data) == WORLD_SIZE);
     CHECK(!memcmp(data, world_bytes, WORLD_SIZE));
@@ -492,53 +501,84 @@ static void world_snapshot(void)
     /* One damaged field at a time. */
     {
         static const struct { unsigned offset, value; } cases[] = {
-            {8, 0},   /* session */
-            {24, 190}, /* body length */
-            {26, 1},  /* reserved */
-            {53, 0x80}, {55, 0x80}, /* actor 0 yaw and pitch of -32768 */
-            {200, 0}, {200, 2}, {200, 49}, {200, 255}, /* count and length disagree */
-            {202, 0x08}, /* entity index 2303, past any scene */
-            {203, 2}, {203, 0x80}, /* flags */
-            {204, 1}, /* reserved */
+            {4, 1},    /* the old version */
+            {8, 0},    /* session */
+            {24, 0x11}, /* body length */
+            {26, 1},   /* reserved */
+            {40, 0}, {40, 1}, {40, 3}, {40, 5}, /* actor count and length disagree */
+            {41, 0}, {41, 2}, {41, 49}, {41, 255}, /* entry count and length disagree */
+            {42, 1}, {43, 1}, /* reserved */
+            {61, 0x80}, {63, 0x80}, /* actor 0 yaw and pitch of -32768 */
+            {65, 0x01}, /* a button the protocol does not carry */
+            {66, 4},   /* actor flags */
+            {285, 0x08}, /* entity index 2303, past any scene */
+            {286, 2}, {286, 0x80}, /* flags */
+            {287, 1}, /* reserved */
         };
         for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
             memcpy(data, world_bytes, WORLD_SIZE);
             data[cases[i].offset] = (uint8_t)cases[i].value;
             if (cases[i].offset == 8) memset(data + 8, 0, 4);
-            if (cases[i].offset == 53) data[52] = 0;
-            if (cases[i].offset == 55) data[54] = 0;
+            if (cases[i].offset == 61) data[60] = 0;
+            if (cases[i].offset == 63) data[62] = 0;
             invalid_wire(data, WORLD_SIZE);
         }
         memcpy(data, world_bytes, WORLD_SIZE);
         memset(data + 32, 0, 8); /* no scene */
         invalid_wire(data, WORLD_SIZE);
         memcpy(data, world_bytes, WORLD_SIZE);
-        memset(data + 211, 0, 8); /* a rotation of nothing */
+        memset(data + 294, 0, 8); /* a rotation of nothing */
         invalid_wire(data, WORLD_SIZE);
         memcpy(data, world_bytes, WORLD_SIZE);
-        data[211] = 0; data[212] = 0x80; /* a component of -32768 */
+        data[294] = 0; data[295] = 0x80; /* a component of -32768 */
         invalid_wire(data, WORLD_SIZE);
+        {
+            /* A position or speed that is not a number, or out of range. */
+            static const uint8_t bad[][4] = {
+                {0, 0, 0x80, 0x7f}, {0, 0, 0x80, 0xff}, {0, 0, 0xc0, 0x7f}, {1, 0, 0, 0x48}, {1, 0, 0, 0xc8}
+            };
+            static const unsigned at[] = {44, 48, 52, 56, 68};
+            unsigned j;
+            for (i = 0; i < sizeof bad / sizeof bad[0]; ++i)
+                for (j = 0; j < sizeof at / sizeof at[0]; ++j) {
+                    memcpy(data, world_bytes, WORLD_SIZE);
+                    memcpy(data + at[j], bad[i], 4);
+                    invalid_wire(data, WORLD_SIZE);
+                }
+        }
     }
 
-    /* Bounds of the count and the order of the entries. */
+    /* Bounds of the counts and the order of the entries. */
     p = world_packet();
     p.game.world.count = 0;
     size = p2e_net_encode(&p, data, sizeof data);
-    CHECK(size == 201 && p2e_net_decode(&result, data, size) && result.game.world.count == 0);
-    p.game.world.count = P2E_NET_WORLD_ENTITIES;
-    for (i = 0; i < P2E_NET_WORLD_ENTITIES; ++i) {
-        p.game.world.entities[i] = world_packet().game.world.entities[0];
-        p.game.world.entities[i].index = (uint16_t)(i * 2u);
+    CHECK(size == WORLD_EMPTY && p2e_net_decode(&result, data, size) && result.game.world.count == 0);
+    for (actors = 1; actors <= P2E_NET_WORLD_ACTORS; ++actors) {
+        p = world_packet();
+        p.game.world.actor_count = (uint8_t)actors;
+        for (i = 1; i < actors; ++i) p.game.world.actors[i] = p.game.world.actors[0];
+        p.game.world.count = P2E_NET_WORLD_ENTITIES;
+        for (i = 0; i < P2E_NET_WORLD_ENTITIES; ++i) {
+            p.game.world.entities[i] = world_packet().game.world.entities[0];
+            p.game.world.entities[i].index = (uint16_t)(i * 2u);
+        }
+        size = p2e_net_encode(&p, data, sizeof data);
+        CHECK(size == 236u + 24u * actors + 18u * P2E_NET_WORLD_ENTITIES && size <= P2E_NET_MAX_BYTES);
+        CHECK(p2e_net_decode(&result, data, size) && same_world(&result.game.world, &p.game.world));
     }
-    size = p2e_net_encode(&p, data, sizeof data);
-    CHECK(size == 201u + 18u * P2E_NET_WORLD_ENTITIES && size <= P2E_NET_MAX_BYTES);
-    CHECK(p2e_net_decode(&result, data, size) && same_world(&result.game.world, &p.game.world));
-    data[201 + 18] = 0; /* the second entry's index no longer rises */
+    CHECK(size == 1196); /* the largest message there is */
+    data[size - 18u * P2E_NET_WORLD_ENTITIES + 18] = 0; /* the second entry's index no longer rises */
     invalid_wire(data, size);
     p.game.world.entities[1].index = 0;
     invalid_packet(p);
     p.game.world.entities[1].index = 2;
     p.game.world.count = P2E_NET_WORLD_ENTITIES + 1;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.actor_count = 0;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.actor_count = P2E_NET_WORLD_ACTORS + 1;
     invalid_packet(p);
     p = world_packet();
     p.game.world.entities[0].index = 2048;
@@ -554,6 +594,9 @@ static void world_snapshot(void)
     invalid_packet(p);
     p = world_packet();
     p.game.world.actors[1].yaw = INT16_MIN;
+    invalid_packet(p);
+    p = world_packet();
+    p.game.world.actors[1].position[2] = P2E_NET_COORDINATE_MAX * 2.0f;
     invalid_packet(p);
     p = world_packet();
     p.game.world.scene_id = 0;

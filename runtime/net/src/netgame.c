@@ -121,6 +121,15 @@ static P2eResult change_scene(P2eNetGameServer *server)
     return result;
 }
 
+void p2e_netgame_input(const P2eNetInputSample *sample, P2eInput *input)
+{
+    input->buttons = sample->buttons;
+    input->left_x = axis(sample->left_x);
+    input->left_y = axis(sample->left_y);
+    input->right_x = axis(sample->right_x);
+    input->right_y = axis(sample->right_y);
+}
+
 void p2e_netgame_slot_command(P2eNetGameSlot *s, uint32_t tick, P2eInput *input)
 {
     const P2eNetInputSample neutral = {0};
@@ -138,11 +147,7 @@ void p2e_netgame_slot_command(P2eNetGameSlot *s, uint32_t tick, P2eInput *input)
         s->last = neutral;
         if (s->started) ++s->count.neutral;
     }
-    input->buttons = s->last.buttons;
-    input->left_x = axis(s->last.left_x);
-    input->left_y = axis(s->last.left_y);
-    input->right_x = axis(s->last.right_x);
-    input->right_y = axis(s->last.right_y);
+    p2e_netgame_input(&s->last, input);
 }
 
 P2eResult p2e_netgame_server_step(P2eNetGameServer *server)

@@ -265,6 +265,7 @@ struct Net {
         const P2eNetArenaServer& g = *game;
         for (auto& k : consoles) {
             if (!k.active) continue;
+            p2e_netarena_client_authority(&k.client, &k.world);
             CHECK(k.client.link.next_tick == g.tick && !k.client.link.mismatched);
             for (unsigned i = 0; i < P2E_NET_WORLD_VARS; i++) CHECK(k.client.game.var[i] == g.game.var[i]);
             const std::uint32_t entity[2] = {p2e_player(&g.world), g.guest};

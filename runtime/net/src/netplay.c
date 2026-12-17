@@ -92,7 +92,7 @@ static void receive(P2eNetPlay *play, uint64_t now_ms)
 
 static P2eNetPlayState established(P2eNetPlay *play, uint64_t now_ms)
 {
-    const P2eNetArenaClient *arena = play->arena;
+    P2eNetArenaClient *arena = play->arena;
     if (!play->joined) {
         play->joined = 1;
         play->heard_ms = now_ms;
@@ -173,8 +173,8 @@ void p2e_netplay_tick(P2eNetPlay *play, uint64_t now_ms, const P2eNetInputSample
     /* Sent while the session stands, also while the server is quiet: this is
      * what keeps its slot. Before the first snapshot nothing is sent. */
     if (play->in_session && play->link_up && play->session.phase == P2E_NET_ESTABLISHED)
-        p2e_netgame_client_send(&play->arena->link, &play->session, now_ms, &sample, play->host.send,
-                                play->host.context);
+        p2e_netarena_client_send(play->arena, play->world, &play->session, now_ms, &sample, play->host.send,
+                                 play->host.context);
     p2e_netarena_client_tick(play->arena, play->world);
 }
 

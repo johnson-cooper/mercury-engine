@@ -55,6 +55,7 @@ int __wrap_network_frame(P2eWorld *w, unsigned buttons)
     if (won && play->state == P2E_NETPLAY_SERVER_GONE && !dumped) {
         dumped = 1;
         printf("P2E nettest final\n");
+        p2e_netarena_client_authority(play->arena, w); /* compare what the server sent */
         arena_write_client(stdout, play->arena, play->world);
         printf("P2E nettest end winner=%d side=%u\n", (int)play->arena->game.var[ARENA_WINNER_VAR],
                (unsigned)play->world->view_slot);

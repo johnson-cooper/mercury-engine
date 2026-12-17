@@ -33,7 +33,7 @@ typedef struct P2eActorSet {
     const P2eWorld *world;
     uint64_t scene_id;
     P2eActorSlot slots[P2E_ACTOR_SLOTS];
-    P2ePlayerState secondary;
+    P2ePlayerState others[P2E_ACTOR_SLOTS - 1u]; /* of slots 1 on */
     uint32_t tick; /* next command tick, starts at zero, wraps modulo 2^32 */
 } P2eActorSet;
 
@@ -52,6 +52,12 @@ P2eResult p2e_actors_bind(P2eActorSet *actors, P2eWorld *world, uint64_t second_
  * return P2E_ERR_FORMAT. Errors never advance the tick or consume inputs.
  * Service saves and switch scenes after the step as for p2e_world_update. */
 P2eResult p2e_actors_step(P2eActorSet *actors, P2eWorld *world, const P2eActorCommand *commands, uint32_t count);
+
+/* One 1/60 s step of a first-person actor's own movement and collision, as
+ * p2e_actors_step moves it, without sounds, triggers or scripts: what a client
+ * runs to predict its player. `pressed` is what is newly held. A disabled actor
+ * does not move. */
+void p2e_actor_move(P2eWorld *world, uint32_t slot, const P2eInput *input, uint32_t pressed);
 
 #ifdef __cplusplus
 }

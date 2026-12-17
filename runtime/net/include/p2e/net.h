@@ -1,4 +1,4 @@
-/* Mercury 1.0 datagrams. See docs/NETWORK_PROTOCOL.md for the wire format. */
+/* Mercury 2.0 datagrams. See docs/NETWORK_PROTOCOL.md for the wire format. */
 #ifndef P2E_NET_H
 #define P2E_NET_H
 
@@ -11,9 +11,11 @@ extern "C" {
 
 #define P2E_NET_HEADER_BYTES 28u
 #define P2E_NET_MAX_BYTES 1200u
+#define P2E_NET_VERSION 2u
 #define P2E_NET_INPUT_HISTORY 4u
-#define P2E_NET_SNAPSHOT_ACTORS 2u
-#define P2E_NET_WORLD_VARS 32u
+#define P2E_NET_SNAPSHOT_ACTORS 2u /* the 2D game's SNAPSHOT */
+#define P2E_NET_WORLD_ACTORS 4u    /* WORLD_SNAPSHOT carries 1 to this many */
+#define P2E_NET_WORLD_VARS 48u
 #define P2E_NET_WORLD_ENTITIES 48u
 
 enum {
@@ -69,9 +71,20 @@ typedef struct P2eNetSnapshot {
     P2eNetActorPosition actors[P2E_NET_SNAPSHOT_ACTORS]; /* slot order */
 } P2eNetSnapshot;
 
+/* Flags of a world actor. */
+#define P2E_NET_ACTOR_GROUNDED 1u
+#define P2E_NET_ACTOR_ACTIVE 2u /* in the level and moving */
+/* A position or speed in a WORLD_SNAPSHOT is finite and within +- this. */
+#define P2E_NET_COORDINATE_MAX 131072.0f
+
+/* What a client needs to carry an actor's movement on from this state. */
 typedef struct P2eNetWorldActor {
-    int32_t position[3];  /* 1/256 world unit */
+    float position[3];    /* world units, the eye; sent as IEEE 754 bits */
+    float rise;           /* vertical speed, +up */
     int16_t yaw, pitch;   /* fraction of pi: 32767 is pi */
+    uint16_t buttons;     /* held on the last simulated tick */
+    uint8_t flags;        /* P2E_NET_ACTOR_* */
+    uint8_t serial;       /* changes when the actor is put somewhere else */
 } P2eNetWorldActor;
 
 typedef struct P2eNetWorldEntity {
@@ -84,7 +97,8 @@ typedef struct P2eNetWorldEntity {
 typedef struct P2eNetWorldSnapshot {
     uint64_t scene_id;
     uint32_t next_tick;
-    P2eNetWorldActor actors[P2E_NET_SNAPSHOT_ACTORS]; /* slot order */
+    uint8_t actor_count;  /* 1..P2E_NET_WORLD_ACTORS entries of `actors` */
+    P2eNetWorldActor actors[P2E_NET_WORLD_ACTORS]; /* slot order */
     int32_t var[P2E_NET_WORLD_VARS];
     uint8_t count;        /* entries of `entities`, by rising index */
     P2eNetWorldEntity entities[P2E_NET_WORLD_ENTITIES];

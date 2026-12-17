@@ -60,14 +60,14 @@ static inline void arena_write_state(FILE *out, uint32_t tick, const P2eWorld *w
 static inline void arena_write_client(FILE *out, const P2eNetArenaClient *client, const P2eWorld *w)
 {
     const uint32_t actors[2] = {client->actors.slots[0].entity, client->actors.slots[1].entity};
-    const P2ePlayerState *states[2] = {&w->player, &client->actors.secondary};
+    const P2ePlayerState *states[2] = {&w->player, &client->actors.others[0]};
     arena_write_state(out, client->link.next_tick, w, client->game.var, actors, states, client->replicated);
 }
 
 static inline void arena_write_server(FILE *out, const P2eNetArenaServer *server)
 {
     const uint32_t actors[2] = {p2e_player(&server->world), server->guest};
-    const P2ePlayerState none = server->actors.secondary;
+    const P2ePlayerState none = server->actors.others[0];
     const P2ePlayerState *states[2] = {&server->world.player, &none};
     arena_write_state(out, server->tick, &server->world, server->game.var, actors, states, server->replicated);
 }
