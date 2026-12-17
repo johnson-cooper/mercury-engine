@@ -5,8 +5,14 @@ All PS2 results are from PCSX2 (this worktree's private instance). **Nothing has
 
 ## Status
 
-Code, host tests, ASan and the co-op PCSX2 checks are done. The combined emulator suite is running
-(output `runtime/ps2/build/suite-m050`); its results and the size figures are still to be added.
+Finished. MSVC Release, CTest and ASan are clean; the co-op checks pass on PCSX2. The combined
+suite passed **51 of 52** steps: `sectors` failed on one late frame in its disc run, which the base
+commit reproduces ([below](#combined-suite-and-the-sectors-failure)). Not fixed: outside this task.
+
+Commits on top of 40d9f5c: `151eac0` (snapshot, netparty, rules), `94947ce` (server, desktop client,
+bot, host test), `a18a812` (golden bytes), `7dd7857` (PS2 client, feature without 3D), `b984cf9`
+(PCSX2 co-op checks), `6888c5a` (feature check), `09b0040` and the commit after it (documents,
+report). The suite ran on the code of `6888c5a`; only documents changed after it.
 
 ## What was built
 
@@ -40,6 +46,7 @@ state. No save: the title hides Continue and the bag hides Save game and Quit to
 | the same in `build-asan` (`-DP2E_ASAN=ON`; tree removed afterwards) | 43 of 43 passed |
 | `node tests/emulator/features.mjs build/Release/p2cook.exe` | passed |
 | `P2E_NETWORK_ONLY=coop node tests/emulator/network.mjs ...` | both boots passed |
+| `tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-m050` | 51 of 52 passed, `sectors` failed |
 | `p2cook export` of the co-op build | five files written; not booted from them |
 
 Host test `netparty` (scripted players, impaired link), per client in UDP payload:
@@ -52,17 +59,49 @@ Host test `netparty` (scripted players, impaired link), per client in UDP payloa
 
 Each made the views agree with the server at 18 to 20 checkpoints; scene changes ran over 60% loss.
 
-PCSX2, `network.mjs` (second run, one of each):
+PCSX2, the suite's `network` step (`runtime/ps2/build/network-MtpAFT`, one of each):
 
 | Boot | Ticks | Frames late | Work avg / worst (us) | Down / up B/s |
 |---|---:|---|---|---|
-| Console is P1, real time, clean | 5,151 | 0 of 5,407; 4 loads at most 16,684 us | 621 / 2,600 | 3,549 / 4,559 |
-| Console is P2, turns, 10% loss, +40 to 60 ms, desktop leaves and returns | 7,074 | 0 of 7,297; 4 loads at most 16,684 us | 664 / 2,722 | 3,322 / 4,096 |
+| Console is P1, real time, clean | 5,032 | 0 of 5,292; 4 loads at most 16,684 us | 619 / 2,654 | 3,537 / 4,558 |
+| Console is P2, turns, 10% loss, +40 to 60 ms, desktop leaves and returns | 6,947 | 0 of 7,171; 4 loads at most 16,684 us | 663 / 2,684 | 3,237 / 4,124 |
 
 The console's and the desktop client's final state equalled the server's both times. EE heap
-high-water 12,444 of 524,288, main stack at most 10,320 of 131,072, scene arena 19,104, IOP free
-1,191,936. Server step 25 to 28 us on average, worst 639 us. Pictures of the town, a dialogue, the
-bag, the vault, a turn, an absent player and the ending were looked at.
+high-water 12,444 of 524,288 (4,444 without the network, `rpg.mjs`), main stack at most 10,320 of
+131,072, scene arena 19,104, IOP free 1,191,936. About 375 KiB more is loaded than without the
+feature. Server step 26 to 27 us on average, worst 801 us. The arena's three timed boots in the
+same step had no late frame either. Pictures of the town, a dialogue, the bag, the vault, a turn,
+an absent player and the ending were looked at (from an earlier run of the same code).
+
+## Combined suite and the sectors failure
+
+Passed: `build-vu`, `build-ee`, `build-off`, `build-lean`, `vu_layout`, the fourteen `scene-*`
+boots (starter, vu, ee, profile-off, alpha, near, rotate, missing, corrupt, platformer, roundtrip,
+restart, dense, transforms), `compare`, `compare-menu`, `indexed`, `atlas`, `effects`, `vehicles`,
+`walkthrough`, `boot`, `memory`, `profile`, `diag`, `dma`, `saves`, `gameplay`, `combat`, `enemy`,
+`arena`, `network`, `dialogue`, `rpg` (same lines as `core.rpg`), `racing`, `streaming`, `mixer`,
+`disc`, `mmce`, `saves-mmce`, `crash`, `recovery`, `soak-short`, `skinning`, `animation`,
+`features`.
+
+Failed: `sectors`, "a frame was late while a sector loaded from the disc" (one frame, the last
+load), and again on two reruns of the same ELF. To find whether this task caused it, `sectors.mjs`
+was run on ELFs of the base commit and of this code, unchanged except for a one-time
+`DelayThread` after the music starts, which only shifts the music's phase against the frames:
+
+| Delay | Base 40d9f5c | This branch |
+|---|---|---|
+| none | pass | **fail** |
+| 50 ms | pass | pass |
+| 100 ms | **fail** | **fail** |
+| 200 ms | not run | pass |
+
+So the base commit fails the same way, and the result depends on phase. In the failing run the
+late frame is the one in which the last sector lands: the once-a-second report prints then, and its
+`P2E mem` line came out 33 ms after the line before it (0.2 ms in a passing run). Reports are held
+back while a sector is being read (`sectors_reading()`) but not while the music stream reads the
+disc, so the likely cause, not proven, is the line waiting behind a music read. That is in the
+telemetry of profiling builds, not in the game's own frame. A later task could hold reports during
+stream reads too.
 
 ## Not done and limits
 
@@ -74,6 +113,7 @@ bag, the vault, a turn, an absent player and the ending were looked at.
 - A co-op export was written but not booted. The editor's export dialog was not tried.
 - A dropped console client may be refused as full for about 2 s (it gives up after 3 s of silence,
   the server frees the seat after 5 s) and retries on Start.
+- `sectors` can fail by phase, as above (also without this task).
 - Human play, pads, two computers and hardware: not tried.
 
 ## Contract text to add
