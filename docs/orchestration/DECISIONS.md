@@ -302,3 +302,17 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - Others are drawn 8 ticks behind the newest snapshot, two snapshot intervals.
 - The third and fourth players' counters are packed into shared variables, since the 64
   variables are a fixed limit. The view reads none of the packed ones.
+
+## D-036 M-050 co-op role-playing choices (2026-12-17)
+
+- Every `PARTY_SNAPSHOT` is the complete state, at most about 830 bytes. Not chosen: deltas,
+  which need acknowledged baselines for a saving the measured 3 to 5 KB/s does not call for.
+- No prediction of one's own walking: this game is slow and top-down, and the task left it open.
+- One script for both games. The server sets `var[31]`, so single player takes the old paths.
+- Shared bag, quest and level; health per player; who opens a talk or bag leads it.
+- A silent seat is freed after 5 s (30 s elsewhere would leave the other player waiting).
+- No saving: the server has no storage and a party has no owner of the save.
+- The `network` feature no longer needs `3d`; the arena-only modules are still built only with it.
+- The second body is found by the template's entity ID, as the arena does.
+- A conversation's box is hidden on the tick it closes (coordinator): single player showed it
+  empty for one frame, a co-op client could hold that for four ticks.

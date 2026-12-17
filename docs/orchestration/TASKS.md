@@ -457,13 +457,14 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-072. Scripted players; emulator only.
 
 ### M-050 Network co-op role-playing slice
-- Status: in-progress
+- Status: done
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-050-brief.md`.
 - Depends on: M-048
 - Acceptance: two players in one world, enemies, loot and quests decided by the server, and a
   stated reconnect policy; finished by scripted clients on the desktop, with a PS2 client in
   PCSX2.
+- Evidence: R-073. Scripted players; emulator only.
 
 ### M-051 Network stress and impairment
 - Status: planned
@@ -473,6 +474,15 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Acceptance: a 30-minute session, disconnect and reconnect, malformed traffic, a server restart
   and map changes, under delay, jitter, loss, reordering and duplication, with stable memory and
   p50, p95 and p99 tick times and bandwidth recorded.
+
+### M-052 A late frame by phase in the sectors check
+- Status: planned
+- Priority: 4
+- Agent: coordinator or worker
+- Depends on: M-044
+- Acceptance: the cause of the one late frame `sectors.mjs` can show in its disc run is measured,
+  not supposed; the check passes with the music start delayed by 0, 50, 100 and 200 ms, without
+  relaxing what it checks. Found by M-050, reproduced by it on `40d9f5c` (R-073).
 
 ### M-039 Arena replication
 - Status: done

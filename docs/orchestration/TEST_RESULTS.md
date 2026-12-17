@@ -862,3 +862,30 @@ fault found.
   pictures looked at.
 - Not run: the full suite on the merge (it is the worker's code); console; a real network or a
   second computer; more than one console at once; a person playing; macOS; Linux.
+
+### R-073 M-050 network co-op role-playing, 2026-12-17
+
+Claude worker `151eac0..336c510` from `40d9f5c`; coordinator review; merged `d9d3cde`; one fault
+found in the pictures and fixed in `7084f3a`.
+
+- Worker: MSVC Release, no warnings; CTest and ASan 43/43. Full suite 51/52 on its code
+  (`runtime/ps2/build/suite-m050` in its worktree): `sectors` had one late frame in its disc run.
+  It reproduced that on `40d9f5c` with the music start delayed 100 ms (M-052). The logs, read
+  here as UTF-16, flag only that and the deliberate failure cases. Over an impaired in-process
+  link, both rule sets reach the ending with disconnects and rejoins; 3.1 to 4.6 KB/s each way
+  per client, largest datagram 275 bytes (`tasks/M-050-progress.md`).
+- Here, on the merge: MSVC Release, no warnings; CTest 43/43; ASan 40/40 (no editor); `network`
+  in PCSX2, co-op and arena boots, passed with no late frame outside a load; `rpg` passed.
+- Fault: the co-op picture of one conversation showed an empty talk box. The rules close a
+  conversation one tick before they leave the talk mode, so single player drew that for one frame
+  and a snapshot could hold it for four ticks. A check in `netparty` that the box is never shown
+  without a conversation failed before the fix and passes with it.
+- Here, on `7084f3a`: MSVC Release, no warnings; CTest 43/43; ASan `core.rpg` and `netparty`;
+  PCSX2 `rpg` and the co-op boots of `network` passed. Console as player 1, real time, clean:
+  0 of 5,359 connected frames late, 620 us average, 2.6 ms worst. As player 2, turns, 10% loss,
+  40 to 60 ms added, the desktop client leaving and rejoining: 0 of 6,861 late, 656 us average.
+  4 scene loads each of one frame; 3.2 to 4.6 KB/s; EE heap high-water 12,316; the console and
+  the desktop client ended in the server's state.
+- Not run: the full suite on the merge or the fix; ASan of the other tests after the fix; the
+  arena boots after the fix (it changes only the role-playing script and its test); console; a
+  real network or a second computer; a person playing; a booted co-op export; macOS; Linux.
