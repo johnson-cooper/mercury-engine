@@ -285,35 +285,36 @@ static void text(void)
     P2eNetMatchInfo info = {0};
     char line[64];
     info.state = P2E_NETMATCH_WAITING;
+    info.seats = 2;
     info.seated = S0;
-    p2e_netmatch_text(&info, 0, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 0, line, sizeof line);
     CHECK(!strcmp(line, "WAITING FOR PLAYERS  1 OF 2"));
     info.state = P2E_NETMATCH_READY;
     info.seated = S0 | S1;
     info.ready = S1;
-    p2e_netmatch_text(&info, 0, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 0, line, sizeof line);
     CHECK(strstr(line, "PRESS START"));
-    p2e_netmatch_text(&info, 1, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 1, line, sizeof line);
     CHECK(strstr(line, "READY"));
     info.state = P2E_NETMATCH_COUNTDOWN;
     info.seconds = 3;
-    p2e_netmatch_text(&info, 0, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 0, line, sizeof line);
     CHECK(!strcmp(line, "MATCH STARTS IN 3"));
     info.state = P2E_NETMATCH_PLAYING;
     info.seconds = 0;
-    p2e_netmatch_text(&info, 0, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 0, line, sizeof line);
     CHECK(!line[0]);
     info.seconds = 125;
-    p2e_netmatch_text(&info, 0, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 0, line, sizeof line);
     CHECK(!strcmp(line, "TIME 2:05"));
     info.state = P2E_NETMATCH_RESULTS;
     info.seconds = 7;
-    p2e_netmatch_text(&info, 0, 2, line, 8); /* truncated, terminated */
+    p2e_netmatch_text(&info, 0, line, 8); /* truncated, terminated */
     CHECK(strlen(line) == 7);
     info.state = 99;
-    p2e_netmatch_text(&info, 0, 2, line, sizeof line);
+    p2e_netmatch_text(&info, 0, line, sizeof line);
     CHECK(!line[0]);
-    p2e_netmatch_text(&info, 0, 2, line, 0);
+    p2e_netmatch_text(&info, 0, line, 0);
     CHECK(!strcmp(p2e_netmatch_state_name(P2E_NETMATCH_COUNTDOWN), "countdown") &&
           !strcmp(p2e_netmatch_state_name(77), "unknown"));
 }

@@ -142,7 +142,7 @@ static int valid_world(const P2eNetWorldSnapshot *world)
     unsigned i, k;
     if (!world->scene_id || world->count > P2E_NET_WORLD_ENTITIES || !world->actor_count ||
         world->actor_count > P2E_NET_WORLD_ACTORS) return 0;
-    if (world->match.state >= P2E_NETMATCH_STATES || world->match.seated > 15u || world->match.ready > 15u ||
+    if (world->match.state >= P2E_NETMATCH_STATES || world->match.seats > P2E_NETMATCH_SEATS || world->match.seated > 15u || world->match.ready > 15u ||
         (world->match.ready & ~world->match.seated)) return 0;
     for (i = 0; i < world->actor_count; ++i) {
         const P2eNetWorldActor *a = &world->actors[i];
@@ -353,7 +353,7 @@ static void write_world(uint8_t *body, const P2eNetWorldSnapshot *world)
     write64(body + 4, world->scene_id);
     body[ACTOR_COUNT_AT] = world->actor_count;
     body[COUNT_AT] = world->count;
-    body[MATCH_AT] = world->match.state;
+    body[MATCH_AT] = (uint8_t)(world->match.state | world->match.seats << 4);
     body[MATCH_AT + 1] = (uint8_t)(world->match.seated | world->match.ready << 4);
     write16(body + MATCH_AT + 2, world->match.seconds);
     for (i = 0; i < world->actor_count; ++i) {
@@ -388,7 +388,8 @@ static int read_world(P2eNetWorldSnapshot *world, const uint8_t *body)
     world->scene_id = read64(body + 4);
     world->actor_count = body[ACTOR_COUNT_AT];
     world->count = body[COUNT_AT];
-    world->match.state = body[MATCH_AT];
+    world->match.state = body[MATCH_AT] & 15u;
+    world->match.seats = (uint8_t)(body[MATCH_AT] >> 4);
     world->match.seated = body[MATCH_AT + 1] & 15u;
     world->match.ready = (uint8_t)(body[MATCH_AT + 1] >> 4);
     world->match.seconds = read16(body + MATCH_AT + 2);

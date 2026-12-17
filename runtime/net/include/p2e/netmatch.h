@@ -59,6 +59,7 @@ typedef struct P2eNetMatchInfo {
     uint8_t state;   /* P2eNetMatchState */
     uint8_t seated;  /* a bit per seat */
     uint8_t ready;   /* a bit per seat; meaningful in READY */
+    uint8_t seats;   /* how many the server has, 1 to 4 (0: not told) */
     uint16_t seconds; /* left in COUNTDOWN and RESULTS, and in PLAYING with a limit: rounded up; else 0 */
 } P2eNetMatchInfo;
 
@@ -85,7 +86,7 @@ void p2e_netmatch_info(const P2eNetMatch *match, P2eNetMatchInfo *info);
 const char *p2e_netmatch_state_name(unsigned state);
 /* A line for a screen: what the player at `seat` is told, in capitals. Empty
  * while playing without a limit. Always NUL terminated within `size`. */
-void p2e_netmatch_text(const P2eNetMatchInfo *info, unsigned seat, unsigned seats, char *line, unsigned size);
+void p2e_netmatch_text(const P2eNetMatchInfo *info, unsigned seat, char *line, unsigned size);
 
 #ifdef __cplusplus
 }

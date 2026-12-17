@@ -134,6 +134,7 @@ void p2e_netmatch_info(const P2eNetMatch *m, P2eNetMatchInfo *info)
     info->state = m->state;
     info->seated = m->seated;
     info->ready = m->state == P2E_NETMATCH_READY ? m->ready : 0u;
+    info->seats = m->config.seats;
     info->seconds = (uint16_t)(seconds > 0xffffu ? 0xffffu : seconds);
 }
 
@@ -143,14 +144,14 @@ const char *p2e_netmatch_state_name(unsigned state)
     return state < P2E_NETMATCH_STATES ? names[state] : "unknown";
 }
 
-void p2e_netmatch_text(const P2eNetMatchInfo *info, unsigned seat, unsigned seats, char *line, unsigned size)
+void p2e_netmatch_text(const P2eNetMatchInfo *info, unsigned seat, char *line, unsigned size)
 {
     if (!line || !size) return;
     line[0] = 0;
     if (!info) return;
     switch (info->state) {
     case P2E_NETMATCH_WAITING:
-        snprintf(line, size, "WAITING FOR PLAYERS  %u OF %u", count_bits(info->seated), seats);
+        snprintf(line, size, "WAITING FOR PLAYERS  %u OF %u", count_bits(info->seated), (unsigned)info->seats);
         break;
     case P2E_NETMATCH_READY:
         if (seat < P2E_NETMATCH_SEATS && ((info->ready >> seat) & 1u))
