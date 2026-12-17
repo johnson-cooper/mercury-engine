@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-16. Synced with code at: `843040b`
+As of 2026-12-16. Synced with code at: `faa81d1`
 
 | | |
 |---|---|
 | Phase | P3 of the general-purpose engine; P2 closed with R-068 ([roadmap](ROADMAP.md)) |
-| Active milestone | P3: M-047 racing slice. M-013 awaits console Ethernet validation |
+| Active milestone | P3: M-048 PS2 network client. M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-047 (Claude) |
+| Workers running | M-048 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 
@@ -53,6 +53,7 @@ As of 2026-12-16. Synced with code at: `843040b`
 | M-044 | World sectors loaded near the camera (PAK 12) | R-067 |
 | M-045 | Particle emitters, sky and placed decals (PAK 13) | R-068 |
 | M-046 | Arcade vehicles, tracks, chase camera, computer driver (PAK 14) | R-069 |
+| M-047 | Racing template, Sunspur Circuit | R-070 |
 
 ## Since the last release, in short
 

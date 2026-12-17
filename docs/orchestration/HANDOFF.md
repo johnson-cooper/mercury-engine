@@ -70,11 +70,12 @@ steps).
 is checked from a disc image too.
 **M-045 is done** and **P2 is closed** (R-068: full suite 49 steps, benchmarks, PAK 13).
 **M-046 is done** (R-069: vehicles, tracks, chase camera, PAK 14; D-032).
-**Running now:** M-047 (racing template), one Claude worker, brief `tasks/M-047-brief.md`.
-On its report: review, merge, build, CTest, ASan, emulator checks, record, and add a racing
-screenshot to the website. Then M-048 to M-051 in [TASKS.md](TASKS.md). Note for netplay: a two-player headless server disables sectors far from
+**M-047 is done** (R-070: racing template, on the website; D-033).
+**Running now:** M-048 (PS2 network client), one Claude worker, brief `tasks/M-048-brief.md`.
+On its report: review, merge, build, CTest, ASan, emulator checks, add contract C23 from its
+report, record. Then M-049 to M-051 in [TASKS.md](TASKS.md). Note for netplay: a two-player headless server disables sectors far from
 its own view (C20 as built).
-Disk on `E:` had 11 GB free on 2026-12-16. The user's permission to delete build outputs was
+Disk on `E:` had 9 GB free on 2026-12-16. The user's permission to delete build outputs was
 for the worktrees finished then; ask again for later ones.
 
 **M-012 is done** (R-049).

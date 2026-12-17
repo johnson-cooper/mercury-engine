@@ -434,9 +434,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-070.
 
 ### M-048 PS2 network client
-- Status: planned
+- Status: in-progress
 - Priority: 2
-- Agent: worker
+- Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-048-brief.md`.
 - Depends on: M-013, M-045
 - Acceptance: a `network` feature that links EE lwIP only when on, loads its modules, never waits
   on a socket in the frame, and reports link loss; the two-player arena's PS2 client plays against
