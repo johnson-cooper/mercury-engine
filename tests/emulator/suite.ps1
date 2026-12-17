@@ -25,6 +25,10 @@ $arenaClient = (Resolve-Path -LiteralPath $ArenaClient).Path
 $instance = 'tools/emulator/pcsx2-instance.mjs'
 $status = node $instance status | ConvertFrom-Json
 if ($LASTEXITCODE -or !$status -or $status.running) { throw 'Set up and stop the private instance first' }
+# Ethernet left on made the sectors step's frame late; the network step turns it on itself.
+$ini = (Resolve-Path -LiteralPath '.emu/pcsx2/inis/PCSX2.ini').Path
+$settings = [IO.File]::ReadAllText($ini) -replace '(?m)^EthEnable\s*=[^\r\n]*', 'EthEnable = false'
+[IO.File]::WriteAllText($ini, $settings)
 $r = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutDir)
 if (Test-Path -LiteralPath $r) { throw "Choose a new output folder. $r exists." }
 $oldTemp = $env:TEMP

@@ -138,6 +138,9 @@ function setup(force) {
   ini = setIni(ini, 'UI', 'ConfirmShutdown', 'false');
   ini = setIni(ini, 'UI', 'SetupWizardIncomplete', 'false');
   ini = setIni(ini, 'AutoUpdater', 'CheckAtStartup', 'false');
+  // Left on, a sector read from a disc has made a frame late. The network
+  // checks turn it on for their own runs and put it back.
+  ini = setIni(ini, 'DEV9/Eth', 'EthEnable', 'false');
   // The source install may attach USB devices backed by files outside this
   // worktree (and in use by another instance); a private instance gets none.
   for (const port of ['USB1', 'USB2']) {

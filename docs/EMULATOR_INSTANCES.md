@@ -21,6 +21,11 @@ INI, BIOS/NVRAM copy, memory cards, save states, logs and cache; patches the Deb
 in that copy (refuses unrecognised builds); sets a unique PINE slot; records
 `.emu/instance.json`. The source install is only read.
 
+It turns the emulated Ethernet adapter off (`[DEV9/Eth] EthEnable`), whatever the source install
+has: with it on, the `sectors` check saw one late frame reading from a disc (M-048, R-071). The
+network checks turn it on for their own runs and restore the file, and `suite.ps1` turns it off
+before it starts.
+
 Slot `n` gives DebugServer `21520+n` and PINE `28020+n`. Slots are shared between worktrees
 through `<git-common-dir>/ps2engine-emulator-slots.json`.
 
