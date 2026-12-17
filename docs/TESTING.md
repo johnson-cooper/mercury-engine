@@ -80,7 +80,9 @@ console's final positions, variables and entity hash must equal the server's and
 late while connected; the same with a fixed address and a tenth of the datagrams dropped each
 way; a server stopped mid-match and replaced; no settings file, an unfinished one, no server and
 a server with other game data; and Ethernet switched off. It sets PCSX2's `EthEnable` and
-`InterceptDHCP` for each boot and restores the settings file. Pictures, logs and `results.json`
+`InterceptDHCP` for each boot and restores the settings file. Leave `EthEnable` off in the
+private instance otherwise: with it on, the disc run of the `sectors` check showed one late
+frame, with or without this feature (M-048). Pictures, logs and `results.json`
 (frame cost, EE memory and IOP free, emulator figures) stay in
 `runtime/ps2/build/network-*`. The pictures and logs show the LAN address: do not publish them.
 

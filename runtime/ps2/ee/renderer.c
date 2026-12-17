@@ -684,7 +684,7 @@ static void draw_notice(const char *message, int ok)
 #if P2E_FEATURE_NETWORK
 // The network's messages: the game need not contain a font, and unlike the
 // notices above they name addresses and file settings.
-enum { MESSAGE_LINES = 3, MESSAGE_CHARS = 50, ADVANCE = 12, LINE_HEIGHT = 24, MESSAGE_Y = 298 /* below the middle of the screen */ };
+enum { MESSAGE_LINES = 3, MESSAGE_CHARS = 50, ADVANCE = 12, LINE_HEIGHT = 22, MESSAGE_Y = 298 /* below the middle of the screen */ };
 static char message_text[MESSAGE_LINES][MESSAGE_CHARS + 1];
 static unsigned message_lines;
 
@@ -694,19 +694,59 @@ void renderer_message(const char *lines, unsigned stride, unsigned count)
     for (unsigned i = 0; i < message_lines; ++i) snprintf(message_text[i], sizeof message_text[i], "%s", lines + i * stride);
 }
 
-// Three by five cells, the top row in the high bits.
-static unsigned glyph(char c)
+// Five by seven cells, a row a byte, the left column in bit 4. NULL: a space.
+static const unsigned char *glyph(char c)
 {
     static const char known[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789.,:=-/()'";
-    static const uint16_t cells[] = {
-        0x2bed, 0x6bae, 0x3923, 0x6b6e, 0x79a7, 0x79a4, 0x396b, 0x5bed, 0x7497, 0x126a,
-        0x5bad, 0x4927, 0x5fed, 0x5ffd, 0x2b6a, 0x6ba4, 0x2b7b, 0x6bad, 0x388e, 0x7492,
-        0x5b6f, 0x5b52, 0x5bfd, 0x5aad, 0x5a92, 0x72a7, 0x7b6f, 0x2c97, 0x62a7, 0x628e,
-        0x5bc9, 0x798e, 0x39ef, 0x7292, 0x7bef, 0x7bce, 0x0002, 0x0014, 0x0410, 0x0e38,
-        0x01c0, 0x12a4, 0x2922, 0x224a, 0x2400
+    static const unsigned char cells[sizeof known - 1][7] = {
+        {14, 17, 17, 31, 17, 17, 17}, // A
+        {30, 17, 17, 30, 17, 17, 30}, // B
+        {14, 17, 16, 16, 16, 17, 14}, // C
+        {30, 17, 17, 17, 17, 17, 30}, // D
+        {31, 16, 16, 30, 16, 16, 31}, // E
+        {31, 16, 16, 30, 16, 16, 16}, // F
+        {14, 17, 16, 23, 17, 17, 14}, // G
+        {17, 17, 17, 31, 17, 17, 17}, // H
+        {14,  4,  4,  4,  4,  4, 14}, // I
+        { 7,  2,  2,  2,  2, 18, 12}, // J
+        {17, 18, 20, 24, 20, 18, 17}, // K
+        {16, 16, 16, 16, 16, 16, 31}, // L
+        {17, 27, 21, 21, 17, 17, 17}, // M
+        {17, 17, 25, 21, 19, 17, 17}, // N
+        {14, 17, 17, 17, 17, 17, 14}, // O
+        {30, 17, 17, 30, 16, 16, 16}, // P
+        {14, 17, 17, 17, 21, 18, 13}, // Q
+        {30, 17, 17, 30, 20, 18, 17}, // R
+        {15, 16, 16, 14,  1,  1, 30}, // S
+        {31,  4,  4,  4,  4,  4,  4}, // T
+        {17, 17, 17, 17, 17, 17, 14}, // U
+        {17, 17, 17, 17, 17, 10,  4}, // V
+        {17, 17, 17, 21, 21, 21, 10}, // W
+        {17, 17, 10,  4, 10, 17, 17}, // X
+        {17, 17, 10,  4,  4,  4,  4}, // Y
+        {31,  1,  2,  4,  8, 16, 31}, // Z
+        {14, 17, 19, 21, 25, 17, 14}, // 0
+        { 4, 12,  4,  4,  4,  4, 14}, // 1
+        {14, 17,  1,  2,  4,  8, 31}, // 2
+        {31,  2,  4,  2,  1, 17, 14}, // 3
+        { 2,  6, 10, 18, 31,  2,  2}, // 4
+        {31, 16, 30,  1,  1, 17, 14}, // 5
+        { 6,  8, 16, 30, 17, 17, 14}, // 6
+        {31,  1,  2,  4,  8,  8,  8}, // 7
+        {14, 17, 17, 14, 17, 17, 14}, // 8
+        {14, 17, 17, 15,  1,  2, 12}, // 9
+        { 0,  0,  0,  0,  0, 12, 12}, // .
+        { 0,  0,  0,  0, 12,  4,  8}, // ,
+        { 0, 12, 12,  0, 12, 12,  0}, // :
+        { 0,  0, 31,  0, 31,  0,  0}, // =
+        { 0,  0,  0, 31,  0,  0,  0}, // -
+        { 0,  1,  2,  4,  8, 16,  0}, // /
+        { 2,  4,  8,  8,  8,  4,  2}, // (
+        { 8,  4,  2,  2,  2,  4,  8}, // )
+        {12,  4,  8,  0,  0,  0,  0}, // '
     };
     const char *at = strchr(known, c >= 'a' && c <= 'z' ? c - 'a' + 'A' : c);
-    return c && at ? cells[at - known] : 0;
+    return c && at ? cells[at - known] : NULL;
 }
 
 static void draw_message(void)
@@ -720,17 +760,16 @@ static void draw_message(void)
     reg(GS_REG_ZBUF, GS_SET_ZBUF(Z_PAGE, GS_ZBUF_16S, 1));
     reg(GS_REG_PRIM, GIF_PRIM_SPRITE);
     reg(GS_REG_RGBAQ, GS_SET_RGBAQ(16, 16, 24, 128, 0x3f800000));
-    notice_box(WIDTH / 2 - width / 2 - 12, MESSAGE_Y - 12, width + 24, height + 15);
+    notice_box(WIDTH / 2 - width / 2 - 12, MESSAGE_Y - 12, width + 24, height + 14);
     for (unsigned i = 0; i < message_lines; ++i) {
         const unsigned x0 = WIDTH / 2 - strlen(message_text[i]) * ADVANCE / 2, y0 = MESSAGE_Y + i * LINE_HEIGHT;
         for (unsigned k = 0; message_text[i][k]; ++k) {
-            const unsigned cells = glyph(message_text[i][k]);
-            if (!cells || !reserve(2 * 15 + 1)) continue;
+            const unsigned char *rows = glyph(message_text[i][k]);
+            if (!rows || !reserve(2 * 35 + 1)) continue;
             reg(GS_REG_RGBAQ, GS_SET_RGBAQ(232, 232, 240, 128, 0x3f800000));
-            for (unsigned y = 0; y < 5; ++y)
-                for (unsigned x = 0; x < 3; ++x)
-                    if (cells & (1u << ((4 - y) * 3 + 2 - x)))
-                        notice_box(x0 + k * ADVANCE + x * 3, y0 + y * 3, 3, 3);
+            for (unsigned y = 0; y < 7; ++y)
+                for (unsigned x = 0; x < 5; ++x)
+                    if (rows[y] & (16u >> x)) notice_box(x0 + k * ADVANCE + x * 2, y0 + y * 2, 2, 2);
         }
     }
 }
