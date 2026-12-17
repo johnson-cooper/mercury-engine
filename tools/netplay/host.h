@@ -26,6 +26,7 @@
 
 #include "p2e/netarena.h"
 #include "p2e/netgame.h"
+#include "p2e/netparty.h"
 #include "p2e/session.h"
 
 #define NETPLAY_PORT 47800u
@@ -169,8 +170,9 @@ typedef struct Options {
     uint32_t actor_count, ticks, loss, wait;
     uint32_t frames, pad; /* desktop only: pad is a one-based enumeration index */
     uint32_t players;     /* arena server only */
-    uint32_t join;        /* arena server only: seconds to wait for players, 0 for ever */
-    uint32_t after_result; /* arena server only: ticks to run on after a winner, then stop */
+    uint32_t join;        /* arena and rpg servers: seconds to wait for players, 0 for ever */
+    uint32_t after_result; /* arena and rpg servers: ticks to run on after the end, then stop */
+    int rules;            /* rpg desktop: what its bot picks, 1 real time or 2 turns */
     const char *screenshot;
 } Options;
 
@@ -206,13 +208,17 @@ static int parse_address(const char *text, P2eUdpEndpoint *address)
 }
 
 typedef enum NetplayProgram {
-    NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP, NETPLAY_ARENA_SERVER, NETPLAY_ARENA_DESKTOP
+    NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP, NETPLAY_ARENA_SERVER, NETPLAY_ARENA_DESKTOP,
+    NETPLAY_RPG_SERVER, NETPLAY_RPG_DESKTOP
 } NetplayProgram;
 
 static int parse_options(Options *o, int argc, char **argv, NetplayProgram program)
 {
-    const int server = program == NETPLAY_SERVER || program == NETPLAY_ARENA_SERVER;
-    const int desktop = program == NETPLAY_DESKTOP || program == NETPLAY_ARENA_DESKTOP;
+    const int rpg = program == NETPLAY_RPG_SERVER || program == NETPLAY_RPG_DESKTOP;
+    const int matches = program == NETPLAY_ARENA_SERVER || program == NETPLAY_RPG_SERVER;
+    const int server = program == NETPLAY_SERVER || matches;
+    const int desktop = program == NETPLAY_DESKTOP || program == NETPLAY_ARENA_DESKTOP ||
+                        program == NETPLAY_RPG_DESKTOP;
     int i;
     memset(o, 0, sizeof *o);
     parse_address("127.0.0.1", &o->address);
@@ -221,6 +227,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     o->wait = P2E_NETGAME_PLAYERS;
     o->players = 2;
     o->join = 30;
+    o->rules = 1;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     for (i = 1; i < argc; i += 2) {
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
@@ -231,9 +238,13 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         else if (!strcmp(name, "--result")) o->result = value;
         else if (!server && !strcmp(name, "--script")) o->script = value;
         else if (!server && !strcmp(name, "--pattern")) {
-            if (strcmp(value, "walk") && strcmp(value, "idle") &&
-                (program != NETPLAY_ARENA_DESKTOP || strcmp(value, "hunt"))) return 0;
+            if (strcmp(value, "idle") && (rpg || strcmp(value, "walk")) &&
+                (program != NETPLAY_ARENA_DESKTOP || strcmp(value, "hunt")) &&
+                (program != NETPLAY_RPG_DESKTOP || strcmp(value, "bot"))) return 0;
             o->pattern = value;
+        } else if (program == NETPLAY_RPG_DESKTOP && !strcmp(name, "--rules")) {
+            if (strcmp(value, "real") && strcmp(value, "turns")) return 0;
+            o->rules = strcmp(value, "turns") ? 1 : 2;
         } else if (!strcmp(name, "--address")) {
             if (!parse_address(value, &o->address)) return 0;
         } else if (!strcmp(name, "--actor")) {
@@ -265,10 +276,10 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--players")) {
             if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number) || !number) return 0;
             o->players = (uint32_t)number;
-        } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--join")) {
+        } else if (matches && !strcmp(name, "--join")) {
             if (!parse_number(value, 10, 86400, &number)) return 0;
             o->join = (uint32_t)number;
-        } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--after-result")) {
+        } else if (matches && !strcmp(name, "--after-result")) {
             if (!parse_number(value, 10, UINT32_C(0x7fffffff), &number) || !number) return 0;
             o->after_result = (uint32_t)number;
         } else return 0;
@@ -276,6 +287,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     if (desktop && o->pad && (o->script || o->pattern)) return 0;
     if ((program == NETPLAY_ARENA_SERVER || program == NETPLAY_ARENA_DESKTOP) && !o->actor_count)
         o->actors[o->actor_count++] = P2E_NETARENA_TEMPLATE_GUEST;
+    if (rpg && !o->actor_count) o->actors[o->actor_count++] = P2E_NETPARTY_TEMPLATE_GUEST;
     return o->pak && o->actor_count;
 }
 
@@ -316,6 +328,19 @@ static int close_output(FILE *out, const char *path)
     if (fclose(out) == 0 && !write_failed) return 1;
     fprintf(stderr, "error: cannot finish writing %s\n", path);
     return 0;
+}
+
+/* Written beside the target and renamed, so a reader never sees half. */
+static inline int write_port(const char *path, uint16_t port)
+{
+    char temporary[1024];
+    FILE *file;
+    int length = snprintf(temporary, sizeof temporary, "%s.tmp", path);
+    if (length < 0 || (size_t)length >= sizeof temporary || !(file = fopen(temporary, "w"))) return 0;
+    fprintf(file, "%u\n", (unsigned)port);
+    if (!close_output(file, temporary)) return 0;
+    remove(path);
+    return rename(temporary, path) == 0;
 }
 
 #endif

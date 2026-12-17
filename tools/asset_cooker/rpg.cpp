@@ -362,8 +362,8 @@ void addInterface(Stage& s, const Art& art, const Sounds& sounds, const std::str
 // Which of the two a client is. The server never runs this: a view.
 void addPartyLabels(Stage& s)
 {
-    s.text("You are one", 560, 32, "YOU: P1", kSky, "you-1");
-    s.text("You are two", 560, 32, "YOU: P2", kSky, "you-2");
+    s.text("You are one", 516, 32, "YOU: P1", kSky, "you-1");
+    s.text("You are two", 516, 32, "YOU: P2", kSky, "you-2");
     s.script("Party view", 0, 0, "party");
 }
 
@@ -384,9 +384,9 @@ void addParty(Stage& s, const Art& art, const Sounds& sounds, float x, float y)
     for (int i = 1; i <= 2; i++) {
         const std::string n = std::to_string(i), who = "PLAYER " + n;
         s.text(who + " speaking", 40, 420, who + " IS SPEAKING", kSky, "talk-" + n);
-        s.text(who + " turn", 260, 288, who + "'S TURN", kSky, "turn-" + n);
-        s.text(who + " bag", 320, 78, who + " HAS THE BAG", kSky, "bag-" + n);
-        s.text(who + " away", 12, 34.0f + 18.0f * static_cast<float>(i), who + " IS AWAY", kSky, "away-" + n);
+        s.text(who + " turn", 200, 288, who + "'S TURN", kSky, "turn-" + n);
+        s.text(who + " bag", 80, 418, who + " HAS THE BAG", kSky, "bag-" + n);
+        s.text(who + " away", 12, 34.0f + 18.0f * static_cast<float>(i), "P" + n + " IS AWAY", kSky, "away-" + n);
         Entity& down = s.text(who + " down", 0, 0, "DOWN", kRose, "down-" + n);
         down.text->world = true;
         down.text->layer = 30;

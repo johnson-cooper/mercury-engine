@@ -99,19 +99,6 @@ static void report(FILE *out, uint64_t us)
             (unsigned long)p2e_pak_world_memory(game.pak));
 }
 
-/* Written beside the target and renamed, so a reader never sees half. */
-static int write_port(const char *path, uint16_t port)
-{
-    char temporary[1024];
-    FILE *file;
-    int length = snprintf(temporary, sizeof temporary, "%s.tmp", path);
-    if (length < 0 || (size_t)length >= sizeof temporary || !(file = fopen(temporary, "w"))) return 0;
-    fprintf(file, "%u\n", (unsigned)port);
-    if (!close_output(file, temporary)) return 0;
-    remove(path);
-    return rename(temporary, path) == 0;
-}
-
 int main(int argc, char **argv)
 {
     Options o;
