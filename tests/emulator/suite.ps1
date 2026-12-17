@@ -9,6 +9,8 @@ param(
     [string]$RaceDump = 'build/Release/p2e_race_dump.exe',
     [string]$ArenaServer = 'build/Release/netplay_arena_server.exe',
     [string]$ArenaClient = 'build/editor/Release/netplay_arena_desktop.exe',
+    [string]$RpgServer = 'build/Release/netplay_rpg_server.exe',
+    [string]$RpgClient = 'build/editor/Release/netplay_rpg_desktop.exe',
     [switch]$Cleanup
 )
 
@@ -22,6 +24,8 @@ $animDump = (Resolve-Path -LiteralPath $AnimDump).Path
 $raceDump = (Resolve-Path -LiteralPath $RaceDump).Path
 $arenaServer = (Resolve-Path -LiteralPath $ArenaServer).Path
 $arenaClient = (Resolve-Path -LiteralPath $ArenaClient).Path
+$rpgServer = (Resolve-Path -LiteralPath $RpgServer).Path
+$rpgClient = (Resolve-Path -LiteralPath $RpgClient).Path
 $instance = 'tools/emulator/pcsx2-instance.mjs'
 $status = node $instance status | ConvertFrom-Json
 if ($LASTEXITCODE -or !$status -or $status.running) { throw 'Set up and stop the private instance first' }
@@ -143,7 +147,7 @@ function Invoke-EmulatorSuite {
     Invoke-SuiteStep 'enemy' { node tests/emulator/enemy.mjs $app }
     Invoke-SuiteStep 'arena' { node tests/emulator/arena.mjs $app }
     # Needs this computer to have a private LAN address (docs/TESTING.md).
-    Invoke-SuiteStep 'network' { node tests/emulator/network.mjs $app $arenaServer $arenaClient }
+    Invoke-SuiteStep 'network' { node tests/emulator/network.mjs $app $arenaServer $arenaClient $rpgServer $rpgClient }
     Invoke-SuiteStep 'dialogue' { node tests/emulator/dialogue.mjs $app }
     Invoke-SuiteStep 'rpg' { node tests/emulator/rpg.mjs $app }
     Invoke-SuiteStep 'racing' { node tests/emulator/racing.mjs $app }

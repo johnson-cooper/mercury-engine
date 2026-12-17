@@ -250,7 +250,7 @@ int main(int argc, char **argv)
         crash.subsystem = CR_AUDIO;
         audio_update(&world); // before a scene change discards the events
 #if P2E_FEATURE_NETWORK
-        world.next_scene = P2E_NONE; // the server decides the scene
+        world.next_scene = network_scene(); // the server decides the scene
 #endif
 #if P2E_PROFILE
         u64 audio = GetTimerSystemTime() - audio_start;
@@ -264,6 +264,9 @@ int main(int argc, char **argv)
             start_scene(&world, &pak, scene);
             load_textures(&pak, scene);
             start_sectors(&world, &pak, scene);
+#if P2E_FEATURE_NETWORK
+            network_entered(&world); // the views, and what the server has there
+#endif
             buffers.pak = loader_bytes() + sectors_bytes();
             // Loading is not simulation time.
             if (pak.group_offset != loaded || sectors_bytes()) previous = GetTimerSystemTime();

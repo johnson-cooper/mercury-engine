@@ -9,7 +9,17 @@
  * Everything a save needs is in the variables below, the items, the equipment
  * and the quest stage; data/game.p2data holds the items, quest and dialogue.
  * Combat numbers are whole and foes move whole pixels, so the console and the
- * editor play the same game from the same buttons. */
+ * editor play the same game from the same buttons.
+ *
+ * A server can play it for two (p2e/netparty.h). Each has their own health; the
+ * bag, the quest and the level are shared, and so is what is on screen:
+ * - Who opens a conversation or the bag leads it. The level waits, as for one.
+ * - Turn by turn: who touches the foe acts first; after each of its strikes the
+ *   turn passes to the other.
+ * - At 0 health a player lies where they fell until the other stands beside
+ *   them and presses CROSS, or the party changes place. When neither stands, the
+ *   party falls as one player would.
+ * - A door takes both. A player who is away has no body; the other leads. */
 #include <math.h>
 #include "p2e/game.h"
 #include "p2e/save.h"
@@ -36,6 +46,8 @@ enum { MODE_WALK, MODE_TALK, MODE_BAG, MODE_COMMAND, MODE_REPLY, MODE_BATTLE_BAG
 #define SIGHT 130        /* a foe this close comes for you */
 #define REPLY_STEPS 30   /* before a foe takes its turn */
 #define GRACE_STEPS 120  /* after fleeing */
+#define V_HP2 29         /* the second player's health; V_HP is the first's */
+#define HELP_HP 10       /* of a player helped up */
 
 static const uint8_t kFocus[4] = {255, 196, 72, 255};
 
@@ -95,7 +107,7 @@ static void open_bag(P2eWorld *w, int mode)
 {
     static const char *const kCovering[] = {"say-dealt", "say-taken", "say-mail", "say-tonic", "say-tonics",
                                             "say-spear", "say-clapper", "say-full", "say-empty", "say-sealed",
-                                            "say-fled", "say-fell"};
+                                            "say-fled", "say-fell", "say-down", "say-up"};
     uint32_t i;
     for (i = 0; i < sizeof kCovering / sizeof kCovering[0]; i++) show(w, kCovering[i], 0);
     set(w, V_MODE, mode);
@@ -116,11 +128,39 @@ static int near_enough(const float *a, const float *b, int reach)
     return x * x + y * y < (float)(reach * reach) + 0.5f;
 }
 
-/* The closest enabled entity with `tag` within `reach` of the player. */
-static uint32_t nearest(P2eWorld *w, const char *tag, int reach)
+/* --- Two players ----------------------------------------------------------- */
+
+/* P2E_PARTY_VAR is 0 in single player, where all of this comes to the one
+ * player and V_HP. */
+static int party(const P2eWorld *w) { return var(w, P2E_PARTY_VAR) != 0; }
+static uint32_t players(const P2eWorld *w) { return party(w) ? 2u : 1u; }
+static uint32_t body(const P2eWorld *w, uint32_t slot) { return p2e_actor_entity(w, slot); }
+static uint32_t health_of(uint32_t slot) { return slot ? V_HP2 : V_HP; }
+
+/* Whether the player is in the level, and whether on their feet. */
+static int there(const P2eWorld *w, uint32_t slot) { return !party(w) || p2e_enabled(w, body(w, slot)); }
+static int standing(const P2eWorld *w, uint32_t slot) { return there(w, slot) && var(w, health_of(slot)) > 0; }
+static int anyone_standing(const P2eWorld *w) { return standing(w, 0) || (party(w) && standing(w, 1)); }
+
+/* Who holds the menu, the talk or the turn. */
+static uint32_t lead(const P2eWorld *w) { return party(w) ? (uint32_t)var(w, P2E_PARTY_LEAD_VAR) & 1u : 0u; }
+
+static void set_lead(P2eWorld *w, uint32_t slot)
+{
+    if (party(w)) set(w, P2E_PARTY_LEAD_VAR, (int32_t)slot);
+}
+
+static void pass_lead(P2eWorld *w)
+{
+    const uint32_t other = lead(w) ^ 1u;
+    if (party(w) && standing(w, other)) set_lead(w, other);
+}
+
+/* The closest enabled entity with `tag` within `reach` of a player's body. */
+static uint32_t nearest(P2eWorld *w, uint32_t slot, const char *tag, int reach)
 {
     const uint32_t hash = p2e_hash(tag);
-    const float *from = p2e_position(w, p2e_player(w));
+    const float *from = p2e_position(w, body(w, slot));
     uint32_t e = P2E_NONE, best = P2E_NONE;
     float closest = 0.0f;
     while ((e = p2e_find(w, hash, e)) != P2E_NONE) {
@@ -144,14 +184,16 @@ static void derive(P2eWorld *w)
     set(w, V_DEFENSE, defense);
 }
 
-static void hurt(P2eWorld *w, int attack)
+static void hurt(P2eWorld *w, uint32_t slot, int attack)
 {
     const int damage = attack - var(w, V_DEFENSE) > 1 ? attack - var(w, V_DEFENSE) : 1;
-    const int left = var(w, V_HP) - damage;
-    set(w, V_HP, left > 0 ? left : 0);
+    const int left = var(w, health_of(slot)) - damage;
+    set(w, health_of(slot), left > 0 ? left : 0);
     set(w, V_TAKEN, damage);
     say(w, "say-taken");
-    if (left <= 0) set(w, V_MODE, MODE_FALLEN);
+    if (left > 0) return;
+    if (!anyone_standing(w)) set(w, V_MODE, MODE_FALLEN);
+    else say(w, "say-down");
 }
 
 /* --- Messages and effects ------------------------------------------------- */
@@ -172,8 +214,11 @@ static void note_update(P2eWorld *w, P2eScript *self, float dt)
 
 static void new_game(P2eWorld *w, int rules)
 {
+    const int32_t seats = var(w, P2E_PARTY_VAR); /* who is playing, which is the server's */
     uint32_t i, name;
     for (i = 0; i < P2E_VARS; i++) set(w, i, 0);
+    set(w, P2E_PARTY_VAR, seats);
+    if (seats) set(w, V_HP2, MAX_HP);
     while (p2e_item_held(w, 0, &name))
         if (!p2e_item_take(w, name, 255)) break;
     set_quest(w, 0);
@@ -184,10 +229,19 @@ static void new_game(P2eWorld *w, int rules)
     set(w, V_HP, MAX_HP);
 }
 
+/* A party does not save, so has nothing to continue: the second title row. */
+static void hide_continue(P2eWorld *w)
+{
+    const uint32_t tag = p2e_hash("title");
+    const uint32_t row = p2e_find(w, tag, p2e_find(w, tag, P2E_NONE));
+    if (party(w) && row != P2E_NONE) p2e_despawn(w, row);
+}
+
 static void title_start(P2eWorld *w, P2eScript *self)
 {
     (void)self;
     set(w, V_PLACE, PLACE_TITLE);
+    hide_continue(w);
 }
 
 /* `ref` is the village. */
@@ -201,6 +255,7 @@ static void title_update(P2eWorld *w, P2eScript *self, float dt)
         show(w, "rules", 0);
         show(w, "rules-help", 0);
         show(w, "title", 1);
+        hide_continue(w);
         return;
     }
     chosen = p2e_menu_update(w, p2e_hash(*page ? "rules" : "title"), kFocus);
@@ -243,55 +298,89 @@ static void ending_update(P2eWorld *w, P2eScript *self, float dt)
 
 /* Controller state: where the player is held, the mode it last saw, for how
  * many steps, the strike cooldown and how long the foe stays on show. */
-enum { S_X, S_Y, S_MODE, S_STEPS, S_COOLDOWN, S_FOE_STEPS };
+enum { S_X, S_Y, S_MODE, S_STEPS, S_COOLDOWN, S_FOE_STEPS, S_X2, S_Y2, S_COOLDOWN2, S_BITS };
+/* S_BITS, two players only: who was in the level, whether the second stood on a
+ * door and whether it moved. */
+#define BIT_THERE(slot) (1 << (slot))
+#define BIT_DOOR 4
+#define BIT_MOVED 8
 
 /* param[0] is the place; `ref` is where falling leads. */
 static void field_start(P2eWorld *w, P2eScript *self)
 {
-    const float *at = p2e_position(w, p2e_player(w));
     const int place = (int)self->param[0];
+    uint32_t slot;
     set(w, V_PLACE, place);
     set(w, V_MODE, MODE_WALK);
     set(w, V_FOE, 0);
     set(w, V_GRACE, 0);
-    if (var(w, V_HP) <= 0) set(w, V_HP, MAX_HP);
+    for (slot = 0; slot < players(w); slot++)
+        if (var(w, health_of(slot)) <= 0) set(w, health_of(slot), MAX_HP);
     if (place == PLACE_VAULT && (quest(w) == 1 || quest(w) == 2)) set_quest(w, 3);
     derive(w);
-    self->state.f[S_X] = at[0];
-    self->state.f[S_Y] = at[1];
+    for (slot = 0; slot < players(w); slot++) {
+        const float *at = p2e_position(w, body(w, slot));
+        self->state.f[slot ? S_X2 : S_X] = at[0];
+        self->state.f[slot ? S_Y2 : S_Y] = at[1];
+    }
+}
+
+/* Stands a downed partner within reach on their feet. */
+static int help_up(P2eWorld *w, uint32_t slot)
+{
+    const uint32_t other = slot ^ 1u;
+    if (!party(w) || !there(w, other) || var(w, health_of(other)) > 0 ||
+        !near_enough(p2e_position(w, body(w, slot)), p2e_position(w, body(w, other)), USE_REACH)) return 0;
+    set(w, health_of(other), HELP_HP);
+    say(w, "say-up");
+    return 1;
+}
+
+static void strike(P2eWorld *w, P2eScript *self, uint32_t slot)
+{
+    int32_t *cooldown = &self->state.i[slot ? S_COOLDOWN2 : S_COOLDOWN];
+    uint32_t slash, foe;
+    if (var(w, V_RULES) != RULES_REAL || *cooldown) return;
+    slash = p2e_find(w, p2e_hash("slash"), P2E_NONE);
+    foe = nearest(w, slot, "foe", STRIKE_REACH);
+    *cooldown = STRIKE_STEPS;
+    if (slash != P2E_NONE) {
+        const float *at = p2e_position(w, foe != P2E_NONE ? foe : body(w, slot));
+        float *to;
+        p2e_activate(w, slash);
+        to = p2e_position(w, slash);
+        to[0] = at[0];
+        to[1] = at[1];
+    }
+    if (foe != P2E_NONE) {
+        p2e_send(w, foe, p2e_hash("hit"), var(w, V_ATTACK));
+        self->state.i[S_FOE_STEPS] = 180;
+    }
 }
 
 static void walk(P2eWorld *w, P2eScript *self)
 {
-    const uint32_t pressed = p2e_pressed(w);
-    uint32_t near;
+    uint32_t slot, near;
     if (self->state.i[S_COOLDOWN] > 0) self->state.i[S_COOLDOWN]--;
+    if (self->state.i[S_COOLDOWN2] > 0) self->state.i[S_COOLDOWN2]--;
     if (var(w, V_GRACE) > 0) set(w, V_GRACE, var(w, V_GRACE) - 1);
     if (self->state.i[S_FOE_STEPS] > 0 && --self->state.i[S_FOE_STEPS] == 0) set(w, V_FOE, 0);
-    if (pressed & P2E_PAD_TRIANGLE) {
-        open_bag(w, MODE_BAG);
-        return;
-    }
-    if (!(pressed & P2E_PAD_CROSS)) return;
-    near = nearest(w, "use", USE_REACH);
-    if (near != P2E_NONE) {
-        p2e_send(w, near, p2e_hash("use"), 0);
-    } else if (var(w, V_RULES) == RULES_REAL && !self->state.i[S_COOLDOWN]) {
-        const uint32_t slash = p2e_find(w, p2e_hash("slash"), P2E_NONE);
-        const uint32_t foe = nearest(w, "foe", STRIKE_REACH);
-        self->state.i[S_COOLDOWN] = STRIKE_STEPS;
-        if (slash != P2E_NONE) {
-            const float *at = p2e_position(w, foe != P2E_NONE ? foe : p2e_player(w));
-            float *to;
-            p2e_activate(w, slash);
-            to = p2e_position(w, slash);
-            to[0] = at[0];
-            to[1] = at[1];
+    for (slot = 0; slot < players(w); slot++) {
+        const uint32_t pressed = p2e_actor_pressed(w, slot);
+        if (party(w) && !standing(w, slot)) continue;
+        if (pressed & P2E_PAD_TRIANGLE) {
+            set_lead(w, slot);
+            open_bag(w, MODE_BAG);
+            return;
         }
-        if (foe != P2E_NONE) {
-            p2e_send(w, foe, p2e_hash("hit"), var(w, V_ATTACK));
-            self->state.i[S_FOE_STEPS] = 180;
+        if (!(pressed & P2E_PAD_CROSS) || help_up(w, slot)) continue;
+        near = nearest(w, slot, "use", USE_REACH);
+        if (near != P2E_NONE) {
+            set_lead(w, slot);
+            p2e_send(w, near, p2e_hash("use"), 0);
+            return;
         }
+        strike(w, self, slot);
     }
 }
 
@@ -305,27 +394,28 @@ static void talk(P2eWorld *w)
     }
     while ((e = p2e_find(w, tag, e)) != P2E_NONE) set_shown(w, e, at++ < count);
     if (count) {
-        chosen = p2e_menu_update(w, tag, kFocus);
+        chosen = p2e_actor_menu_update(w, lead(w), tag, kFocus);
         if (chosen != P2E_NONE) p2e_dialogue_choose(w, place_in(w, "choice", chosen));
-    } else if (p2e_pressed(w) & P2E_PAD_CROSS) {
+    } else if (p2e_actor_pressed(w, lead(w)) & P2E_PAD_CROSS) {
         p2e_dialogue_advance(w);
     }
 }
 
 static void use_item(P2eWorld *w, uint32_t row, int fighting)
 {
+    const uint32_t mine = health_of(lead(w)); /* a tonic heals who holds the bag */
     const Gear *gear;
     uint32_t name;
     if (!p2e_item_held(w, row, &name)) return;
     gear = gear_of(name);
     if (gear && gear->heal) {
-        const int health = var(w, V_HP) + gear->heal;
-        if (var(w, V_HP) >= MAX_HP) {
+        const int health = var(w, mine) + gear->heal;
+        if (var(w, mine) >= MAX_HP) {
             say(w, "say-well");
             return;
         }
         p2e_item_take(w, name, 1);
-        set(w, V_HP, health < MAX_HP ? health : MAX_HP);
+        set(w, mine, health < MAX_HP ? health : MAX_HP);
         say(w, "say-healed");
         if (fighting) set(w, V_MODE, MODE_REPLY);
     } else if (fighting) {
@@ -339,7 +429,7 @@ static void bag(P2eWorld *w, int fighting)
 {
     const uint32_t tag = p2e_hash("row");
     uint32_t e = P2E_NONE, worn = P2E_NONE, row = 0, name, chosen;
-    if (p2e_pressed(w) & (P2E_PAD_TRIANGLE | P2E_PAD_CIRCLE)) {
+    if (p2e_actor_pressed(w, lead(w)) & (P2E_PAD_TRIANGLE | P2E_PAD_CIRCLE)) {
         set(w, V_MODE, fighting ? MODE_COMMAND : MODE_WALK);
         return;
     }
@@ -354,11 +444,12 @@ static void bag(P2eWorld *w, int fighting)
             worn = p2e_find(w, p2e_hash("worn"), worn);
             if (worn != P2E_NONE) set_shown(w, worn, on);
         } else {
-            set_shown(w, e, row == ROW_CLOSE || !fighting);
+            /* A party neither saves nor leaves for the title by itself. */
+            set_shown(w, e, row == ROW_CLOSE || (!fighting && !party(w)));
         }
         row++;
     }
-    chosen = p2e_menu_update(w, tag, kFocus);
+    chosen = p2e_actor_menu_update(w, lead(w), tag, kFocus);
     if (chosen == P2E_NONE) return;
     row = place_in(w, "row", chosen);
     if (row < BAG_ROWS) use_item(w, row, fighting);
@@ -376,7 +467,7 @@ static void command(P2eWorld *w)
         return;
     }
     show(w, "command", 1);
-    chosen = p2e_menu_update(w, p2e_hash("command"), kFocus);
+    chosen = p2e_actor_menu_update(w, lead(w), p2e_hash("command"), kFocus);
     if (chosen == P2E_NONE) return;
     switch (place_in(w, "command", chosen)) {
     case 0:
@@ -402,7 +493,36 @@ static void reply(P2eWorld *w, P2eScript *self)
         return;
     }
     set(w, V_MODE, MODE_COMMAND);
-    p2e_send(w, foe, p2e_hash("strike"), 0); /* which may end it in MODE_FALLEN */
+    p2e_send(w, foe, p2e_hash("strike"), (int32_t)lead(w)); /* which may end it in MODE_FALLEN */
+}
+
+/* What only two players see: who is who, who leads, who is away or down. */
+static void present_party(P2eWorld *w)
+{
+    static const char *const kAway[] = {"away-1", "away-2"}, *const kDown[] = {"down-1", "down-2"};
+    static const char *const kTalk[] = {"talk-1", "talk-2"}, *const kTurn[] = {"turn-1", "turn-2"},
+                             *const kBag[] = {"bag-1", "bag-2"};
+    const int mode = var(w, V_MODE), open = mode == MODE_BAG || mode == MODE_BATTLE_BAG;
+    uint32_t slot;
+    for (slot = 0; slot < 2; slot++) {
+        const int mine = lead(w) == slot, down = there(w, slot) && var(w, health_of(slot)) <= 0;
+        const uint32_t label = p2e_find(w, p2e_hash(kDown[slot]), P2E_NONE);
+        show(w, kAway[slot], !there(w, slot));
+        show(w, kTalk[slot], mine && mode == MODE_TALK);
+        show(w, kTurn[slot], mine && (mode == MODE_COMMAND || mode == MODE_REPLY));
+        show(w, kBag[slot], mine && open);
+        if (label == P2E_NONE) continue;
+        set_shown(w, label, down && !open);
+        if (down) {
+            const float *at = p2e_position(w, body(w, slot));
+            float *to = p2e_position(w, label);
+            to[0] = at[0] - 32.0f;
+            to[1] = at[1] - 36.0f;
+        }
+    }
+    show(w, "hud-hp", 0);
+    show(w, "coop-hp", 1);
+    show(w, "coop-bag-hp", open);
 }
 
 /* Shows what belongs to the mode. */
@@ -414,6 +534,7 @@ static void present(P2eWorld *w)
     show(w, "talk-ui", mode == MODE_TALK);
     if (mode != MODE_TALK) show(w, "choice", 0);
     show(w, "bag-ui", open);
+    show(w, "bag-hp", open && !party(w));
     if (!open) {
         show(w, "row", 0);
         show(w, "worn", 0);
@@ -426,30 +547,71 @@ static void present(P2eWorld *w)
     show(w, "name-crab", shown && var(w, V_FOE_KIND) == 0);
     show(w, "name-moth", shown && var(w, V_FOE_KIND) == 1);
     show(w, "name-king", shown && var(w, V_FOE_KIND) == KING);
+    if (party(w)) present_party(w);
+}
+
+/* The engine always moves a player, so put it back outside MODE_WALK, and a
+ * downed one always. */
+static void hold(P2eWorld *w, P2eScript *self, uint32_t slot, int mode)
+{
+    float *at = p2e_position(w, body(w, slot)), *pin = &self->state.f[slot ? S_X2 : S_X];
+    if (party(w)) {
+        /* One who has just come back stands where the server put them. */
+        const int back = there(w, slot) && !(self->state.i[S_BITS] & BIT_THERE(slot));
+        self->state.i[S_BITS] &= ~BIT_THERE(slot);
+        if (there(w, slot)) self->state.i[S_BITS] |= BIT_THERE(slot);
+        if (back) {
+            pin[0] = at[0];
+            pin[1] = at[1];
+        }
+    }
+    if (slot) self->state.i[S_BITS] &= ~BIT_MOVED;
+    if (mode == MODE_WALK && (!party(w) || var(w, health_of(slot)) > 0)) {
+        if (slot && (pin[0] != at[0] || pin[1] != at[1])) self->state.i[S_BITS] |= BIT_MOVED;
+        pin[0] = at[0];
+        pin[1] = at[1];
+    } else {
+        at[0] = pin[0];
+        at[1] = pin[1];
+    }
+}
+
+/* The runtime fires triggers for the first player: the second's doors are here. */
+static void second_at_door(P2eWorld *w, P2eScript *self)
+{
+    const uint32_t tag = p2e_hash("door");
+    uint32_t e = P2E_NONE, on = P2E_NONE;
+    if (standing(w, 1))
+        while ((e = p2e_find(w, tag, e)) != P2E_NONE)
+            if (p2e_actor_inside(w, 1, e)) on = e;
+    if (on != P2E_NONE && !(self->state.i[S_BITS] & BIT_DOOR)) p2e_send(w, on, p2e_hash("enter"), 0);
+    self->state.i[S_BITS] &= ~BIT_DOOR;
+    if (on != P2E_NONE) self->state.i[S_BITS] |= BIT_DOOR;
 }
 
 static void field_update(P2eWorld *w, P2eScript *self, float dt)
 {
     const uint32_t player = p2e_player(w);
-    float *at = p2e_position(w, player);
     const int mode = var(w, V_MODE);
+    uint32_t slot;
     (void)dt;
-    /* The engine always moves the player, so put it back outside MODE_WALK. */
-    if (mode == MODE_WALK) {
-        self->state.f[S_X] = at[0];
-        self->state.f[S_Y] = at[1];
-    } else {
-        at[0] = self->state.f[S_X];
-        at[1] = self->state.f[S_Y];
+    for (slot = 0; slot < players(w); slot++) hold(w, self, slot, mode);
+    if (party(w)) {
+        /* Whoever led may have fallen or left; so may the last on their feet. */
+        if (!standing(w, lead(w))) pass_lead(w);
+        if (mode != MODE_FALLEN && !anyone_standing(w)) set(w, V_MODE, MODE_FALLEN);
     }
-    if (mode != self->state.i[S_MODE]) {
-        self->state.i[S_MODE] = mode;
+    if (var(w, V_MODE) != self->state.i[S_MODE]) {
+        self->state.i[S_MODE] = var(w, V_MODE);
         self->state.i[S_STEPS] = 0;
     }
     self->state.i[S_STEPS]++;
     derive(w);
-    switch (mode) {
-    case MODE_WALK: walk(w, self); break;
+    switch (var(w, V_MODE)) {
+    case MODE_WALK:
+        walk(w, self);
+        if (party(w) && var(w, V_MODE) == MODE_WALK) second_at_door(w, self);
+        break;
     case MODE_TALK: talk(w); break;
     case MODE_BAG: bag(w, 0); break;
     case MODE_BATTLE_BAG: bag(w, 1); break;
@@ -461,12 +623,19 @@ static void field_update(P2eWorld *w, P2eScript *self, float dt)
             set(w, V_FOE, 0);
             say(w, "say-fell");
         } else if (self->state.i[S_STEPS] == 120) {
-            set(w, V_HP, MAX_HP);
+            for (slot = 0; slot < players(w); slot++) set(w, health_of(slot), MAX_HP);
             p2e_load_scene(w, self->ref);
         }
     }
     present(w);
-    p2e_set_clip(w, player, var(w, V_MODE) == MODE_WALK ? P2E_NONE : P2E_CLIP_IDLE);
+    if (!party(w)) {
+        p2e_set_clip(w, player, var(w, V_MODE) == MODE_WALK ? P2E_NONE : P2E_CLIP_IDLE);
+        return;
+    }
+    p2e_set_clip(w, player, var(w, V_MODE) == MODE_WALK && standing(w, 0) ? P2E_NONE : P2E_CLIP_IDLE);
+    /* The second body has no walk of its own to animate. */
+    p2e_set_clip(w, body(w, 1),
+                 var(w, V_MODE) == MODE_WALK && (self->state.i[S_BITS] & BIT_MOVED) ? P2E_CLIP_RUN : P2E_CLIP_IDLE);
 }
 
 static void field_event(P2eWorld *w, P2eScript *self, const P2eEvent *e)
@@ -531,6 +700,11 @@ static void door_contact(P2eWorld *w, P2eScript *self, int entered)
     else p2e_load_scene(w, self->ref);
 }
 
+static void door_event(P2eWorld *w, P2eScript *self, const P2eEvent *e)
+{
+    if (e->name == p2e_hash("enter")) door_contact(w, self, 1);
+}
+
 /* --- Foes ------------------------------------------------------------------ */
 
 /* param: kind, which bit of V_BEATEN, how far it strays in pixels, and what it
@@ -571,8 +745,9 @@ static void foe_update(P2eWorld *w, P2eScript *self, float dt)
 {
     const Foe *foe = stats(self);
     float *at = p2e_position(w, self->entity);
-    const float *to = p2e_position(w, p2e_player(w));
+    const float *to;
     const float leash = self->param[2];
+    uint32_t target = 0;
     int axis;
     (void)dt;
     if (!p2e_health(w, self->entity)) {
@@ -580,14 +755,31 @@ static void foe_update(P2eWorld *w, P2eScript *self, float dt)
         return;
     }
     if (var(w, V_MODE) != MODE_WALK || var(w, V_GRACE)) return;
+    if (party(w)) { /* the nearer of those on their feet */
+        float closest = 0.0f;
+        uint32_t slot, found = P2E_NONE;
+        for (slot = 0; slot < 2; slot++) {
+            const float *from = p2e_position(w, body(w, slot));
+            float d;
+            if (!standing(w, slot)) continue;
+            d = (at[0] - from[0]) * (at[0] - from[0]) + (at[1] - from[1]) * (at[1] - from[1]);
+            if (found != P2E_NONE && d >= closest) continue;
+            found = slot;
+            closest = d;
+        }
+        if (found == P2E_NONE) return;
+        target = found;
+    }
+    to = p2e_position(w, body(w, target));
     if (near_enough(at, to, TOUCH_REACH)) {
         if (var(w, V_RULES) == RULES_TURNS) {
+            set_lead(w, target);
             set(w, V_MODE, MODE_COMMAND);
             set(w, V_FOE, (int32_t)self->entity + 1);
             set(w, V_FOE_KIND, (int32_t)self->param[0]);
         } else if (++self->state.i[F_HIT] >= foe->period) {
             self->state.i[F_HIT] = 0;
-            hurt(w, foe->attack);
+            hurt(w, target, foe->attack);
         }
         return;
     }
@@ -613,8 +805,21 @@ static void foe_event(P2eWorld *w, P2eScript *self, const P2eEvent *e)
         p2e_damage(w, self->entity, (uint32_t)damage);
         say(w, "say-dealt");
     } else if (e->name == p2e_hash("strike")) {
-        hurt(w, foe->attack);
+        hurt(w, party(w) ? (uint32_t)e->value & 1u : 0u, foe->attack);
+        pass_lead(w);
     }
+}
+
+/* On a client: which of the two you are, and who picks on a title screen. */
+static void party_view(P2eWorld *w, P2eScript *self, float dt)
+{
+    (void)self;
+    (void)dt;
+    if (!party(w)) return;
+    show(w, "you-1", p2e_view_slot(w) == 0);
+    show(w, "you-2", p2e_view_slot(w) == 1);
+    show(w, "pick-1", lead(w) == 0);
+    show(w, "pick-2", lead(w) == 1);
 }
 
 P2E_REGISTER({.name = "note", .start = note_start, .update = note_update},
@@ -624,5 +829,6 @@ P2E_REGISTER({.name = "note", .start = note_start, .update = note_update},
              {.name = "quit", .event = quit_event},
              {.name = "person", .event = person_event},
              {.name = "chest", .start = chest_start, .event = chest_event},
-             {.name = "door", .contact = door_contact},
-             {.name = "foe", .start = foe_start, .update = foe_update, .event = foe_event});
+             {.name = "door", .contact = door_contact, .event = door_event},
+             {.name = "foe", .start = foe_start, .update = foe_update, .event = foe_event},
+             {.name = "party", .update = party_view, .view = 1});

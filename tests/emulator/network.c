@@ -121,16 +121,17 @@ static void corrections(const P2eNetArenaClient *arena)
 int __wrap_network_frame(P2eWorld *w, unsigned buttons)
 {
     const P2eNetPlay *play = network_play();
-    const int won = play->arena && play->arena->game.var[ARENA_WINNER_VAR];
+    P2eNetArenaClient *arena = play->game.self;
+    const int won = arena && arena->game.var[ARENA_WINNER_VAR];
     // Once, when the server has gone after a result: what this console holds.
     if (won && play->state == P2E_NETPLAY_SERVER_GONE && !dumped) {
         dumped = 1;
-        corrections(play->arena);
+        corrections(arena);
         printf("P2E nettest final\n");
-        p2e_netarena_client_authority(play->arena, w); /* compare what the server sent */
-        arena_write_client(stdout, play->arena, play->world);
-        printf("P2E nettest end winner=%d side=%u\n", (int)play->arena->game.var[ARENA_WINNER_VAR],
-               (unsigned)play->world->view_slot);
+        p2e_netarena_client_authority(arena, w); /* compare what the server sent */
+        arena_write_client(stdout, arena, play->game.world);
+        printf("P2E nettest end winner=%d side=%u\n", (int)arena->game.var[ARENA_WINNER_VAR],
+               (unsigned)play->game.world->view_slot);
         costs("match");
     }
     if (!dumped && p2e_netplay_retryable((P2eNetPlayState)play->state)) {

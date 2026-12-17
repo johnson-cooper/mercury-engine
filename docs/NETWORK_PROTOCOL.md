@@ -1,13 +1,17 @@
 # Mercury network protocol
 
-Version 2.0 wire contract for the bounded codec, the handshake, the two-actor game messages and the
-arena's world snapshot. This version is for a controlled LAN. Session identifiers and content
+Version 2.0 wire contract for the bounded codec, the handshake, the two-actor game messages, the
+arena's world snapshot and the party game's snapshot. This version is for a controlled LAN. Session identifiers and content
 fingerprints do not provide authentication or integrity.
 
 2.0 replaces 1.0 (M-049): the arena's WORLD_SNAPSHOT carries two to four actors with what a
 client needs to predict its own, and 48 variables, and INPUT says how far behind its tick the
 sender was looking. The other messages differ only in the version byte. A 2.0 server
 [refuses 1.0](#version-1).
+
+M-050 added [PARTY_SNAPSHOT](#party-snapshot) (kind 9) for the two-player role-playing game. No
+other message changed, so the version stays 2.0; an older 2.0 peer rejects the new kind as unknown,
+and cannot join a party server anyway because the content fingerprints differ.
 
 ## Datagram framing
 
@@ -54,6 +58,7 @@ the two-actor game profile derives it from the cooked data as specified below.
 | 6 | INPUT | Client → server | Nonzero | 48 bytes, ACK_VALID optional |
 | 7 | SNAPSHOT | Server → client | Nonzero | 44 bytes, ACK_VALID optional |
 | 8 | WORLD_SNAPSHOT | Server → client | Nonzero | 208 + 24 × actors + 18 × count bytes, 1–4 actors, count 0–48, ACK_VALID optional |
+| 9 | PARTY_SNAPSHOT | Server → client | Nonzero | 196 + items + quests + ⌈entities/8⌉ + 8 × moved bytes, ACK_VALID optional |
 
 Nonces must be nonzero. WELCOME player slots are 0–15, with a lower cap enforced by the
 server's configured player capacity. Simulation Hz is 1–60, and snapshot Hz is 1 through
@@ -197,6 +202,61 @@ between. Projectiles and drones are not compensated.
 A player whose delay and lead together come to more than the limit (a round trip above about
 300 ms, with the 133 ms of interpolation) has to lead a moving target by the remainder.
 
+### Party snapshot
+
+The party game is the two-player top-down game of the role-playing template. It uses the handshake,
+INPUT and the input, timing, repeat and neutral rules above, and answers with PARTY_SNAPSHOT at
+15 Hz. Its fingerprint is FNV-1a-64 over the ASCII bytes `MERCURY-PARTY-1` followed by the PAK
+content hash in little-endian order.
+
+Every snapshot holds everything a client shows, so a lost one leaves nothing wrong: the next one
+repairs it. A client takes only a snapshot whose tick is newer than the last and that fits its PAK
+(the scene, its entity count, the item and quest counts, the dialogue and node, sound entries);
+anything else is counted and dropped.
+
+| Body offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 4 | Next simulation tick, u32 |
+| 4 | 8 | Scene asset ID, u64, nonzero |
+| 12 | 2 | Entities in the scene, 1 to 512 |
+| 14 | 1 | Moved entries, `m`, at most 48 |
+| 15 | 1 | Items in the game data, `i`, at most 128 |
+| 16 | 1 | Quests in the game data, `q`, at most 32 |
+| 17 | 1 | Screen fade, 0 clear to 255 black |
+| 18 | 2 | Open conversation's index plus one, or 0 |
+| 20 | 2 | Its node; 0 with no conversation |
+| 22 | 2 | Focused menu entity, or `0xffff` |
+| 24 | 4 | Menu highlight colour |
+| 28 | 2 | Number of the newest sound |
+| 30 | 1 | Sounds listed, at most 4 |
+| 31 | 1 | Zero |
+| 32 | 8 | Four u16 PAK sound entries, newest first; unused are zero |
+| 40 | 24 | Two players of 12 bytes: x and y as i32 in 1/256 unit, clip u8 (below 4), flags u8 (bit 0 present, bit 1 facing left), two zero bytes |
+| 64 | 4 | Equipped items (weapon, armour, third slot) as u8 item numbers, then zero |
+| 68 | 128 | Game variables 0 to 31, i32 each |
+| 196 | i | Item counts, u8 each |
+| 196 + i | q | Quest stages, u8 each |
+| … | ⌈entities/8⌉ | One enabled bit for each entity; bits past the count are zero |
+| … | 8 × m | Moved entries: entity u16 (rising, below the count), x and y as i16 in 1/4 unit, clip u8 (0 the sprite's own, else forced clip plus one), one zero byte |
+
+A moved entry is sent for an enabled entity, other than the two player bodies, whose position or
+forced clip differs from the authored scene. A client puts every other entity back where it was
+authored. If more than 48 differ the server sends the lowest indices and counts the rest (the
+sample used 4 at most). It changes an entity's enabled flag only when the server's bit for it
+changes, so that what a view script shows or hides for its own player stays.
+
+Sounds are numbered as they happen. A client plays each number once, up to the four listed, so a
+lost snapshot does not drop one; sounds older than its first snapshot are not played.
+
+The largest message is 832 bytes (512 entities, 48 moved, 128 items, 32 quests). The role-playing
+sample's largest was 275.
+
+A client with no command to send, while it waits or loads a scene, sends ACK_ONLY once a second.
+The party server frees a seat after **5 seconds** without a datagram from its client; the next
+HELLO may take it ([reconnect](MULTIPLAYER.md#leaving-and-coming-back)). A client shows the server
+as gone after 3 seconds of silence, so one that lost its link can be refused as full for the
+2 seconds between, and tries again.
+
 ## Established sequence handling
 
 Each direction maintains a receive window of the newest accepted sequence and a 32-bit
@@ -270,4 +330,33 @@ ef cd ab 89 67 45 23 01 02 01 00 00 00 00 80 3f
 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
 00 00 00 00 00 00 00 00 fe ff ff ff ff 07 01 00
 40 00 c0 ff ff 7f 00 00 ff 7f 00 00 01 80
+```
+
+## Golden PARTY_SNAPSHOT
+
+Session `0x84030201`, sequence 5, acknowledging 4 and 3. Next tick `0x40302010`, scene
+`0x0123456789abcdef` of 10 entities, fade 128, conversation 3 at node 5, focus 7; two sounds (9 and
+300, newest number `0x0102`); player 1 at (400, 272), clip 1, present; player 2 at (-1, 1/256),
+present and facing left; weapon 2, armour 4; variable 0 is 7 and variable 31 is -2; two item counts
+(1, 6), one quest stage (255); entities 0 and 9 enabled; entity 3 at (-1, 400) and entity 9 at the
+i16 limits with forced clip 4. The values exercise the encoding and are not a game state. It is 245
+bytes, checked in `tests/unit/net/test_net.c`.
+
+```text
+4d 45 52 43 02 00 09 01 01 02 03 84 05 00 00 00
+04 00 00 00 01 00 00 00 d9 00 00 00 10 20 30 40
+ef cd ab 89 67 45 23 01 0a 00 02 02 01 80 03 00
+05 00 07 00 ff c4 48 ff 02 01 02 00 09 00 2c 01
+00 00 00 00 00 90 01 00 00 10 01 00 01 01 00 00
+00 ff ff ff 01 00 00 00 00 03 00 00 02 04 00 00
+07 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00
+00 00 00 00 00 00 00 00 00 00 00 00 fe ff ff ff
+01 06 ff 01 02 03 00 fc ff 40 06 00 00 09 00 ff
+7f 00 80 04 00
 ```

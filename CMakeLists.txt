@@ -214,7 +214,7 @@ target_include_directories(p2e_netconfig_tests PRIVATE runtime/net/include)
 add_test(NAME netconfig COMMAND p2e_netconfig_tests)
 
 add_library(p2e_netgame STATIC ${net_test_sources} runtime/net/src/session.c runtime/net/src/netgame.c
-  runtime/net/src/netarena.c runtime/net/src/netplay.c runtime/net/src/predict.c
+  runtime/net/src/netarena.c runtime/net/src/netparty.c runtime/net/src/netplay.c runtime/net/src/predict.c
   runtime/net/src/interpolate.c runtime/net/src/lagcomp.c)
 target_include_directories(p2e_netgame PUBLIC runtime/net/include)
 target_link_libraries(p2e_netgame PUBLIC p2e_runtime)
@@ -231,10 +231,21 @@ target_link_libraries(netplay_arena_server PRIVATE p2e_netgame p2e_udp_host)
 if(WIN32)
   target_link_libraries(netplay_arena_server PRIVATE winmm)
 endif()
+set(rpg_script ${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/scripts/rpg.c)
+add_executable(netplay_rpg_server tools/netplay/rpg_server.c ${rpg_script})
+target_link_libraries(netplay_rpg_server PRIVATE p2e_netgame p2e_udp_host)
+if(WIN32)
+  target_link_libraries(netplay_rpg_server PRIVATE winmm)
+endif()
 add_executable(p2e_netarena_tests tests/unit/net/test_netarena.cpp ${arena_script})
 target_include_directories(p2e_netarena_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netarena_tests PRIVATE p2e_netgame p2e_cooker)
 add_test(NAME netarena COMMAND p2e_netarena_tests)
+add_executable(p2e_netparty_tests tests/unit/net/test_netparty.cpp ${rpg_script})
+target_include_directories(p2e_netparty_tests PRIVATE tools/netplay)
+target_link_libraries(p2e_netparty_tests PRIVATE p2e_netgame p2e_cooker)
+add_test(NAME netparty COMMAND p2e_netparty_tests)
+set_tests_properties(netparty PROPERTIES TIMEOUT 180)
 set_tests_properties(netarena PROPERTIES TIMEOUT 180)
 add_executable(p2e_netplay_tests tests/unit/net/test_netplay.cpp runtime/net/src/netconfig.c ${arena_script})
 target_include_directories(p2e_netplay_tests PRIVATE tools/netplay)
@@ -287,6 +298,7 @@ endforeach()
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
+      netplay_rpg_server netplay_rpg_desktop p2e_netparty_tests
       p2e_netgame_tests p2e_netarena_tests p2e_netplay_tests p2e_netconfig_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)

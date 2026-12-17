@@ -70,7 +70,8 @@ function inspect(stage, elf, features) {
   check(ee, has('save'), 'card_init', 'boot_load_card_modules', 'mcInit', 'g_libmc_internal_data');
   // Off, nothing of lwIP or the network modules is linked.
   check(ee, has('network'), 'network_init', 'p2e_netplay_frame', 'p2e_udp_open', 'lwip_sendto', 'ps2ipInit',
-        'NetManInit', 'renderer_message');
+        'NetManInit', 'renderer_message', 'p2e_netparty_client_init');
+  check(ee, has('network') && has('3d'), 'p2e_netarena_client_init', 'p2e_predict_show');
   assert.equal(commands.some(c => c.file.endsWith('.vcl')), has('3d'));
   assert.equal(existsSync(join(out, 'bin/p2audio.irx')), has('audio'));
   if (has('audio')) {
@@ -155,17 +156,17 @@ assert(rows.full.bss - rows.noparticle.bss >= 1024); // the corner table of the 
 assert.equal(rows.full.bss, rows.novehicle.bss); // vehicles are only in a scene's arena
 assert(rows.full.load > rows.novehicle.load);
 assert(rows.resident.free > rows.full.free);
-// The network, which no case above has. Built and inspected only: it needs a
-// scene with two players, which tests/emulator/network.mjs runs.
-{
-  const features = [...all, 'network'];
-  const stage = join(root, 'network_');
+// The network, which no case above has, with 3D and without. Built and inspected
+// only: it needs a scene with two players, which tests/emulator/network.mjs runs.
+for (const [name, features] of [['network', [...all, 'network']], ['network2d', ['2d', 'network']]]) {
+  const stage = join(root, name + '_');
   stageRuntime(stage);
   const elf = build(stage, project(stage, features));
-  rows.network = inspect(stage, elf, features);
-  console.log('network', rows.network);
-  assert(rows.network.load > rows.full.load && rows.network.irx > rows.full.irx);
+  rows[name] = inspect(stage, elf, features);
+  console.log(name, rows[name]);
 }
+assert(rows.network.load > rows.full.load && rows.network.irx > rows.full.irx);
+assert(rows.network2d.load > rows.only2d.load && rows.network2d.irx > rows.only2d.irx);
 writeFileSync(join(root, 'sizes.json'), JSON.stringify(rows, null, 2));
 
 // A card is present in run(). The disabled backend must still report NO_DEVICE.

@@ -1,8 +1,9 @@
 # Netplay
 
-There are two hosted games: the two-actor 2D game below, for two players, and the
-[first-person arena](#first-person-arena), for two to four. Both are one dedicated server and its
-clients. The clients are desktop programs; the arena also has a
+There are three hosted games: the two-actor 2D game below, for two players; the
+[first-person arena](#first-person-arena), for two to four; and the
+[co-op role-playing game](#co-op-role-playing-game), for two. Each is one dedicated server and its
+clients. The clients are desktop programs; the arena and the role-playing game also have a
 [PlayStation 2 client](#playstation-2-client).
 
 `netplay_desktop` is a standalone SDL3 and OpenGL client built with
@@ -162,19 +163,93 @@ Human play, pads, and two computers have not been tried.
 **Bandwidth** (UDP payload, from that test): each client takes 6.8 KB/s with two players, 8.2 with
 three and 8.6 with four, and sends about 4.5 to 4.9 KB/s.
 
+## Co-op role-playing game
+
+Two people play The Quiet Bell, the [role-playing template](GAMEPLAY.md), from the title to the
+ending. `netplay_rpg_server` runs every rule: movement, foes, both combat rule sets, loot, items,
+the quest, dialogue and the doors. `netplay_rpg_desktop` and the console send their controls and
+show what they are told ([protocol](NETWORK_PROTOCOL.md#party-snapshot)).
+
+```powershell
+build/Release/p2cook.exe new build/coop/project "The Quiet Bell" rpg
+build/Release/p2cook.exe cook build/coop/project/project.p2proj build/coop/GAME.PAK
+build/Release/netplay_rpg_server.exe --pak build/coop/GAME.PAK --port 47800
+build/editor/Release/netplay_rpg_desktop.exe --pak build/coop/GAME.PAK --port 47800
+build/editor/Release/netplay_rpg_desktop.exe --pak build/coop/GAME.PAK --port 47800
+```
+
+The game starts once both have joined. The keyboard is W A S D (or the arrows) to walk and pick,
+Space to act, Q or Tab for the bag and K to back out; `--pad N` uses a gamepad. The desktop client
+has no audio.
+
+### Rules
+
+- **One screen's worth, two people.** Each camera follows its own character; `YOU: P1` or `P2`
+  names you. Both see the same bag, quest, level and messages ("you" in a message means the party).
+- **Health** is each player's own. A tonic heals whoever holds the bag.
+- **Talking and the bag.** Whoever opens a conversation or the bag leads it, and only their controls
+  work it. The level waits, as it does for one player. The other sees the same box with
+  `PLAYER 1 IS SPEAKING` or `PLAYER 1 HAS THE BAG`. The first player picks on the title screen.
+- **Items and the quest** are shared: what either takes from a chest or a person is the party's.
+- **Real time:** foes go for the nearer player on their feet. Either strikes and either is struck.
+- **Turn by turn:** whoever touches the foe acts first. After each of its strikes the turn passes to
+  the other player, if on their feet. The screen says whose turn it is.
+- **One down.** At 0 health a player lies where they fell until the other stands beside them and
+  presses the action button (they get up with 10), or until the party changes place (full health).
+  When nobody present is standing, the party falls as one player would: back to the village, both
+  whole.
+- **Doors** take both, whoever walks through.
+
+### Leaving and coming back
+
+The server frees a seat after 5 seconds of silence. That player's character leaves the level; the
+other plays on, leading whatever the absent one led, and sees `P1 IS AWAY` or `P2 IS AWAY`. With
+nobody seated the game stops where it is. Whoever joins takes the free seat, the same client or
+another, stands beside the other player and gets the whole state at once. A client whose own link
+broke shows that the server stopped answering; Start (console) connects again, and may be told the
+server is full for a moment until the old seat is freed.
+
+A match waits for both players to join before it starts. The server does not end a match by
+itself: stop it to start another. `--join seconds` bounds the wait for the first two (30; 0 is for
+ever), `--ticks`, `--after-result`, `--result`, `--loss` and `--seed` are as for the arena.
+
+### Saving
+
+A game on a server is not saved. The title does not offer Continue, and the bag offers neither
+Save game nor Quit to title. Stopping the server ends the game.
+
+### Limits
+
+- Two players. No offline play in a build with the network.
+- Nothing is predicted: your own walking answers after a round trip. What moves is drawn over four
+  ticks between snapshots.
+- A project's own script works over a network only if it is written for two, as the sample's is
+  ([the script](GAMEPLAY.md#two-players-over-a-network)), and every level with a player needs a
+  second one with the ID `52b0000000000002`. Scenes may have at most 512 entities, 48 of which away
+  from where they were authored show their place.
+- Players pass through each other.
+- Human play, pads, two computers and a real console have not been tried.
+
+CTest `netparty` plays the game to its end with two scripted players over an impaired in-process
+link, under both rule sets, with players leaving and rejoining. Each client there took 3.1 to
+3.7 KB/s of UDP payload and sent 3.6 to 4.6 KB/s. A scripted client, `--pattern bot` (with
+`--rules real` or `turns` if it sits first), plays the game by itself.
+
 ## PlayStation 2 client
 
-A build of the arena with the **Network** feature joins the same dedicated server as one of its
-two to four players, over the console's Ethernet adapter. The server stays authoritative and the
-protocol is the one the desktop client speaks. The console can play against desktop clients and
-other consoles. It has been run in PCSX2 only; **no real console has been tried**.
+A build of the arena or of the role-playing game with the **Network** feature joins that game's
+dedicated server as one of its players, over the console's Ethernet adapter. Which of the two it
+is comes from the game's first scene: first-person players make it the arena, otherwise the party
+game. The server stays authoritative and the protocol is the one the desktop client speaks. The
+console can play with desktop clients and other consoles. It has been run in PCSX2 only; **no real console has been tried**.
 
 A game built with the feature is a client and nothing else: it has no offline play.
 
 ### 1. Start the server
 
-Cook the arena, then start the server on the address of the computer's network card, not
+Cook the game, then start its server on the address of the computer's network card, not
 127.0.0.1. Both sides need the same game data, so cook the project the console build comes from.
+This is the arena; for the role-playing game use `netplay_rpg_server` and `netplay_rpg_desktop`.
 
 ```powershell
 build/Release/netplay_arena_server.exe --pak build/arena/GAME.PAK --address 192.168.1.10 --port 47800 --join 0
@@ -186,7 +261,7 @@ If the system's firewall asks, allow the server on your private network.
 ### 2. Build the console game
 
 Turn **Network** on in the project's features (the editor's list, or `"network"` in
-`project.p2proj`). It needs 3D, is off in every template and new project, and costs memory
+`project.p2proj`). It is off in every template and new project, and costs memory
 ([figures](MEMORY_BUDGETS.md#network-client-m-048)). Build or export as usual. The cooked
 `GAME.PAK` is the same with the feature and without it.
 
@@ -210,7 +285,7 @@ ip=dhcp
 | `ip` | `dhcp` (the default), or the console's fixed address |
 | `netmask` | Required with a fixed address |
 | `gateway` | For a fixed address, to reach a server on another network |
-| `actor`, `actor3`, `actor4` | Hex entity IDs of the second, third and fourth players, if the project changed the template's |
+| `actor`, `actor3`, `actor4` | Hex entity IDs of the second, third and fourth players, if the project changed the template's. The party game uses only `actor` |
 
 `#` starts a comment. The file is at most 1024 bytes. An unknown or repeated key or a bad value
 is said on screen with its line.
@@ -239,23 +314,24 @@ computer's LAN address: the Sockets device does not reach 127.0.0.1.
 | The server is full | Every place is taken |
 | Connected, waiting for the other players | The match starts when all are there |
 | The server stopped answering | Nothing for 3 seconds. Start connects again |
-| The server changed scene | The client stays in one scene |
+| The server changed scene | The arena client stays in one scene. The party client follows |
 
 Start or Cross retries where the screen says so. While playing, Start restarts a finished match,
 as on the desktop. A link that drops for a moment and returns needs nothing.
 
 ### Behaviour and limits
 
-- Held input goes out at 60 Hz. Prediction, interpolation and lag compensation are as for the
-  desktop client, above. The frame never waits:
+- Held input goes out at 60 Hz. The arena's prediction, interpolation and lag compensation are as
+  for the desktop client, above; the party game has none. The frame never waits:
   the socket is nonblocking, at most 64 datagrams are taken a frame, and anything malformed or
   unexpected is dropped by the protocol's rules.
 - Sounds the views ask for are played. Jump and movement sounds are not replicated.
-- Only the arena's kind of scene: first-person players. Others stop at start with a message.
+- A scene with first-person players is the arena's; any other needs a second 2D player in every
+  level, as the role-playing template has, or the game stops at start with a message.
 - Starting a game from a launcher that keeps its own network stack running (ps2link) is not
   supported.
 
-`node tests/emulator/network.mjs` runs this in PCSX2 against the server
+`node tests/emulator/network.mjs` runs both games in PCSX2 against their servers
 ([testing](TESTING.md#network-client-on-pcsx2)). CTest `netconfig` covers the settings file and
 `netplay_client_states` the client's states and two clients against the server over an impaired
 in-process link.

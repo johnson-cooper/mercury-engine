@@ -102,7 +102,8 @@ struct Net {
                                            c.arena.size() * sizeof(Block), p2e::kArenaGuestId, p2e_behaviours,
                                            p2e_behaviour_count) == P2E_OK);
             const P2eNetPlayHost host = {&c, open, close, send, receive};
-            p2e_netplay_init(c.play.get(), &c.client, &c.world, &host, 77u + static_cast<unsigned>(&c - consoles));
+            const P2eNetPlayGame playing = p2e_netarena_playing(&c.client, &c.world);
+            p2e_netplay_init(c.play.get(), &playing, &host, 77u + static_cast<unsigned>(&c - consoles));
         }
     }
     std::uint64_t now() const { return frame * 1000ull / 60; }

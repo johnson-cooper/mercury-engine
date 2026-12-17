@@ -363,7 +363,8 @@ inline constexpr FeatureInfo kFeatures[] = {
     {kFeatureParticles, "particles", "Particles", "Particle emitters, in 3D and on the canvas", 0},
     {kFeatureVehicles, "vehicles", "Vehicles", "Arcade cars, tracks with laps and a camera that follows them", kFeature3D},
     {kFeatureNetwork, "network", "Network",
-     "The game is a client of a dedicated first-person arena server, over the Ethernet adapter", kFeature3D},
+     "The game is a client of a dedicated server, over the Ethernet adapter: the first-person arena's or a two-player 2D game's",
+     0},
 };
 inline constexpr unsigned kAllFeatures = kFeature2D | kFeature3D | kFeatureAudio | kFeatureMusicStream | kFeatureSave | kFeatureMmce |
                                          kFeatureSkinning | kFeatureSectors | kFeatureParticles | kFeatureVehicles |
@@ -428,6 +429,8 @@ inline constexpr Id kArenaThirdId = 0xa11e4a0000000003ull;
 inline constexpr Id kArenaFourthId = 0xa11e4a0000000004ull;
 Project createArenaProject(const std::filesystem::path& folder, const std::string& name);
 // The Quiet Bell: a small role-playing game with a village, a dungeon and two sets of combat rules.
+// Its second player's body, off in single player: a server and its clients name it.
+inline constexpr Id kRpgPartnerId = 0x52b0000000000002ull;
 Project createRpgProject(const std::filesystem::path& folder, const std::string& name);
 Project createFirstPersonProject(const std::filesystem::path& folder, const std::string& name);
 // Sunspur Circuit: a three-lap race against three computer drivers.

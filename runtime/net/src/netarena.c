@@ -440,3 +440,48 @@ void p2e_netarena_client_authority(P2eNetArenaClient *client, P2eWorld *world)
     p2e_interpolate_write(world, client->replicated, newest(client), newest(client), 0.0f, P2E_NONE);
     p2e_world_transforms(world);
 }
+
+/* --- As p2e_netplay_init takes it ------------------------------------------ */
+
+static void play_reset(void *self) { p2e_netarena_client_reset((P2eNetArenaClient *)self); }
+
+static void play_slot(void *self, P2eWorld *world, unsigned slot)
+{
+    p2e_netarena_client_slot((P2eNetArenaClient *)self, world, slot);
+}
+
+static P2eNetAction play_receive(void *self, P2eWorld *world, P2eNetClient *session, uint64_t now_ms,
+                                 const P2eUdpEndpoint *peer, const uint8_t *data, size_t length)
+{
+    static P2eNetWorldSnapshot snapshot;
+    P2eNetArenaClient *client = (P2eNetArenaClient *)self;
+    const P2eNetAction action = p2e_net_client_receive_world(session, now_ms, peer, data, length, &snapshot);
+    /* Tick 0 is the server waiting for players: nothing to follow yet. */
+    if (action == P2E_NET_DELIVERED && (client->link.have_snapshot || snapshot.next_tick))
+        p2e_netarena_client_snapshot(client, world, &snapshot, &session->snapshot_ack);
+    return action;
+}
+
+static void play_send(void *self, P2eWorld *world, P2eNetClient *session, uint64_t now_ms,
+                      const P2eNetInputSample *held, P2eNetSend send, void *context)
+{
+    p2e_netarena_client_send((P2eNetArenaClient *)self, world, session, now_ms, held, send, context);
+}
+
+static void play_tick(void *self, P2eWorld *world) { p2e_netarena_client_tick((P2eNetArenaClient *)self, world); }
+
+P2eNetPlayGame p2e_netarena_playing(P2eNetArenaClient *client, P2eWorld *world)
+{
+    P2eNetPlayGame game = {0};
+    if (!client || !world) return game;
+    game.self = client;
+    game.world = world;
+    game.link = &client->link;
+    game.fingerprint = p2e_netarena_fingerprint(client->link.pak);
+    game.reset = play_reset;
+    game.slot = play_slot;
+    game.receive = play_receive;
+    game.send = play_send;
+    game.tick = play_tick;
+    return game;
+}

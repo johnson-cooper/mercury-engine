@@ -42,8 +42,15 @@ enum {
     PATH_BYTES = 256
 };
 
+// Which game this is, by the startup scene: the first-person arena, or else
+// the two-player party game.
 static struct {
+#if P2E_FEATURE_3D
     P2eNetArenaClient client;
+#endif
+    P2eNetPartyClient party;
+    P2eWorld *world;
+    uint8_t arena_game;
     P2eNetPlay play;
     P2eNetConfig config;
     char config_error[P2E_NETCONFIG_ERROR];
@@ -129,11 +136,10 @@ static void read_config(void)
         printf("P2E net config error=\"%s\"\n", net.config_error);
 }
 
-// The client of the startup scene, with the second player the settings name.
-static const char *start_client(P2eWorld *world)
+#if P2E_FEATURE_3D
+// The arena's client, with the players the settings name.
+static const char *start_arena(P2eWorld *world, P2eNetPlayGame *playing)
 {
-    static const P2eNetPlayHost host = {NULL, open_socket, close_socket, send_datagram, receive_datagram};
-    close_socket(NULL);
     net.actor = net.config_ok && net.config.actor ? net.config.actor : P2E_NETARENA_TEMPLATE_GUEST;
     if (p2e_netarena_client_init(&net.client, world, net.pak, net.arena, net.arena_size, net.actor,
                                  p2e_behaviours, p2e_behaviour_count) != P2E_OK)
@@ -145,7 +151,37 @@ static const char *start_client(P2eWorld *world)
     const uint64_t fourth = net.config_ok && net.config.actor4 ? net.config.actor4 : P2E_NETARENA_TEMPLATE_FOURTH;
     if (p2e_netarena_client_add(&net.client, world, third) == P2E_OK)
         p2e_netarena_client_add(&net.client, world, fourth);
-    p2e_netplay_init(&net.play, &net.client, world, &host, GetTimerSystemTime());
+    *playing = p2e_netarena_playing(&net.client, world);
+    return NULL;
+}
+#endif
+
+static const char *start_party(P2eWorld *world, P2eNetPlayGame *playing)
+{
+    net.actor = net.config_ok && net.config.actor ? net.config.actor : P2E_NETPARTY_TEMPLATE_GUEST;
+    if (p2e_netparty_client_init(&net.party, world, net.pak, net.arena, net.arena_size, net.actor,
+                                 p2e_behaviours, p2e_behaviour_count) != P2E_OK)
+        return net.config_ok && net.config.actor ? "NETWORK.CFG actor= names no second player of this game"
+                                                 : "A network game needs a second player in every level";
+    *playing = p2e_netparty_playing(&net.party, world);
+    return NULL;
+}
+
+// The client of the startup scene.
+static const char *start_client(P2eWorld *world)
+{
+    static const P2eNetPlayHost host = {NULL, open_socket, close_socket, send_datagram, receive_datagram};
+    P2eNetPlayGame playing;
+    const char *error;
+    close_socket(NULL);
+    net.world = world;
+#if P2E_FEATURE_3D
+    if (net.arena_game) error = start_arena(world, &playing);
+    else
+#endif
+    error = start_party(world, &playing);
+    if (error) return error;
+    p2e_netplay_init(&net.play, &playing, &host, GetTimerSystemTime());
     p2e_netplay_server(&net.play, net.config_ok ? &net.config.server : NULL);
     return NULL;
 }
@@ -156,11 +192,23 @@ const char *network_init(const P2ePak *pak, P2eWorld *world, void *arena, size_t
     net.arena = arena;
     net.arena_size = arena_size;
     net.said = -1;
+    net.arena_game = world->scene->section[P2E_SEC_FPS_PLAYER].count != 0;
     // Below the stack's threads, which run when there is work and then sleep;
     // the game loop never does.
     if (ChangeThreadPriority(GetThreadId(), P2E_MAIN_PRIORITY) < 0) return "Cannot lower the main thread";
     read_config();
     return start_client(world);
+}
+
+uint32_t network_scene(void)
+{
+    return net.arena_game ? P2E_NONE : net.party.want_scene;
+}
+
+void network_entered(P2eWorld *world)
+{
+    p2e_netparty_client_entered(&net.party, world);
+    printf("P2E net entered scene=%u tick=%u\n", (unsigned)world->scene_entry, (unsigned)net.party.link.next_tick);
 }
 
 /* --- The adapter ------------------------------------------------------------ */
@@ -268,7 +316,7 @@ static void show(void)
 static void report(void)
 {
     const P2eNetPlay *play = &net.play;
-    const P2eNetGameClient *link = &net.client.link;
+    const P2eNetGameClient *link = play->game.link;
     const int changed = net.said != play->state;
     if (sectors_reading()) return; // a line would wait for the read
     if (net.lease[0]) {

@@ -143,6 +143,13 @@ target_link_libraries(netplay_arena_desktop PRIVATE p2e_netgame p2e_udp_host SDL
 if(WIN32)
   target_link_libraries(netplay_arena_desktop PRIVATE winmm)
 endif()
+add_executable(netplay_rpg_desktop ${PROJECT_SOURCE_DIR}/tools/netplay/rpg_desktop.cpp viewport/renderer.cpp
+  ${PROJECT_SOURCE_DIR}/samples/rpg/scripts/rpg.c)
+target_include_directories(netplay_rpg_desktop PRIVATE viewport)
+target_link_libraries(netplay_rpg_desktop PRIVATE p2e_netgame p2e_udp_host SDL3::SDL3-static OpenGL::GL)
+if(WIN32)
+  target_link_libraries(netplay_rpg_desktop PRIVATE winmm)
+endif()
 if(WIN32)
   target_link_libraries(netplay_desktop PRIVATE winmm)
 endif()

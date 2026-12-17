@@ -58,9 +58,12 @@ std::string stagedBuildFile(std::string yaml, unsigned features)
 
     // The client, its protocol and EE lwIP. Off, none of it is compiled or linked.
     if (has(kFeatureNetwork)) {
-        replace(yaml, "scripts/*.c]",
-                "scripts/*.c, ps2/net/*.c, net/src/codec.c, net/src/window.c, net/src/session.c, net/src/netgame.c, "
-                "net/src/netarena.c, net/src/netplay.c, net/src/predict.c, net/src/interpolate.c, net/src/lagcomp.c, net/src/netconfig.c]");
+        // The party game's client always; the arena's, which is first person, with 3D.
+        std::string sources = "scripts/*.c, ps2/net/*.c, net/src/codec.c, net/src/window.c, net/src/session.c, "
+                              "net/src/netgame.c, net/src/netparty.c, net/src/netplay.c, net/src/netconfig.c";
+        if (has(kFeature3D))
+            sources += ", net/src/netarena.c, net/src/predict.c, net/src/interpolate.c, net/src/lagcomp.c";
+        replace(yaml, "scripts/*.c]", sources + "]");
         replace(yaml, "include_dirs: [common/include]", "include_dirs: [common/include, net/include]");
         replace(yaml, "libs: [", "libs: [ps2ip, netman, ");
     }

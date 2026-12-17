@@ -529,7 +529,7 @@ static uint32_t menu_neighbor(const P2eWorld *w, const uint32_t *items, uint32_t
     return nearest != P2E_NONE ? nearest : wrap;
 }
 
-uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
+static uint32_t menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4], uint32_t pressed)
 {
     const P2eTag *tags = (const P2eTag *)p2e_section(w->scene, P2E_SEC_TAG);
     const uint32_t tag_count = p2e_count(w->scene, P2E_SEC_TAG);
@@ -537,7 +537,6 @@ uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
     uint8_t tagged[(P2E_MAX_ENTITIES + 7u) / 8u] = {0};
     uint32_t items[P2E_MENU_ITEMS], count = 0;
     uint32_t first = P2E_NONE, i, entity, next;
-    const uint32_t pressed = p2e_pressed(w);
     int focus_found = 0;
 
     /* One pass over the tag table, even if most matches are disabled. The
@@ -567,6 +566,16 @@ uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
         return w->menu_focus;
     }
     return P2E_NONE;
+}
+
+uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4])
+{
+    return menu_update(w, tag, highlight, p2e_pressed(w));
+}
+
+uint32_t p2e_actor_menu_update(P2eWorld *w, uint32_t slot, uint32_t tag, const uint8_t highlight[4])
+{
+    return menu_update(w, tag, highlight, p2e_actor_pressed(w, slot));
 }
 
 /* --- Actors and views ------------------------------------------------------ */

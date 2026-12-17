@@ -11,6 +11,7 @@
 #include "p2e/interpolate.h"
 #include "p2e/lagcomp.h"
 #include "p2e/netgame.h"
+#include "p2e/netplay.h"
 #include "p2e/predict.h"
 
 #ifdef __cplusplus
@@ -138,6 +139,9 @@ void p2e_netarena_client_tick(P2eNetArenaClient *client, P2eWorld *world);
  * no prediction or interpolation: for comparing with the server. The next tick or snapshot
  * shows the client's own picture again. */
 void p2e_netarena_client_authority(P2eNetArenaClient *client, P2eWorld *world);
+
+/* The adapter for p2e_netplay_init (PlayStation 2 and the tests). */
+P2eNetPlayGame p2e_netarena_playing(P2eNetArenaClient *client, P2eWorld *world);
 
 /* --- Wire units ------------------------------------------------------------ */
 

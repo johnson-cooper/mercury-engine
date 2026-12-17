@@ -19,6 +19,11 @@ extern "C" {
 
 #define P2E_SCRIPT_STATE_BYTES 64u
 
+/* A network party game (contract C24): the server keeps these two variables,
+ * and rules tell it apart from single player by the first. */
+#define P2E_PARTY_VAR 31u      /* 0: no party; else 4, plus a bit for each player seated */
+#define P2E_PARTY_LEAD_VAR 30u /* the player who holds the menu, the talk or the turn */
+
 /* One behaviour on one entity. `state` is zero at scene start and after a spawn. */
 typedef struct P2eScript {
     uint32_t entity;
@@ -112,6 +117,11 @@ void p2e_set_camera(P2eWorld *w, uint32_t entity);
  * entities in canvas x/y. CROSS queues a zero-valued activation and returns
  * its target unless focus moved. All other calls return P2E_NONE. */
 uint32_t p2e_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4]);
+/* The same, moved by actor `slot`'s new presses (slot 0 is p2e_menu_update). */
+uint32_t p2e_actor_menu_update(P2eWorld *w, uint32_t slot, uint32_t tag, const uint8_t highlight[4]);
+/* Whether actor `slot`'s body overlaps the trigger box of `entity`. The runtime
+ * fires triggers for the primary player only; a script uses this for another. */
+int p2e_actor_inside(const P2eWorld *w, uint32_t slot, uint32_t entity);
 uint32_t p2e_focused(const P2eWorld *w);
 
 /* --- Entities. Calls with an out-of-range entity do nothing. --------------- */

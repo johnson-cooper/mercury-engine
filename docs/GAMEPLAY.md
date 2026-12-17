@@ -871,3 +871,21 @@ Everything a save needs is in the variables, the held items, the equipment and t
 the player during a menu or conversation by putting it back where it was.
 
 See [Starting from the RPG template](TUTORIALS.md#starting-from-the-rpg-template).
+
+### Two players over a network
+
+The same script runs [co-op on a server](MULTIPLAYER.md#co-op-role-playing-game); in single player
+nothing changes. What it does for a party is what a script of your own would do:
+
+- `var 31` (`P2E_PARTY_VAR`) is 0 in single player; on a server it is 4 plus a bit for each player
+  seated. `var 30` (`P2E_PARTY_LEAD_VAR`) is the player who holds the menu, the talk or the turn.
+  The second player's health is in `var 29`.
+- A server snapshot carries variables 0 to 31, the items, quest stages and equipment, the open
+  dialogue, the menu focus, which entities are enabled and where up to 48 of them have moved. Keep
+  what a view needs in those.
+- `p2e_actor_menu_update` moves a menu by one player's presses, and `p2e_actor_inside` tells whether
+  the second player stands in a trigger, which the runtime fires only for the first.
+- The second body is an entity of each level with the ID `52b0000000000002`, disabled for single
+  player and with no script of its own; the template also tags it `partner`.
+- A behaviour with `.view = 1` runs only for the person at the screen: the template's shows `YOU:
+  P1` or `P2`.

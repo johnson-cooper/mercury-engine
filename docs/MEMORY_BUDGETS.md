@@ -548,6 +548,35 @@ cost grows with the round trip, and the averages vary between runs (an earlier r
 with loss). EE heap high-water was 14,300 of 524,288, main stack at most 12,960 of 131,072, the
 scene arena 60,608, and IOP free 1,191,936, as with M-048. None of this is measured on hardware.
 
+## Co-op role-playing client (M-050)
+
+The role-playing template built from `staged.yaml` with PS2Build GCC, without the Network feature
+and with it, 2026-12-17. The feature no longer needs 3D, and these builds have none.
+
+| Build | `game.elf` | stripped | .text | .data | .rodata | .bss |
+|---|---|---|---|---|---|---|
+| `network` off | 2,399,360 | 618,944 | 326,552 | 269,076 | 22,112 | 10,191,652 |
+| `network` on | 2,728,916 | 766,400 | 430,696 | 308,244 | 26,232 | 10,428,452 |
+
+About 375 KiB more is loaded, most of it EE lwIP, its pools and the IOP modules, as for the arena.
+
+In PCSX2 (emulator figures; the off column is `rpg.mjs`, the on column `network.mjs`, each with its
+own test driver):
+
+| | off | on, during a game |
+|---|---|---|
+| EE heap high-water, of 524,288 | 4,444 | 12,444 |
+| Main stack used, of 131,072 | 9,736 | 10,320 |
+| Scene arena used | 19,104 | 19,104 |
+| IOP free | 1,427,200 | 1,191,936 (235,264 less) |
+| Frame work, average / worst (us) | | 663 / 2,684 |
+| Late frames while connected, outside a scene load | | 0 of 12,463 |
+
+A scene change took one frame (16.7 ms at most) in these runs, over `host:`. Each client holds one
+decoded snapshot (under 1 KiB) and the smoothing points of up to 50 moved things; the server keeps
+one world and four recent sounds. A message is at most 832 bytes and the sample's largest was 275.
+None of this is measured on hardware.
+
 ## Other domains
 
 Inventory IOP resident code, module heaps, threads, SIF queues, file caches
