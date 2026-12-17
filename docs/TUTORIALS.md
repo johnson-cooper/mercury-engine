@@ -455,7 +455,7 @@ Speed has no fixed limit; measure it. See [PLATFORMS_AND_TIPS.md](PLATFORMS_AND_
 
 1. **Build > Export game folder...** (or `p2cook export <project.p2proj> <folder> --elf
    <game.elf>` after a build).
-2. Copy the four files into one folder on a FAT32 USB stick, onto a memory card with your
+2. Copy the files (four, or five with `NETWORK.CFG`) into one folder on a FAT32 USB stick, onto a memory card with your
    file manager, or onto an MMCE device's SD card (untested on any such device).
 3. Start `GAME.ELF` from your launcher. Keep `GAME.PAK` beside it.
 4. Saves go to the memory card in slot 1.
@@ -480,3 +480,9 @@ In desktop Play mode, WASD moves, the arrows look, Space jumps, F fires, V switc
 
 Change the level in the editor and edit `scripts/arena.c` to tune the weapons and bots. Keep
 **Navigation grid** enabled when cooking changes to the arena.
+
+### Play it from a PlayStation 2
+
+Turn on the **Network** feature, run the dedicated server on a computer, and set its address in
+`NETWORK.CFG`. The console then plays as one of the two players. The steps, with the PCSX2
+settings, are under [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client).

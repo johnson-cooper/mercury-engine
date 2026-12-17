@@ -134,6 +134,10 @@ complete and a lost one costs nothing. If more than 48 differ, the server sends 
 and counts the rest. A client rejects an entry that names an entity it does not replicate.
 Positions beyond ±511.98 units are clamped in an entity entry.
 
+An established client with no command to send, while it waits for the other player or after a
+scene it cannot follow, sends ACK_ONLY once a second so that the server does not expire its
+slot. This uses the message as defined; a server needs nothing for it.
+
 ## Established sequence handling
 
 Each direction maintains a receive window of the newest accepted sequence and a 32-bit
@@ -162,8 +166,10 @@ server authoritative for player commands and state. Reject stale or out-of-range
 and invalid entity identities when game message formats are defined.
 
 The codec and bounded in-process transport live in `runtime/net/`. The portable
-simulation and codecs do not call sockets or wait. PS2 adapters and resource budgets are
-tracked in M-013 and the [PS2 audit](research/mercury-audit-ps2.md).
+simulation and codecs do not call sockets or wait. The PS2 client's adapter and UDP transport
+are in `runtime/ps2/net/` ([PlayStation 2 client](MULTIPLAYER.md#playstation-2-client),
+[memory](MEMORY_BUDGETS.md#network-client-m-048)); the [PS2 audit](research/mercury-audit-ps2.md)
+has the background.
 See the [PS2Build networking guide](https://ps2build.dev/guide/architecture/networking).
 
 ## Golden HELLO

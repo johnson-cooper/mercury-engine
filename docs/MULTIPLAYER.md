@@ -1,8 +1,8 @@
-# Desktop two-player netplay
+# Two-player netplay
 
 There are two hosted games: the two-actor 2D game below, and the
-[first-person arena](#first-person-arena). Both are one dedicated server and two desktop clients.
-No PS2 client exists yet.
+[first-person arena](#first-person-arena). Both are one dedicated server and two clients. The
+clients are desktop programs; the arena also has a [PlayStation 2 client](#playstation-2-client).
 
 `netplay_desktop` is a standalone SDL3 and OpenGL client built with
 `P2E_BUILD_EDITOR=ON`. Build the normal desktop configuration to get the
@@ -118,8 +118,10 @@ both players. The title shows the connection state and which player you are.
 The keyboard is read only while the client's window has focus. There is no mouse look.
 
 **Server options.** `--players 1` starts with one person against three drones. `--ticks N` stops
-after N ticks, and `--result path` writes the final state and counters. `--loss percent` with
-`--seed` drops datagrams for testing.
+after N ticks, and `--result path` writes the final state and counters. `--after-result N` stops
+N ticks after somebody has won, instead of waiting for Start. `--join seconds` is how long to
+wait for the players (30; 0 is for ever). `--loss percent` with `--seed` drops datagrams for
+testing.
 
 **Scripted clients.** `--pattern hunt` plays by itself, `walk` and `idle` are simpler, and
 `--script file` replays input as the 2D client does. `--ticks N` exits after the server's tick N,
@@ -130,8 +132,8 @@ player" entity; a project that renames or rebuilds it passes `--actor <hex id>` 
 
 **Limits.**
 
-- The client has no audio. Its views ask for their shot sounds, and jump and movement sounds are
-  not replicated at all.
+- The desktop client has no audio. Its views ask for their shot sounds, and jump and movement
+  sounds are not replicated at all.
 - No prediction and no lag compensation: the camera follows the server, so it lags by the round
   trip, and a shot is judged against the server's world.
 - Players pass through each other.
@@ -142,3 +144,101 @@ player" entity; a project that renames or rebuilds it passes `--actor <hex id>` 
 The CTest `netarena` runs the server and two scripted clients over an impaired in-process link to
 the score limit and compares their final scores and entities with the server's. Human play, pads,
 and two computers have not been tried.
+
+## PlayStation 2 client
+
+A build of the arena with the **Network** feature joins the same dedicated server as one of its
+two players, over the console's Ethernet adapter. The server stays authoritative and the
+protocol is the one the desktop client speaks. The console can play against a desktop client or
+a second console. It has been run in PCSX2 only; **no real console has been tried**.
+
+A game built with the feature is a client and nothing else: it has no offline play.
+
+### 1. Start the server
+
+Cook the arena, then start the server on the address of the computer's network card, not
+127.0.0.1. Both sides need the same game data, so cook the project the console build comes from.
+
+```powershell
+build/Release/netplay_arena_server.exe --pak build/arena/GAME.PAK --address 192.168.1.10 --port 47800 --join 0
+build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --address 192.168.1.10 --port 47800
+```
+
+If the system's firewall asks, allow the server on your private network.
+
+### 2. Build the console game
+
+Turn **Network** on in the project's features (the editor's list, or `"network"` in
+`project.p2proj`). It needs 3D, is off in every template and new project, and costs memory
+([figures](MEMORY_BUDGETS.md#network-client-m-048)). Build or export as usual. The cooked
+`GAME.PAK` is the same with the feature and without it.
+
+### 3. Set NETWORK.CFG
+
+The game reads `NETWORK.CFG` from the folder of `GAME.PAK` when it starts. An export writes one
+with no server set, and never replaces one you have edited with that template. A
+`network.cfg` in the project folder is exported instead, every time. A disc cannot be edited:
+put the file in the project before making the image.
+
+```text
+server=192.168.1.10
+port=47800
+ip=dhcp
+```
+
+| Key | Value |
+|---|---|
+| `server` | The server's IPv4 address. Required. Names are not looked up |
+| `port` | 1 to 65535; 47800 if not given |
+| `ip` | `dhcp` (the default), or the console's fixed address |
+| `netmask` | Required with a fixed address |
+| `gateway` | For a fixed address, to reach a server on another network |
+| `actor` | Hex entity ID of the second player, if the project changed the template's |
+
+`#` starts a comment. The file is at most 1024 bytes. An unknown or repeated key or a bad value
+is said on screen with its line.
+
+An exported game is `GAME.ELF`, `GAME.PAK`, `NETWORK.CFG`, `README.TXT` and `LICENSES.TXT`, the
+last with lwIP's notice. `p2cook export --elf` cannot tell whether the ELF it is given was built
+with the network: build it from the same project, or use the editor's export.
+
+### PCSX2
+
+In **Settings > Network & HDD** enable Ethernet, set the device type to **Sockets**, choose the
+computer's network adapter and turn **Intercept DHCP** on for `ip=dhcp`. Give `server=` the
+computer's LAN address: the Sockets device does not reach 127.0.0.1.
+
+### What the screen says
+
+| Message | Meaning |
+|---|---|
+| Starting the network adapter | Loading the drivers and waiting for the link |
+| No network adapter | No adapter, or its driver did not start. Restart with one fitted |
+| NETWORK.CFG cannot be used | Missing or wrong; the second line says why. Start reads it again |
+| No network link | The cable or the other end |
+| Getting an address / No address from DHCP | Start asks again |
+| Connecting / No answer from the server | Nothing answered for 5 seconds |
+| The server refused this game | It runs other game data |
+| The server is full | Both places are taken |
+| Connected, waiting for the other player | The match starts when both are there |
+| The server stopped answering | Nothing for 3 seconds. Start connects again |
+| The server changed scene | The client stays in one scene |
+
+Start or Cross retries where the screen says so. While playing, Start restarts a finished match,
+as on the desktop. A link that drops for a moment and returns needs nothing.
+
+### Behaviour and limits
+
+- Held input goes out at 60 Hz and snapshots are applied as they arrive. The frame never waits:
+  the socket is nonblocking, at most 64 datagrams are taken a frame, and anything malformed or
+  unexpected is dropped by the protocol's rules.
+- Sounds the views ask for are played. Jump and movement sounds are not replicated.
+- No prediction and no lag compensation yet, so the view lags by the round trip.
+- Only the arena's kind of scene: two first-person players. Others stop at start with a message.
+- Starting a game from a launcher that keeps its own network stack running (ps2link) is not
+  supported.
+
+`node tests/emulator/network.mjs` runs this in PCSX2 against the server
+([testing](TESTING.md#network-client-on-pcsx2)). CTest `netconfig` covers the settings file and
+`netplay_client_states` the client's states and two clients against the server over an impaired
+in-process link.

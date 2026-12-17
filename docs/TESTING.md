@@ -18,6 +18,7 @@
 | Racing sample | `node tests/emulator/racing.mjs <p2cook>` | A three-lap race from the start menu by the pad replay of the host test `core.racing`: same finishing order and laps, times within 2%, no late frame apart from card access, frame cost, and after a restart the best lap read back from the card. Pictures of the countdown, the race, the results and the menu |
 | Dialogue and quests | `node tests/emulator/dialogue.mjs <p2cook>` | Talk, accept a quest, receive an item, finish, save to a card, restart and load by injected input: same result line as the host test |
 | Role-playing sample | `node tests/emulator/rpg.mjs <p2cook>` | The whole game under each set of combat rules, with a defeat and a memory card save and load: same two lines as the host test `core.rpg`. CTest `netarena` covers the networked arena on the host alone |
+| Network client | `node tests/emulator/network.mjs <p2cook> <netplay_arena_server> <netplay_arena_desktop> [LAN address]` | [See below](#network-client-on-pcsx2) |
 | Skeletal animation | `node tests/emulator/skinning.mjs <p2cook> <mercury-engine> <p2e_skin_dump>` | Skinned positions on the console against the host from the same mid-blend state, the picture against the editor's Play view on the VU1 and EE paths, and skinning cost at 1,008, 4,032 and 12,288 vertices. CTest `core.skinning` covers the importer, limits, poses and blending |
 | Animation events, sockets, root motion | `node tests/emulator/anim.mjs <p2cook> <p2e_anim_dump>` | One behaviour file runs in the console ELF and on the host, and what both print is compared: events and the steps they arrive in, attached entities' transforms and root motion. Then the added cost per step. CTest `core.animation` checks each rule against the source glTF, the cooker's refusals and damaged PAKs |
 | Vehicles and tracks | `node tests/emulator/vehicles.mjs <p2cook> <mercury-engine> <p2e_race_dump>` | Eight computer cars race two laps after a scripted countdown: finishing order and lap counts against the host's, lap times compared, the picture against the editor's, no late frame, the cost of the vehicles and unchanged memory figures. CTest `core.vehicles` checks each driving, gate, lap, camera and computer-driver rule and the cooker and loader checks |
@@ -63,6 +64,28 @@ The printed directory under `runtime/ps2/build/features-*` holds `sizes.json`
 and the stages with their YAML, compiler output, ELF, PAK and emulator logs.
 The [staging recipe](BUILD_SYSTEM.md#feature-selection-for-staged-exports)
 describes the flags. Measurements are [in the memory budgets](MEMORY_BUDGETS.md#ps2-feature-builds-m-005).
+
+## Network client on PCSX2
+
+Run `tests/emulator/network.mjs` from the root with the private instance set up and stopped, with
+`EthApi = Sockets` in its settings. It needs this computer to have a private LAN address, which
+it finds (virtual adapters are passed over) or takes from the last argument or
+`P2E_LAN_ADDRESS`. It never changes the computer's network or firewall settings: the console
+talks to a relay in Node on the LAN address, and the relay talks to the server on 127.0.0.1. If
+the system blocks Node from listening, the check cannot run.
+
+It builds the arena with the Network feature and a test driver that plays with the scripted
+hunter, then boots five times: a match against the desktop client to its result, where the
+console's final positions, variables and entity hash must equal the server's and no frame may be
+late while connected; the same with a fixed address and a tenth of the datagrams dropped each
+way; a server stopped mid-match and replaced; no settings file, an unfinished one, no server and
+a server with other game data; and Ethernet switched off. It sets PCSX2's `EthEnable` and
+`InterceptDHCP` for each boot and restores the settings file. Pictures, logs and `results.json`
+(frame cost, EE memory and IOP free, emulator figures) stay in
+`runtime/ps2/build/network-*`. The pictures and logs show the LAN address: do not publish them.
+
+`features.mjs` checks that a build without the feature links nothing of lwIP or the network
+modules.
 
 ## Particles, sky and decals
 
