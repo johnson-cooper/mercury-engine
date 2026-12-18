@@ -60,3 +60,9 @@ continuous integration ([CI.md](CI.md)); neither has had hands-on use on a deskt
 
 Multi-select, material/animation/UI editors, asset thumbnails, rename/move/delete of assets,
 drag assets into the viewport, project settings, and cancellable cooking on a worker thread.
+
+## Model inspection
+
+The Inspector reads source glTF material data through the cooker importer and shows texture
+allocation from the cooked budget report. Animation frame counts come from the skin importer,
+and the Scene view draws a temporary clip state through the existing CPU skinning path.

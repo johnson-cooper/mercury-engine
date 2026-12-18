@@ -19,6 +19,7 @@
 #include "extensions.hpp"
 #include "jobs.hpp"
 #include "layout.hpp"
+#include "mesh.hpp"
 #include "net_playtest.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
@@ -90,12 +91,26 @@ struct Editor {
         std::filesystem::file_time_type written{};
         bool skinned = false;
         std::vector<std::string> clips;
+        std::size_t jointCount = 0;
+        std::vector<std::uint32_t> frames;
+        std::vector<MaterialSource> materials;
+        std::string materialProblem;
         std::vector<float> lengths;      // of each clip, seconds
         std::vector<std::string> joints; // what a child entity can be attached to
         std::string problem;
     };
     std::map<Id, SkinInfo> skins;
     const SkinInfo& skinInfo(Id mesh);
+    std::vector<Diagnostic> modelWarnings;
+    void updateModelWarnings();
+    struct ClipPreview {
+        Id entity = 0;
+        std::uint32_t clip = 0;
+        float time = 0;
+        bool active = false, playing = false;
+    } clipPreview;
+    void inspectModel(Id mesh, const Entity* entity);
+    bool renderClipPreview(float dt, P2eWorld& view, P2eSkinState* states, std::uint8_t* skinOf);
     // Whether a model's materials use several images, so that a renderer without
     // a texture draws an atlas of them. Read once; forgotten on reimport.
     std::map<Id, bool> severalTextures;

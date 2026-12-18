@@ -366,11 +366,13 @@ void drawBudget(Editor& e)
     ImGui::Begin("PS2 Budget", &e.ui.show[kBudget]);
     if (!e.budget || !e.preview.pak()) {
         ImGui::TextUnformatted("Unavailable: the scene does not cook.");
+        warnings(e, e.modelWarnings);
         ImGui::End();
         return;
     }
     const BudgetReport& r = *e.budget;
     std::vector<Diagnostic> list = r.diagnostics;
+    list.insert(list.end(), e.modelWarnings.begin(), e.modelWarnings.end());
     if (e.elf)
         if (const auto reserve = checkEeReserve(e.doc.project.budget, *e.elf)) list.insert(list.begin(), *reserve);
     for (const Diagnostic& d : checkMeasured(e.doc.project.budget, e.capture, e.preview.cooked())) list.insert(list.begin(), d);

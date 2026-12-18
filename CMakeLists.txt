@@ -324,7 +324,7 @@ add_test(NAME network_profile COMMAND p2e_network_profile_tests)
 
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
-  target_sources(mercury_editor PRIVATE editor/app/net_playtest.cpp editor/app/net_playtest_ui.cpp)
+  target_sources(mercury_editor PRIVATE editor/app/net_playtest.cpp editor/app/net_playtest_ui.cpp editor/app/model_inspector.cpp)
   set(network_copies netplay_arena_server netplay_rpg_server netplay_racing_server)
   set(network_tools ${network_copies} netplay_arena_desktop netplay_rpg_desktop netplay_racing_desktop)
   set(network_directory $<TARGET_FILE_DIR:mercury_editor>)

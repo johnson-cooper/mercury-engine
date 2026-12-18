@@ -271,6 +271,14 @@ textures and palettes.
 - Transparency: **Cutout** is cheaper than **Alpha blend**, and large blended areas over each
   other are the quickest way to lose frame rate.
 
+Select a model in **Assets** or a mesh entity in **Hierarchy** to see **Model materials** in
+the Inspector. The cooked image cost belongs to the entity's texture or the model's atlas, so
+materials sharing an atlas share that allocation. With a skinned entity selected in the Scene
+view, use **Animation clips > Preview** and drag **Time** to scrub. Set the starting clip and
+speed in **Skin**. Review model warnings in the Inspector or **PS2 Budget > Warnings**.
+Unused-clip warnings look for authored scene references and literals in project C sources.
+A script can also choose a clip through a computed hash.
+
 The **GS** tab of the PS2 Budget window lists every texture and can apply the lossless formats.
 
 ## Music and sound effects

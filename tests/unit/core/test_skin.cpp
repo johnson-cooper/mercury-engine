@@ -16,6 +16,8 @@
 #include "areas.hpp"
 #include "harness.hpp"
 #include "p2e/skin.h"
+#include "skin_import.hpp"
+#include "../../../editor/app/model_warnings.hpp"
 
 using json = nlohmann::json;
 
@@ -583,6 +585,55 @@ void skinningTests(const fs::path& dir)
 {
     p2e::Project project = p2e::createProject(dir / "project", "Skinning");
     const p2e::Id hero = project.importAsset(kFixture);
+
+    const auto inspect = dir / "inspect.gltf";
+    Rig inspectedRig;
+    inspectedRig.clips.push_back({"spare"});
+    writeRig(inspect, inspectedRig);
+    auto document = json::parse(p2e::readFile(inspect));
+    // A TGA header is enough to identify source dimensions.
+    std::string image(18, '\0');
+    image[2] = 2;
+    image[12] = 1;
+    image[13] = 2;
+    image[14] = 1;
+    image[16] = 24;
+    p2e::writeFileAtomic(dir / "wide.tga", image);
+    document["images"] = {{{"uri", "wide.tga"}}, {{"uri", "normal.tga"}}};
+    document["textures"] = {{{"source", 0}}, {{"source", 1}}};
+    auto& paintSource = document["materials"][0];
+    paintSource["name"] = "Paint";
+    paintSource["pbrMetallicRoughness"]["baseColorFactor"] = {0.2, 0.4, 0.6, 1.0};
+    paintSource["pbrMetallicRoughness"]["baseColorTexture"]["index"] = 0;
+    paintSource["normalTexture"]["index"] = 1;
+    auto& trimSource = document["materials"][1];
+    trimSource["name"] = "Trim";
+    trimSource["pbrMetallicRoughness"]["baseColorTexture"]["index"] = 0;
+    auto& primitives = document["meshes"][0]["primitives"];
+    primitives[0]["material"] = 0;
+    primitives[0]["attributes"]["COLOR_0"] = primitives[0]["attributes"]["POSITION"];
+    auto trim = primitives[0];
+    trim["material"] = 1;
+    primitives.push_back(trim);
+    p2e::writeFileAtomic(inspect, document.dump());
+    const auto materials = p2e::gltfMaterials(inspect);
+    CHECK(materials.size() == 2);
+    if (materials.size() == 2) {
+        const auto& paint = materials[0];
+        CHECK(paint.name == "Paint" && paint.color[0] == 0.2f && paint.vertexColors);
+        CHECK(paint.image == "wide.tga" && paint.width == 513 && paint.height == 1 && paint.shared && materials[1].shared);
+        CHECK(p2e::materialWarnings(paint).size() == 2 && p2e::materialWarnings(materials[1]).size() == 1);
+    }
+    auto inspectedSkin = p2e::loadSkin(inspect, "Inspect");
+    CHECK(inspectedSkin.jointCount == 2 && inspectedSkin.clips.size() == 2 && inspectedSkin.frames[0] == 31);
+    CHECK(p2e::clipReferenced("move", true, {""}, {}));
+    CHECK(p2e::clipReferenced("spare", false, {}, {"p2e_hash(\"spare\")"}));
+    CHECK(!p2e::clipReferenced("spare", false, {"move"}, {}));
+    inspectedRig.joints = P2E_MAX_JOINTS + 1;
+    writeRig(inspect, inspectedRig);
+    inspectedSkin = p2e::loadSkin(inspect, "Inspect");
+    CHECK(!p2e::boneWarning(inspectedSkin.jointCount).empty());
+    CHECK(p2e::boneWarning(P2E_MAX_JOINTS).empty());
 
     // --- Import and cooked data ----------------------------------------------
     Opened one;

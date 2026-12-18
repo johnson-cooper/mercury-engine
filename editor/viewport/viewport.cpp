@@ -8,6 +8,7 @@
 #include <ImGuizmo.h>
 
 #include "editor.hpp"
+#include "p2e/skin.h"
 
 namespace p2e {
 namespace {
@@ -756,8 +757,12 @@ void drawViewport(Editor& e, float dt)
         world->screen_origin[1] = frame.hud[1] - frame.view[1];
     }
     e.renderer.prepare(*e.preview.pak());
-    e.renderer.animate(e.playing);
-    const unsigned texture = e.renderer.render(world, w, h, orbiting ? &view : nullptr);
+    P2eWorld posed{};
+    P2eSkinState states[P2E_MAX_SKINNED]{};
+    std::uint8_t skinOf[P2E_MAX_ENTITIES];
+    const bool posing = orbiting && !e.playing && e.renderClipPreview(dt, posed, states, skinOf);
+    e.renderer.animate(e.playing || posing);
+    const unsigned texture = e.renderer.render(posing ? &posed : world, w, h, orbiting ? &view : nullptr);
     world->camera[0] = camera[0];
     world->camera[1] = camera[1];
     world->view_size[0] = kCanvasW;

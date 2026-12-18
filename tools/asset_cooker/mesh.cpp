@@ -4,8 +4,12 @@
 #include <cmath>
 #include <cstdlib>
 #include <memory>
+#include <map>
+#include <set>
 #include <sstream>
 #include <stdexcept>
+
+#include <stb_image.h>
 
 #include "gltf.hpp"
 #include "project.hpp"
@@ -506,6 +510,88 @@ std::vector<Vertex> skySphereVertices()
         }
     }
     return out;
+}
+
+std::vector<MaterialSource> gltfMaterials(const fs::path& file)
+{
+    if (!isGltf(file)) return {};
+    if (fs::file_size(file) > P2E_MAX_PAK_BYTES)
+        fail("Model exceeds the material inspection file limit.");
+    const std::string bytes = readFile(file);
+    const Gltf data = parseGltf(file, bytes);
+    if (data->materials_count >= P2E_MAX_ASSETS)
+        fail("Model exceeds the material inspection limit.");
+
+    std::map<const cgltf_material*, std::size_t> index;
+    std::map<const void*, std::size_t> users;
+    std::vector<const void*> keys;
+    std::vector<MaterialSource> result;
+    bool buffered = false;
+    for (std::size_t i = 0; i < data->images_count; ++i)
+        buffered |= data->images[i].buffer_view != nullptr;
+    if (buffered) {
+        std::size_t total = 0;
+        for (std::size_t i = 0; i < data->buffers_count; ++i) {
+            if (data->buffers[i].size > P2E_MAX_PAK_BYTES - total)
+                fail("Model exceeds the material inspection buffer limit.");
+            total += data->buffers[i].size;
+        }
+        if (!loadBuffers(file, data.get())) fail("Model image buffers are missing or inconsistent.");
+    }
+
+    for (std::size_t n = 0; n < data->nodes_count; ++n) {
+        const cgltf_mesh* mesh = data->nodes[n].mesh;
+        for (std::size_t p = 0; mesh && p < mesh->primitives_count; ++p) {
+            const cgltf_primitive& primitive = mesh->primitives[p];
+            if (!drawable(primitive)) continue;
+            const cgltf_material* m = primitive.material;
+            const auto [found, added] = index.try_emplace(m, result.size());
+            if (added) {
+                MaterialSource source;
+                source.name = m && m->name ? m->name : m ? "Material " + std::to_string(found->second + 1) : "Default";
+                const cgltf_texture* base = baseTexture(primitive);
+                if (m && m->has_pbr_metallic_roughness)
+                    std::copy_n(m->pbr_metallic_roughness.base_color_factor, 4, source.color.begin());
+                if (m) {
+                    const cgltf_texture* slots[] = {base, m->pbr_metallic_roughness.metallic_roughness_texture.texture,
+                                                    m->normal_texture.texture, m->occlusion_texture.texture,
+                                                    m->emissive_texture.texture};
+                    std::set<const void*> images;
+                    for (const cgltf_texture* texture : slots)
+                        if (texture) images.insert(texture->image ? static_cast<const void*>(texture->image) : texture);
+                    source.images = images.size();
+                }
+                const void* key = imageKey(primitive);
+                if (base) {
+                    const cgltf_image* image = base->image;
+                    bool read = true;
+                    if (image && image->uri && !isData(image->uri)) {
+                        std::error_code error;
+                        const auto size = fs::file_size(file.parent_path() / localUri(image->uri), error);
+                        read = !error && size <= P2E_MAX_PAK_BYTES;
+                        if (!read) source.image = image->uri;
+                    }
+                    if (read) {
+                        const auto input = readImage(file, *base, found->second);
+                        source.image = input.label;
+                        int components = 0;
+                        if (input.problem.empty())
+                            stbi_info_from_memory(input.bytes.data(), static_cast<int>(input.bytes.size()),
+                                                  &source.width, &source.height, &components);
+                    }
+                    ++users[key];
+                }
+                keys.push_back(key);
+                result.push_back(std::move(source));
+            }
+            for (std::size_t i = 0; i < primitive.attributes_count; ++i)
+                if (primitive.attributes[i].type == cgltf_attribute_type_color)
+                    result[found->second].vertexColors = true;
+        }
+    }
+    for (std::size_t i = 0; i < result.size(); ++i)
+        result[i].shared = keys[i] && users.at(keys[i]) > 1;
+    return result;
 }
 
 std::vector<Vertex> loadMesh(const fs::path& file, const std::string& name, std::vector<std::string>& warnings, Surfaces* surfaces)

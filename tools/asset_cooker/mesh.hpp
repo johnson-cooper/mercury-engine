@@ -72,6 +72,16 @@ std::vector<Vertex> bake(const std::vector<Vertex>& vertices, const P2eMat4& wor
 
 Bytes collisionBlob(const std::vector<Triangle>& triangles);
 
+// Source material metadata for the editor. Does not change mesh cooking.
+struct MaterialSource {
+    std::string name, image;
+    std::array<float, 4> color{1, 1, 1, 1};
+    int width = 0, height = 0;
+    std::size_t images = 0;
+    bool shared = false, vertexColors = false;
+};
+std::vector<MaterialSource> gltfMaterials(const std::filesystem::path& file);
+
 // What importing a .gltf or .glb also needs: files it refers to, and its base
 // colour image if it has exactly one.
 struct GltfImage {

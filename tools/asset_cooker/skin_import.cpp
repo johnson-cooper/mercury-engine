@@ -241,6 +241,7 @@ SkinImport loadSkin(const fs::path& file, const std::string& name)
     out.skinned = true;
     if (data->skins_count != 1) return refuse("has " + number(data->skins_count) + " skins; a skinned mesh needs exactly one");
     const cgltf_skin& skin = data->skins[0];
+    out.jointCount = skin.joints_count;
 
     for (std::size_t n = 0; n < data->nodes_count; n++) {
         const cgltf_node& node = data->nodes[n];

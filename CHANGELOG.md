@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- The editor inspects glTF materials and skin clips, reports their cooked texture and skinning costs,
+  and previews clips in the Scene view with playback and scrubbing.
+
 ## 0.3.0 (2026-12-18)
 
 Network racing, a server-side match lifecycle, server export for all three network games, and a
