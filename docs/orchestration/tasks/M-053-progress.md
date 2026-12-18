@@ -100,3 +100,5 @@ python tests/emulator/network_capture.py runtime/ps2/build/network-EPRF1t/stage/
 ```
 
 Run the Python command independently as soon as the harness has written the config, with output in `network-EPRF1t/host-adapter-udp.jsonl`. Next verify the candidate peak and correction figures, correlate any receive gap with the trace, and run all short PCSX2 network cases.
+
+Through the first four candidate stretches, maxima were 4,140 us for reconciliation, 4,397 us for total prediction and 24 replay steps in a frame. The harsh stretch passed with 11 matching state checkpoints and 0 late frames. The latest correction sample had 22 ordinary corrections, no ordinary snaps, 15 budget fallbacks and 12 switches. Largest switch displacement so far was 1.384 units. Host capture matched the private PCSX2 socket port at startup, confirmed by `Get-NetUDPEndpoint -OwningProcess`. Continue through the blackout and rejoin phases before drawing conclusions about the full run.
