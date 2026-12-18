@@ -17,3 +17,21 @@ The first MSVC build was interrupted by the host. The single-job p2cook build th
 Targeted PS2 evidence (D:/development/mercury-m064/snapshot-r3, transcript build/logs/pcsx2-snapshot-r3.log): ran node tests/emulator/saves.mjs <absolute p2cook.exe> snapshot with P2E_SAVE_RUN pointing to that folder and P2E_SAVE_NINJA pointing to the SDK's ninja.exe. PS2Build generate and its Ninja -j1 build linked 73 steps. The private PCSX2 instance needed D3D11 after the source software renderer failed to allocate its D3D12 texture stream. Its fresh boot saved successfully and flushed a 492-byte schema-3 copy. Its cold restart logged successful load and restored position 444, state 386, pool position 555 and health 21. The Node harness hit VirtualAlloc on the second boot and did not exit cleanly. I stopped the private instance, preserved both guest logs and the card copy, and independently asserted both boots, the flush, byte size, schema and CRC via Node. The first write transaction spanned 468.8 ms in the emulator log from the save request print to the success print. The EE timing window reported 539,737 us combined for the startup slot probe and save service, including readback. This is emulator evidence. Retail card performance and console validation remain pending.
 
 The capacity fixture now verifies the P2E_EVENT_SAVED result delivered to scripts as well as the return status and absence of a write. The inspector uses a bounded integer field for editing state layout versions. A prefab update retains an instance version when the behaviour stays the same and inherits the prefab version when a different behaviour replaces it.
+
+## Final report (Claude takeover, 2026-12-18)
+
+Commits after the Codex work: round-trip test covers the new `saved`/`savedStateVersion` Entity fields; the schema-3 CRC check in `test_gameplay.cpp` now compares against the test's own bitwise zlib CRC (the schema byte is covered, so the old constant changed).
+
+### Proposed C26 (for the coordinator to merge into INTERFACE_CONTRACTS.md)
+Save schema 3: schema-2 header, same two-copy alternating write, readback verification and newer-version rule. Little-endian records after the existing ones: type 4 authored entity snapshots (52 bytes each: stable entity ID, position, quaternion, two motion scalars, health/max, flags), type 5 script state (80 bytes: entity ID, behaviour hash, authored layout version, 64 state bytes), type 6 active tagged pool slots (56 bytes: type 4 layout plus tag hash). Scene ID is in the header. Limits 64 / 32 / 32; over capacity gives an explicit `P2E_EVENT_SAVED` failure and no write. A state record whose layout version or behaviour hash differs is rejected, not restored. Schema 1 and 2 saves load unchanged (schema 2 still skips unknown records and keeps its 2,048-byte rule); schema 3 rejects unknown or inconsistent records. Cap 9,600 bytes (10 clusters per maximum copy). Handles are never saved. Opt-in flags live in PAK 14 entity flag bits (no PAK version bump).
+
+### Commands and results
+- `cmake --build D:/development/mercury-m064/release --config Release --parallel 2` (Windows CMake, `C:\Program Files\CMake\bin`): exit 0, no errors or warnings (release5.log).
+- `ctest -C Release --parallel 2` in that folder: 54/54 passed.
+- ASan (`D:/development/mercury-m064/asan`, Debug, target `p2e_tests`; needs `...\MSVC\14.44.35207\bin\Hostx64\x64` on PATH for `clang_rt.asan_dynamic-x86_64.dll`): `ctest -R core\.` 27 passed, no ASan reports; core.arena/rpg/racing not run (their executables were not built there). `core.gameplay` (holds the save tests) passed under ASan.
+- PCSX2 targeted check from the earlier commit: see the r3 paragraph above (cold restart restored position/state/pool/health; 492-byte schema-3 copy; first write 468.8 ms emulator log, 539,737 us EE window including readback). Emulator only; not hardware.
+
+### Not proven
+- The PCSX2 check was not re-run after the last fixture edits (capacity-event check in `tests/emulator/saves`); that check is host-tested in `test_gameplay.cpp` only.
+- Retail card timing, hardware validation: pending. Node harness hit VirtualAlloc on the second boot (assertions were made independently).
+- ASan not run on the arena/rpg/racing suites. Editor Inspector/budget UI built but not clicked through.
