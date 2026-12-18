@@ -264,3 +264,14 @@ M-059 and M-053; both changed only tools, editor, `runtime/net` and `runtime/ps2
 passed). Next, if usage remains (Codex week ~35%, Claude ~97%): the P4 editor authoring tools
 (material and animation inspector, collision and navigation tools, network replication inspector),
 streaming refinement, then P5; write each as a TASKS entry with a brief first.
+
+## Authoring tools in progress (2026-12-18, user asked for P4 editor tools, then a release)
+
+- Codex worker `ctx_0a4473d54af0` (sol, medium) builds M-060, M-061, M-062 in order in worktree
+  `mercury-authoring`; brief `tasks/M-060-brief.md`; one commit per task; report in
+  `tasks/M-060-progress.md`. Claude week is 98% used, so Claude only reviews, merges and releases.
+- **Release authorised by the user (2026-12-18, "once finished can we do a new release?"):** push
+  `mercury/integration` to `main` (fast-forward), wait for CI, tag `v0.4.0`, publish with notes
+  as for 0.3.0. If Claude is out of usage first, Codex does the same steps after merging.
+- Merge steps: review the diff, build (`--parallel 2`, no warnings), CTest, check.mjs, update TASKS,
+  TEST_RESULTS, DECISIONS, STATUS, CHANGELOG ("0.4.0"), project VERSION 0.4.0.

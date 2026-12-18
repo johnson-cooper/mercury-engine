@@ -142,3 +142,4 @@ started at `352d0e7`.
 | M-005 | `703ad27..cd40926` | `runtime/ps2/ee/`, `runtime/ps2/iop/`, `tests/emulator/`, `docs/{BUILD_SYSTEM,MEMORY_BUDGETS,TESTING}.md` |
 
 The full list of any of them: `git diff --name-only <commits>`.
+| `E:/orca/workspaces/ps2game-engine/mercury-authoring` | `johnson-cooper/mercury-authoring` | M-060, M-061, M-062 | Codex gpt-6.2-sol medium, task `task_813fdcb52d21`, dispatch `ctx_0a4473d54af0`; running (started 2026-12-18) |
