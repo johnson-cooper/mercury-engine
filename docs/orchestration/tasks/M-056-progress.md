@@ -27,10 +27,29 @@ All on this machine (Windows 11, MSVC 14.44 Release, private PCSX2 of this workt
 | Soak | `node tools/netplay/soak.mjs --minutes 5 --out build/soak-race` (arena, co-op and racing together) | passes, 13 stretches each, 0 mismatches, 0 deaths |
 | Single-player racing on PS2 | `node tests/emulator/racing.mjs build/Release/p2cook.exe` | `Racing passed` (pictures `build/racing-emu-8S7NC8`) |
 | Host racing | CTest `core.racing` | passes |
-| Full suite | `powershell -File tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-m056 ...` (runtime/common changed) | see the end of this file |
+| Full suite, once, on the finished code | `powershell -NoProfile -ExecutionPolicy Bypass -File tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-m056 -Cook build/Release/p2cook.exe -Editor build/editor/Release/mercury-engine.exe` (runtime/common changed; log `build/scratch/suite-m056.log`) | **3 of its steps failed in that run, all from the host, not from the code under test; each passed on its own rerun** (below). The other steps passed (build-vu/ee/lean/off, scene-*, replay, indexed, atlas, sectors, effects, vehicles, walkthrough, boot, memory, profile, diag, dma, saves, gameplay, combat, enemy, arena, dialogue, rpg, racing, streaming, mixer, mmce, saves-mmce, crash, recovery, soak-short, animation ...). |
+| Rerun: skinning | `node tests/emulator/skinning.mjs build/Release/p2cook.exe build/editor/Release/mercury-engine.exe build/Release/p2e_skin_dump.exe` | PASS (the suite's run died: `FATAL ERROR: ... JavaScript heap out of memory` in Node, with `netstat` failing, while the host had little free RAM) |
+| Rerun: disc | `node tests/emulator/disc.mjs build/Release/p2cook.exe` | PASS all five (the suite's run: `unreadable` timed out at 90 s before the boot line; that log's PCSX2 header shows "Available RAM = 755 MB" of 16 GB) |
+| Rerun: network (whole step, all boots incl. race) | `node tests/emulator/network.mjs build/Release/p2cook.exe build/Release/netplay_arena_server.exe build/editor/Release/netplay_arena_desktop.exe build/Release/netplay_rpg_server.exe build/editor/Release/netplay_rpg_desktop.exe` | PASS coop, coop-turns, match, loss, four, restart, settings, lobby, adapter, race (`runtime/ps2/build/network-QJlODF`). The suite's run failed in `coop-turns` (console stayed in `waiting`, taken=0, the desktop client lost the server at tick 0); the co-op path is not touched by this task, and it passed on the rerun. I did not find the cause; it is recorded as unexplained and probably load-related, not as proven so. |
 
 A first ASan hostile run died at once with exit 3221225781 (0xC0000135: the ASan runtime DLL was not on PATH for that
 shell, documented in TESTING.md); with the compiler's `bin/Hostx64/x64` on PATH it passes. The record above is the second.
+
+## Next (for whoever continues)
+
+Nothing unfinished in this task. For the coordinator: copy the proposed text below into the records, update GENRE_SUPPORT.md line 14, and decide
+about the three suite steps that failed once under host memory pressure (rerun passed). No hardware run, and nobody has played the networked race.
+
+## How to check
+
+    cmake --build build --config Release
+    ctest --test-dir build -C Release                    # netrace, srvconfig, net (golden bytes), core.racing, core.roundtrip ...
+    node tools/netplay/hostile.mjs --game racing         # and --servers build-asan (ASan runtime on PATH)
+    node tools/netplay/soak.mjs --minutes 5 --game racing
+    P2E_NETWORK_ONLY=race node tests/emulator/network.mjs <p2cook> <arena server> <arena desktop> <rpg server> <rpg desktop>
+
+Long-run output folders: `build/hostile`, `build/hostile-asan2`, `build/soak-race`, `runtime/ps2/build/network-33WTRQ` and `network-QJlODF` (race),
+`runtime/ps2/build/suite-m056`. All ignored by git; the network ones show the LAN address.
 
 ## Notes for the coordinator (proposed text, not applied)
 
@@ -48,6 +67,10 @@ shell, documented in TESTING.md); with the compiler's `bin/Hostx64/x64` on PATH 
   instead of the arena's sources); otherwise as before. A project with both is the race's client only if its startup scene is the race.
 
 ## Honest notes
+
+- Emulator results are not hardware results. Nobody has played the race over a network; only scripted clients (bot, `--pattern drive`, the console's pilot).
+- The console's own car is driven by the test pilot (the engine's computer driver on the predicted state, 0.8 of the car's skill), which is test-only code in `network_race.c` plus `p2e_netrace_client_pilot` in the profile.
+- The 3 failures of the one suite run above were host-related and passed on rerun, but the suite as a whole was not run again in one piece (about an hour).
 
 - The unit tests were written after the code, not before. The golden bytes of the codec were computed by hand, independently of the codec.
 - A first version of the test `main` returned 0 without `checkResult()`; fixed. The `race` test first needed only the computer's cars

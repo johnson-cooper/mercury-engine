@@ -344,6 +344,9 @@ and cost 19 us on average, 65 us at worst. So racing stays far under 8 ms: the w
 was at most 6.6 ms in this run, of which prediction is under 0.6 ms. These are emulator cycles;
 the vehicle step is the same code as the single-player race's.
 
+A second run of the same boot (inside the full `network.mjs`, 11,849 frames) gave the same: 0 late, worst replay frame 510 us (13 steps),
+worst frame 6,645 us, heap 14,044 and stack 12,800 to 12,848 bytes at the two results, places equal to the server's.
+
 Not measured: a retail console, a real LAN or the Internet, a player's feel of it.
 
 ## Arena lifecycle (M-055)
