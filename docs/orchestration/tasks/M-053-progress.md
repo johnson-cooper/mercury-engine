@@ -15,3 +15,12 @@ The first attempt staged `runtime/ps2/build/network-9jDUE2`. PS2Build built both
 The prediction samples cover connected frame windows, with the peak frame number, time and replay steps on that frame. Correction figures are cumulative for each session attempt and reset at a new session. The server-gone records carry the EE's datagram totals and the relay's last-three-seconds count. That relay count is not an adapter ingress measurement.
 
 Next run the corrected harness and measure before changing prediction.
+
+The first invocation exited 1 with `actual: playing`, `expected: waiting`. The private instance shut down and the original INI was restored. The retry is staged in `runtime/ps2/build/network-orihf7`. Both attempts used these commands in PowerShell, with standard output and errors captured in the launch logs above.
+
+```powershell
+$env:P2E_NETWORK_ONLY = 'arena'
+$env:P2E_NETWORK_SOAK = '30'
+$hostBuild = 'E:/orca/workspaces/ps2game-engine/ps2game-engine/build'
+node tests/emulator/network.mjs "$hostBuild/Release/p2cook.exe" "$hostBuild/Release/netplay_arena_server.exe" "$hostBuild/editor/Release/netplay_arena_desktop.exe" "$hostBuild/Release/netplay_rpg_server.exe" "$hostBuild/editor/Release/netplay_rpg_desktop.exe"
+```
