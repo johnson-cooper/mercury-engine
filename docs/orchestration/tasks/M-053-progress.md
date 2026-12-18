@@ -60,3 +60,9 @@ The second unchanged run uses the same command and the plan above. Output is `ru
 The second baseline has staged both original runtime ELFs and begun its clean stretch. The candidate limits the PS2 arena to one local reconciliation per frame, 24 replay steps, and a 4 ms deadline checked between steps. The newest same-scene snapshot is already stored for interpolation. Cases exceeding either replay limit immediately display that snapshot and suppress fresh speculation until a later snapshot can be replayed. The new metrics count fallbacks and transitions in the same life, with displacement at a transition reported separately from aligned corrections.
 
 The arena soak driver asserts the 6 ms reconciliation budget and the runtime step limit on every frame. The Windows baseline and desktop policy are unchanged by the console's opt-in. Next rebuild Release and ASan, run the required host checks, then run the private emulator short cases and repeat the long plan on the candidate.
+
+## Candidate verification in progress
+
+Runtime candidate `3b80e17`. Release `cmake --build build --config Release --parallel 2` and `ctest --test-dir build -C Release --output-on-failure` passed 47/47 (216.82 s). Logs are `build/m053-candidate-build.log` and `build/m053-candidate-ctest.log`. The ASan repeat is running with the same targets and regex as the baseline, in `build-asan/m053-candidate-*.log`.
+
+Upcoming host runs use `node tools/netplay/hostile.mjs --build build --out build/m053-hostile` and `node tools/netplay/soak.mjs --build build --minutes 5 --out build/m053-host-soak`. The private emulator is still occupied by the second baseline. Compile the candidate arena ELF separately in `runtime/ps2/build/m053-candidate-compile` before its emulator slot is free.
