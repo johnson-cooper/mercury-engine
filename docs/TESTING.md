@@ -222,7 +222,7 @@ counts the relay's UDP datagrams at the host loopback boundary in UTC second buc
 destination port. Match those ports with the private emulator's `DEV9: Socket: Binding UDP fixed
 port` lines. This measures arrival at the adapter's host endpoint. The emulated socket and the
 host trace supply distinct counts. The capture writes counts and timestamps, with no payloads
-or addresses. [Npcap loopback interface](https://npcap.com/guide/npcap-devguide.html#npcap-feature-loopback)
+or addresses. [Npcap loopback interface](https://npcap.com/guide/npcap-devguide.html)
 
 ## World sectors: the music's timing
 
