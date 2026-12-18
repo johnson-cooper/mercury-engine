@@ -40,3 +40,7 @@ ctest --test-dir build-asan -C Release -R '^core\.(skinning|roundtrip|atlas)$' -
 ```
 
 The final Release build passed without warnings and all 52 Release CTests passed in 283.25 s. Targeted Release covered the generated glTF inspector checks and the existing deterministic roundtrip and atlas checks. PAK parity was also verified by cooking the generated sample with the integration and candidate p2cook executables and comparing SHA-256. Source commit 3df4161. ASan CTests used the 14.44.35207 Hostx64/x64 tool directory on PATH. The ASan build emitted the known debug-information warnings C5072 and LNK4302.
+
+M-060 ASan targeted CTest passed 3/3 in 31.53 seconds. No sanitizer errors were reported. The installed editor verification covered the Scene view material and clip information, playback, and pausing through scrubbing. Static clip-use analysis sees authored clips and literal script references. Computed hashes in arbitrary C cannot be resolved by this analysis. No runtime or contract files changed, so PCSX2 and retail tests were outside this verification. E: had 4,895,006,720 bytes free.
+
+M-061 starts now. Use the Scene preview's validated PAK collision and navigation sections for the overlay. Reuse cooker floor and clearance queries for the check and drive the existing path search directly without stepping gameplay. M-061 build and test outputs will be under build/ and build-asan/.
