@@ -31,11 +31,18 @@ NAVIGATION = [
     ("Editor manual", [
         ("editor-manual", "Editor manual", "website/pages/editor-manual.md"),
         ("scene-view", "Scene view controls", "website/pages/scene-view.md"),
+        ("scene-prefab-authoring", "Scene and prefab authoring", "website/pages/scene-prefab-authoring.md"),
+        ("collision-navigation", "Collision and navigation authoring", "website/pages/collision-navigation.md"),
+        ("ui-and-fonts", "UI and fonts", "website/pages/ui-and-fonts.md"),
+        ("input-and-pads", "Input mapping and pads", "website/pages/input-and-pads.md"),
+        ("particles-effects", "Particles and effects", "website/pages/particles-effects.md"),
+        ("cameras", "Cameras", "website/pages/cameras.md"),
     ]),
     ("Walkthroughs", [
         ("first-2d-game", "Your first 2D game", "website/pages/first-2d-game.md"),
         ("first-3d-level", "Your first 3D level", "website/pages/first-3d-level.md"),
         ("first-script", "Your first script", "website/pages/first-script.md"),
+        ("complete-small-game", "Make a complete small game", "website/pages/complete-small-game.md"),
     ]),
     ("Sample games", [
         ("top-down", "Build on Lantern Keeper", "website/pages/top-down.md"),
@@ -57,6 +64,13 @@ NAVIGATION = [
         ("play-on-console", "Play it on a PS2", "website/pages/play-on-console.md"),
     ]),
     ("Guides", [
+        ("ai-enemies", "AI and enemies", "website/pages/ai-enemies.md"),
+        ("dialogue-quests-inventory", "Dialogue, quests and inventory", "website/pages/dialogue-quests-inventory.md"),
+        ("vehicles-tuning", "Vehicles tuning", "website/pages/vehicles-tuning.md"),
+        ("streaming-big-levels", "Streaming and big levels", "website/pages/streaming-big-levels.md"),
+        ("packaging-distribution", "Packaging and distribution", "website/pages/packaging-distribution.md"),
+        ("upgrading", "Upgrading a project", "website/pages/upgrading.md"),
+        ("profiling", "Performance profiling", "website/pages/profiling.md"),
         ("cookbook", "Gameplay cookbook", "website/pages/cookbook.md"),
         ("performance", "PS2 performance and memory", "website/pages/performance.md"),
         ("net-concepts", "Multiplayer for game makers", "website/pages/net-concepts.md"),
@@ -74,6 +88,7 @@ NAVIGATION = [
     ]),
     ("Reference", [
         ("scripting-reference", "Native C scripting reference", "website/pages/scripting-reference.md"),
+        ("scripting-examples", "Scripting examples by area", "website/pages/scripting-examples.md"),
         ("cooker-reference", "p2cook commands", "website/pages/cooker-reference.md"),
         ("project-formats", "Project, scene and PAK files", "website/pages/project-formats.md"),
         ("server-settings", "Dedicated server configuration", "website/pages/server-settings.md"),

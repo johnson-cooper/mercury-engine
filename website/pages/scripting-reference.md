@@ -34,7 +34,13 @@ behaviour. The 64 bytes under `self->state` reset on spawn.
 - Match calls to the enabled project features. Data and behaviour code that refer to an optional
   module need that module in the target build.
 
-## 3. Find tested examples
+## 3. Find examples
+
+[Scripting examples by area](scripting-examples.html) has a short example for each group of calls, compile-checked as one file.
+
+The generated sections below list every function with its signature and the header's own note.
+
+### More examples
 
 The [gameplay guide](gameplay.html) shows calls in context for input and timers, combat,
 navigation, menus, saves, animation, sound, particles and vehicles. The generated sample
