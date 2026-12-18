@@ -112,3 +112,10 @@ Full manual interaction coverage and individual examples for all C calls remain 
 The declarations and event names are covered by the site check. No timing or retail hardware
 claims were added. Integration review, publishing and the shared orchestration records are
 coordinator work. Free space at the end of the emulator checks was 4.11 GiB on E:.
+
+The final build and site check passed again after `39d346d`. The final
+`node tools/orchestration/check.mjs` exited 1 because WORKERS.md lacks the manual and
+save-state worktree entries and STATUS.md still points at `f8facd5`. Those shared files
+remain coordinator-owned. The worker tree was clean, its private emulator was stopped,
+and E: had 4.04 GiB free at the final check. Review the five implementation and
+verification commits ending at `39d346d` before integration.
