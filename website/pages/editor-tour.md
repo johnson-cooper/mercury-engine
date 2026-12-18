@@ -39,6 +39,18 @@ and Run** compiles it for PS2 and starts it in PCSX2. **Export...** writes a gam
 to someone. The status bar at the bottom shows the scene's cost in graphics memory, sound memory
 and file size as you work.
 
+## Models and animation
+
+Select a model or mesh entity to see its glTF materials, shared images and cooked texture cost.
+On a skinned entity, open **Animation clips** to see frame and bone counts and preview or scrub
+the pose in the Scene view. The Inspector and **PS2 Budget** list model warnings.
+
+## Collision and navigation
+
+Turn on **Cooked collision and navigation** in the Scene view to see the collision shapes and
+the walkable grid the game uses. **Check level** reports blocked starts, missing floor and
+disconnected regions. Use **Path probe** to pick two floor points and see the runtime path.
+
 ## Shortcuts
 
 | Keys | Action |
@@ -68,6 +80,10 @@ The editor cooks the startup scene, starts a local dedicated server, and opens e
 in its own window. Racing and arenas with four seats also support three or four clients.
 The **Network playtest** panel shows the lobby state, seated players, tick time, and recent
 process output. Select **Stop** there to end the session.
+
+Open **Play > Network replication inspector** to see what each snapshot carries, its byte
+cost at each supported client count, and the PS2 receive limits. Available server counters
+appear in the same window during a playtest.
 
 To host separately, use **Export... → Dedicated server folder...** and choose an empty folder.
 The generated README explains how to run the server and open its UDP port for other players.

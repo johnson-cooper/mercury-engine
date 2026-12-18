@@ -19,9 +19,12 @@
 #include "extensions.hpp"
 #include "jobs.hpp"
 #include "layout.hpp"
+#include "level_inspection.hpp"
+#include "mesh.hpp"
 #include "net_playtest.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
+#include "replication_inspection.hpp"
 #include "scripts.hpp"
 #include "setup.hpp"
 #include "telemetry.hpp"
@@ -90,12 +93,26 @@ struct Editor {
         std::filesystem::file_time_type written{};
         bool skinned = false;
         std::vector<std::string> clips;
+        std::size_t jointCount = 0;
+        std::vector<std::uint32_t> frames;
+        std::vector<MaterialSource> materials;
+        std::string materialProblem;
         std::vector<float> lengths;      // of each clip, seconds
         std::vector<std::string> joints; // what a child entity can be attached to
         std::string problem;
     };
     std::map<Id, SkinInfo> skins;
     const SkinInfo& skinInfo(Id mesh);
+    std::vector<Diagnostic> modelWarnings;
+    void updateModelWarnings();
+    struct ClipPreview {
+        Id entity = 0;
+        std::uint32_t clip = 0;
+        float time = 0;
+        bool active = false, playing = false;
+    } clipPreview;
+    void inspectModel(Id mesh, const Entity* entity);
+    bool renderClipPreview(float dt, P2eWorld& view, P2eSkinState* states, std::uint8_t* skinOf);
     // Whether a model's materials use several images, so that a renderer without
     // a texture draws an atlas of them. Read once; forgotten on reimport.
     std::map<Id, bool> severalTextures;
@@ -115,6 +132,15 @@ struct Editor {
     Tool tool = Tool::Select;
     std::uint16_t brush = 1; // tile painted by Paint and Rect
     bool showCollision = true;
+    bool showCookedLevel = false;
+    std::string levelCookProblem;
+    LevelInspection levelInspection;
+    bool levelProbe = false;
+    unsigned levelPicks = 0;
+    std::array<std::array<float, 3>, 2> levelPoints{};
+    LevelPath levelPath;
+    void levelTools();
+    void pickLevelPoint(const float origin[3], const float direction[3]);
     bool showVolumes = true; // 3D: colliders, triggers, lights and the player
 
     PlayDevices play;
@@ -202,6 +228,11 @@ struct Editor {
     bool startNetworkPlaytest(int clients);
     void stopNetworkPlaytest();
     void networkPlaytestWindow();
+    bool showReplication = false;
+    bool focusReplication = false;
+    std::uint64_t replicationRevision = 0;
+    ProjectReplication replication;
+    void replicationWindow();
     void setPlaying(bool play);
     // Adds an entity where the current view can see it, and selects it.
     void addEntity(NewEntity kind, Id parent);

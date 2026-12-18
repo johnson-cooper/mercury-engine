@@ -20,6 +20,7 @@ struct SkinImport {
     std::vector<std::string> clips; // their names, as in the file
     std::vector<P2eSkinJoint> joints; // parents first
     std::vector<std::string> jointNames; // in that order; "joint<n>" for one the file does not name
+    std::size_t jointCount = 0; // source count, even when the profile refuses it
     std::size_t roots = 0;               // joints without a parent joint
     std::vector<std::uint8_t> remap;  // the file's joint numbers to those above
     std::vector<std::uint32_t> frames; // per clip

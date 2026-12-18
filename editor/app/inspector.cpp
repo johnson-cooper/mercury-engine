@@ -695,6 +695,11 @@ void drawInspector(Editor& e)
                               "at most 256 KiB cooked, and Player and Trigger sound fields will not play it.\n"
                               "Scene music repeats either way.");
     }
+    const Asset* model = e.doc.project.findAsset(e.selectedAsset);
+    if (model && model->type == AssetType::Mesh &&
+        (!entity || !entity->mesh || entity->mesh->mesh != model->id))
+        e.inspectModel(model->id, nullptr);
+    if (entity && entity->mesh) e.inspectModel(entity->mesh->mesh, entity);
     if (!entity) {
         ImGui::SeparatorText("Scene");
         ImGui::TextDisabled("%s", e.doc.scenePath.c_str());

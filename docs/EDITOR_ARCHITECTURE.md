@@ -60,3 +60,23 @@ continuous integration ([CI.md](CI.md)); neither has had hands-on use on a deskt
 
 Multi-select, material/animation/UI editors, asset thumbnails, rename/move/delete of assets,
 drag assets into the viewport, project settings, and cancellable cooking on a worker thread.
+
+## Model inspection
+
+The Inspector reads source glTF material data through the cooker importer and shows texture
+allocation from the cooked budget report. Animation frame counts come from the skin importer,
+and the Scene view draws a temporary clip state through the existing CPU skinning path.
+
+## Collision and navigation inspection
+
+The Scene view reads the validated preview PAK for static triangles, moving boxes, tile flags
+and links between navigation cells. The level check shares the cooker's static floor and
+walker-clearance queries. The probe advances the runtime navigation search without stepping
+scripts or gameplay.
+
+## Network replication inspection
+
+The inspector uses the export's project profile and reads cooked scene metadata for entity
+counts. CMake derives field names and record sizes from the shared snapshot headers and codec
+tables. The host tests compare the resulting sizes against bytes written by the real encoder.
+The editor stays offline and reads live statistics through its bounded playtest process pipe.

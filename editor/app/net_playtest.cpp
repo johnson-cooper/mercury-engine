@@ -61,7 +61,7 @@ void NetPlaytest::serverOutput(std::string_view text)
         if (c == '\n') {
             std::string_view line(pending_);
             if (line.starts_with("stats tick ") && line.find(" tick us ") != line.npos) {
-                stats_ = std::string(line.substr(0, line.find(" received ")));
+                stats_.assign(line);
             }
             if (waiting_ && running() && line.starts_with("listening on ")) {
                 const auto colon = line.find(':');

@@ -31,6 +31,37 @@
 
 namespace p2e {
 
+// The highest walkable surface under (x, top, z), no more than `reach` below.
+bool navigationFloor(const P2eWorld& world, float x, float top, float z, float reach, float& y, float& up)
+{
+    const float origin[3] = {x, top, z}, down[3] = {0, -1, 0};
+    P2eQueryHit hit;
+    if (p2e_query_ray(&world, origin, down, reach, {P2E_QUERY_STATIC, P2E_GROUND_NORMAL}, &hit) != P2E_QUERY_HIT) return false;
+    y = top - reach * hit.fraction;
+    up = hit.normal[1];
+    return true;
+}
+
+// The body moving from a to b with its feet at `feet`, and standing at b.
+bool navigationClear(const P2eWorld& world, const P2eFpsPlayer& body, float ax, float az, float bx, float bz, float feet)
+{
+    constexpr float kSkin = 0.001f;
+    const float radius = body.radius;
+    // Obstacles below the step height are stepped over. A walkable slope
+    // reaches radius * (1/normal - 1) into the lower sphere: allow that too.
+    const float lift = std::max(body.step_height, radius * (1 / P2E_GROUND_NORMAL - 1) + kSkin);
+    const float low = lift + radius, high = body.height - radius;
+    const float thin = std::max(radius - kSkin, P2E_QUERY_MIN);
+    for (int sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
+        const float y = feet + (sphere ? high : low);
+        const float from[3] = {ax, y, az}, to[3] = {bx, y, bz}, move[3] = {bx - ax, 0, bz - az}, still[3] = {0, 0, 0};
+        P2eQueryHit hit;
+        if (p2e_query_sphere(&world, from, move, thin, P2E_QUERY_STATIC, &hit) != P2E_QUERY_MISS) return false;
+        if (p2e_query_sphere(&world, to, still, thin, P2E_QUERY_STATIC, &hit) != P2E_QUERY_MISS) return false;
+    }
+    return true;
+}
+
 struct ModelSurfaces {
     std::vector<Vertex> vertices;
     Surfaces surfaces;
@@ -496,17 +527,11 @@ public:
         world.scene = &scene; // collision is entry 0, and there are no moving boxes
     }
     NavProbe(const NavProbe&) = delete;
-
-    // The highest walkable surface under (x, top, z), no more than `reach` below.
     bool floor(float x, float top, float z, float reach, float& y, float& up) const
     {
-        const float origin[3] = {x, top, z}, down[3] = {0, -1, 0};
-        P2eQueryHit hit;
-        if (p2e_query_ray(&world, origin, down, reach, {P2E_QUERY_STATIC, P2E_GROUND_NORMAL}, &hit) != P2E_QUERY_HIT) return false;
-        y = top - reach * hit.fraction;
-        up = hit.normal[1];
-        return true;
+        return navigationFloor(world, x, top, z, reach, y, up);
     }
+
 
     // Can the walker go straight from a to b? `height` is the floor at a, and
     // on success the floor it arrives on at b.
@@ -522,10 +547,10 @@ public:
         for (int i = 1; i <= samples; i++) {
             const float x = ax + dx * i / samples, z = az + dz * i / samples;
             float next, up;
-            if (!floor(x, h + window, z, 2 * window, next, up)) return false;
+            if (!navigationFloor(world, x, h + window, z, 2 * window, next, up)) return false;
             // More than a step is only ground on a slope.
             if (up > 0.999f && std::fabs(next - h) > body.step_height + kMargin) return false;
-            if (!clear(px, pz, x, z, std::max(h, next))) return false;
+            if (!navigationClear(world, body, px, pz, x, z, std::max(h, next))) return false;
             h = next;
             px = x;
             pz = z;
@@ -535,26 +560,6 @@ public:
     }
 
 private:
-    // The body moving from a to b with its feet at `feet`, and standing at b.
-    bool clear(float ax, float az, float bx, float bz, float feet) const
-    {
-        constexpr float kSkin = 0.001f;
-        const float radius = body.radius;
-        // Obstacles below the step height are stepped over. A walkable slope
-        // reaches radius * (1/normal - 1) into the lower sphere: allow that too.
-        const float lift = std::max(body.step_height, radius * (1 / P2E_GROUND_NORMAL - 1) + kSkin);
-        const float low = lift + radius, high = body.height - radius;
-        const float thin = std::max(radius - kSkin, P2E_QUERY_MIN);
-        for (int sphere = low < high ? 0 : 1; sphere < 2; sphere++) {
-            const float y = feet + (sphere ? high : low);
-            const float from[3] = {ax, y, az}, to[3] = {bx, y, bz}, move[3] = {bx - ax, 0, bz - az}, still[3] = {0, 0, 0};
-            P2eQueryHit hit;
-            if (p2e_query_sphere(&world, from, move, thin, P2E_QUERY_STATIC, &hit) != P2E_QUERY_MISS) return false;
-            if (p2e_query_sphere(&world, to, still, thin, P2E_QUERY_STATIC, &hit) != P2E_QUERY_MISS) return false;
-        }
-        return true;
-    }
-
     struct alignas(16) Block { unsigned char bytes[16]; };
     P2eFpsPlayer body;
     std::vector<Block> data;

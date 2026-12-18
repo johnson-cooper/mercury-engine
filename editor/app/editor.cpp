@@ -236,6 +236,10 @@ void menuBar(Editor& e)
             e.showNetworkPlaytest = true;
             e.focusNetworkPlaytest = true;
         }
+        if (ImGui::MenuItem("Network replication inspector")) {
+            e.showReplication = true;
+            e.focusReplication = true;
+        }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Build", e.open)) {
@@ -706,6 +710,7 @@ void Editor::openProject(const fs::path& file)
         open = true;
         cache.clear();
         skins.clear();
+        clipPreview = {};
         severalTextures.clear();
         renderer.clearCache();
         play.reset();
@@ -728,6 +733,13 @@ void Editor::openProject(const fs::path& file)
 
 void Editor::sceneChanged()
 {
+    clipPreview = {};
+    replicationRevision = 0;
+    levelProbe = false;
+    levelPicks = 0;
+    levelPath = {};
+    levelInspection = {};
+    levelCookProblem.clear();
     if (playing) setPlaying(false);
     selected = 0;
     preview.reset();
@@ -858,6 +870,7 @@ void Editor::reimport()
 {
     doc.project.scanAssets();
     cache.clear();
+    skins.clear();
     severalTextures.clear();
     renderer.clearCache();
     play.reset();
@@ -878,8 +891,15 @@ const Editor::SkinInfo& Editor::skinInfo(Id mesh)
     info.problem = "has no skin";
     if (asset && !asset->path.empty()) {
         try {
+            info.materials = gltfMaterials(doc.project.root / asset->path);
+        } catch (const std::exception& error) {
+            info.materialProblem = error.what();
+        }
+        try {
             SkinImport skin = loadSkin(doc.project.root / asset->path, asset->name);
             info.skinned = skin.skinned;
+            info.jointCount = skin.jointCount;
+            info.frames = skin.frames;
             info.clips = std::move(skin.clips);
             for (const std::uint32_t frames : skin.frames) info.lengths.push_back(static_cast<float>(frames - 1) / P2E_SKIN_RATE);
             info.joints = std::move(skin.jointNames);
@@ -1255,6 +1275,11 @@ void Editor::frame(float dt)
             play.reset();
             play.scene(*preview.world());
         }
+        levelCookProblem = error;
+        levelPicks = 0;
+        levelPath = {};
+        levelInspection = {};
+        updateModelWarnings();
         budget.reset();
         if (error.empty()) {
             try {
@@ -1277,6 +1302,7 @@ void Editor::frame(float dt)
     else if (playing) setPlaying(false); // the game is stepped by the viewport
     followGame();
     networkPlaytestWindow();
+    replicationWindow();
     if (ui.show[kBudget]) drawBudget(*this);
     gameDataWindow(*this);
     popups(*this);
