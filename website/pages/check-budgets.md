@@ -15,7 +15,7 @@ A successful budget check does not guarantee that your scenes run within their f
 
 ## Verification
 
-**Verified with** Mercury Engine 0.4.0: ran the cooker budget command on every stock CLI template; interactive timing remains to be rerun, and captured the first frames of benchmark in the installed editor's Play mode. Interactive edits remain to be rerun. PS2 runtime coverage is tracked in [development status](development-status.html). Where PS2 checks exist, they were tested in the PCSX2 emulator only; not yet run on a console.
+**Verified with** Mercury source at `f63a6a9` and the installed editor at `6a2a8be`: ran the cooker budget command on every stock CLI template; interactive timing remains to be rerun, and captured the first frames of benchmark in the installed editor's Play mode. Interactive edits remain to be rerun. PS2 runtime coverage is tracked in [development status](development-status.html). Where PS2 checks exist, they were tested in the PCSX2 emulator only; not yet run on a console.
 
 ## Next
 

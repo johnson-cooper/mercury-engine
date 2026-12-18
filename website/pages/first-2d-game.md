@@ -66,7 +66,7 @@ under **PS2 Budget > Profiler**.
 
 ## Next
 
-**Verified with** Mercury Engine 0.4.0: generated and cooked the platformer, checked its budgets,
+**Verified with** Mercury source at `f63a6a9` and the installed editor at `6a2a8be`: generated and cooked the platformer, checked its budgets,
 and captured its first Play frames in the installed editor. The interactive edits and export
 remain to be rerun. The PS2 build was tested in the PCSX2 emulator only; not yet run on a console.
 

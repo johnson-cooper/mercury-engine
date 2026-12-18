@@ -48,7 +48,7 @@ distance** to swap in simpler meshes. Watch the **PS2 Budget** window.
 
 ## Models from Blender
 
-**Verified with** Mercury Engine 0.4.0: generated and cooked the first-person sample and
+**Verified with** Mercury source at `f63a6a9` and the installed editor at `6a2a8be`: generated and cooked the first-person sample and
 captured its first Play frames in the installed editor. The steps for assembling a new room
 remain to be rerun. The PS2 build was tested in the PCSX2 emulator only; not yet run on a console.
 

@@ -1,0 +1,12 @@
+<main class="wrap search-page">
+  <article>
+    <h1>Search the manual</h1>
+    <label for="manual-query">Page title, heading or API name</label>
+    <input type="search" id="manual-query" autocomplete="off">
+    <p id="search-status" role="status">Enter a term to search the manual.</p>
+    <ul id="search-results"></ul>
+    <noscript>Search requires JavaScript. <a href="editor-manual.html">Browse the manual</a>.</noscript>
+  </article>
+</main>
+<script type="application/json" id="manual-search-index">{{SEARCH_INDEX}}</script>
+<script src="search.js" defer></script>

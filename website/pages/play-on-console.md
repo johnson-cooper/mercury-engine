@@ -1,8 +1,9 @@
 # Play it on a PS2
 
-**Verified with** Mercury Engine 0.4.0 repository evidence for the boot paths below. No new boot
-check was run while editing this page. USB, memory card and disc were tested in the PCSX2
-emulator only; not yet run on a console.
+**Verified with** the installed editor and cooker at `6a2a8be`: exported the platformer with
+PS2Build v2026.11.11 and rebuilt its folder and ISO through the cooker with the same ELF.
+Existing coverage for USB, memory card and disc is recorded below. Those paths were tested in
+the PCSX2 emulator only; not yet run on a console.
 
 > **Be aware:** this engine has been tested in the PCSX2 emulator only. No game has yet run on a
 > physical console. If you try it, please

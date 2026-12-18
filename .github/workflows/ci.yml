@@ -15,6 +15,13 @@ permissions:
   contents: read
 
 jobs:
+  website:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: python -m pip install markdown==3.10
+      - run: python tests/website_check.py
+
   desktop:
     strategy:
       fail-fast: false

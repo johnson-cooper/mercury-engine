@@ -15,7 +15,7 @@ Keep repeated effects short. Put longer background tracks in the scene music slo
 
 ## Verification
 
-**Verified with** Mercury Engine 0.4.0: cooked the platformer with its short effects and theme WAV; listening check pending. PS2 runtime coverage is tracked in [development status](development-status.html). Where PS2 checks exist, they were tested in the PCSX2 emulator only; not yet run on a console.
+**Verified with** Mercury source at `f63a6a9` and the installed editor at `6a2a8be`: cooked the platformer with its short effects and theme WAV; listening check pending. PS2 runtime coverage is tracked in [development status](development-status.html). Where PS2 checks exist, they were tested in the PCSX2 emulator only; not yet run on a console.
 
 ## Next
 

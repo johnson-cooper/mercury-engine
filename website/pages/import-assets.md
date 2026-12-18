@@ -15,7 +15,10 @@ When importing glTF with external files, keep its companion files together. A se
 
 ## Verification
 
-**Verified with** Mercury Engine 0.4.0: cooked the generated template assets; drag-and-drop verification pending. PS2 runtime coverage is tracked in [development status](development-status.html). Where PS2 checks exist, they were tested in the PCSX2 emulator only; not yet run on a console.
+**Verified with** the installed editor at `6a2a8be`: imported a TGA through the editor's
+command-line import entry point, checked the copied file and launched Play. Drag-and-drop and
+the model and WAV variants remain to be rerun. PS2 runtime coverage is tracked in
+[development status](development-status.html).
 
 ## Next
 

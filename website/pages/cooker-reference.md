@@ -14,7 +14,7 @@ brackets mark optional arguments.
 | `p2cook cook <project.p2proj> <GAME.PAK> [scene]` | Writes the cooked package and prints its entries and total size. |
 | `p2cook budget <project.p2proj> [scene]` | Prints analysis and warnings, including errors where the package would exceed a limit. |
 
-If you omit the scene argument, the last two commands start from the project's startup scene.
+If you omit the scene argument, the cook and budget commands start from the project's startup scene.
 An explicit scene is a project-relative scene path such as `scenes/level2.p2scene` in the platformer.
 
 ## 2. Stage or export

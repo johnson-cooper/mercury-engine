@@ -16,9 +16,10 @@ When changing scripts, remember the supplied desktop host and client binaries co
 
 ## Verification
 
-**Verified with** Mercury Engine 0.4.0: exported the racing server, checked its generated files
-and ran the installed editor's two-client playtest with the inspector open. The separate host
-and remote connections remain to be rerun in this pass. PS2 network coverage is tracked in
+**Verified with** the installed Mercury editor and cooker at `6a2a8be`: exported the racing server, checked its generated files
+and ran the installed editor's two-client playtest with the inspector open. Also started the
+packaged server with its configuration and verified it listened on loopback. Remote connections
+remain to be rerun. PS2 network coverage is tracked in
 [development status](development-status.html) and was tested in the PCSX2 emulator only; not yet run on a console.
 
 ## Next

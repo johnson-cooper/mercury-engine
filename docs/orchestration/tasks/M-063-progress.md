@@ -71,3 +71,35 @@ game folder and ISO exports.
 | development-status, benchmarks, genres, known-issues, release-notes | Directly render repository sources. |
 
 Next is offline navigation and search, the CI site test and browser verification.
+
+## Site and late verification
+
+- Configured both reused host builds as 0.3.0 before the release version bump. Their
+  relevant code states are the integration authoring merge `f63a6a9` and the installed
+  authoring candidate `6a2a8be`. Updated the walkthrough labels to use the source commits.
+- `python tools/website/build.py` and `python tests/website_check.py` passed with CI's
+  Markdown 3.10. 55 pages, 596 title/heading records and 131 API identifiers checked.
+  The site test includes a broken link and picture rejection check. No deployment was run.
+- Opened the built site directly as local files in Orca. Entered `p2e_request_save` and
+  got one result. Clicked it through to the corresponding reference anchor. Viewed the
+  search, native API and platformer screenshots. Layout adjustment after that check
+  gave anchored headings clearance beneath the sticky header and kept the sidebar
+  accessible on long pages.
+- Ran the installed editor with `<platformer> --export <scratch>/ps2-platformer` and
+  `CMAKE_BUILD_PARALLEL_LEVEL=2`. It exited 0 and produced the four export files using
+  PS2Build v2026.11.11. Ran `p2cook export <platformer> <folder> --elf <exported-elf>`
+  and the same command with an ISO destination. Both exited 0.
+- Ran the exported server with `--config server.cfg --port 0 --join 1` from its own folder.
+  It loaded the config and listened on loopback for two seats, then exited 1 as expected
+  when the one-second join wait expired without clients.
+- Extracted the first-script coin example and built it with the bundled
+  `tcc -I <installed>/runtime/common/include -c <scratch>/coin.c -o <scratch>/coin.o`.
+  It exited 0. Added the script to a fresh scratch platformer and attached it to a
+  Script-only trigger at the player's start. Ran the installed editor with
+  `--play --game --frames 12 --import <scratch>/extra-sprite.tga --screenshot <scratch>/coin-test.png`.
+  It exited 0, produced a capture and copied the imported TGA. UI authoring actions and
+  listening remain to be checked.
+- Private PCSX2 setup succeeded. Initial ELF launch encountered `spawnSync netstat UNKNOWN`
+  and a Node heap allocation failure. A status check succeeded with a bounded Node heap.
+  The next check is to collect the result of the bounded ELF/ISO boot retry and stop the
+  private instance. Retail console validation remains pending.
