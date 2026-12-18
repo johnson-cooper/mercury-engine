@@ -13,3 +13,26 @@ Source inspection caught a profile detection error before the first test run. Se
 Targeted MSVC AddressSanitizer playtest_process passed (1/1) with the ASan runtime on PATH. The site built 21 pages using the local build/site-python dependency folder. dumpbin /dependents on the Release server confirmed its VCRUNTIME140.dll dependency. The generated hosting README now names the Visual C++ Redistributable prerequisite for MSVC packages. Full tests and the editor capture are next.
 
 The first desktop build reported C4458 for the local host-tool path hiding Editor::tools. Renamed the local and added the playtest startup error to the editor log for scripted diagnostics. The final build will recompile this translation unit.
+
+## Host verification
+
+MSVC 19.44.35228, Visual Studio 17 2022, x64. Used the native cmake.exe and ctest.exe in C:/Program Files/CMake/bin. The first configure borrowed only dependency source folders from ../ps2game-engine/build/_deps. All generated outputs are private to this worktree.
+
+```powershell
+$dep = (Resolve-Path ../ps2game-engine/build/_deps).Path
+$releaseDeps = @('json','stb','cgltf','sdl','imgui','imguizmo','tinycc') | ForEach-Object { "-DFETCHCONTENT_SOURCE_DIR_$($_.ToUpper())=$dep/$_-src" }
+cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 @releaseDeps
+cmake --build build --config Release --parallel 5
+cmake --build build --config Release --parallel 4
+ctest --test-dir build -C Release --output-on-failure --parallel 3
+$asanDeps = @('json','stb','cgltf') | ForEach-Object { "-DFETCHCONTENT_SOURCE_DIR_$($_.ToUpper())=$dep/$_-src" }
+cmake -S . -B build-asan-m057 -G 'Visual Studio 17 2022' -A x64 -DP2E_ASAN=ON -DP2E_BUILD_EDITOR=OFF @asanDeps
+cmake --build build-asan-m057 --config Release --parallel 3
+cmake --build build-asan-m057 --config Release --parallel 4
+ctest --test-dir build-asan-m057 -C Release -R '^playtest_process$' --output-on-failure
+ctest --test-dir build-asan-m057 -C Release --output-on-failure --parallel 3
+```
+
+Added the MSVC 14.44.35207 bin/Hostx64/x64 directory to PATH for the sanitizer CTests. The final Release build had zero warnings and CTest passed 49/49 in 115.74 s. Server export passed in 62.97 s and playtest_process in 1.63 s. Host ASan CTest passed 46/46 in 164.08 s. Server export passed in 77.12 s. The ASan Release compiler and linker issued C5072 and LNK4302 about missing debug info. Logs are build/m057-{release,asan}-{final-build,ctest}.log. The first non-ASan build logs were moved to build/m057-configure.log and build/m057-first-build.log.
+
+Next: finish the p2e install and the scripted editor runs, then record the screenshot and integrate it into the editor-tour page. No tracked source changes are pending.
