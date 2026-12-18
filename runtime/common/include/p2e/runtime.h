@@ -154,6 +154,12 @@ typedef struct P2ePlayerState {
 
 /* State that outlives a scene. The platform owns one, zeroed at boot. */
 #define P2E_VARS 64u
+#define P2E_SAVE_ENTITIES 64u
+#define P2E_SAVE_SCRIPTS 32u
+#define P2E_SAVE_SPAWNS 32u
+#define P2E_SAVE_ENTITY_BYTES 52u
+#define P2E_SAVE_SCRIPT_BYTES 80u
+#define P2E_SAVE_SPAWN_BYTES 56u
 typedef struct P2eGame {
     int32_t var[P2E_VARS];
     uint32_t request, slot; /* P2E_REQUEST_* from scripts; p2e_save_service clears it */
@@ -163,6 +169,12 @@ typedef struct P2eGame {
     uint8_t inventory[P2E_DATA_ITEMS];
     uint8_t stages[P2E_DATA_QUESTS];
     uint8_t equipped[3];   /* item index plus one; zero means empty */
+    /* One-shot load, consumed by the next bind for this scene. */
+    uint64_t saved_scene;
+    uint32_t saved_entity_bytes, saved_script_bytes, saved_spawn_bytes;
+    uint8_t saved_entities[P2E_SAVE_ENTITIES * P2E_SAVE_ENTITY_BYTES];
+    uint8_t saved_scripts[P2E_SAVE_SCRIPTS * P2E_SAVE_SCRIPT_BYTES];
+    uint8_t saved_spawns[P2E_SAVE_SPAWNS * P2E_SAVE_SPAWN_BYTES];
 } P2eGame;
 
 #define P2E_MAX_EVENTS 32u

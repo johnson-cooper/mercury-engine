@@ -149,6 +149,7 @@ uint32_t p2e_world_bind(P2eWorld *w, const P2eBehaviour *behaviours, uint32_t co
         }
         if (w->scripts[i].behaviour == P2E_NONE) missing++;
     }
+    p2e_save_apply(w);
     return missing;
 }
 
@@ -1083,7 +1084,19 @@ void p2e_scripts_start(P2eWorld *w)
         const P2eBehaviour *b = behaviour_of(w, s);
         if (!b || !in_role(w, b) || (s->flags & SCRIPT_STARTED) || !scripted_enabled(w, s->entity)) continue;
         s->flags |= SCRIPT_STARTED;
-        if (b->start) b->start(w, s);
+        if (s->flags & (P2E_SCRIPT_RESTORED | P2E_SCRIPT_RESTORED_HEALTH)) {
+            uint8_t state[P2E_SCRIPT_STATE_BYTES];
+            uint16_t health[2];
+            const uint32_t restored = s->flags;
+            memcpy(state, s->state.bytes, sizeof state);
+            memcpy(health, w->health + 2u * s->entity, sizeof health);
+            memset(s->state.bytes, 0, sizeof state);
+            s->flags &= ~(P2E_SCRIPT_RESTORED | P2E_SCRIPT_RESTORED_HEALTH);
+            if (b->start) b->start(w, s);
+            if (!(s->flags & SCRIPT_STARTED)) continue;
+            if (restored & P2E_SCRIPT_RESTORED) memcpy(s->state.bytes, state, sizeof state);
+            if (restored & P2E_SCRIPT_RESTORED_HEALTH) memcpy(w->health + 2u * s->entity, health, sizeof health);
+        } else if (b->start) b->start(w, s);
     }
 }
 
