@@ -475,8 +475,9 @@ The server has **no authentication**, as for a controlled local network:
 
 Two things seen in the M-051 PCSX2 runs:
 
-- The arena client then replayed up to 64 commands in one frame after a late snapshot. The worst such
-  frame took 16.1 of 16.7 ms. That replay policy has since changed on PS2 (M-053).
+- The arena client then replayed up to 64 commands for each snapshot. Several snapshots could
+  arrive in the same frame. The worst measured frame took 16.1 of 16.7 ms. M-053 changed the PS2
+  replay policy.
 - In one of two 30-minute arena runs the console twice received nothing for 5 to 11 s on a clean
   network, said the server had stopped answering and connected again. The datagrams it had been
   sent arrived afterwards in one burst. The cause remains undetermined.

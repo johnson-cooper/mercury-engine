@@ -218,8 +218,8 @@ server's.
 
 On PS2, the arena reconciles local movement once after polling the socket each frame, using
 the newest accepted snapshot of the current scene. The replay can start at most 24 steps.
-It checks a 4 ms deadline before each step. If the backlog is larger or the deadline expires
-before replay finishes, the client immediately displays the authoritative actor and continues
+It checks a 4 ms deadline before each step. If the backlog is larger or the deadline prevents
+another step, the client immediately displays the authoritative actor and continues
 sending and retaining input. Prediction resumes as soon as a snapshot's replay fits the
 budget. The interpolation buffer still takes each accepted snapshot.
 
