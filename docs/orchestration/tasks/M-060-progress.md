@@ -58,3 +58,19 @@ build/m061-arena/project.p2proj --screenshot build/m061-path.png --frames 78 --d
 The overlay, path and Check level screenshot runs exited 0. The probe drew two runtime waypoints in yellow. Check level showed 156 static triangles and a 42 x 42 navigation grid against the 128 x 128 limit. The committed capture excludes the status bar with the project path.
 
 ![Installed editor showing the cooked Arena collision, navigation grid and a probe path](M-061-overlay.png)
+
+## M-061 verification commands
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release -R '^level_inspection$' --output-on-failure
+ctest --test-dir build -C Release --output-on-failure --parallel 2
+cmake -S . -B build-asan
+cmake --build build-asan --config Release --parallel 2 --target p2e_level_inspection_tests
+ctest --test-dir build-asan -C Release -R '^level_inspection$' --output-on-failure
+```
+
+The final MSVC Release build had no warnings. All 53 Release CTests passed in 194.46 s, including the existing deterministic roundtrip. The targeted host ASan test passed in 2.51 s with no sanitizer finding. Its build emitted the existing ASan debug-information warnings. Release logs are build/m061-{configure,final-release-build,release-ctest}.log and ASan logs are build-asan/m061-{configure,build,ctest}.log. The collision and navigation source commit is 00dac70. Wall checks test entity origins against closed static geometry and moving boxes, and tile checks use cooked solid flags. They do not infer volumes from arbitrary open mesh surfaces. The floor-region check reports sampled floor outside the navigation flood. Runtime, PAK format and contracts did not change. No PCSX2 or retail validation ran.
+
+M-062 starts now with the same export profile and runtime codec. Free space on E: was 4,874,797,056 bytes. Build and test logs will be in build/ and build-asan/.
