@@ -28,7 +28,9 @@ cmake --build build-asan --config Release --parallel 2
 ctest --test-dir build-asan -C Release --output-on-failure --parallel 2
 ```
 
-The full Release run passed 52/52 in 288.96 s. The server export tests took 11.06 s (arena and RPG) and 9.29 s (racing); network_profile took 8.12 s and playtest_process took 0.10 s. Logs are build/m059-{configure,reconfigure,final-release-build,release-ctest}.log. Host ASan is in progress with the MSVC 14.44.35207 bin/Hostx64/x64 directory on the CTest PATH. The logs are build-asan/m059-{configure,asan-build,asan-ctest}.log. E: had 5.75 GB free before starting it.
+The full Release run passed 52/52 in 288.96 s. The server export tests took 11.06 s (arena and RPG) and 9.29 s (racing). The network_profile test took 8.12 s and playtest_process took 0.10 s. Logs are build/m059-{configure,reconfigure,final-release-build,release-ctest}.log.
+
+Host ASan passed 49/49 in 228.35 s with the MSVC 14.44.35207 bin/Hostx64/x64 directory on the CTest PATH. The racing export passed in 19.88 s and the profile test passed in 10.35 s. The ASan build emitted only C5072 and LNK4302 about missing debug information. Instrumented tests reported no sanitizer errors. Logs are build-asan/m059-{configure,asan-build,asan-ctest}.log.
 
 ## Installed editor and website commands
 
@@ -45,3 +47,9 @@ python tools/website/build.py build/m059-site
 ```
 
 All of those commands exited 0. The scripted editor succeeds when the server reports the requested number of seated players in the playing state. No installed playtest processes remained after exit. Logs are build/m059-installed.log and build/m059-installed-{2,3,4}.{log,err}. The website command used the existing ../mercury-serverexport/build/site-python Markdown dependency through PYTHONPATH.
+
+## Handoff
+
+Implementation is in 5e6157a, with a comment correction in 91c4458 and the website capture in 0888621. `git diff b66d7c8 --check` passed. Free space on E: was 5.52 GB after testing. The final orchestration check exited 1 on the worker branch because the checked-out shared records predate these dispatch registrations and code commits. Details are in build/m059-orchestration.log. The shared records belong to the coordinator.
+
+Review and integration are next. Verification covered Windows x64, loopback sessions with scripted clients, and the export routine shared by the editor and CLI. The editor's native export picker, a race played by people, other operating systems, remote LAN clients, PCSX2 and retail hardware remain unverified. Host ASan covered the host tools and core with the GUI disabled.
