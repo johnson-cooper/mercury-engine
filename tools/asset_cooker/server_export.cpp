@@ -25,7 +25,7 @@ int racingSeats(const Scene& scene)
 
 int racingSeats(const Project& project, const Scene& startup)
 {
-    // Follow scene references in cook order. The stock offline race links to
+    // Follow reachable scene references. The stock offline race links to
     // its online grid through a disabled goal, which the cooker still follows.
     std::set<std::string> seen{project.startupScene};
     std::vector<std::string> pending;
