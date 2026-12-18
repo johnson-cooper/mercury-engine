@@ -9,23 +9,28 @@ This file ends as the report. Shared records and contracts are not edited by the
    vehicle calls for prediction and the computer driver (additive; the vehicle step is unchanged).
 2. `6fca24d` networked scene `scenes/online.p2scene`, `netdirector` view script, `p2e_netrace_tests` (CTest `netrace`).
 3. `e02faa1` racing server, bot and desktop client; `ai` and `grace` settings; the pilot follows the track.
-4. (this commit and the ones after it) PS2 client branch, `network_race.c`, `network.mjs` case `race`, hostile and soak
-   for the racing server, docs. See the git log.
+4. `28560eb` race client for the console build, `network_race.c`, `network.mjs` case `race`, hostile and soak for the
+   racing server, protocol and netplay docs.
+5. `8a7b47b` TESTING, BENCHMARKS and MEMORY_BUDGETS records. Later commits: see `git log`.
 
-## Next
+## Results (commands run and what they showed)
 
-- Run `tests/emulator/network.mjs` with `P2E_NETWORK_ONLY=race` (the PS2 build has not been compiled yet at the time of writing).
-- hostile, soak (5 min), ASan, `suite.ps1` once (runtime/common changed: `race.c`, `vehicle.c`), MEMORY_BUDGETS, BENCHMARKS, TESTING.
+All on this machine (Windows 11, MSVC 14.44 Release, private PCSX2 of this worktree). Emulator and desktop figures: no hardware.
 
-## Uncommitted
+| What | Command | Result |
+|---|---|---|
+| Host build | `cmake --build build --config Release --parallel 3` | no warnings |
+| CTest | `ctest --test-dir build -C Release` | 48 of 48 pass (after the last code commit; docs-only commits since) |
+| ASan | `cmake -S . -B build-asan -DP2E_ASAN=ON -DP2E_BUILD_EDITOR=OFF`, build, `ctest --test-dir build-asan -C Release` (ASan runtime dir on PATH) | 45 of 45 pass (no editor tests), incl. `net`, `netrace`, `netarena`, `netlobby`, `netparty`, `srvconfig` |
+| PS2 race boot | `P2E_NETWORK_ONLY=race node tests/emulator/network.mjs build/Release/p2cook.exe build/Release/netplay_arena_server.exe build/editor/Release/netplay_arena_desktop.exe build/Release/netplay_rpg_server.exe build/editor/Release/netplay_rpg_desktop.exe` | `PASS network`; output `runtime/ps2/build/network-33WTRQ` (pictures show the LAN address: not committed, folder is ignored). PS2 build with no warnings. Two races of three laps against a desktop client, a bot and a computer driver over 10% loss, 40 ms delay, 20 ms jitter: every car's place, finished, laps and finish step equal the server's in both races; 11,768 frames, 0 late; worst frame 6,631 us; **worst replay frame 506 us (13 steps), budget 8 ms**; EE heap 14,044 and stack 12,800 equal at the first and last sample. Numbers in BENCHMARKS and MEMORY_BUDGETS. |
+| Hostile | `node tools/netplay/hostile.mjs --game racing` and with `--servers build-asan` (output `build/hostile`, `build/hostile-asan2`) | both pass |
+| Soak | `node tools/netplay/soak.mjs --minutes 5 --out build/soak-race` (arena, co-op and racing together) | passes, 13 stretches each, 0 mismatches, 0 deaths |
+| Single-player racing on PS2 | `node tests/emulator/racing.mjs build/Release/p2cook.exe` | `Racing passed` (pictures `build/racing-emu-8S7NC8`) |
+| Host racing | CTest `core.racing` | passes |
+| Full suite | `powershell -File tests/emulator/suite.ps1 -OutDir runtime/ps2/build/suite-m056 ...` (runtime/common changed) | see the end of this file |
 
-See `git status`.
-
-## How to check
-
-    cmake --build build --config Release
-    ctest --test-dir build -C Release            # netrace, srvconfig, core.racing, core.roundtrip ...
-    node tests/emulator/network.mjs <p2cook> <arena server> <arena desktop> <rpg server> <rpg desktop>   # P2E_NETWORK_ONLY=race
+A first ASan hostile run died at once with exit 3221225781 (0xC0000135: the ASan runtime DLL was not on PATH for that
+shell, documented in TESTING.md); with the compiler's `bin/Hostx64/x64` on PATH it passes. The record above is the second.
 
 ## Notes for the coordinator (proposed text, not applied)
 
