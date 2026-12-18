@@ -617,3 +617,27 @@ Kept as recorded at the time; not read by the check.
 - Acceptance: `p2cook export-server` and the editor package the racing server for a networked-race
   project, and Play with N clients runs it with two to four racing clients, with export tests and docs
   as for the arena and co-op games.
+### M-060 Material and animation inspector
+- Status: planned
+- Priority: 4
+- Agent: Codex worker (sol, medium). Brief `tasks/M-060-brief.md`.
+- Depends on: M-007
+- Acceptance: the editor shows materials and animation clips with PS2 costs, a clip preview and the
+  budget warnings, with CTest cases on the data and warnings and a screenshot from the installed editor.
+
+### M-061 Collision and navigation tools
+- Status: planned
+- Priority: 4
+- Agent: Codex worker (sol, medium). Brief `tasks/M-060-brief.md`.
+- Depends on: M-060
+- Acceptance: a Scene overlay of the cooked collision and navigation grid, a Check command (entity in a
+  wall, unreachable region, no floor, bounds) and a path probe using the runtime routine, with CTest
+  cases on fixtures and a screenshot.
+
+### M-062 Network replication inspector
+- Status: planned
+- Priority: 4
+- Agent: Codex worker (sol, medium). Brief `tasks/M-060-brief.md`.
+- Depends on: M-061, M-057
+- Acceptance: a panel with per-entity and per-snapshot sizes, rates and bandwidth against the network
+  budget, checked against the real encoder, with warnings, a no-network-game state and a screenshot.
