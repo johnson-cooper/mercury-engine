@@ -101,5 +101,14 @@ Next is offline navigation and search, the CI site test and browser verification
   listening remain to be checked.
 - Private PCSX2 setup succeeded. Initial ELF launch encountered `spawnSync netstat UNKNOWN`
   and a Node heap allocation failure. A status check succeeded with a bounded Node heap.
-  The next check is to collect the result of the bounded ELF/ISO boot retry and stop the
-  private instance. Retail console validation remains pending.
+  Retried with `node --max-old-space-size=128 tools/emulator/pcsx2-instance.mjs launch
+  --elf <exported-elf>` and the same command with `--iso <exported-iso>`. Both exited 0
+  and logged a frame-120 heartbeat with 119 updates, zero dropped updates and a connected
+  emulated pad. Stopped the private instance after each boot with the wrapper. Logs are
+  `manual-elf-emulog.txt` and `manual-iso-emulog.txt` in the scratch project folder. No
+  new USB, memory card, audio listening, crash injection or retail console test was run.
+
+Full manual interaction coverage and individual examples for all C calls remain open.
+The declarations and event names are covered by the site check. No timing or retail hardware
+claims were added. Integration review, publishing and the shared orchestration records are
+coordinator work. Free space at the end of the emulator checks was 4.11 GiB on E:.
