@@ -529,9 +529,9 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   PCSX2 finishes a race with scripted rivals over an impaired link.
 
 ### M-057 Server export and multi-client playtest
-- Status: planned
+- Status: in-progress
 - Priority: 4
-- Agent: worker
+- Agent: isolated Codex worker (gpt-6.2-sol, medium; Claude is nearly out). Brief `tasks/M-057-brief.md`.
 - Depends on: M-055
 - Acceptance: `p2cook` and the editor export a dedicated server for a project, separate from the
   game export, with its configuration file and a README; the editor starts a server and several
