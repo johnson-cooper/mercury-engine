@@ -155,7 +155,8 @@ int main(int argc, char** argv)
         }
         if (argc == 5 && !std::strcmp(argv[1], "ps2yaml")) {
             const p2e::Project project = p2e::loadProject(argv[2]);
-            p2e::writeFileAtomic(argv[4], p2e::stagedBuildFile(p2e::readFile(argv[3]), project.features));
+            p2e::writeFileAtomic(argv[4], p2e::stagedBuildFile(p2e::readFile(argv[3]), project.features,
+                                                                        (project.features & p2e::kFeatureNetwork) && p2e::networkRace(project)));
             return 0;
         }
         if (argc == 4 && !std::strcmp(argv[1], "export-server")) {

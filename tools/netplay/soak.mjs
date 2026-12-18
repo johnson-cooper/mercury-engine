@@ -4,7 +4,7 @@
 // server, and check after each that every client agrees with its server.
 //
 //   node tools/netplay/soak.mjs [--build build] [--out <new folder>]
-//       [--minutes 30] [--game both|arena|coop] [--seed 1]
+//       [--minutes 30] [--game all|both|arena|coop|racing] [--seed 1]   (both: arena and coop)
 //
 // A client checks a snapshot of every 300th tick against the server's own state
 // of that tick, character for character. A stretch passes when nothing differed
@@ -17,11 +17,11 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {CHECK_TICKS, GAMES, checks, cook, freePort, memoryOf, options, program, start} from './harness.mjs';
 import {CLEAN, createRelay} from './relay.mjs';
 
-const given = options({build: 'build', out: 'build/soak', minutes: 30, game: 'both', seed: 1});
+const given = options({build: 'build', out: 'build/soak', minutes: 30, game: 'all', seed: 1});
 const build = resolve(given.build), out = resolve(given.out);
 mkdirSync(out, {recursive: true});
-const names = given.game === 'both' ? ['arena', 'coop'] : [given.game];
-for (const name of names) if (!GAMES[name]) throw new Error('--game is both, arena or coop');
+const names = given.game === 'all' ? ['arena', 'coop', 'racing'] : given.game === 'both' ? ['arena', 'coop'] : [given.game];
+for (const name of names) if (!GAMES[name]) throw new Error('--game is all, both, arena, coop or racing');
 
 /* --- The plan --------------------------------------------------------------- */
 
@@ -64,7 +64,7 @@ async function session(name, index) {
   const relay = createRelay({seed: given.seed * 7919 + index});
   const port = await freePort();
   relay.server = port;
-  const clients = name === 'arena' ? ['b1', 'b2', 'b3', 'b4'] : ['b1', 'b2'];
+  const clients = name === 'arena' ? ['b1', 'b2', 'b3', 'b4'] : name === 'racing' ? ['b1', 'b2', 'b3'] : ['b1', 'b2'];
   const s = {name, relay, server: null, run: 0, serverRuns: [], bots: new Map(), mismatches: [], failures: [],
              stretches: [], memory: [], deaths: []};
 
@@ -77,6 +77,10 @@ async function session(name, index) {
     if (name === 'arena') args.push('--players', String(clients.length), '--rotation', '1,2', '--time-limit', '60',
                                     '--score-limit', '99', '--results', '8', '--min-players', '2', '--join-wait', '10',
                                     '--rejoin', '6'); // a seat is held 6 s, so that a stretch of a short run can see it freed
+    // The race: three seats and a computer car, a race of two minutes at most on its one track, then
+    // the next, going on with two when the third is away.
+    if (name === 'racing') args.push('--players', String(clients.length), '--ai', '1', '--time-limit', '120', '--grace', '15',
+                                     '--results', '8', '--min-players', '2', '--join-wait', '10', '--rejoin', '6');
     const block = checks((tick, text) => run.states.set(tick, text));
     s.server = start(program(build, game.server), args, join(folder, `server-${run.number}.log`), line => {
       if (line.startsWith('stats ')) run.stats = line;

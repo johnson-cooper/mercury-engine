@@ -484,6 +484,25 @@ float p2e_vehicle_speed(const P2eWorld *w, uint32_t entity);
 /* The scene's laps and checkpoints; 0 without a track. */
 uint32_t p2e_race_laps(const P2eWorld *w);
 uint32_t p2e_race_checkpoints(const P2eWorld *w);
+/* Network play (netrace; none of these changes the step itself). A client keeps its own copy of a
+ * vehicle's state to predict with: it is made from a snapshot, run on with `advance` and shown
+ * with `pose`. `state->entity` names the vehicle; every call returns 0 for one that has none. */
+/* Replace the world's state of the vehicle (the whole of it) and nothing else. */
+int p2e_vehicle_restore(P2eWorld *w, const P2eVehicleState *state);
+/* One 1/60 s step of the movement alone (the controls and `control` in *state): the level and
+ * gravity, not other vehicles, the race or a fall out of the level. Returns 1 if it ran. */
+int p2e_vehicle_advance(P2eWorld *w, P2eVehicleState *state);
+/* Put the vehicle's entity where *state says (call p2e_world_transforms afterwards). */
+int p2e_vehicle_pose(P2eWorld *w, const P2eVehicleState *state);
+/* The computer driver's controls for the next step, written into *state's throttle, brake,
+ * steer and handbrake as it would for a vehicle of its own. */
+int p2e_vehicle_computer(P2eWorld *w, P2eVehicleState *state, float skill);
+/* Moves a copy of a state along the track as the race does the world's own: its nearest point and the
+ * gates and laps that its movement from `was` (its position a step ago) went through. Nothing is sent. */
+int p2e_vehicle_follow(P2eWorld *w, P2eVehicleState *state, const float was[3]);
+/* The same for a script-driven vehicle of the world: its controls stay until changed, so a
+ * server calls this once before each step for the vehicles it gives to the computer. */
+int p2e_vehicle_autodrive(P2eWorld *w, uint32_t entity);
 /* The direction of a gate across the track at `at`, between the points before
  * and after it, level and of length 1. Engine code and the editor use it. */
 void p2e_track_direction(const float previous[3], const float at[3], const float next[3], float out[3]);

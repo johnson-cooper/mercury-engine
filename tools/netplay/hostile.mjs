@@ -3,7 +3,7 @@
 //
 //   node tools/netplay/hostile.mjs [--build build] [--out <new folder>]
 //       [--servers <build folder of the servers, if another, e.g. an ASan one>]
-//       [--game both|arena|coop] [--seed 1] [--rate 4000]
+//       [--game all|both|arena|coop|racing] [--seed 1] [--rate 4000]   (both: arena and coop)
 //
 // Phases: junk, copies and HELLOs from many ports; a free seat taken by an
 // honest client while that goes on; replays and truncated copies from the
@@ -23,10 +23,11 @@ import {setTimeout as delay} from 'node:timers/promises';
 import {CHECK_TICKS, GAMES, checks, cook, freePort, memoryOf, options, program, start} from './harness.mjs';
 import {createRelay} from './relay.mjs';
 
-const given = options({build: 'build', out: 'build/hostile', servers: '', game: 'both', seed: 1, rate: 4000});
+const given = options({build: 'build', out: 'build/hostile', servers: '', game: 'all', seed: 1, rate: 4000});
 const build = resolve(given.build), out = resolve(given.out), servers = resolve(given.servers || given.build);
 mkdirSync(out, {recursive: true});
-const names = given.game === 'both' ? ['arena', 'coop'] : [given.game];
+const names = given.game === 'all' ? ['arena', 'coop', 'racing'] : given.game === 'both' ? ['arena', 'coop'] : [given.game];
+for (const name of names) if (!GAMES[name]) throw new Error('--game is all, both, arena, coop or racing');
 
 /* --- Datagrams -------------------------------------------------------------- */
 
@@ -118,7 +119,7 @@ async function attack(name, index) {
   const relay = createRelay({seed: given.seed * 104729 + index});
   const port = await freePort();
   relay.server = port;
-  const ids = name === 'arena' ? ['b1', 'b2', 'b3'] : ['b1', 'b2'];
+  const ids = name === 'coop' ? ['b1', 'b2'] : ['b1', 'b2', 'b3'];
   const r = {name, phases: [], mismatches: 0, memory: [], deaths: [], sent: 0, failures: []};
   const bots = new Map(), runs = [];
   let server = null, ran = 0;
@@ -127,7 +128,8 @@ async function attack(name, index) {
     const run = {states: new Map(), tick: 0, stats: []};
     runs.push(run);
     const args = ['--pak', pak, '--port', String(port), '--join', '0', '--check', String(CHECK_TICKS), '--stats', '5'];
-    if (name === 'arena') args.push('--players', String(ids.length));
+    if (name !== 'coop') args.push('--players', String(ids.length));
+    if (name === 'racing') args.push('--ai', '1'); // three people and a computer car
     const block = checks((tick, text) => run.states.set(tick, text));
     server = start(program(servers, game.server), args, join(folder, `server-${runs.length}.log`), line => {
       const stats = line.match(/^stats tick (\d+) seated (\d+)/);
@@ -278,7 +280,7 @@ async function attack(name, index) {
     await phase('an honest client takes a free seat during it', async () => {
       flood = direct;
       await kill(ids.at(-1));
-      await until(name === 'arena' ? 18 : 8, () => false); // the server frees the seat
+      await until(name !== 'coop' ? 18 : 8, () => false); // the server frees the seat
       const from = Date.now();
       await join_(ids.at(-1));
       const got = await until(30, playing(ids));
@@ -295,7 +297,7 @@ async function attack(name, index) {
 
     await phase('a hostile player that joins properly', async () => {
       await kill(ids.at(-1));
-      await until(name === 'arena' ? 17 : 7, () => false);
+      await until(name !== 'coop' ? 17 : 7, () => false);
       const socket = open();
       await once(socket, 'listening');
       let session = 0, sequence = 1;
@@ -317,7 +319,7 @@ async function attack(name, index) {
       flood = null;
       socket.close();
       expect('the other players lost the server to a hostile player', playing(ids.slice(0, -1))());
-      await until(name === 'arena' ? 17 : 7, () => false);
+      await until(name !== 'coop' ? 17 : 7, () => false);
       await join_(ids.at(-1));
       expect('the client did not get the hostile player\'s seat back', await until(30, playing(ids)));
     });

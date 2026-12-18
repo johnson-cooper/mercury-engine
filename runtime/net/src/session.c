@@ -86,7 +86,7 @@ P2eNetAction p2e_net_client_poll(P2eNetClient *client, uint64_t now_ms,
 
 static P2eNetAction client_receive(P2eNetClient *client, uint64_t now_ms, const P2eUdpEndpoint *peer,
                                    const uint8_t *data, size_t length, P2eNetSnapshot *snapshot,
-                                   P2eNetWorldSnapshot *world, P2eNetParty *party)
+                                   P2eNetWorldSnapshot *world, P2eNetParty *party, P2eNetRace *race)
 {
     P2eNetPacket packet;
     if (!client || !peer || !same_peer(&client->peer, peer) || client_expired(client, now_ms) ||
@@ -125,7 +125,7 @@ static P2eNetAction client_receive(P2eNetClient *client, uint64_t now_ms, const 
     }
 
     if (((snapshot && packet.kind == P2E_NET_SNAPSHOT) || (world && packet.kind == P2E_NET_WORLD_SNAPSHOT) ||
-         (party && packet.kind == P2E_NET_PARTY_SNAPSHOT)) &&
+         (party && packet.kind == P2E_NET_PARTY_SNAPSHOT) || (race && packet.kind == P2E_NET_RACE_SNAPSHOT)) &&
         client->phase == P2E_NET_ESTABLISHED && packet.session == client->session) {
         if (packet.ack.valid &&
             !was_sent(client->next_sequence, client->sequence_wrapped, packet.ack.newest))
@@ -136,7 +136,8 @@ static P2eNetAction client_receive(P2eNetClient *client, uint64_t now_ms, const 
         client->snapshot_ack = packet.ack;
         if (snapshot) *snapshot = packet.game.snapshot;
         else if (world) *world = packet.game.world;
-        else *party = packet.game.party;
+        else if (party) *party = packet.game.party;
+        else *race = packet.game.race;
         return P2E_NET_DELIVERED;
     }
     return P2E_NET_IGNORED;
@@ -145,7 +146,7 @@ static P2eNetAction client_receive(P2eNetClient *client, uint64_t now_ms, const 
 P2eNetAction p2e_net_client_receive(P2eNetClient *client, uint64_t now_ms,
                                     const P2eUdpEndpoint *peer, const uint8_t *data, size_t length)
 {
-    return client_receive(client, now_ms, peer, data, length, NULL, NULL, NULL);
+    return client_receive(client, now_ms, peer, data, length, NULL, NULL, NULL, NULL);
 }
 
 P2eNetAction p2e_net_client_receive_snapshot(P2eNetClient *client, uint64_t now_ms,
@@ -153,7 +154,7 @@ P2eNetAction p2e_net_client_receive_snapshot(P2eNetClient *client, uint64_t now_
                                              P2eNetSnapshot *snapshot)
 {
     if (!snapshot) return P2E_NET_IGNORED;
-    return client_receive(client, now_ms, peer, data, length, snapshot, NULL, NULL);
+    return client_receive(client, now_ms, peer, data, length, snapshot, NULL, NULL, NULL);
 }
 
 P2eNetAction p2e_net_client_receive_world(P2eNetClient *client, uint64_t now_ms,
@@ -161,7 +162,7 @@ P2eNetAction p2e_net_client_receive_world(P2eNetClient *client, uint64_t now_ms,
                                           P2eNetWorldSnapshot *world)
 {
     if (!world) return P2E_NET_IGNORED;
-    return client_receive(client, now_ms, peer, data, length, NULL, world, NULL);
+    return client_receive(client, now_ms, peer, data, length, NULL, world, NULL, NULL);
 }
 
 P2eNetAction p2e_net_client_receive_party(P2eNetClient *client, uint64_t now_ms,
@@ -169,7 +170,7 @@ P2eNetAction p2e_net_client_receive_party(P2eNetClient *client, uint64_t now_ms,
                                           P2eNetParty *party)
 {
     if (!party) return P2E_NET_IGNORED;
-    return client_receive(client, now_ms, peer, data, length, NULL, NULL, party);
+    return client_receive(client, now_ms, peer, data, length, NULL, NULL, party, NULL);
 }
 
 P2eNetAction p2e_net_client_send(P2eNetClient *client, uint64_t now_ms, const P2eNetInput *input,
@@ -509,5 +510,22 @@ P2eNetAction p2e_net_server_send_party(P2eNetServer *server, uint64_t now_ms, un
     if (!party) return P2E_NET_IGNORED;
     packet.kind = P2E_NET_PARTY_SNAPSHOT;
     packet.game.party = *party;
+    return send_to_slot(server, now_ms, slot, &packet, send, context);
+}
+
+P2eNetAction p2e_net_client_receive_race(P2eNetClient *client, uint64_t now_ms, const P2eUdpEndpoint *peer,
+                                         const uint8_t *data, size_t length, P2eNetRace *race)
+{
+    if (!race) return P2E_NET_IGNORED;
+    return client_receive(client, now_ms, peer, data, length, NULL, NULL, NULL, race);
+}
+
+P2eNetAction p2e_net_server_send_race(P2eNetServer *server, uint64_t now_ms, unsigned slot, const P2eNetRace *race,
+                                      P2eNetSend send, void *context)
+{
+    P2eNetPacket packet = {0};
+    if (!race) return P2E_NET_IGNORED;
+    packet.kind = P2E_NET_RACE_SNAPSHOT;
+    packet.game.race = *race;
     return send_to_slot(server, now_ms, slot, &packet, send, context);
 }

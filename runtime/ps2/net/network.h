@@ -1,5 +1,5 @@
-// The game as a client of a dedicated server, the arena's or the two-player
-// party game's, over the Ethernet adapter (docs/MULTIPLAYER.md). Only in a
+// The game as a client of a dedicated server, the arena's, the networked race's
+// or the two-player party game's, over the Ethernet adapter (docs/MULTIPLAYER.md). Only in a
 // build with the network feature. The main thread alone calls these.
 #ifndef PS2_NETWORK_H
 #define PS2_NETWORK_H
@@ -8,7 +8,9 @@
 #if P2E_FEATURE_NETWORK
 #include "p2e/netparty.h"
 #include "p2e/netplay.h"
-#if P2E_FEATURE_3D
+#if P2E_NET_RACE
+#include "p2e/netrace.h"
+#elif P2E_FEATURE_3D
 #include "p2e/netarena.h"
 #endif
 

@@ -1053,6 +1053,186 @@ void addInterface(Stage& s)
     s.text("Choice mark", 208, 338, ">", 16, kAmber, "results-mark");
 }
 
+
+// The screens of the network's scene: the same hud as the race (the numbers are the same
+// variables), a line for each state of the lifecycle, and results that name every car.
+void addNetInterface(Stage& s)
+{
+    s.panel("Lap panel", 8, 8, 148, 52, "hud");
+    s.text("Lap", 16, 14, "LAP {v4}/{v5}", 16, kPlain, "hud");
+    s.text("Position", 16, 38, "POS {v6}/{v7}", 16, kAmber, "hud");
+    s.panel("Time panel", 412, 8, 220, 28, "hud");
+    s.text("Time label", 420, 14, "TIME", 16, kSkyText, "hud");
+    s.text("Race time", 512, 14, "{v8}:{v9}{v10}.{v11}{v12}", 16, kPlain, "hud");
+    s.panel("Countdown box", 272, 120, 96, 84, "count");
+    s.text("Countdown", 288, 130, "{v18}", 64, kAmber, "count");
+    s.panel("Go box", 208, 120, 224, 84, "go");
+    s.centred("Go", 130, "GO!", 64, kMint, "go");
+    s.centred("Wrong way", 104, "WRONG WAY", 32, kRose, "wrong-way");
+    s.centred("Final lap flash", 80, "FINAL LAP", 24, kAmber, "flash-final");
+    s.panel("Line panel", 8, 404, 624, 36, "net-line");
+    s.centred("Waiting", 412, "WAITING FOR PLAYERS", 16, kPlain, "net-waiting");
+    s.centred("Ready check", 412, "PRESS X WHEN READY", 16, kPlain, "net-ready");
+    s.centred("Counting", 412, "RACE STARTS IN {v18}", 16, kAmber, "net-counting");
+    s.centred("Racing", 412, "X GAS  SQUARE BRAKE  O DRIFT", 14, kPlain, "net-racing");
+    s.centred("Next race", 412, "NEXT RACE IN {v49}", 16, kSkyText, "net-next");
+    s.centred("Spectating", 412, "WATCHING: NO CAR FOR YOU", 14, kRose, "net-watching");
+
+    s.panel("Results panel", 96, 70, 448, 300, "results");
+    s.centred("Results title", 84, "RESULTS", 24, kAmber, "results");
+    s.centred("Won", 122, "YOU WIN!", 24, kMint, "result-win");
+    s.centred("Lost", 122, "RACE OVER", 16, kRose, "result-lose");
+    const char* const places[kCars] = {"1ST", "2ND", "3RD", "4TH"};
+    for (int i = 0; i < kCars; i++)
+        s.text(std::string("Place ") + places[i], 128, 168.0f + 34 * i, places[i], 16, kSkyText, "place" + std::to_string(i + 1));
+    for (int n = 0; n < kCars; n++) {
+        const std::string car = "car" + std::to_string(n);
+        const auto digit = [&](int k) { return "{v" + std::to_string(20 + 5 * n + k) + "}"; };
+        s.text(std::string("P") + std::to_string(n + 1) + " result", 224, 168, "P" + std::to_string(n + 1), 16,
+               kPaint[n], car + "-name");
+        s.text(std::string(kNames[n]) + " result", 224, 168, n ? kNames[n] : "AI", 16, kPaint[n], car + "-ai");
+        s.text(std::string("P") + std::to_string(n + 1) + " time", 384, 168,
+               digit(0) + ":" + digit(1) + digit(2) + "." + digit(3) + digit(4), 16, kPlain, car + "-time");
+        s.text(std::string("P") + std::to_string(n + 1) + " out", 384, 168, "NO FINISH", 16, kSkyText, car + "-racing");
+        s.text(std::string("P") + std::to_string(n + 1) + " you", 176, 168, ">", 16, kAmber, car + "-me");
+    }
+}
+
+struct Assets {
+    Id white, car, sky, skid, dust, carShape, engine;
+    std::vector<std::pair<std::string, Id>> effects;
+};
+
+// One scene of the project: the single-player race, or the network's. The network's has the same
+// circuit and cars, every car driven by a script (the server's: C25), a view that follows the
+// lifecycle, and screens of its own.
+Scene raceScene(const Project& project, const Assets& assets, bool networked)
+{
+    const Id whiteId = assets.white, car = assets.car, sky = assets.sky, skid = assets.skid, dust = assets.dust,
+             carShape = assets.carShape, engine = assets.engine;
+    const auto& effectIds = assets.effects;
+    Scene scene;
+    scene.name = networked ? "Sunspur Online" : "Sunspur Circuit";
+    scene.laps = 3;
+    scene.fade = 0.3f;
+    scene.clearColor = {188, 214, 232, 255};
+    scene.environment.ambient = {128, 132, 148, 255};
+    scene.environment.sunColor = {150, 138, 118, 255};
+    scene.environment.sunDirection = {-0.45f, 0.8f, 0.35f};
+    scene.environment.fogColor = {188, 214, 232, 255};
+    scene.environment.fogStart = 70;
+    scene.environment.fogEnd = 210;
+    scene.sky = Sky{sky, {255, 255, 255, 255}};
+    Stage s{scene, whiteId};
+
+    {
+        Entity e = entity3d("Race director", {0, 0, 0});
+        e.script = Script{networked ? "netdirector" : "director"};
+        s.add(std::move(e));
+    }
+    for (int n = 0; n < kCars; n++) {
+        const std::string tag = "car" + std::to_string(n);
+        Entity e = entity3d(n ? std::string("Rival ") + kNames[n] : "Player car", {0, 0.5f, 0});
+        e.tag = tag;
+        e.mesh = drawn(carShape, car);
+        e.mesh->color = kPaint[n];
+        e.mesh->lighting = Lighting::Lit;
+        Vehicle v;
+        v.driver = networked ? Driver::Script : n ? Driver::Computer : Driver::Pad;
+        v.topSpeed = 30;
+        v.acceleration = 12;
+        v.steering = 125;
+        v.steeringAtSpeed = 0.5f;
+        v.grip = 7;
+        v.radius = 0.9f;
+        v.rideHeight = 0.5f;
+        // How hard the rivals drive. Their driver takes turns at a share of what
+        // the steering allows, so theirs is a little quicker than the player's,
+        // and `skill` scales each one's speed. tests/unit/racing checks them
+        // against three ways of driving (--calibrate tries other values).
+        static const float skill[kCars] = {1.0f, 1.0f, 0.95f, 0.9f};
+        v.skill = skill[n];
+        if (n) v.steering = 145;
+        e.vehicle = v;
+        if (!networked) {
+            e.script = Script{"car"};
+            e.script->params[0] = static_cast<float>(n);
+            e.script->sound = engine;
+        }
+        const Id self = e.id;
+        s.add(std::move(e));
+        if (networked) continue;
+        Entity trail = entity3d(std::string(kNames[n]) + " dust", {0, -0.25f, 1.7f});
+        trail.parent = self;
+        trail.tag = tag + "-dust";
+        ParticleEmitter p;
+        p.texture = dust;
+        p.maximum = 24;
+        p.rate = 30;
+        p.lifetime = 0.6f;
+        p.speed = 1.4f;
+        p.spread = 55;
+        p.gravity = -0.4f;
+        p.startSize = 0.5f;
+        p.endSize = 1.6f;
+        p.startColor = {206, 196, 178, 150};
+        p.endColor = {206, 196, 178, 0};
+        p.emitting = false;
+        trail.particles = p;
+        s.add(std::move(trail));
+    }
+    for (const auto& [effect, id] : effectIds) {
+        if (networked) break;
+        Entity e = entity3d("Sound: " + effect, {0, 0, 0});
+        e.tag = "snd-" + effect;
+        e.script = Script{"sound"};
+        e.script->sound = id;
+        s.add(std::move(e));
+    }
+    Id cars[kCars] = {};
+    for (const Entity& e : scene.entities)
+        for (int n = 0; n < kCars; n++)
+            if (e.tag == "car" + std::to_string(n)) cars[n] = e.id;
+    {
+        // A client chases its own car, so each car has a camera; the network's views choose.
+        for (int n = 0; n < (networked ? kCars : 1); n++) {
+            Entity e = entity3d(networked ? "Chase camera " + std::to_string(n) : std::string("Chase camera"), {0, 4, 10});
+            e.camera = Camera{62, 0.5f, 240};
+            e.chaseCamera = ChaseCamera{cars[n], 7.5f, 3.0f, 7};
+            if (networked) e.tag = "chase" + std::to_string(n);
+            s.add(std::move(e));
+        }
+        Entity over = entity3d("Menu camera", {0, 9, 30});
+        over.camera = Camera{58, 0.5f, 240};
+        over.tag = "overview";
+        s.add(std::move(over));
+    }
+    s.add(entity3d(kGroup, {0, 0, 0}));
+    buildTrack(project, scene, parseTrack(kDefaultTrack));
+    if (networked) addNetInterface(s);
+    else addInterface(s);
+    for (int i = 0; i < (networked ? 0 : kSkids); i++) {
+        Entity e = entity3d("Skid mark " + std::to_string(i + 1), {0, -2, 0}, 0, {0.32f, 1.3f, 1});
+        e.mesh = drawn(kBuiltinQuad, skid, 45);
+        e.mesh->blend = Blend::Cutout;
+        e.enabled = false;
+        e.tag = "skid";
+        e.script = Script{"skid"};
+        s.add(std::move(e));
+    }
+    if (!networked) {
+        // The single-player race leads to the online one, so that cooking it cooks both. The link is off and far
+        // below the track: nothing ever touches it.
+        Entity link = entity3d("Online link", {0, -40, 0});
+        link.enabled = false;
+        link.trigger = Trigger{TriggerKind::Goal, {0.1f, 0.1f}};
+        link.trigger->halfDepth = 0.1f;
+        link.trigger->scene = "scenes/online.p2scene";
+        s.add(std::move(link));
+    }
+    return scene;
+}
+
 } // namespace
 
 Project createRacingProject(const fs::path& folder, const std::string& name)
@@ -1113,106 +1293,9 @@ Project createRacingProject(const fs::path& folder, const std::string& name)
                     "generated by Mercury Engine. The template uses no third-party art or sound.\n");
     project.scanAssets();
 
-    Scene scene;
-    scene.name = "Sunspur Circuit";
-    scene.laps = 3;
-    scene.fade = 0.3f;
-    scene.clearColor = {188, 214, 232, 255};
-    scene.environment.ambient = {128, 132, 148, 255};
-    scene.environment.sunColor = {150, 138, 118, 255};
-    scene.environment.sunDirection = {-0.45f, 0.8f, 0.35f};
-    scene.environment.fogColor = {188, 214, 232, 255};
-    scene.environment.fogStart = 70;
-    scene.environment.fogEnd = 210;
-    scene.sky = Sky{sky, {255, 255, 255, 255}};
-    Stage s{scene, whiteId};
-
-    {
-        Entity e = entity3d("Race director", {0, 0, 0});
-        e.script = Script{"director"};
-        s.add(std::move(e));
-    }
-    for (int n = 0; n < kCars; n++) {
-        const std::string tag = "car" + std::to_string(n);
-        Entity e = entity3d(n ? std::string("Rival ") + kNames[n] : "Player car", {0, 0.5f, 0});
-        e.tag = tag;
-        e.mesh = drawn(carShape, car);
-        e.mesh->color = kPaint[n];
-        e.mesh->lighting = Lighting::Lit;
-        Vehicle v;
-        v.driver = n ? Driver::Computer : Driver::Pad;
-        v.topSpeed = 30;
-        v.acceleration = 12;
-        v.steering = 125;
-        v.steeringAtSpeed = 0.5f;
-        v.grip = 7;
-        v.radius = 0.9f;
-        v.rideHeight = 0.5f;
-        // How hard the rivals drive. Their driver takes turns at a share of what
-        // the steering allows, so theirs is a little quicker than the player's,
-        // and `skill` scales each one's speed. tests/unit/racing checks them
-        // against three ways of driving (--calibrate tries other values).
-        static const float skill[kCars] = {1.0f, 1.0f, 0.95f, 0.9f};
-        v.skill = skill[n];
-        if (n) v.steering = 145;
-        e.vehicle = v;
-        e.script = Script{"car"};
-        e.script->params[0] = static_cast<float>(n);
-        e.script->sound = engine;
-        const Id self = e.id;
-        s.add(std::move(e));
-        Entity trail = entity3d(std::string(kNames[n]) + " dust", {0, -0.25f, 1.7f});
-        trail.parent = self;
-        trail.tag = tag + "-dust";
-        ParticleEmitter p;
-        p.texture = dust;
-        p.maximum = 24;
-        p.rate = 30;
-        p.lifetime = 0.6f;
-        p.speed = 1.4f;
-        p.spread = 55;
-        p.gravity = -0.4f;
-        p.startSize = 0.5f;
-        p.endSize = 1.6f;
-        p.startColor = {206, 196, 178, 150};
-        p.endColor = {206, 196, 178, 0};
-        p.emitting = false;
-        trail.particles = p;
-        s.add(std::move(trail));
-    }
-    for (const auto& [effect, id] : effectIds) {
-        Entity e = entity3d("Sound: " + effect, {0, 0, 0});
-        e.tag = "snd-" + effect;
-        e.script = Script{"sound"};
-        e.script->sound = id;
-        s.add(std::move(e));
-    }
-    Id player = 0;
-    for (const Entity& e : scene.entities)
-        if (e.tag == "car0") player = e.id;
-    {
-        Entity e = entity3d("Chase camera", {0, 4, 10});
-        e.camera = Camera{62, 0.5f, 240};
-        e.chaseCamera = ChaseCamera{player, 7.5f, 3.0f, 7};
-        s.add(std::move(e));
-        Entity over = entity3d("Menu camera", {0, 9, 30});
-        over.camera = Camera{58, 0.5f, 240};
-        over.tag = "overview";
-        s.add(std::move(over));
-    }
-    s.add(entity3d(kGroup, {0, 0, 0}));
-    buildTrack(project, scene, parseTrack(kDefaultTrack));
-    addInterface(s);
-    for (int i = 0; i < kSkids; i++) {
-        Entity e = entity3d("Skid mark " + std::to_string(i + 1), {0, -2, 0}, 0, {0.32f, 1.3f, 1});
-        e.mesh = drawn(kBuiltinQuad, skid, 45);
-        e.mesh->blend = Blend::Cutout;
-        e.enabled = false;
-        e.tag = "skid";
-        e.script = Script{"skid"};
-        s.add(std::move(e));
-    }
-    saveScene(project, scene);
+    const Assets assets{whiteId, car, sky, skid, dust, carShape, engine, effectIds};
+    saveScene(project, raceScene(project, assets, false));
+    saveScene(project, raceScene(project, assets, true), "scenes/online.p2scene");
     project.features =
         kFeature2D | kFeature3D | kFeatureAudio | kFeatureSave | kFeatureMmce | kFeatureParticles | kFeatureVehicles;
     saveProject(project);
@@ -1229,6 +1312,12 @@ void rebuildRacingTrack(const fs::path& projectFile)
     Scene scene = loadScene(project);
     buildTrack(project, scene, control);
     saveScene(project, scene);
+    // The network's scene races on the same circuit.
+    if (fs::exists(project.root / "scenes" / "online.p2scene")) {
+        Scene online = loadScene(project, "scenes/online.p2scene");
+        buildTrack(project, online, control);
+        saveScene(project, online, "scenes/online.p2scene");
+    }
 }
 
 } // namespace p2e

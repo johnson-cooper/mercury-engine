@@ -473,6 +473,59 @@ int p2e_vehicle_control(P2eWorld *w, uint32_t entity, int on)
     return 1;
 }
 
+/* --- The network layer ----------------------------------------------------- */
+
+int p2e_vehicle_restore(P2eWorld *w, const P2eVehicleState *state)
+{
+    const uint32_t i = state ? index_of(w, state->entity) : P2E_NONE;
+    if (i == P2E_NONE) return 0;
+    w->vehicles->state[i] = *state;
+    return 1;
+}
+
+int p2e_vehicle_advance(P2eWorld *w, P2eVehicleState *state)
+{
+    const uint32_t i = state ? index_of(w, state->entity) : P2E_NONE;
+    if (i == P2E_NONE) return 0;
+    drive(w, state, record_of(w, i), 1.0f / 60.0f);
+    return 1;
+}
+
+int p2e_vehicle_pose(P2eWorld *w, const P2eVehicleState *state)
+{
+    const uint32_t i = state ? index_of(w, state->entity) : P2E_NONE;
+    if (i == P2E_NONE) return 0;
+    write_entity(w, state, record_of(w, i));
+    return 1;
+}
+
+int p2e_vehicle_computer(P2eWorld *w, P2eVehicleState *state, float skill)
+{
+    const uint32_t i = state ? index_of(w, state->entity) : P2E_NONE;
+    P2eVehicle record;
+    if (i == P2E_NONE) return 0;
+    record = *record_of(w, i);
+    if (skill > 0.0f && skill < 1.0f) record.skill *= skill;
+    p2e_race_locate(w, state);
+    p2e_driver_controls(w, state, &record);
+    return 1;
+}
+
+int p2e_vehicle_follow(P2eWorld *w, P2eVehicleState *state, const float was[3])
+{
+    if (!state || !was || index_of(w, state->entity) == P2E_NONE) return 0;
+    p2e_race_follow(w, state, was);
+    return 1;
+}
+
+int p2e_vehicle_autodrive(P2eWorld *w, uint32_t entity)
+{
+    const uint32_t i = index_of(w, entity);
+    if (i == P2E_NONE || record_of(w, i)->driver != P2E_DRIVER_SCRIPT) return 0;
+    p2e_driver_controls(w, &w->vehicles->state[i], record_of(w, i));
+    return 1;
+}
+
 float p2e_vehicle_speed(const P2eWorld *w, uint32_t entity)
 {
     const P2eVehicleState *s = p2e_vehicle(w, entity);

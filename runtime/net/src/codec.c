@@ -164,6 +164,107 @@ static int valid_world(const P2eNetWorldSnapshot *world)
     return 1;
 }
 
+
+/* RACE_SNAPSHOT body: next tick, scene, car count, laps, the match block, then the cars. */
+enum { RACE_CAR_COUNT_AT = 12, RACE_LAPS_AT = 13, RACE_MATCH_AT = 14, RACE_PREFIX = 18, RACE_CAR_BYTES = 48 };
+
+static size_t race_size(unsigned cars) { return P2E_NET_HEADER_BYTES + RACE_PREFIX + (size_t)cars * RACE_CAR_BYTES; }
+
+/* A heading is within a little more than +-pi. Comparisons with a NaN fail. */
+static int heading(float yaw) { return yaw >= -3.2f && yaw <= 3.2f; }
+
+/* A car past the count is all zero (the padding is not looked at). */
+static int car_empty(const P2eNetRaceCar *c)
+{
+    return !c->position[0] && !c->position[1] && !c->position[2] && !c->velocity[0] && !c->velocity[1] &&
+           !c->velocity[2] && !c->yaw && !c->up[0] && !c->up[1] && !c->up[2] && !c->lap && !c->checkpoint &&
+           !c->place && !c->flags && !c->serial && !c->finish_steps && !c->race_steps;
+}
+
+static int valid_race(const P2eNetRace *race)
+{
+    unsigned i, k;
+    if (!race->scene_id || !race->car_count || race->car_count > P2E_NET_RACE_CARS || !race->laps || race->laps > 99u)
+        return 0;
+    if (race->match.state >= P2E_NETMATCH_STATES || race->match.seats > P2E_NETMATCH_SEATS || race->match.seated > 15u ||
+        race->match.ready > 15u || (race->match.ready & ~race->match.seated)) return 0;
+    for (i = 0; i < P2E_NET_RACE_CARS; ++i) {
+        const P2eNetRaceCar *c = &race->cars[i];
+        if (i >= race->car_count) {
+            if (!car_empty(c)) return 0;
+            continue;
+        }
+        for (k = 0; k < 3; ++k)
+            if (!coordinate(c->position[k]) || !coordinate(c->velocity[k]) || c->up[k] == INT16_MIN) return 0;
+        if (!heading(c->yaw) || (c->flags & ~P2E_NET_CAR_FLAGS) || c->place > P2E_NET_RACE_CARS || c->checkpoint > 32u)
+            return 0;
+    }
+    return 1;
+}
+
+static void write_race(uint8_t *body, const P2eNetRace *race)
+{
+    unsigned i, k;
+    write32(body, race->next_tick);
+    write64(body + 4, race->scene_id);
+    body[RACE_CAR_COUNT_AT] = race->car_count;
+    body[RACE_LAPS_AT] = race->laps;
+    body[RACE_MATCH_AT] = (uint8_t)(race->match.state | race->match.seats << 4);
+    body[RACE_MATCH_AT + 1] = (uint8_t)(race->match.seated | race->match.ready << 4);
+    write16(body + RACE_MATCH_AT + 2, race->match.seconds);
+    for (i = 0; i < race->car_count; ++i) {
+        const P2eNetRaceCar *c = &race->cars[i];
+        uint8_t *entry = body + RACE_PREFIX + i * RACE_CAR_BYTES;
+        for (k = 0; k < 3; ++k) {
+            write32(entry + 4 * k, float_bits(c->position[k]));
+            write32(entry + 12 + 4 * k, float_bits(c->velocity[k]));
+            write16(entry + 28 + 2 * k, (uint16_t)c->up[k]);
+        }
+        write32(entry + 24, float_bits(c->yaw));
+        entry[34] = c->lap;
+        entry[35] = c->checkpoint;
+        entry[36] = c->place;
+        entry[37] = c->flags;
+        entry[38] = c->serial;
+        entry[39] = 0;
+        write32(entry + 40, c->finish_steps);
+        write32(entry + 44, c->race_steps);
+    }
+}
+
+static int read_race(P2eNetRace *race, const uint8_t *body)
+{
+    unsigned i, k;
+    race->next_tick = read32(body);
+    race->scene_id = read64(body + 4);
+    race->car_count = body[RACE_CAR_COUNT_AT];
+    race->laps = body[RACE_LAPS_AT];
+    race->match.state = body[RACE_MATCH_AT] & 15u;
+    race->match.seats = (uint8_t)(body[RACE_MATCH_AT] >> 4);
+    race->match.seated = body[RACE_MATCH_AT + 1] & 15u;
+    race->match.ready = (uint8_t)(body[RACE_MATCH_AT + 1] >> 4);
+    race->match.seconds = read16(body + RACE_MATCH_AT + 2);
+    for (i = 0; i < race->car_count; ++i) {
+        P2eNetRaceCar *c = &race->cars[i];
+        const uint8_t *entry = body + RACE_PREFIX + i * RACE_CAR_BYTES;
+        for (k = 0; k < 3; ++k) {
+            c->position[k] = from_bits(read32(entry + 4 * k));
+            c->velocity[k] = from_bits(read32(entry + 12 + 4 * k));
+            c->up[k] = signed16(entry + 28 + 2 * k);
+        }
+        c->yaw = from_bits(read32(entry + 24));
+        c->lap = entry[34];
+        c->checkpoint = entry[35];
+        c->place = entry[36];
+        c->flags = entry[37];
+        c->serial = entry[38];
+        if (entry[39]) return 0;
+        c->finish_steps = read32(entry + 40);
+        c->race_steps = read32(entry + 44);
+    }
+    return 1;
+}
+
 static int valid_party(const P2eNetParty *party)
 {
     unsigned i;
@@ -293,7 +394,8 @@ static int valid_fields(const P2eNetPacket *p)
 {
     int established = p->kind == P2E_NET_ACK_ONLY || p->kind == P2E_NET_READY ||
                       p->kind == P2E_NET_INPUT || p->kind == P2E_NET_SNAPSHOT ||
-                      p->kind == P2E_NET_WORLD_SNAPSHOT || p->kind == P2E_NET_PARTY_SNAPSHOT;
+                      p->kind == P2E_NET_WORLD_SNAPSHOT || p->kind == P2E_NET_PARTY_SNAPSHOT ||
+                      p->kind == P2E_NET_RACE_SNAPSHOT;
     if ((p->session != 0) != (established || p->kind == P2E_NET_WELCOME)) return 0;
     if (p->ack.valid > 1 || (!p->ack.valid && (p->ack.newest || p->ack.history))) return 0;
     if (p->kind == P2E_NET_ACK_ONLY && !p->ack.valid) return 0;
@@ -311,6 +413,7 @@ static int valid_fields(const P2eNetPacket *p)
     if (p->kind == P2E_NET_SNAPSHOT) return valid_snapshot(&p->game.snapshot);
     if (p->kind == P2E_NET_WORLD_SNAPSHOT) return valid_world(&p->game.world);
     if (p->kind == P2E_NET_PARTY_SNAPSHOT) return valid_party(&p->game.party);
+    if (p->kind == P2E_NET_RACE_SNAPSHOT) return valid_race(&p->game.race);
     return 1;
 }
 
@@ -426,6 +529,8 @@ size_t p2e_net_encode(const P2eNetPacket *p, uint8_t *data, size_t capacity)
     if (p->kind == P2E_NET_WORLD_SNAPSHOT)
         length = p->game.world.count <= P2E_NET_WORLD_ENTITIES && p->game.world.actor_count <= P2E_NET_WORLD_ACTORS
                      ? world_size(p->game.world.actor_count, p->game.world.count) : 0;
+    else if (p->kind == P2E_NET_RACE_SNAPSHOT)
+        length = p->game.race.car_count && p->game.race.car_count <= P2E_NET_RACE_CARS ? race_size(p->game.race.car_count) : 0;
     else if (p->kind == P2E_NET_PARTY_SNAPSHOT) {
         const P2eNetParty *party = &p->game.party;
         length = party->entity_count <= P2E_NET_PARTY_ENTITIES && party->moved_count <= P2E_NET_PARTY_MOVED &&
@@ -469,6 +574,8 @@ size_t p2e_net_encode(const P2eNetPacket *p, uint8_t *data, size_t capacity)
         write_world(body, &p->game.world);
     } else if (p->kind == P2E_NET_PARTY_SNAPSHOT) {
         write_party(body, &p->game.party);
+    } else if (p->kind == P2E_NET_RACE_SNAPSHOT) {
+        write_race(body, &p->game.race);
     }
     return length;
 }
@@ -518,6 +625,11 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
         count = data[P2E_NET_HEADER_BYTES + COUNT_AT];
         if (!actors || actors > P2E_NET_WORLD_ACTORS || count > P2E_NET_WORLD_ENTITIES ||
             length != world_size(actors, count)) return 0;
+    } else if (p.kind == P2E_NET_RACE_SNAPSHOT) {
+        unsigned cars;
+        if (length < P2E_NET_HEADER_BYTES + RACE_PREFIX) return 0;
+        cars = data[P2E_NET_HEADER_BYTES + RACE_CAR_COUNT_AT];
+        if (!cars || cars > P2E_NET_RACE_CARS || length != race_size(cars)) return 0;
     } else if (p.kind == P2E_NET_PARTY_SNAPSHOT) {
         const uint8_t *body_at = data + P2E_NET_HEADER_BYTES;
         unsigned entities, moved, items, quests;
@@ -563,6 +675,8 @@ int p2e_net_decode(P2eNetPacket *packet, const uint8_t *data, size_t length)
         read_snapshot(&p.game.snapshot, body);
     } else if (p.kind == P2E_NET_WORLD_SNAPSHOT) {
         if (!read_world(&p.game.world, body)) return 0;
+    } else if (p.kind == P2E_NET_RACE_SNAPSHOT) {
+        if (!read_race(&p.game.race, body)) return 0;
     } else if (p.kind == P2E_NET_PARTY_SNAPSHOT) {
         if (!read_party(&p.game.party, body)) return 0;
     }

@@ -227,7 +227,7 @@ add_test(NAME serverlog COMMAND p2e_serverlog_tests WORKING_DIRECTORY ${CMAKE_CU
 
 add_library(p2e_netgame STATIC ${net_test_sources} runtime/net/src/session.c runtime/net/src/netgame.c
   runtime/net/src/netarena.c runtime/net/src/netmatch.c runtime/net/src/srvconfig.c runtime/net/src/netparty.c runtime/net/src/netplay.c runtime/net/src/predict.c
-  runtime/net/src/interpolate.c runtime/net/src/lagcomp.c)
+  runtime/net/src/interpolate.c runtime/net/src/lagcomp.c runtime/net/src/netrace.c)
 target_include_directories(p2e_netgame PUBLIC runtime/net/include)
 target_link_libraries(p2e_netgame PUBLIC p2e_runtime)
 foreach(side server client)
@@ -243,6 +243,17 @@ target_link_libraries(netplay_arena_server PRIVATE p2e_netgame p2e_udp_host)
 if(WIN32)
   target_link_libraries(netplay_arena_server PRIVATE winmm)
 endif()
+# The racing server runs no scripts: its rules are in C (runtime/net/src/netrace.c). Its bot carries the
+# racing template's view script, as a client does.
+set(racing_script ${CMAKE_CURRENT_SOURCE_DIR}/samples/racing/scripts/racing.c)
+add_executable(netplay_racing_server tools/netplay/racing_server.c)
+add_executable(netplay_racing_bot tools/netplay/racing_bot.c ${racing_script})
+foreach(program netplay_racing_server netplay_racing_bot)
+  target_link_libraries(${program} PRIVATE p2e_netgame p2e_udp_host)
+  if(WIN32)
+    target_link_libraries(${program} PRIVATE winmm)
+  endif()
+endforeach()
 set(rpg_script ${CMAKE_CURRENT_SOURCE_DIR}/samples/rpg/scripts/rpg.c)
 add_executable(netplay_rpg_server tools/netplay/rpg_server.c ${rpg_script})
 target_link_libraries(netplay_rpg_server PRIVATE p2e_netgame p2e_udp_host)
@@ -271,6 +282,11 @@ target_include_directories(p2e_netlobby_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netlobby_tests PRIVATE p2e_netgame p2e_cooker)
 add_test(NAME netlobby COMMAND p2e_netlobby_tests)
 set_tests_properties(netlobby PROPERTIES TIMEOUT 300)
+add_executable(p2e_netrace_tests tests/unit/net/test_netrace.cpp ${CMAKE_CURRENT_SOURCE_DIR}/samples/racing/scripts/racing.c)
+target_include_directories(p2e_netrace_tests PRIVATE tools/netplay)
+target_link_libraries(p2e_netrace_tests PRIVATE p2e_netgame p2e_cooker)
+add_test(NAME netrace COMMAND p2e_netrace_tests)
+set_tests_properties(netrace PROPERTIES TIMEOUT 600)
 add_executable(p2e_netparty_tests tests/unit/net/test_netparty.cpp ${rpg_script})
 target_include_directories(p2e_netparty_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netparty_tests PRIVATE p2e_netgame p2e_cooker)
@@ -365,7 +381,7 @@ endforeach()
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
-      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot p2e_netparty_tests p2e_netlobby_tests p2e_serverlog_tests
+      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot netplay_racing_server netplay_racing_bot netplay_racing_desktop p2e_netparty_tests p2e_netlobby_tests p2e_netrace_tests p2e_serverlog_tests
       p2e_netgame_tests p2e_netarena_tests p2e_netplay_tests p2e_netconfig_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)

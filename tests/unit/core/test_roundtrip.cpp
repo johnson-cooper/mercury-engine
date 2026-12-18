@@ -485,6 +485,18 @@ void buildFile()
         CHECK(has("net/src/predict.c") == (network && (on & p2e::kFeature3D)));
         CHECK(has("common/include, net/include") == network && has("libs: [ps2ip, netman, graph") == network);
         CHECK(has("dev9, netman, smap") == network);
+        // A client of the race has the race's sources in place of the arena's; otherwise neither is the other's.
+        CHECK(has("P2E_NET_RACE=0") && !has("net/src/netrace.c"));
+        {
+            const std::string racing = p2e::stagedBuildFile(source, mask, true);
+            const auto in = [&](const char* text) { return racing.find(text) != std::string::npos; };
+            const bool raced = network && (on & p2e::kFeature3D) && (on & p2e::kFeatureVehicles);
+            CHECK(in(raced ? "P2E_NET_RACE=1" : "P2E_NET_RACE=0"));
+            CHECK(in("net/src/netrace.c") == raced);
+            CHECK(in("net/src/netarena.c") == (network && (on & p2e::kFeature3D) && !raced));
+            CHECK(in("net/src/predict.c") == (network && (on & p2e::kFeature3D) && !raced));
+            CHECK(in("net/src/netparty.c") == network && in("net/src/netplay.c") == network);
+        }
     }
     bool refused = false;
     try {

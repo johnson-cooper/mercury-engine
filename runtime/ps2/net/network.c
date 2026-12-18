@@ -42,22 +42,31 @@ enum {
     PATH_BYTES = 256
 };
 
-// Which game this is, by the startup scene: the first-person arena, or else
-// the two-player party game.
+// Which game this is: a build for the race (P2E_NET_RACE) is the race's client, whose
+// startup scene is a networked race; else the startup scene decides, the first-person
+// arena or the two-player party game.
 static struct {
-#if P2E_FEATURE_3D
+#if P2E_NET_RACE
+    P2eNetRaceClient race;
+#elif P2E_FEATURE_3D
     P2eNetArenaClient client;
 #endif
+#if !P2E_NET_RACE
     P2eNetPartyClient party;
+#endif
     P2eWorld *world;
+#if !P2E_NET_RACE
     uint8_t arena_game;
+#endif
     P2eNetPlay play;
     P2eNetConfig config;
     char config_error[P2E_NETCONFIG_ERROR];
     const P2ePak *pak;
     void *arena;
     size_t arena_size;
+#if !P2E_NET_RACE
     uint64_t actor; // the second player's entity
+#endif
     P2eUdpSocket socket;
     uint8_t adapter; // P2eNetPlayAdapter
     uint8_t config_ok, config_wanted, shown, linked, dhcp_asked, dhcp_bound, dhcp_failed, dhcp_off;
@@ -136,7 +145,17 @@ static void read_config(void)
         printf("P2E net config error=\"%s\"\n", net.config_error);
 }
 
-#if P2E_FEATURE_3D
+#if P2E_NET_RACE
+// The race's client: the world is that of the startup scene, a race of the PAK.
+static const char *start_race(P2eWorld *world, P2eNetPlayGame *playing)
+{
+    if (p2e_netrace_client_init(&net.race, world, net.pak, net.arena, net.arena_size, p2e_behaviours,
+                                p2e_behaviour_count) != P2E_OK)
+        return "A network race needs a networked race as its first scene";
+    *playing = p2e_netrace_playing(&net.race, world);
+    return NULL;
+}
+#elif P2E_FEATURE_3D
 // The arena's client, with the players the settings name.
 static const char *start_arena(P2eWorld *world, P2eNetPlayGame *playing)
 {
@@ -156,6 +175,7 @@ static const char *start_arena(P2eWorld *world, P2eNetPlayGame *playing)
 }
 #endif
 
+#if !P2E_NET_RACE
 static const char *start_party(P2eWorld *world, P2eNetPlayGame *playing)
 {
     net.actor = net.config_ok && net.config.actor ? net.config.actor : P2E_NETPARTY_TEMPLATE_GUEST;
@@ -166,6 +186,7 @@ static const char *start_party(P2eWorld *world, P2eNetPlayGame *playing)
     *playing = p2e_netparty_playing(&net.party, world);
     return NULL;
 }
+#endif
 
 // The client of the startup scene.
 static const char *start_client(P2eWorld *world)
@@ -175,11 +196,15 @@ static const char *start_client(P2eWorld *world)
     const char *error;
     close_socket(NULL);
     net.world = world;
-#if P2E_FEATURE_3D
+#if P2E_NET_RACE
+    error = start_race(world, &playing);
+#elif P2E_FEATURE_3D
     if (net.arena_game) error = start_arena(world, &playing);
     else
 #endif
+#if !P2E_NET_RACE
     error = start_party(world, &playing);
+#endif
     if (error) return error;
     p2e_netplay_init(&net.play, &playing, &host, GetTimerSystemTime());
     p2e_netplay_server(&net.play, net.config_ok ? &net.config.server : NULL);
@@ -192,7 +217,9 @@ const char *network_init(const P2ePak *pak, P2eWorld *world, void *arena, size_t
     net.arena = arena;
     net.arena_size = arena_size;
     net.said = net.said_match = -1;
+#if !P2E_NET_RACE
     net.arena_game = world->scene->section[P2E_SEC_FPS_PLAYER].count != 0;
+#endif
     // Below the stack's threads, which run when there is work and then sleep;
     // the game loop never does.
     if (ChangeThreadPriority(GetThreadId(), P2E_MAIN_PRIORITY) < 0) return "Cannot lower the main thread";
@@ -202,14 +229,24 @@ const char *network_init(const P2ePak *pak, P2eWorld *world, void *arena, size_t
 
 uint32_t network_scene(void)
 {
+#if P2E_NET_RACE
+    return net.race.want_scene;
+#else
 #if P2E_FEATURE_3D
     if (net.arena_game) return net.client.want_scene;
 #endif
     return net.party.want_scene;
+#endif
 }
 
 void network_entered(P2eWorld *world)
 {
+#if P2E_NET_RACE
+    // The next track of the server's rotation: the views, and the cars again.
+    const P2eResult result = p2e_netrace_client_entered(&net.race, world);
+    printf("P2E net entered scene=%u tick=%u result=%u\n", (unsigned)world->scene_entry,
+           (unsigned)net.race.link.next_tick, (unsigned)result);
+#else
 #if P2E_FEATURE_3D
     if (net.arena_game) {
         // The next map of the server's rotation: the views and the players again.
@@ -221,6 +258,7 @@ void network_entered(P2eWorld *world)
 #endif
     p2e_netparty_client_entered(&net.party, world);
     printf("P2E net entered scene=%u tick=%u\n", (unsigned)world->scene_entry, (unsigned)net.party.link.next_tick);
+#endif
 }
 
 /* --- The adapter ------------------------------------------------------------ */

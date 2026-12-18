@@ -420,9 +420,126 @@ static void player_event(P2eWorld *w, P2eScript *self, const P2eEvent *e)
     if (e->name == p2e_hash("play")) p2e_play_sound(w, self->ref);
 }
 
+/* --- The network's view (p2e/netrace.h) ------------------------------------ */
+
+/* A client of a networked race runs only this: the server drives the cars and decides the
+ * race. The client's code puts the lifecycle in these variables and the cars' states in the
+ * world, and this shows them: the screens of each state, the camera behind one's own car, the
+ * results. Keep the numbers with P2E_NETRACE_VAR_*. */
+enum { V_NET_STATE = 48, V_NET_SECONDS, V_NET_SLOT, V_NET_CARS, V_NET_SEATED, V_NET_READY, V_NET_FINISHED, V_NET_SEATS };
+enum { NET_WAITING, NET_READY, NET_COUNTDOWN, NET_PLAYING, NET_RESULTS };
+#define NET_GO_SHOWN 60
+
+typedef struct NetView {
+    int32_t state, go;
+} NetView;
+
+static NetView *net_view(P2eScript *self) { return (NetView *)self->state.i; }
+
+static void netdirector_start(P2eWorld *w, P2eScript *self)
+{
+    NetView *d = net_view(self);
+    d->state = -1;
+    d->go = 0;
+    set(w, V_LAPS, (int32_t)p2e_race_laps(w));
+    show(w, "hud", 0);
+}
+
+static void net_results(P2eWorld *w, int cars, int seats, int slot)
+{
+    int n;
+    uint32_t own_place = 0;
+    for (n = 0; n < 4; n++) {
+        const char *place[4] = {"place1", "place2", "place3", "place4"};
+        show(w, place[n], n < cars);
+    }
+    for (n = 0; n < 4; n++) {
+        const P2eVehicleState *s = n < cars ? p2e_vehicle(w, numbered(w, "car", n, "")) : 0;
+        const uint32_t name = numbered(w, "car", n, "-name"), ai = numbered(w, "car", n, "-ai"),
+                       time = numbered(w, "car", n, "-time"), racing = numbered(w, "car", n, "-racing"),
+                       me = numbered(w, "car", n, "-me");
+        const uint32_t row[5] = {name, ai, time, racing, me};
+        const int computer = n >= seats;
+        float y;
+        int k;
+        show_entity(w, name, s && !computer);
+        show_entity(w, ai, s && computer);
+        show_entity(w, time, s && s->finish_steps != 0);
+        show_entity(w, racing, s && s->finish_steps == 0);
+        show_entity(w, me, s && n == slot);
+        if (!s) continue;
+        y = ROW_Y + ROW_STEP * (float)(s->place ? s->place - 1u : (uint32_t)n);
+        for (k = 0; k < 5; k++) {
+            float *at = row[k] == P2E_NONE ? 0 : p2e_position(w, row[k]);
+            if (at) at[1] = y;
+        }
+        if (s->finish_steps) time_digits(w, (uint32_t)(V_RESULT + 5 * n), s->finish_steps);
+        if (n == slot) own_place = s->finish_steps ? s->place : 0u;
+    }
+    show(w, "result-win", own_place == 1u);
+    show(w, "result-lose", own_place != 1u);
+}
+
+static void netdirector_update(P2eWorld *w, P2eScript *self, float dt)
+{
+    NetView *d = net_view(self);
+    const int state = var(w, V_NET_STATE), slot = var(w, V_NET_SLOT), cars = var(w, V_NET_CARS),
+              seats = var(w, V_NET_SEATS);
+    const uint32_t entity = numbered(w, "car", slot, "");
+    const P2eVehicleState *own = cars > slot && entity != P2E_NONE ? p2e_vehicle(w, entity) : 0;
+    const int has_car = own && p2e_enabled(w, entity);
+    const int racing = state == NET_PLAYING, count = state == NET_COUNTDOWN, results = state == NET_RESULTS;
+    (void)dt;
+    p2e_set_camera(w, has_car ? numbered(w, "chase", slot, "") : tagged(w, "overview"));
+    if (d->state == NET_COUNTDOWN && state == NET_PLAYING) d->go = NET_GO_SHOWN;
+    d->state = state;
+    if (d->go > 0) d->go--;
+
+    show(w, "hud", has_car && (racing || count));
+    show(w, "count", has_car && count);
+    show(w, "go", d->go > 0);
+    show(w, "wrong-way", has_car && racing && own->wrong_way);
+    set(w, V_COUNT, var(w, V_NET_SECONDS));
+    if (has_car) {
+        const uint32_t laps = p2e_race_laps(w);
+        set(w, V_LAP, (int32_t)(own->lap + 1u < laps ? own->lap + 1u : laps));
+        set(w, V_LAPS, (int32_t)laps);
+        set(w, V_PLACE, (int32_t)(own->place ? own->place : (uint32_t)slot + 1u));
+        set(w, V_CARS, cars);
+        time_digits(w, V_TIME, own->finish_steps ? own->finish_steps : own->race_steps);
+    }
+
+    show(w, "net-waiting", state == NET_WAITING);
+    show(w, "net-ready", state == NET_READY);
+    show(w, "net-counting", count);
+    show(w, "net-racing", racing && d->go == 0 && has_car && !own->finish_steps);
+    show(w, "net-next", results);
+    show(w, "net-watching", racing && !has_car);
+    show(w, "net-line", state != NET_PLAYING || !has_car || own->finish_steps != 0 || d->go == 0);
+    show(w, "results", results);
+    if (results) net_results(w, cars, seats, slot);
+    else {
+        int n;
+        for (n = 0; n < 4; n++) {
+            const char *place[4] = {"place1", "place2", "place3", "place4"};
+            show(w, place[n], 0);
+        }
+        show(w, "result-win", 0);
+        show(w, "result-lose", 0);
+        for (n = 0; n < 4; n++) {
+            show_entity(w, numbered(w, "car", n, "-name"), 0);
+            show_entity(w, numbered(w, "car", n, "-ai"), 0);
+            show_entity(w, numbered(w, "car", n, "-time"), 0);
+            show_entity(w, numbered(w, "car", n, "-racing"), 0);
+            show_entity(w, numbered(w, "car", n, "-me"), 0);
+        }
+    }
+}
+
 /* "skid" does nothing: an entity with a script is one the cooker expects to
  * move, so that the marks are drawn wherever they are put. */
 P2E_REGISTER({.name = "director", .start = director_start, .update = director_update},
+             {.name = "netdirector", .start = netdirector_start, .update = netdirector_update, .view = 1},
              {.name = "car", .start = car_start, .update = car_update},
              {.name = "sound", .event = player_event},
              {.name = "skid"});

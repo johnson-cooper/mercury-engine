@@ -186,8 +186,9 @@ static float crossing(const P2eWorld *w, uint32_t point, const float was[3], con
     return at;
 }
 
-/* The gates this step's movement went through. Returns 1 on finishing. */
-static int gates(P2eWorld *w, P2eVehicleState *s, const float was[3])
+/* The gates this step's movement went through. Returns 1 on finishing. `events` 0 is for a copy of a
+ * state that only follows the track (p2e_race_follow): nothing is sent. */
+static int gates(P2eWorld *w, P2eVehicleState *s, const float was[3], int events)
 {
     const struct P2eVehicles *v = w->vehicles;
     float last = 0.0f;
@@ -198,13 +199,13 @@ static int gates(P2eWorld *w, P2eVehicleState *s, const float was[3])
         if (at < last) break;
         last = at;
         s->checkpoint = (passed + 1u) % v->checkpoints;
-        p2e_send(w, s->entity, P2E_EVENT_CHECKPOINT, (int32_t)passed);
+        if (events) p2e_send(w, s->entity, P2E_EVENT_CHECKPOINT, (int32_t)passed);
         if (passed) continue;
         s->lap++;
         s->last_lap_steps = s->lap_steps;
         if (!s->best_lap_steps || s->lap_steps < s->best_lap_steps) s->best_lap_steps = s->lap_steps;
         s->lap_steps = 0;
-        p2e_send(w, s->entity, P2E_EVENT_LAP, (int32_t)s->lap);
+        if (events) p2e_send(w, s->entity, P2E_EVENT_LAP, (int32_t)s->lap);
         if (s->lap >= w->scene->laps) {
             s->finish_steps = s->race_steps;
             return 1;
@@ -252,7 +253,7 @@ void p2e_race_update(P2eWorld *w, float was[][3], const uint8_t *active)
                 s->race_steps++;
                 s->lap_steps++;
             }
-            if (!s->finish_steps) finished[i] = (uint8_t)gates(w, s, was[i]);
+            if (!s->finish_steps) finished[i] = (uint8_t)gates(w, s, was[i], 1);
             heading(v, s);
         }
         progress[i] = progress_of(w, s);
@@ -304,5 +305,21 @@ void p2e_race_put_back(P2eWorld *w, P2eVehicleState *s, float radius)
 uint32_t p2e_race_laps(const P2eWorld *w) { return w->vehicles && w->vehicles->points ? w->scene->laps : 0u; }
 
 uint32_t p2e_race_checkpoints(const P2eWorld *w) { return w->vehicles ? w->vehicles->checkpoints : 0u; }
+
+/* Where on the track a state is, for a driver that has only the state to go by. */
+void p2e_race_locate(const P2eWorld *w, P2eVehicleState *s)
+{
+    if (w->vehicles && w->vehicles->points) s->point = nearest_point(w, s->position, s->point);
+}
+
+
+/* A copy of a state follows the track as the race does for the world's own: where it is on it, and the
+ * gates and laps its last movement (from `was`) went through. Nothing is sent. */
+void p2e_race_follow(P2eWorld *w, P2eVehicleState *s, const float was[3])
+{
+    if (!w->vehicles || !w->vehicles->points) return;
+    s->point = nearest_point(w, s->position, s->point);
+    if (!s->finish_steps) gates(w, s, was, 0);
+}
 
 #endif

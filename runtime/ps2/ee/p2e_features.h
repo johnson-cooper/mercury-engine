@@ -32,6 +32,13 @@
 #ifndef P2E_FEATURE_NETWORK
 #define P2E_FEATURE_NETWORK 0 // the one feature that is off unless asked for
 #endif
+// With the network: the client is the networked race's, in place of the arena's.
+#ifndef P2E_NET_RACE
+#define P2E_NET_RACE 0
+#endif
+#if P2E_NET_RACE && !(P2E_FEATURE_NETWORK && P2E_FEATURE_VEHICLES)
+#error "P2E_NET_RACE needs the network and vehicles features"
+#endif
 #ifndef P2E_MMCE
 #define P2E_MMCE 1
 #endif

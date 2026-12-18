@@ -320,6 +320,35 @@ up to 64 commands in one call, and the worst frame left 0.6 ms of an NTSC frame.
 late, but a level with more to collide with, or a real console, could miss one there. Memory is
 in [memory budgets](MEMORY_BUDGETS.md#long-network-sessions-m-051).
 
+## Network racing (M-056)
+
+Emulator and desktop figures, not hardware. Commits `d51dac8` to the one that records this section.
+
+| Run | Result |
+|---|---|
+| Real UDP, `netplay_racing_server --players 2 --ai 2` and two bots, one race of three laps | all four cars finished: computer drivers in 73.0 s and 76.4 s, the people's cars (driven by the client's pilot) in 83.6 s and 88.5 s; a second race began on the same track; server step average about 42 us, tick p99 130 to 240 us; per seat 3,570 bytes/s out, 4,560 bytes/s in (INPUT 76 bytes at 60 Hz); the largest snapshot 238 bytes of the 1,200 allowed |
+| `soak.mjs --minutes 5 --out build/soak-race` (arena, co-op and racing at once; racing: three bots and one computer driver, races of 120 s limit, 15 s grace) | all 13 stretches pass in all three games; 0 state mismatches; 0 deaths; racing server tick p50 26 to 28 us, p95 84 to 89 us, p99 166 to 230 us, worst 898 us; working set 6.16 to 6.26 MB over the run (15 samples, three server runs); each bot about 4.4 KB/s up and 3.5 KB/s down on a clean link; 41, 42 and 38 state checks matched |
+| `hostile.mjs --game racing`, seed 1 | passes: no program died, tick rate and memory kept, the honest client got in, no state check differed, every player playing at the end |
+| PCSX2, `network.mjs` race boot (`P2E_NETWORK_ONLY=race`): console, desktop client and bot with a computer driver in the fourth seat, relay at 10% loss, 40 ms delay, 20 ms jitter, two races | all four places, finished flags, laps and finish steps equal to the server's in both races (console and server agree to the step: race 1 steps 5334, 5043, 5290 and 4602, race 2 5311, 5037, 5291 and 4600); 11,768 connected frames, **0 late**; frame work average 2,482 us, p50 2,460, p95 3,140, p99 4,060, worst 6,631 us (update average 1,498, worst 5,274); 3.2 KB/s down and 4.1 KB/s up under loss |
+
+**Replay cost on the console (acceptance: under 8 ms).** The build wraps `p2e_vehicle_advance`,
+`restore` and `pose`, and the time they take in one frame is summed: prediction and reconciling
+cost 96 us a frame on average and **506 us at worst** (a frame that replayed up to 13 unanswered
+commands, about 39 us a step); drawing the other cars' poses 16 us on average and 55 us at worst.
+At the bound of 24 commands a replay would take about 0.9 ms by the same figure (extrapolated,
+not measured: the worst replay seen was 13 steps; `predicted.most_replayed` was 12 and 25,070
+steps were replayed for 10,565 commands). 2,371 snapshots reconciled; 2 corrections, 2 blended, 0
+snapped; the prediction error averaged 0.022 and at most 0.027 world units (as the test reports it);
+1 resync. The pilot of the test driver (the computer driver on the predicted car) is test-only
+and cost 19 us on average, 65 us at worst. So racing stays far under 8 ms: the whole frame's work
+was at most 6.6 ms in this run, of which prediction is under 0.6 ms. These are emulator cycles;
+the vehicle step is the same code as the single-player race's.
+
+A second run of the same boot (inside the full `network.mjs`, 11,849 frames) gave the same: 0 late, worst replay frame 510 us (13 steps),
+worst frame 6,645 us, heap 14,044 and stack 12,800 to 12,848 bytes at the two results, places equal to the server's.
+
+Not measured: a retail console, a real LAN or the Internet, a player's feel of it.
+
 ## Arena lifecycle (M-055)
 
 Emulator and desktop figures, not hardware. Commit `bbec8dd` and later.

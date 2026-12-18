@@ -800,6 +800,161 @@ static void party_snapshot(void)
     }
 }
 
+
+/* RACE_SNAPSHOT, written from the offsets of the wire document: two cars, the first a person's on
+ * the grid line with a lap and a checkpoint behind it, the second the computer's, finished. */
+#define RACE_SIZE 142u
+static const uint8_t race_bytes[RACE_SIZE] = {
+    0x4d,0x45,0x52,0x43, 2,0,10,1, 1,2,3,0x84, 5,0,0,0, 4,0,0,0, 1,0,0,0, 114,0,0,0,
+    /* next tick, scene, 2 cars, 3 laps, ready check of 4 seats with 3 seated and 1 ready, 258 s */
+    [28] = 0x10,0x20,0x30,0x40,
+    [32] = 0xef,0xcd,0xab,0x89,0x67,0x45,0x23,0x01,
+    [40] = 2, 3, 0x41, 0x13, 0x02,0x01,
+    /* car 0: at (1, 2, -3) going 30 m/s along -z, heading 0.5, level; lap 1, next checkpoint 2, first;
+     * grounded, control and active; serial 9; no finish time; 0x1234 steps raced */
+    [46] = 0x00,0x00,0x80,0x3f, 0x00,0x00,0x00,0x40, 0x00,0x00,0x40,0xc0,
+    [58] = 0,0,0,0, 0,0,0,0, 0x00,0x00,0xf0,0xc1,
+    [70] = 0x00,0x00,0x00,0x3f,
+    [74] = 0,0, 0xff,0x7f, 0,0,
+    [80] = 1, 2, 1, 7, 9, 0,
+    [86] = 0,0,0,0, 0x34,0x12,0,0,
+    /* car 1: at (-1.5, 0.25, 100), velocity (1, -2, 0.5), heading -3, up (-1, 32766, 7); second;
+     * active and the computer's; finished after 256 steps, raced 255 */
+    [94] = 0x00,0x00,0xc0,0xbf, 0x00,0x00,0x80,0x3e, 0x00,0x00,0xc8,0x42,
+    [106] = 0x00,0x00,0x80,0x3f, 0x00,0x00,0x00,0xc0, 0x00,0x00,0x00,0x3f,
+    [118] = 0x00,0x00,0x40,0xc0,
+    [122] = 0xff,0xff, 0xfe,0x7f, 0x07,0x00,
+    [128] = 0, 1, 2, 20, 0, 0,
+    [134] = 0x00,0x01,0,0, 0xff,0,0,0
+};
+
+static P2eNetPacket race_packet(void)
+{
+    P2eNetPacket p;
+    memset(&p, 0, sizeof p);
+    p.kind = P2E_NET_RACE_SNAPSHOT;
+    p.session = SESSION;
+    p.sequence = 5;
+    p.ack.valid = 1;
+    p.ack.newest = 4;
+    p.ack.history = 1;
+    p.game.race.next_tick = 0x40302010;
+    p.game.race.scene_id = NONCE;
+    p.game.race.car_count = 2;
+    p.game.race.laps = 3;
+    p.game.race.match.state = P2E_NETMATCH_READY;
+    p.game.race.match.seats = 4;
+    p.game.race.match.seated = 3;
+    p.game.race.match.ready = 1;
+    p.game.race.match.seconds = 0x0102;
+    p.game.race.cars[0] = (P2eNetRaceCar){{1.0f, 2.0f, -3.0f}, {0.0f, 0.0f, -30.0f}, 0.5f, {0, 32767, 0}, 1, 2, 1,
+                                          P2E_NET_CAR_GROUNDED | P2E_NET_CAR_CONTROL | P2E_NET_CAR_ACTIVE, 9, 0, 0x1234};
+    p.game.race.cars[1] = (P2eNetRaceCar){{-1.5f, 0.25f, 100.0f}, {1.0f, -2.0f, 0.5f}, -3.0f, {-1, 32766, 7}, 0, 1, 2,
+                                          P2E_NET_CAR_ACTIVE | P2E_NET_CAR_COMPUTER, 0, 256, 255};
+    return p;
+}
+
+static void race_snapshot(void)
+{
+    static const struct { unsigned offset, value; } cases[] = {
+        {4, 1},             /* the old version */
+        {8, 0},             /* session */
+        {24, 113},          /* body length */
+        {26, 1},            /* reserved */
+        {40, 0}, {40, 1}, {40, 3}, {40, 5}, /* no cars, and counts that disagree with the length */
+        {41, 0}, {41, 100}, /* laps */
+        {42, 0x45}, {42, 0x51}, /* a state and a seat count that do not exist */
+        {43, 0x43},         /* ready but not seated */
+        {49, 0x7f},         /* a position that is not finite */
+        {69, 0x7f},         /* a velocity that is not a number */
+        {73, 0x7f},         /* a heading that is not a heading */
+        {75, 0x80},         /* a direction that is the one value a 16-bit field cannot hold */
+        {81, 33}, {82, 5},  /* a checkpoint and a place that do not exist */
+        {83, 0x20},         /* a flag that does not exist */
+        {85, 1},            /* reserved */
+        {131, 0x34},        /* the second car's flags */
+        {133, 1},
+    };
+    uint8_t data[P2E_NET_MAX_BYTES + 1], buffer[P2E_NET_MAX_BYTES];
+    P2eNetPacket p = race_packet(), result;
+    size_t n;
+    unsigned i;
+
+    CHECK(p2e_net_encode(&p, data, sizeof data) == RACE_SIZE);
+    CHECK(!memcmp(data, race_bytes, RACE_SIZE));
+    CHECK(p2e_net_decode(&result, race_bytes, RACE_SIZE));
+    CHECK(result.kind == P2E_NET_RACE_SNAPSHOT && result.session == SESSION && result.sequence == 5);
+    CHECK(result.game.race.car_count == 2 && result.game.race.laps == 3 && result.game.race.match.state == P2E_NETMATCH_READY &&
+          result.game.race.match.seats == 4 && result.game.race.match.ready == 1 && result.game.race.match.seconds == 258);
+    CHECK(result.game.race.cars[0].position[2] == -3.0f && result.game.race.cars[0].velocity[2] == -30.0f &&
+          result.game.race.cars[0].up[1] == 32767 && result.game.race.cars[0].race_steps == 0x1234);
+    CHECK(result.game.race.cars[1].yaw == -3.0f && result.game.race.cars[1].up[0] == -1 &&
+          result.game.race.cars[1].flags == (P2E_NET_CAR_ACTIVE | P2E_NET_CAR_COMPUTER) &&
+          result.game.race.cars[1].finish_steps == 256);
+    CHECK(p2e_net_encode(&result, buffer, sizeof buffer) == RACE_SIZE && !memcmp(buffer, race_bytes, RACE_SIZE));
+
+    /* Every truncation, one byte too many, and too little room. */
+    for (n = 0; n < RACE_SIZE; ++n) {
+        memcpy(buffer + sizeof buffer - n, race_bytes, n);
+        invalid_wire(buffer + sizeof buffer - n, n);
+        CHECK(!p2e_net_encode(&p, data, n));
+    }
+    memcpy(data, race_bytes, RACE_SIZE);
+    data[RACE_SIZE] = 0;
+    invalid_wire(data, RACE_SIZE + 1u);
+    ++data[24];
+    invalid_wire(data, RACE_SIZE + 1u);
+
+    /* One damaged field at a time. */
+    for (i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        memcpy(data, race_bytes, RACE_SIZE);
+        data[cases[i].offset] = (uint8_t)cases[i].value;
+        if (cases[i].offset == 8) memset(data + 8, 0, 4);
+        invalid_wire(data, RACE_SIZE);
+    }
+    memcpy(data, race_bytes, RACE_SIZE);
+    memset(data + 32, 0, 8); /* no scene */
+    invalid_wire(data, RACE_SIZE);
+
+    /* The largest there can be: four cars, well inside a datagram. */
+    p.game.race.car_count = P2E_NET_RACE_CARS;
+    p.game.race.cars[2] = p.game.race.cars[3] = p.game.race.cars[0];
+    n = p2e_net_encode(&p, data, sizeof data);
+    CHECK(n == 238u && n <= P2E_NET_MAX_BYTES);
+    CHECK(p2e_net_decode(&result, data, n) && result.game.race.car_count == 4);
+    p.game.race.car_count = P2E_NET_RACE_CARS + 1;
+    invalid_packet(p);
+    p = race_packet();
+    p.game.race.cars[2] = p.game.race.cars[0]; /* a car past the count */
+    invalid_packet(p);
+    p = race_packet();
+    p.game.race.cars[0].position[0] = 1.0e30f;
+    invalid_packet(p);
+    p = race_packet();
+    p.session = 0;
+    invalid_packet(p);
+
+    /* Random damage never gets through as anything but a canonical message. */
+    {
+        uint32_t seed = 0x72616365;
+        unsigned accepted = 0;
+        for (i = 0; i < 20000; ++i) {
+            unsigned j;
+            memcpy(data, race_bytes, RACE_SIZE);
+            for (j = 0; j < 1u + i % 3u; ++j) {
+                seed = seed * 1664525u + 1013904223u;
+                data[(seed >> 8) % RACE_SIZE] ^= (uint8_t)(1u << ((seed >> 4) % 8u));
+            }
+            if (p2e_net_decode(&result, data, RACE_SIZE)) {
+                CHECK(p2e_net_encode(&result, buffer, sizeof buffer) == RACE_SIZE);
+                CHECK(!memcmp(data, buffer, RACE_SIZE));
+                ++accepted;
+            }
+        }
+        CHECK(accepted > 0 && accepted < 20000);
+    }
+}
+
 int main(void)
 {
     printf("bytes: packet %zu, window %zu, queue %zu, loopback %zu\n",
@@ -812,5 +967,6 @@ int main(void)
     fuzz();
     world_snapshot();
     party_snapshot();
+    race_snapshot();
     return 0;
 }

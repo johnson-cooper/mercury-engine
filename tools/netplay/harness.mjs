@@ -9,6 +9,7 @@ import {join, resolve} from 'node:path';
 export const GAMES = {
   arena: {title: 'Foundry Circuit', template: 'arena', server: 'netplay_arena_server', bot: 'netplay_arena_bot'},
   coop: {title: 'The Quiet Bell', template: 'rpg', server: 'netplay_rpg_server', bot: 'netplay_rpg_bot'},
+  racing: {title: 'Sunspur Circuit', template: 'racing', server: 'netplay_racing_server', bot: 'netplay_racing_bot'},
 };
 
 export const CHECK_TICKS = 300; // a state check every five seconds

@@ -490,6 +490,34 @@ driver to the game): `.text` 378,136, `.data` 269,092, `.bss` 10,813,028 bytes; 
 1,427,200 bytes free at the lowest sample. The GS held 114,688 bytes of textures and 8,192 of
 palettes with no upload during the race.
 
+## Network racing client (M-056)
+
+The Racing template with the Network feature and the startup scene `scenes/online.p2scene`, built
+by `network.mjs` (`P2E_NETWORK_ONLY=race`), 2026-12-17. The build defines `P2E_NET_RACE`: the arena's
+`netarena.c`, `predict.c`, `interpolate.c` and `lagcomp.c` are not linked, the race client
+(`netrace.c`) is. The console's own report of the loaded image, in PCSX2 (emulator figures; the
+build adds its test driver, which wraps the vehicle calls), compared with the single-player racing
+build of M-047 above:
+
+| | Racing, single player (M-047) | Racing, network client (M-056) |
+|---|---|---|
+| `.text` | 378,136 | 480,896 |
+| `.data` | 269,092 | 330,496 |
+| `.bss` | 10,813,028 | 10,631,076 |
+| `game.elf` with debug information | not recorded | 3,100,112 |
+| EE heap high-water, of 524,288 | 5,276 | 14,044 (the same at the first and last sample: no growth) |
+| Main stack used, of 131,072 | 12,312 | 12,800 (the same at the first and last sample) |
+| Scene arena, of 524,288 | 113,472 | 81,008 |
+| PAK | 995,328 | 933,888 |
+| IOP free, lowest | 1,427,200 | 1,317,632 |
+
+Code grew by about 100 KiB (lwIP, the client, the protocol and the race profile, as in M-048) and
+data by 60 KiB (embedded IOP modules and lwIP's pools). `.bss` is smaller than the single-player
+build's because the arena's static block is not linked. The two scenes' sizes differ (the online
+scene has the net interface and HUD, and the cooked PAK holds both scenes). The history and replay
+state are fixed arrays: 64 commands of history, 24 replayed, 8 snapshots of other cars. No
+allocation at run time. Not measured on hardware.
+
 ## Network client (M-048)
 
 The arena template built from `staged.yaml` with PS2Build GCC, without the Network feature and
