@@ -234,3 +234,8 @@ still **unused**: use it for the next one, on the conditions stated there.
 **Done (2026-12-18):** the full emulator suite on the merged branch passed 53/53 (R-080,
 `runtime/ps2/build/suite-merge056`). Nothing is running. Codex's 5-hour window was at 86% and
 resets at 07:06Z: start Codex workers after that.
+
+**Briefs ready for Codex workers (start when Codex's 5-hour window has room):** M-053 with M-054
+(`tasks/M-053-brief.md`, Orca task `task_df5ed2416a77`) and M-059 (`tasks/M-059-brief.md`, Orca task
+`task_959819d2564d`), each `--agent codex --model gpt-6.2-sol --effort medium --worktree new-child
+--base-branch mercury/integration`, `--parallel 2` builds, registered in WORKERS/STATUS when started.
