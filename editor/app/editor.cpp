@@ -236,6 +236,10 @@ void menuBar(Editor& e)
             e.showNetworkPlaytest = true;
             e.focusNetworkPlaytest = true;
         }
+        if (ImGui::MenuItem("Network replication inspector")) {
+            e.showReplication = true;
+            e.focusReplication = true;
+        }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Build", e.open)) {
@@ -730,6 +734,7 @@ void Editor::openProject(const fs::path& file)
 void Editor::sceneChanged()
 {
     clipPreview = {};
+    replicationRevision = 0;
     levelProbe = false;
     levelPicks = 0;
     levelPath = {};
@@ -1297,6 +1302,7 @@ void Editor::frame(float dt)
     else if (playing) setPlaying(false); // the game is stepped by the viewport
     followGame();
     networkPlaytestWindow();
+    replicationWindow();
     if (ui.show[kBudget]) drawBudget(*this);
     gameDataWindow(*this);
     popups(*this);

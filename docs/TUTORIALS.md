@@ -290,6 +290,15 @@ spawn floor, entities embedded in collision, and floor regions outside the spawn
 **Show** selects or frames a result. With a cooked navigation grid, turn on **Path probe** and
 click two floor points. A yellow line shows the runtime waypoints when the search finds a path.
 
+## Inspect network replication
+
+Enable **Network** in an Arena, RPG or Racing project and open **Play > Network replication
+inspector**. Read the snapshot size and per-client and server output for each supported seat
+count. The figures are UDP payload bytes at the game's snapshot rate. Arena and co-op use the
+upper bound for changed entries. Racing uses the export's default of zero computer cars.
+Expand **Snapshot fields** to see the full message. The same window shows server counters during
+**Play with N clients** once the server reports statistics.
+
 ## Music and sound effects
 
 - Import PCM WAV, 8 or 16 bit, 4000 to 48000 Hz. Stereo becomes mono.

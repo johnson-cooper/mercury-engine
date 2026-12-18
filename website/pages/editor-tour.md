@@ -81,5 +81,9 @@ in its own window. Racing and arenas with four seats also support three or four 
 The **Network playtest** panel shows the lobby state, seated players, tick time, and recent
 process output. Select **Stop** there to end the session.
 
+Open **Play > Network replication inspector** to see what each snapshot carries, its byte
+cost at each supported client count, and the PS2 receive limits. Available server counters
+appear in the same window during a playtest.
+
 To host separately, use **Export... → Dedicated server folder...** and choose an empty folder.
 The generated README explains how to run the server and open its UDP port for other players.

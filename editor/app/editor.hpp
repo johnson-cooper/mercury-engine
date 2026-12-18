@@ -24,6 +24,7 @@
 #include "net_playtest.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
+#include "replication_inspection.hpp"
 #include "scripts.hpp"
 #include "setup.hpp"
 #include "telemetry.hpp"
@@ -227,6 +228,11 @@ struct Editor {
     bool startNetworkPlaytest(int clients);
     void stopNetworkPlaytest();
     void networkPlaytestWindow();
+    bool showReplication = false;
+    bool focusReplication = false;
+    std::uint64_t replicationRevision = 0;
+    ProjectReplication replication;
+    void replicationWindow();
     void setPlaying(bool play);
     // Adds an entity where the current view can see it, and selects it.
     void addEntity(NewEntity kind, Id parent);

@@ -8,6 +8,9 @@
 - The Scene view can draw cooked collision and navigation, check spawn and level geometry,
   and probe a path between two points using the runtime search.
 
+- The Network replication inspector shows snapshot fields, packet sizes and bandwidth across
+  client counts for Arena, co-op and Racing. It also displays available live playtest counters.
+
 ## 0.3.0 (2026-12-18)
 
 Network racing, a server-side match lifecycle, server export for all three network games, and a

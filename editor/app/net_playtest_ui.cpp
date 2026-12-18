@@ -104,7 +104,9 @@ void Editor::networkPlaytestWindow()
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::Text("Desktop clients running: %d", networkPlaytest.liveClients());
-        if (!networkPlaytest.stats().empty()) ImGui::TextWrapped("%s", networkPlaytest.stats().c_str());
+        const std::string_view stats(networkPlaytest.stats());
+        const auto summary = stats.substr(0, stats.find(" received "));
+        if (!summary.empty()) ImGui::TextWrapped("%.*s", static_cast<int>(summary.size()), summary.data());
         if (ImGui::BeginChild("Process output", ImVec2(0, 0), ImGuiChildFlags_Borders)) {
             const bool atBottom = ImGui::GetScrollY() >= ImGui::GetScrollMaxY();
             const auto& output = networkPlaytest.log();
