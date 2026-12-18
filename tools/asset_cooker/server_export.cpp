@@ -11,22 +11,31 @@ NetworkProfile networkProfile(const Project& project, const Scene& startup)
 {
     if (!(project.features & kFeatureNetwork))
         throw std::runtime_error("This project has no network game. Enable Network in an Arena or RPG network project.");
-    const auto has = [](const Scene& scene, Id id, auto component) {
-        return std::any_of(scene.entities.begin(), scene.entities.end(),
-                           [&](const Entity& e) { return e.id == id && (e.*component).has_value(); });
+    const auto arenaBody = [&](Id id) {
+        return std::any_of(startup.entities.begin(), startup.entities.end(), [&](const Entity& e) {
+            return e.id == id && !e.parent && e.trigger && e.trigger->kind == TriggerKind::Script;
+        });
     };
-    if (has(startup, kArenaGuestId, &Entity::fpsPlayer)) {
+    const bool firstPerson = std::any_of(startup.entities.begin(), startup.entities.end(),
+                                         [](const Entity& e) { return e.fpsPlayer.has_value(); });
+    if (firstPerson && arenaBody(kArenaGuestId)) {
         int seats = 2;
-        if (has(startup, kArenaThirdId, &Entity::fpsPlayer)) ++seats;
-        if (seats == 3 && has(startup, kArenaFourthId, &Entity::fpsPlayer)) ++seats;
+        if (arenaBody(kArenaThirdId)) ++seats;
+        if (seats == 3 && arenaBody(kArenaFourthId)) ++seats;
         return {NetworkGame::Arena, "netplay_arena_server", "netplay_arena_desktop", seats};
     }
     // The RPG template starts in a title menu. Its two bodies are in gameplay scenes.
-    if (std::none_of(startup.entities.begin(), startup.entities.end(), [](const Entity& e) { return e.fpsPlayer.has_value(); })) {
+    if (!firstPerson) {
         constexpr NetworkProfile party{NetworkGame::Party, "netplay_rpg_server", "netplay_rpg_desktop", 2};
-        if (has(startup, kRpgPartnerId, &Entity::player)) return party;
+        const auto hasParty = [](const Scene& scene) {
+            const bool player = std::any_of(scene.entities.begin(), scene.entities.end(),
+                                             [](const Entity& e) { return !e.parent && e.enabled && e.player.has_value(); });
+            return player && std::any_of(scene.entities.begin(), scene.entities.end(),
+                                         [](const Entity& e) { return e.id == kRpgPartnerId && !e.parent; });
+        };
+        if (hasParty(startup)) return party;
         for (const auto& path : project.sceneFiles()) {
-            if (path != project.startupScene && has(loadScene(project, path), kRpgPartnerId, &Entity::player)) return party;
+            if (path != project.startupScene && hasParty(loadScene(project, path))) return party;
         }
     }
     throw std::runtime_error("This project has no supported network game. Use an Arena startup scene or an RPG scene with the co-op player.");
