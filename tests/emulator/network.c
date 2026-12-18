@@ -36,9 +36,10 @@ static struct {
 } predicting, drawing;
 #ifdef P2E_SOAK
 static struct {
-    uint64_t predict, move;
+    uint64_t predict, reconcile, move;
     unsigned frame, steps, most_steps;
 } window;
+static uint64_t reconcile_now;
 static unsigned replay_steps;
 
 void __real_p2e_actor_move(P2eWorld *, uint32_t, const P2eInput *, uint32_t);
@@ -70,10 +71,12 @@ void __wrap_p2e_predict_reconcile(P2ePredict *p, P2eWorld *w, uint32_t slot, con
 {
 #ifdef P2E_SOAK
     const uint32_t replayed = p->stats.replayed;
+    const uint64_t before = predicting.now;
 #endif
     TIMED(predicting, __real_p2e_predict_reconcile(p, w, slot, actor, next_tick, input_tick));
 #ifdef P2E_SOAK
     replay_steps += p->stats.replayed - replayed;
+    reconcile_now += predicting.now - before;
 #endif
 }
 
@@ -241,6 +244,15 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     const int connected = state == P2E_NETPLAY_WAITING || state == P2E_NETPLAY_PLAYING;
     const int loading = shown_scene != ~0u && scene != shown_scene;
     shown_scene = scene;
+#ifdef P2E_SOAK
+    if (predicting.now > window.predict) {
+        window.predict = predicting.now;
+        window.frame = frame;
+        window.steps = replay_steps;
+    }
+    if (reconcile_now > window.reconcile) window.reconcile = reconcile_now;
+    if (replay_steps > window.most_steps) window.most_steps = replay_steps;
+#endif
     if (loading && previous) {
         // The frame that changes the scene: a load, not a late frame.
         ++loads;
@@ -262,21 +274,13 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
         if (work > cost.worst_work) cost.worst_work = work;
         if (update > cost.worst_update) cost.worst_update = update;
         if (late) printf("P2E nettest late frame=%u gap_us=%u\n", frame, us(gap));
-#ifdef P2E_SOAK
-        if (predicting.now > window.predict) {
-            window.predict = predicting.now;
-            window.frame = frame;
-            window.steps = replay_steps;
-        }
-        if (replay_steps > window.most_steps) window.most_steps = replay_steps;
-#endif
         if (++since == REPORT_FRAMES) {
             since = 0;
             costs("running");
 #ifdef P2E_SOAK
             printf("P2E nettest window frame=%u worst_frame=%u predict_max_us=%u replay_steps=%u "
-                   "most_steps=%u move_max_us=%u\n", frame, window.frame, us(window.predict), window.steps,
-                   window.most_steps, us(window.move));
+                   "reconcile_max_us=%u most_steps=%u move_max_us=%u\n", frame, window.frame,
+                   us(window.predict), window.steps, us(window.reconcile), window.most_steps, us(window.move));
             corrections(network_play()->game.self);
             memset(&window, 0, sizeof window);
 #endif
@@ -287,6 +291,7 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     predicting.now = drawing.now = 0;
 #ifdef P2E_SOAK
     replay_steps = 0;
+    reconcile_now = 0;
 #endif
     __real_profile_frame(frame, scene, end, update, audio, draw, s, saving, dropped);
 }
