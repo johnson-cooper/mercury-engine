@@ -293,3 +293,9 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   variables" text with M-063's website pages.
 - 2026-12-18: Codex 5-hour limit hit (both workers, M-063 round 2 `ctx_ddef33e447c9` and M-064
   `ctx_6d2e6438b3b4`). Orca resumes them itself at 22:25Z. Do not start other Codex workers before then.
+- **User decision 2026-12-18:** finish M-064 and M-063 round 2 with Claude (Codex dispatches stopped, same
+  worktrees kept), and before Claude's week runs out push `mercury/integration` to `main` and publish a
+  release (0.5.0, same procedure and `build/tmp/rel040.sh` as 0.4.0; the push also publishes the website
+  through `pages.yml`). Claude week was 98% used at the start, so reserve enough for the release: when
+  workers report, merge what is done, run the checks, and release. If Claude runs out before the
+  release, Codex does it (the user authorised it).
