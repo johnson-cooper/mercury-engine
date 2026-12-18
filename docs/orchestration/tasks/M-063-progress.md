@@ -43,3 +43,31 @@ examples. Examples for each individual call are still pending.
 `ctest --test-dir ../ps2game-engine/build -C Release -R 'core\.(platformer|firstperson|sample|racing|arena|rpg|audio|gameplay|skinning|budgets|menus|save)' --output-on-failure --parallel 2`
 passed 10/10 in 170.66 seconds. `python tools/website/build.py <scratch>/mercury-manual-stage`
 built 40 pages. Next are the cooker and format reference and guide collection.
+
+## Tools, formats and guides
+
+Ran the bare cooker (exit 2), `new <folder> Manual`, `racetrack <racing-project>`,
+`ps2yaml <arena-project> runtime/ps2/staged.yaml <output>`, `cook <platformer-project>
+<output> scenes/level2.p2scene` and `budget <platformer-project> scenes/level2.p2scene`.
+Each valid command exited 0. Ran the installed `p2cook export-server <network-racing-project>
+<empty-folder>`, which exited 0 and generated GAME.PAK, the racing server, server.cfg and README.
+Ran the installed editor with `<network-racing-project> --show replication --play-clients 2
+--screenshot <scratch>/network.png`, exit 0 with a capture and isolated editor settings.
+Separately launching the exported server and testing remote clients are pending, as is rerunning
+game folder and ISO exports.
+
+| Page | Verification |
+|---|---|
+| editor-manual, scene-view | Menu and viewport source; installed-editor Play starts and racing inspector capture. Interactive menu coverage pending. |
+| scripting-reference | Header-generated declarations, notes and event names. Per-call examples pending. |
+| cooker-reference | Help output, command dispatch and exit paths, executed commands above. |
+| project-formats | Project and scene writer plus generated template JSON; public PAK definitions. |
+| server-settings | Shared parser, multiplayer guide and generated racing configuration. |
+| tool-environment | Editor and packaging source. Only the settings-directory override was rerun here. |
+| cookbook | Mapped to template, editor and gameplay guide features. Individual recipe reruns pending. |
+| performance | Memory Budgets, Budget Tools and Benchmarks. Fresh profiler and console runs pending. |
+| net-concepts | Multiplayer and sample rules, checked with the local racing playtest. |
+| faq, troubleshooting, glossary | Source manuals, tool setup and known issues. Individual fault reproduction pending. |
+| development-status, benchmarks, genres, known-issues, release-notes | Directly render repository sources. |
+
+Next is offline navigation and search, the CI site test and browser verification.

@@ -54,6 +54,9 @@ NAVIGATION = [
         ("play-on-console", "Play it on a PS2", "website/pages/play-on-console.md"),
     ]),
     ("Guides", [
+        ("cookbook", "Gameplay cookbook", "website/pages/cookbook.md"),
+        ("performance", "PS2 performance and memory", "website/pages/performance.md"),
+        ("net-concepts", "Multiplayer for game makers", "website/pages/net-concepts.md"),
         ("tutorials", "Tutorials", "docs/TUTORIALS.md"),
         ("gameplay", "Gameplay programming", "docs/GAMEPLAY.md"),
         ("assets", "Assets", "docs/ASSET_PIPELINE.md"),
@@ -62,9 +65,16 @@ NAVIGATION = [
         ("extensions", "Extensions", "docs/EXTENSIONS.md"),
         ("platforms", "Desktop, emulator, console", "docs/PLATFORMS_AND_TIPS.md"),
         ("networking", "Multiplayer", "docs/MULTIPLAYER.md"),
+        ("troubleshooting", "Troubleshooting", "website/pages/troubleshooting.md"),
+        ("faq", "FAQ", "website/pages/faq.md"),
+        ("glossary", "Glossary", "website/pages/glossary.md"),
     ]),
     ("Reference", [
         ("scripting-reference", "Native C scripting reference", "website/pages/scripting-reference.md"),
+        ("cooker-reference", "p2cook commands", "website/pages/cooker-reference.md"),
+        ("project-formats", "Project, scene and PAK files", "website/pages/project-formats.md"),
+        ("server-settings", "Dedicated server configuration", "website/pages/server-settings.md"),
+        ("tool-environment", "Tool paths and environment variables", "website/pages/tool-environment.md"),
         ("hardware-validation", "Hardware validation", "docs/HARDWARE_VALIDATION.md"),
         ("crashes", "Crash reports", "docs/CRASH_DIAGNOSTICS.md"),
         ("architecture", "Architecture", "docs/ARCHITECTURE.md"),
@@ -73,6 +83,10 @@ NAVIGATION = [
         ("build-system", "Build system", "docs/BUILD_SYSTEM.md"),
         ("licensing", "Licensing", "docs/LICENSING.md"),
         ("development-status", "Development status", "DEVELOPMENT_STATUS.md"),
+        ("benchmarks", "Benchmarks", "docs/BENCHMARKS.md"),
+        ("genres", "Genre support", "docs/GENRE_SUPPORT.md"),
+        ("known-issues", "Known issues", "KNOWN_ISSUES.md"),
+        ("release-notes", "Release notes", "CHANGELOG.md"),
     ]),
 ]
 PAGES = {source: name for _, pages in NAVIGATION for name, _, source in pages}

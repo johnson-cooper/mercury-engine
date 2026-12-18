@@ -16,7 +16,10 @@ When changing scripts, remember the supplied desktop host and client binaries co
 
 ## Verification
 
-**Verified with** Mercury Engine 0.4.0: 0.4.0 integration evidence R-081 and R-083 exercised server export, local clients and the inspector; this pass has yet to rerun the playtest. PS2 runtime coverage is tracked in [development status](development-status.html). Where PS2 checks exist, they were tested in the PCSX2 emulator only; not yet run on a console.
+**Verified with** Mercury Engine 0.4.0: exported the racing server, checked its generated files
+and ran the installed editor's two-client playtest with the inspector open. The separate host
+and remote connections remain to be rerun in this pass. PS2 network coverage is tracked in
+[development status](development-status.html) and was tested in the PCSX2 emulator only; not yet run on a console.
 
 ## Next
 
