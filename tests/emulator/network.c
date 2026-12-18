@@ -33,6 +33,13 @@ void __real_p2e_interpolate_write(P2eWorld *, const uint8_t *, const P2eNetWorld
 static struct {
     uint64_t now, sum, worst;
 } predicting, drawing;
+#ifdef P2E_SOAK
+static struct {
+    uint64_t predict;
+    unsigned frame, steps;
+} window;
+static unsigned replay_steps;
+#endif
 
 #define TIMED(part, call)                                   \
     do {                                                    \
@@ -50,7 +57,13 @@ void __wrap_p2e_predict_command(P2ePredict *p, P2eWorld *w, uint32_t slot, uint3
 void __wrap_p2e_predict_reconcile(P2ePredict *p, P2eWorld *w, uint32_t slot, const P2eNetWorldActor *actor,
                                   uint32_t next_tick, uint32_t input_tick)
 {
+#ifdef P2E_SOAK
+    const uint32_t replayed = p->stats.replayed;
+#endif
     TIMED(predicting, __real_p2e_predict_reconcile(p, w, slot, actor, next_tick, input_tick));
+#ifdef P2E_SOAK
+    replay_steps += p->stats.replayed - replayed;
+#endif
 }
 
 void __wrap_p2e_predict_show(P2ePredict *p, P2eWorld *w, uint32_t slot, unsigned ticks)
@@ -238,13 +251,29 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
         if (work > cost.worst_work) cost.worst_work = work;
         if (update > cost.worst_update) cost.worst_update = update;
         if (late) printf("P2E nettest late frame=%u gap_us=%u\n", frame, us(gap));
+#ifdef P2E_SOAK
+        if (predicting.now > window.predict) {
+            window.predict = predicting.now;
+            window.frame = frame;
+            window.steps = replay_steps;
+        }
+#endif
         if (++since == REPORT_FRAMES) {
             since = 0;
             costs("running");
+#ifdef P2E_SOAK
+            printf("P2E nettest window frame=%u worst_frame=%u predict_max_us=%u replay_steps=%u\n",
+                   frame, window.frame, us(window.predict), window.steps);
+            corrections(network_play()->game.self);
+            window.predict = 0;
+#endif
         }
     }
     connected_before = connected;
     previous = end;
     predicting.now = drawing.now = 0;
+#ifdef P2E_SOAK
+    replay_steps = 0;
+#endif
     __real_profile_frame(frame, scene, end, update, audio, draw, s, saving, dropped);
 }

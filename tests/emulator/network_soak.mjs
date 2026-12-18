@@ -46,7 +46,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
 
   const s = {name, server: null, runs: [], bots: new Map(), mismatches: [], stretches: [], memory: [], mem: [],
              late: [], loads: [], gone: [], sent: [], retries: 0, state: '', pending: [], matched: 0, lastMatch: 0, cost: '', work: '',
-             states: {}, deaths: []};
+             states: {}, deaths: [], prediction: [], corrections: []};
   let stretchName = 'boot', began = Date.now();
   const at = () => Math.round((Date.now() - began) / 1000);
 
@@ -98,6 +98,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
   /* The console's log, read as it grows. */
   let offset = 0, rest = '';
   const consoleBlock = checks((tick, text) => s.pending.push({tick, text, at: Date.now(), run: s.runs.length}));
+  const fields = line => Object.fromEntries([...line.matchAll(/(\w+)=(\d+)/g)].map(m => [m[1], Number(m[2])]));
   function readConsole() {
     if (!existsSync(emulog)) return;
     const size = statSync(emulog).size;
@@ -118,7 +119,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
         // What the relay passed to the console while it says it heard nothing:
         // tells a silent network or server from a console that does not receive.
         if (state === 'server-gone')
-          s.gone.push({at: at(), stretch: stretchName, relay_passed_in_last_3s: passed(3000)});
+          s.gone.push({at: at(), stretch: stretchName, relay_passed_in_last_3s: passed(3000), ...fields(line)});
       }
       const check = line.match(/(?:final tick|actor \d|vars|items|quests|equipped|dialogue|entities) .*/)?.[0];
       if (check) consoleBlock(check.trimEnd());
@@ -127,10 +128,11 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
       if (line.includes('P2E nettest load')) s.loads.push(line.slice(line.indexOf('P2E')));
       if (line.includes('P2E nettest cost=running')) s.cost = line.slice(line.indexOf('P2E'));
       if (line.includes('P2E nettest work=running')) s.work = line.slice(line.indexOf('P2E'));
-      if (/P2E mem /.test(line)) {
-        const fields = Object.fromEntries([...line.matchAll(/(\w+)=(\d+)/g)].map(m => [m[1], Number(m[2])]));
-        s.mem.push({at: at(), stretch: stretchName, ...fields});
-      }
+      if (line.includes('P2E nettest window ')) s.prediction.push({at: at(), stretch: stretchName, ...fields(line)});
+      if (line.includes('P2E nettest predicted '))
+        s.corrections.push({at: at(), stretch: stretchName, attempt: s.attempt, ...fields(line)});
+      if (state) s.attempt = fields(line).attempt;
+      if (/P2E mem /.test(line)) s.mem.push({at: at(), stretch: stretchName, ...fields(line)});
     }
   }
   function compare() {
@@ -176,8 +178,10 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
   const body = async () => {
     const boot = Date.now() + 150000;
     // The console sits first, so that in the co-op game it picks.
-    await watch(() => s.state === 'waiting' || Date.now() > boot);
-    assert.equal(s.state, 'waiting', 'the console did not join');
+    // A snapshot may already have arrived by the first read of the console log.
+    const joined = () => s.state === 'waiting' || s.state === 'playing';
+    await watch(() => joined() || Date.now() > boot);
+    assert(joined(), 'the console did not join');
     for (const id of bots) await s.join(id);
     await watch(() => s.state === 'playing' || Date.now() > boot);
     assert.equal(s.state, 'playing', 'the match did not start');
@@ -215,6 +219,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
       game: name, minutes, stretches: s.stretches, matched: s.matched, mismatch_count: s.mismatches.length,
       mismatches: s.mismatches.slice(0, 5), retries: s.retries, late: s.late.slice(0, 100), late_count: s.late.length,
       server_gone: s.gone, loads: s.loads.length, load_lines: s.loads.slice(-10), cost: s.cost, work: s.work, console_memory: s.mem,
+      prediction: s.prediction, corrections: s.corrections,
       server_memory: s.memory, server_runs: s.runs.map(r => r.stats),
       relay: {console: consoleSide.count, largest: lanRelay.largest, overflow: lanRelay.overflow},
     };
