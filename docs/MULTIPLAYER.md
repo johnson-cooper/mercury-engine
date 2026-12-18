@@ -473,13 +473,13 @@ The server has **no authentication**, as for a controlled local network:
   completes the handshake ([protocol](NETWORK_PROTOCOL.md#seats-and-half-open-handshakes)).
 - A flood large enough to fill the socket's buffers loses honest players' datagrams too.
 
-Two things seen in the long PCSX2 runs:
+Two things seen in the M-051 PCSX2 runs:
 
-- The arena client replays up to 64 commands in one frame after a late snapshot. The worst such
-  frame took 16.1 of the 16.7 ms; none was late.
+- The arena client then replayed up to 64 commands in one frame after a late snapshot. The worst such
+  frame took 16.1 of 16.7 ms. That replay policy has since changed on PS2 (M-053).
 - In one of two 30-minute arena runs the console twice received nothing for 5 to 11 s on a clean
   network, said the server had stopped answering and connected again. The datagrams it had been
-  sent arrived afterwards in one burst. The cause, below the engine's sockets, was not found.
+  sent arrived afterwards in one burst. The cause remains undetermined.
 
 The runs that show this, and how to repeat them, are in
 [testing](TESTING.md#long-and-hostile-network-runs). They use scripted players on one computer and
@@ -573,10 +573,13 @@ itself; a server of the old classic mode (tests only) restarts a finished match 
 
 ### Behaviour and limits
 
-- Held input goes out at 60 Hz. The arena's prediction, interpolation and lag compensation are as
-  for the desktop client, above; the party game has none. The frame never waits:
-  the socket is nonblocking, at most 64 datagrams are taken a frame, and anything malformed or
-  unexpected is dropped by the protocol's rules.
+- Held input goes out at 60 Hz. The socket is nonblocking, at most 64 datagrams are taken a frame,
+  and the protocol drops anything malformed or unexpected.
+- The arena replays local movement once per frame from the newest accepted snapshot, with at most
+  24 steps and a 4 ms deadline checked before starting each step. When a replay exceeds its
+  budget, the console immediately shows the newest authoritative pose and keeps sending input.
+  Local movement and look respond to snapshots until prediction resumes at a snapshot whose
+  replay fits. The party game has no prediction.
 - Sounds the views ask for are played. Jump and movement sounds are not replicated.
 - A scene with first-person players is the arena's; a startup scene of the networked race (vehicles,
   all script-driven) makes the console the race's client ([below](#the-racing-game-on-the-console));

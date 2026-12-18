@@ -209,6 +209,12 @@ frames, frame work percentiles and EE and IOP memory over the run. Its `server_g
 each time the console said the server had stopped answering, with the datagrams the relay had
 passed to it in the 3 s before: none for a silence the plan made.
 
+For the arena, `prediction` lists peak total prediction, peak reconciliation, maximum movement-step
+time and replay steps in each reporting window. A window can span an impairment change. The
+`corrections` samples are cumulative within each session attempt and include transitions into and
+out of budget fallback. The soak fails on any console arena frame that starts more replay steps
+than its policy allows or spends more than 6 ms reconciling.
+
 ## World sectors: the music's timing
 
 On a disc, whether a sector load can disturb a frame depends on where the music's reads fall
