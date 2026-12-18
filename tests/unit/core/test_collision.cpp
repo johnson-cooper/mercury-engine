@@ -674,7 +674,9 @@ void clearance(const fs::path& dir)
         CHECK(l->position()[0] < -2 && l->w.player.grounded && near(l->feet(p), 0));
     }
     // Walls turned off the grid axes, under a ceiling that just fits.
-    for (const float turn : {17.0f, 30.0f, 61.0f}) {
+    // At 45 degrees, rounding can give the projected motion a tiny inward
+    // component. Contact with the wall must still allow sideways progress.
+    for (const float turn : {17.0f, 30.0f, 45.0f, 61.0f}) {
         auto l = room(("turned" + std::to_string(static_cast<int>(turn))).c_str(), p.height);
         l->solid({0, 0.8f, -2}, {12, 1.6f, 0.5f}, p2e::kBuiltinCube, {0, turn, 0});
         l->player({0, 0, 0}, p);
