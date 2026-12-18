@@ -214,3 +214,19 @@ worker, `mercury-linuxcollide`) fixes it. When it is merged: run CTest, push `me
 heading, tag `v0.2.1`, push the tag, wait for the draft, check the archives (win64 zip, Linux and
 Darwin tar.gz, TinyCC source), publish with notes. Do not move or delete `v0.2.0`; say in the notes that
 0.2.0 had no release. This is covered by the user's authorization of 2026-12-18 above.
+
+## State after release 0.2.1 (2026-12-18)
+
+**Release 0.2.1 is published** on GitHub (tag `v0.2.1` on `3165b7e`; CI green on all five jobs; the
+Windows, Linux, macOS archives and TinyCC source attached). `main` on GitHub is `3165b7e`;
+`mercury/integration` is ahead by M-056 (network racing, R-079, contract C25, D-040) and its records.
+The CHANGELOG has an "Unreleased" section for it. The earlier "Release 0.2 state" section above is
+history: M-058 is done and 0.2.0 stays tagged without a release.
+
+Next: before the next release run `tests/emulator/suite.ps1` once on the integration branch
+(`runtime/common` changed in M-056; about an hour; new `-OutDir`; machine otherwise idle, as the
+worker's run failed three steps under low memory), add racing to the server export (M-057 covers
+arena and co-op), then M-053 (replay cost, now 0.5 ms for racing, up to 14 ms for the arena),
+M-054, the editor authoring tasks, P5. 0.2.0 and 0.2.1 were the first release (0.2.0 was never published). The user's authorization of
+another push and release before both providers run out (see "User decisions of 2026-12-18") is
+still **unused**: use it for the next one, on the conditions stated there.

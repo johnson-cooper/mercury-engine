@@ -1,14 +1,14 @@
 # Status
 
-As of 2026-12-18. Synced with code at: `69d61bf`
+As of 2026-12-18. Synced with code at: `b3fea4f`
 
 | | |
 |---|---|
 | Phase | P4 of the general-purpose engine; P3 closed with R-075 on desktop and PCSX2 ([roadmap](ROADMAP.md)) |
-| Active milestone | P4: M-056 network racing (M-055 done, R-076). M-013 awaits console Ethernet validation |
+| Active milestone | P4: next is M-053/M-054 and the editor authoring tasks (M-055 to M-058 done) M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-056 (Claude) |
+| Workers running | none |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

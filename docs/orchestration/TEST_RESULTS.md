@@ -1000,3 +1000,28 @@ Codex worker (gpt-6.2-sol, medium) `b2480c0..` from `9344387`; coordinator revie
   platformer (replay, roundtrip, restart, dense, transforms), arena and racing checks pass.
 - Here, on the merge: Release build no warnings; CTest 49/49.
 - Not run: macOS; the Linux CI itself on the fix (that is the next push); retail hardware.
+
+### R-079 M-056 network racing, 2026-12-18
+
+Claude worker `d51dac8..e7bd10a` from `fd63d84`; coordinator review; merged (one conflict, in
+`tools/netplay/host.h` option parsing against M-057's co-op `--config`, resolved by keeping both).
+
+- Built: RACE_SNAPSHOT (kind 10, header 2.0, fingerprint `MERCURY-RACE-1`, 18 + 48 x cars bytes, four
+  cars 238), racing profile `runtime/net/src/netrace.c`, `netplay_racing_server` (+ `ai`, `grace`),
+  bot, desktop client, PS2 race client, scene `online.p2scene`; the vehicle step is unchanged
+  (additive calls in `runtime/common`). Contract C25, D-040.
+- Review: no host settings, no address (documentation addresses only), no process killed by name.
+- Worker: MSVC no warnings; CTest 48/48; ASan 45/45; hostile (Release and ASan) and a 5-minute
+  soak with all three servers pass; PCSX2 race case: two 3-lap races against a desktop client, a bot
+  and a computer car over 10% loss, 40 ms delay, 20 ms jitter, every car's place, laps and finish
+  equal the server's, 11,768 frames, 0 late, worst frame 6.6 ms, worst replay frame 0.5 ms (13
+  steps; budget 8 ms), heap and stack unchanged; single-player `racing.mjs` passes. The worker's one
+  suite run (runtime/common changed) failed three steps under low host memory (network coop-turns,
+  disc unreadable, skinning); each passed alone.
+- Here, on the merge: Release build no warnings; CTest 50/50; PCSX2 `network.mjs` PASS coop,
+  coop-turns, match, loss, four, restart, settings, lobby, adapter, race (`network-SJnQuo`);
+  `hostile.mjs --game racing` PASS; EthEnable false afterwards.
+- Not run: the full suite again on the merge (about an hour; do it before the next release, as
+  `runtime/common` changed); ASan on the merge; a 30-minute race soak; console; a person playing;
+  macOS and Linux for the racing tools. The cause of the one coop-turns failure under load is not
+  found; it passed three times since (worker's rerun, here).

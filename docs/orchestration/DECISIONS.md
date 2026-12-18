@@ -355,3 +355,14 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - Map numbers in `rotation` are ordinal (the startup scene, then PAK order): scene IDs are not
   stable across a re-cook.
 - `tools/asset_cooker/staging.cpp` (outside the worker's list) got one source added; accepted.
+
+## D-040 M-056 network racing choices (2026-12-18)
+
+- A separate profile and packet (RACE_SNAPSHOT, kind 10) rather than the arena's snapshot: a car
+  needs lap, checkpoint and place, not hit points and shots, and a snapshot of four cars is 238
+  bytes. Header stays 2.0 (as PARTY_SNAPSHOT); the fingerprint `MERCURY-RACE-1` keeps other peers out.
+- The server runs no script: the race rules are in C on the engine's vehicle step and race rules, so
+  server and client share one step at 1/60 s. The vehicle step itself was not changed.
+- The client predicts only its own car and replays the unacknowledged commands (bounded; 0.5 ms
+  worst on the console in PCSX2); other cars are interpolated. Car-to-car contact is the server's.
+- The console's test driver is test-only code (`network_race.c`); a person would use the pad.

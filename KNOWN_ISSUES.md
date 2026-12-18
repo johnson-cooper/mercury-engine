@@ -125,6 +125,9 @@
 - A network silence longer than the server keeps a seat (arena 15 s, co-op 5 s) needs Start on
   the PS2; the desktop clients do not reconnect and must be restarted. A flood that fills a
   socket's buffers loses real datagrams too.
+- Network racing (M-056): never played by a person or on a console; the console's car in the tests
+  is driven by a test pilot. The PCSX2 `network` step's co-op turns case once failed under low host
+  memory and passed when rerun; the cause is not found.
 - Match lifecycle (M-055): a late joiner is seated and spectates until the script's own respawn
   (about 2 s); a reconnecting client takes a free seat like a new one and is refused as full while
   all are held; map numbers in `rotation` are ordinal (1 is the startup scene, then PAK order);

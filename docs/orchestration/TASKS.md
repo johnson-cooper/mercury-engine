@@ -519,7 +519,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-076. PCSX2 and desktop only; no 30-minute lifecycle soak.
 
 ### M-056 Network racing
-- Status: in-progress
+- Status: done
+- Evidence: R-079. PCSX2 and scripted clients only.
 - Priority: 4
 - Agent: isolated Claude worker (Codex weekly limit). Brief `tasks/M-056-brief.md`.
 - Depends on: M-055, M-047, M-049

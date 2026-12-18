@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased
+
+- **Network racing**: one to four people and up to three computer cars race *Sunspur Circuit* on the
+  new dedicated server `netplay_racing_server`, with the same ready check, countdown, results and
+  next-track flow as the arena. Your own car is predicted; the others are smoothed. A PS2 build with
+  the Network feature can play it. Checked in PCSX2 and with scripted clients only; nobody has played
+  it over a network. Wire protocol: new packet kind 10; rebuild servers and clients together.
+
 ## 0.2.1 (2026-12-18)
 
 Release 0.2.0 was tagged but never published: its checks failed on Linux and macOS. 0.2.1 is the

@@ -1165,3 +1165,34 @@ seated client; a reservation by HELLO is as in C14.
 **Runtime calls.** `p2e_actor_menu_update`, `p2e_actor_inside` and `P2eWorld.follow` (the
 entity a 2D client's camera follows, plus one). Layout and message details are in
 `docs/NETWORK_PROTOCOL.md`, game rules in `docs/MULTIPLAYER.md`. See D-036.
+
+## C25 Network racing (implemented, M-056)
+
+The racing template's *Sunspur Circuit* with one to four people and up to three computer cars on
+a dedicated server (`p2e/netrace.h`, `netplay_racing_server`), under the match lifecycle of C14
+(M-055).
+
+- **Wire.** RACE_SNAPSHOT is packet kind 10; the header stays 2.0 (as PARTY_SNAPSHOT, kind 9). Body: an
+  18-byte prefix (tick, scene, cars, laps, lifecycle state and seats, seated and ready masks,
+  seconds left) and 48 bytes per car (position, velocity, heading, the ground it tilts with, laps,
+  next checkpoint, place, flags, serial); four cars are 238 bytes. 15 Hz. Layout and golden bytes are
+  in `docs/NETWORK_PROTOCOL.md`. The fingerprint is FNV-1a-64 over `MERCURY-RACE-1` and the PAK
+  content hash: an arena, party or other peer is refused at the handshake.
+- **Authority.** The server alone decides positions, checkpoints, laps, order, finish and results,
+  on the engine's vehicle step (C22, unchanged) at a fixed 1/60 s. Clients send only controls through
+  INPUT (throttle, brake, steer, handbrake). Each snapshot holds everything a client shows, so a lost
+  one costs nothing.
+- **Client.** A client predicts its own car from the commands the server has not yet applied, with the
+  same step, and reconciles; other cars are drawn between snapshots. A replay is bounded; on the
+  PS2 client in PCSX2 the worst replay frame was about 0.5 ms (13 steps), against a budget of 8 ms.
+- **Runtime calls** added in `runtime/common` without changing the vehicle step:
+  `p2e_vehicle_restore`, `_advance`, `_pose`, `_computer`, `_follow`, `_autodrive`, and the
+  internal `p2e_race_locate` and `p2e_race_follow`.
+- **Settings.** The server's `ai` (computer cars, 0 to 3) and `grace` (seconds the others have after
+  the first finish) join the M-055 keys; everything else of the lifecycle is as C14.
+- **Staging.** A project whose startup scene is a networked race (`scenes/online.p2scene`, reached
+  by a disabled far-away link in the single-player race scene) is built as the race's client
+  (`P2E_NET_RACE=1`); otherwise as before.
+
+Checked in PCSX2 and with scripted clients only: no person has played a race over a network, and
+nothing has run on a console. See D-040.

@@ -4,10 +4,7 @@ Update when a worker starts, stops or is merged, and when a branch or worktree a
 listed here is deleted or reset without the user asking, merged or not.
 
 Coordinator and integration authority: Claude (D-018). Orca run `run_851f81da7626`.
-**Running now:** M-056, Claude Sonnet 5.5 (high), task `task_de682ff52787`, dispatch
-`ctx_f29e6d293702`, worktree `mercury-netrace`; M-057, Codex gpt-6.2-sol (medium), task
-`task_24af64afb9be`, dispatch `ctx_d840bb1ea933`, worktree `mercury-serverexport`; M-058, Codex
-(sol, medium), task `task_2ae57b95ce3e`, dispatch `ctx_1b19c7223b76`, worktree `mercury-linuxcollide`. M-032 to M-052 and M-055 are merged. M-035 was taken over from Codex dispatch
+**Running now:** none. M-056, M-057 and M-058 are merged. M-032 to M-052 and M-055 are merged. M-035 was taken over from Codex dispatch
 `ctx_73184b12be28` (weekly limit) by Claude dispatch `ctx_7b3c0209e7f1`.
 
 M-012: Claude sonnet-5-5 (high), task `task_56451f9d5207`, dispatch `ctx_5c7aa8acb367`, branch
@@ -71,7 +68,7 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | `E:/orca/workspaces/ps2game-engine/mercury-netstress` | `johnson-cooper/mercury-netstress` | M-051 | Claude sonnet-5-5, task `task_1a3612ee15f3`, dispatch `ctx_e12d6908b181`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-latephase` | `johnson-cooper/mercury-latephase` | M-052 | Claude sonnet-5-5, task `task_c6e3f66fa4a3`, dispatch `ctx_d25845cb2b73`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-lobby` | `johnson-cooper/mercury-lobby` | M-055 | Claude sonnet-5-5, task `task_7590582edbde`, dispatch `ctx_2208ef3ab834`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-netrace` | `johnson-cooper/mercury-netrace` | M-056 | Claude sonnet-5-5, task `task_de682ff52787`, dispatch `ctx_f29e6d293702`; running |
+| `E:/orca/workspaces/ps2game-engine/mercury-netrace` | `johnson-cooper/mercury-netrace` | M-056 | Claude sonnet-5-5, task `task_de682ff52787`, dispatch `ctx_f29e6d293702`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-serverexport` | `johnson-cooper/mercury-serverexport` | M-057 | Codex gpt-6.2-sol medium, task `task_24af64afb9be`, dispatch `ctx_d840bb1ea933`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-linuxcollide` | `johnson-cooper/mercury-linuxcollide` | M-058 | Codex gpt-6.2-sol medium, task `task_2ae57b95ce3e`, dispatch `ctx_1b19c7223b76`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
