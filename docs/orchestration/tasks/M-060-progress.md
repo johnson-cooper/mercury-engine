@@ -23,3 +23,20 @@ build/m060-sample/project.p2proj --select Character --screenshot build/m060-scru
 The installed editor exited 0 for the initial selection, playback, and scrub runs. Playback showed an animated wave with Pause at 0.50 s. The scrub capture shows the paused pose at 1.21 s, the source material, the cooked costs, and both unused-clip warnings. Cropped the status bar to keep the project path out of the committed image.
 
 ![Installed editor showing the model inspector and paused clip preview](M-060-inspector.png)
+
+## M-060 verification commands
+
+From the worker root, used the native MSVC 19.44.35228 build and CMake/CTest in C:/Program Files/CMake/bin. TEMP and TMP pointed to build/tmp. Configure used the integration tree's dependency sources via FETCHCONTENT_SOURCE_DIR overrides for json, stb, cgltf, sdl, imgui, imguizmo and tinycc (ASan used only json, stb and cgltf).
+
+```powershell
+cmake -S . -B build -G 'Visual Studio 17 2022' -A x64 @releaseDeps
+cmake -S . -B build
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release -R '^core\.(skinning|roundtrip|atlas)$' --output-on-failure
+ctest --test-dir build -C Release --output-on-failure --parallel 2
+cmake -S . -B build-asan -G 'Visual Studio 17 2022' -A x64 -DP2E_ASAN=ON -DP2E_BUILD_EDITOR=OFF @asanDeps
+cmake --build build-asan --config Release --parallel 2
+ctest --test-dir build-asan -C Release -R '^core\.(skinning|roundtrip|atlas)$' --output-on-failure --parallel 2
+```
+
+The final Release build passed without warnings and all 52 Release CTests passed in 283.25 s. Targeted Release covered the generated glTF inspector checks and the existing deterministic roundtrip and atlas checks. PAK parity was also verified by cooking the generated sample with the integration and candidate p2cook executables and comparing SHA-256. Source commit 3df4161. ASan CTests used the 14.44.35207 Hostx64/x64 tool directory on PATH. The ASan build emitted the known debug-information warnings C5072 and LNK4302.
