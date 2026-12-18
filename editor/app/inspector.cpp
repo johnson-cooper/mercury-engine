@@ -771,9 +771,9 @@ void drawInspector(Editor& e)
             }
             if (saveState) {
                 int version = static_cast<int>(entity->savedStateVersion);
-                if (ImGui::SliderInt("State layout version", &version, 1, P2E_ENTITY_STATE_MAX,
-                                     "%d", ImGuiSliderFlags_AlwaysClamp)) {
-                    entity->savedStateVersion = static_cast<std::uint32_t>(version);
+                if (ImGui::InputInt("State layout version", &version)) {
+                    entity->savedStateVersion = static_cast<std::uint32_t>(
+                        std::clamp(version, 1, static_cast<int>(P2E_ENTITY_STATE_MAX)));
                     changed = true;
                 }
                 ImGui::SetItemTooltip("Increment this when the behaviour changes how it uses its 64 state bytes.");

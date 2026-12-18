@@ -17,7 +17,7 @@
 // --- Gameplay -----------------------------------------------------------------
 namespace play {
 
-enum { Starts, Updates, Ticks, Entered, Left, Pings, Destroyed, BulletStarts, Spawned, Refused, Stale };
+enum { Starts, Updates, Ticks, Entered, Left, Pings, Destroyed, BulletStarts, Spawned, Refused, Stale, SaveResult };
 
 static void add(P2eWorld* w, int var) { p2e_set_var(w, var, p2e_var(w, var) + 1); }
 
@@ -31,6 +31,7 @@ static const P2eBehaviour table[] = {
      [](P2eWorld* w, P2eScript*, const P2eEvent* e) {
          if (e->name == p2e_hash("tick")) add(w, Ticks);
          if (e->name == p2e_hash("ping")) add(w, Pings);
+         if (e->name == P2E_EVENT_SAVED) p2e_set_var(w, SaveResult, e->value);
      },
      nullptr},
     {"zone", nullptr, nullptr, [](P2eWorld* w, P2eScript*, int entered) { add(w, entered ? Entered : Left); }, nullptr, nullptr},
@@ -219,6 +220,7 @@ static void saveSchema()
     CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN);
     b.push_back(0);
     CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
+    b.resize(P2E_SAVE_READ_BYTES);
     b[4] = P2E_SAVE_SCHEMA_VERSION + 1; // recognizable even if larger than this reader or with a different CRC
     const auto future = b;
     const int writes = store.writes;
@@ -378,6 +380,8 @@ static void snapshotSchema(const p2e::Project& project)
     p2e_request_save(&full.world, 1);
     p2e_save_service(&full.world, &storage);
     CHECK(full.game.status == P2E_SAVE_CAPACITY && !store.files.count("slot1a.sav"));
+    full.steps(1);
+    CHECK(full.var(SaveResult) == P2E_SAVE_CAPACITY);
 }
 
 static void run(const fs::path& dir)

@@ -113,11 +113,13 @@ int updateInstances(Scene& scene, const Scene& prefab, const std::string& path)
         top.joint = before.joint;
         top.enabled = before.enabled;
         top.saved = before.saved;
-        top.savedStateVersion = top.script ? before.savedStateVersion : 0;
         top.prefab = path;
         if (top.transform2d && before.transform2d) top.transform2d = before.transform2d;
         if (top.transform3d && before.transform3d) top.transform3d = before.transform3d;
-        if (top.script && before.script && top.script->behaviour == before.script->behaviour) top.script = before.script;
+        if (top.script && before.script && top.script->behaviour == before.script->behaviour) {
+            top.script = before.script;
+            top.savedStateVersion = before.savedStateVersion;
+        }
 
         std::set<Id> replaced{root};
         for (const Id id : subtree(scene, root))
