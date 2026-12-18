@@ -5,7 +5,7 @@
  * the engine's computer driver on the predicted car.
  *
  *   netplay_racing_bot --pak GAME.PAK [--address a.b.c.d] [--port n]
- *     [--seed S] [--ticks seconds-to-run] [--idle yes] [--loss percent]
+ *     [--seed S] [--ticks seconds-to-run] [--idle yes] [--loss percent] [--check N]
  *
  * It presses Start, as a player would, when the ready check waits for it. It
  * prints every change of state, of the lifecycle, and a line of counters every
@@ -14,6 +14,7 @@
 
 #include "p2e/netplay.h"
 #include "p2e/netrace.h"
+#include "racing_tool.h"
 
 #define RETRY_US 4000000u
 #define REPORT_US 10000000u
@@ -73,7 +74,8 @@ int main(int argc, char **argv)
     const char *path = NULL;
     P2eUdpEndpoint server;
     P2eNetPlayGame playing;
-    uint64_t seed = 0, seconds = 0, loss = 0, start, next, retry_since = 0, report;
+    uint64_t seed = 0, seconds = 0, loss = 0, check = 0, start, next, retry_since = 0, report;
+    uint32_t taken = 0;
     int i, state = -1;
     unsigned match_state = 99, match_ready = 0;
 
@@ -88,6 +90,7 @@ int main(int argc, char **argv)
             server.port = (uint16_t)number;
         else if (!strcmp(argv[i], "--seed") && parse_number(argv[i + 1], 10, UINT64_MAX, &seed)) continue;
         else if (!strcmp(argv[i], "--ticks") && parse_number(argv[i + 1], 10, 86400, &seconds)) continue;
+        else if (!strcmp(argv[i], "--check") && parse_number(argv[i + 1], 10, 86400, &check)) continue;
         else if (!strcmp(argv[i], "--loss") && parse_number(argv[i + 1], 10, 100, &loss)) continue;
         else if (!strcmp(argv[i], "--idle") && !strcmp(argv[i + 1], "yes")) idle = 1;
         else if (!strcmp(argv[i], "--idle") && !strcmp(argv[i + 1], "no")) idle = 0;
@@ -95,7 +98,7 @@ int main(int argc, char **argv)
     }
     if (i < argc || !path) {
         fprintf(stderr, "usage: netplay_racing_bot --pak <GAME.PAK> [--address a.b.c.d] [--port n] [--seed n]\n"
-                        "       [--ticks seconds] [--idle yes|no] [--loss percent]\n");
+                        "       [--ticks seconds] [--idle yes|no] [--loss percent] [--check ticks]\n");
         return NETPLAY_EXIT_USAGE;
     }
     if (!host_pak(&pak, path) ||
@@ -150,6 +153,10 @@ int main(int argc, char **argv)
                    (unsigned)play.session.player_slot, (unsigned long)client.link.next_tick);
             retry_since = 0;
         }
+        if (check && play.state == P2E_NETPLAY_PLAYING && client.link.accepted != taken &&
+            client.link.next_tick % check == 0 && client.count && client.ring[client.newest].next_tick == client.link.next_tick)
+            racing_write_snapshot(stdout, &client.ring[client.newest]);
+        taken = client.link.accepted;
         if (p2e_netplay_retryable((P2eNetPlayState)play.state)) {
             if (!retry_since) retry_since = now;
             if (now - retry_since >= RETRY_US) {

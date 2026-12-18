@@ -1,7 +1,7 @@
 # Mercury network protocol
 
 Version 2.0 wire contract for the bounded codec, the handshake, the two-actor game messages, the
-arena's world snapshot and the party game's snapshot. This version is for a controlled LAN. Session identifiers and content
+arena's world snapshot, the party game's snapshot and the race's snapshot. This version is for a controlled LAN. Session identifiers and content
 fingerprints do not provide authentication or integrity.
 
 2.0 replaces 1.0 (M-049): the arena's WORLD_SNAPSHOT carries two to four actors with what a
@@ -17,6 +17,12 @@ REJECT content mismatch instead of misreading the longer body. No other message 
 M-050 added [PARTY_SNAPSHOT](#party-snapshot) (kind 9) for the two-player role-playing game. No
 other message changed, so the version stays 2.0; an older 2.0 peer rejects the new kind as unknown,
 and cannot join a party server anyway because the content fingerprints differ.
+
+M-056 added [RACE_SNAPSHOT](#race-snapshot) (kind 10) for the networked race. **Version decision:**
+the header stays 2.0, as it did for PARTY_SNAPSHOT: no existing message changes, an older 2.0 peer
+rejects kind 10 as unknown, and cannot join a race server anyway because the race's content
+fingerprint (`MERCURY-RACE-1` below) differs from every other game's, so a peer of another game is
+refused at the handshake with REJECT content mismatch.
 
 ## Datagram framing
 
@@ -64,6 +70,7 @@ the two-actor game profile derives it from the cooked data as specified below.
 | 7 | SNAPSHOT | Server → client | Nonzero | 44 bytes, ACK_VALID optional |
 | 8 | WORLD_SNAPSHOT | Server → client | Nonzero | 208 + 24 × actors + 18 × count bytes, 1–4 actors, count 0–48, ACK_VALID optional |
 | 9 | PARTY_SNAPSHOT | Server → client | Nonzero | 196 + items + quests + ⌈entities/8⌉ + 8 × moved bytes, ACK_VALID optional |
+| 10 | RACE_SNAPSHOT | Server → client | Nonzero | 18 + 48 × cars bytes, 1–4 cars, ACK_VALID optional |
 
 Nonces must be nonzero. WELCOME player slots are 0–15, with a lower cap enforced by the
 server's configured player capacity. Simulation Hz is 1–60, and snapshot Hz is 1 through
@@ -284,6 +291,64 @@ HELLO may take it ([reconnect](MULTIPLAYER.md#leaving-and-coming-back)). A clien
 as gone after 3 seconds of silence, so one that lost its link can be refused as full for the
 2 seconds between, and tries again.
 
+### Race snapshot
+
+The networked race is the racing template's Sunspur Circuit with two to four cars on a dedicated
+server (`p2e/netrace.h`). It uses the handshake, INPUT and the input, timing, repeat and neutral
+rules above, and answers with RACE_SNAPSHOT at 15 Hz (every fourth tick). The INPUT carries the
+controls only: the cross button is the throttle, square the brake, circle the handbrake, and the D-pad or
+the left stick steers. The server alone decides where every car is, its checkpoints and laps, the order,
+the finish and the results. Its fingerprint is FNV-1a-64 over the ASCII bytes `MERCURY-RACE-1`
+followed by the PAK content hash in little-endian order, so an arena, party or other game's peer is
+refused at the handshake.
+
+Every snapshot holds all that a client shows, so a lost one leaves nothing wrong: the next repairs it. A
+client takes only a snapshot whose tick is newer than the last and that fits its PAK (the scene, which
+must be a race scene of it, and the number of cars its scene has); anything else is counted and dropped.
+
+| Body offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 4 | Next simulation tick, u32 |
+| 4 | 8 | Scene asset ID, u64, nonzero |
+| 12 | 1 | Cars, 1 to 4: the seats for people first, then the computer's cars |
+| 13 | 1 | Laps of the scene, 1 to 99 |
+| 14 | 1 | Lifecycle state (low four bits, 0 to 4), seats (high four bits, 1 to 4) |
+| 15 | 1 | Seated seats, a bit each (low four bits), ready seats (high four bits) |
+| 16 | 2 | Seconds left in the countdown, results and a limited race, u16 |
+| 18 | 48 × cars | Cars of 48 bytes (below) |
+
+| Car offset | Bytes | Field |
+|---:|---:|---|
+| 0 | 12 | Position x, y, z of the centre of its sphere, IEEE 754 single |
+| 12 | 12 | Velocity x, y, z in metres a second |
+| 24 | 4 | Heading in radians, within ±π (0 looks along −z, more turns left) |
+| 28 | 6 | The ground it tilts with: three i16 in 1/32767 |
+| 34 | 1 | Laps completed |
+| 35 | 1 | The next checkpoint to cross (0 is the start and finish line) |
+| 36 | 1 | Place, 1 leads |
+| 37 | 1 | Flags: 1 grounded, 2 has control, 4 present, 8 against the track, 16 the computer's; others zero |
+| 38 | 1 | Serial: changes when the car is put somewhere else, so that a client does not draw the way there |
+| 39 | 1 | Zero |
+| 40 | 4 | Finish time in 1/60 s since it first had control; 0 until it finished |
+| 44 | 4 | Steps raced since it first had control, until it finished |
+
+A car whose player left, or never came, is not present (flag 4 clear) once its seat is free; see
+[the race](MULTIPLAYER.md#networked-race). Positions are exact single-precision values, so a client
+that predicts its own car with the same 1/60 s step lands where the server did when the commands were
+the same, and a snapshot is a state to restart from rather than a delta.
+
+**What is sent, and why it is enough.** The server sends 18 + 48 × cars bytes plus the 28-byte header: at
+most 238 bytes, 3570 bytes a second to each client at 15 Hz (measured at the server: 3570 with four
+cars). A client sends one 76-byte INPUT a tick at 60 Hz, 4560 bytes a second, repeating the commands the
+server has not yet acknowledged. A car is fully described by its state and one control sample, so no
+history is needed; 15 Hz is enough because a client draws the cars of others 8 ticks (133 ms) behind
+its newest snapshot, between two of them, so that one lost snapshot still leaves two to draw between,
+and predicts its own car at the full 60 Hz from its own commands.
+
+The race's largest message is 238 bytes (four cars). A client with no command to send, while it waits
+or loads a scene, sends ACK_ONLY once a second, and a server frees a seat after 15 seconds without a
+datagram from its client unless it is told another time ([`rejoin`](MULTIPLAYER.md#server-configuration)).
+
 ## Established sequence handling
 
 Each direction maintains a receive window of the newest accepted sequence and a 32-bit
@@ -386,4 +451,28 @@ ef cd ab 89 67 45 23 01 0a 00 02 02 01 80 03 00
 00 00 00 00 00 00 00 00 00 00 00 00 fe ff ff ff
 01 06 ff 01 02 03 00 fc ff 40 06 00 00 09 00 ff
 7f 00 80 04 00
+```
+
+## Golden RACE_SNAPSHOT
+
+Session `0x84030201`, sequence 5, acknowledging 4 and 3. Next tick `0x40302010`, scene
+`0x0123456789abcdef`, two cars, three laps, a ready check (state 2) on 4 seats with 3 seated and 1
+ready, 258 seconds. Car 0, a person's: at (1, 2, −3) going 30 m/s along −z, heading 0.5, up (0, 32767, 0),
+lap 1, next checkpoint 2, first, grounded with control and present, serial 9, no finish time, 0x1234 steps
+raced. Car 1, the computer's: at (−1.5, 0.25, 100), velocity (1, −2, 0.5), heading −3, up (−1, 32766, 7),
+lap 0, checkpoint 1, second, present and the computer's, finished after 256 steps, 255 steps raced.
+The values exercise the encoding and are not a game state. It is 142 bytes, checked in
+`tests/unit/net/test_net.c` (the bytes were written from this document's offsets, not taken from the
+encoder).
+
+```text
+4d 45 52 43 02 00 0a 01 01 02 03 84 05 00 00 00
+04 00 00 00 01 00 00 00 72 00 00 00 10 20 30 40
+ef cd ab 89 67 45 23 01 02 03 41 13 02 01 00 00
+80 3f 00 00 00 40 00 00 40 c0 00 00 00 00 00 00
+00 00 00 00 f0 c1 00 00 00 3f 00 00 ff 7f 00 00
+01 02 01 07 09 00 00 00 00 00 34 12 00 00 00 00
+c0 bf 00 00 80 3e 00 00 c8 42 00 00 80 3f 00 00
+00 c0 00 00 00 3f 00 00 40 c0 ff ff fe 7f 07 00
+00 01 02 14 00 00 00 01 00 00 ff 00 00 00
 ```

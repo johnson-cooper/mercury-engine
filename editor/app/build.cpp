@@ -104,7 +104,8 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
     }
     // The build file leaves out what the project switched off. PS2Build's
     // earlier outputs are not reused across a change of flags or targets.
-    const std::string yaml = stagedBuildFile(readFile(runtime / "ps2" / "staged.yaml"), project.features);
+    const std::string yaml = stagedBuildFile(readFile(runtime / "ps2" / "staged.yaml"), project.features,
+                                              (project.features & kFeatureNetwork) && networkRace(project));
     if (!fs::exists(stage_ / "ps2.yaml") || readFile(stage_ / "ps2.yaml") != yaml) {
         fs::remove_all(stage_ / "build");
         writeFileAtomic(stage_ / "ps2.yaml", yaml);

@@ -4,7 +4,10 @@
 //   node tests/emulator/network.mjs <p2cook> <netplay_arena_server> <netplay_arena_desktop>
 //        <netplay_rpg_server> <netplay_rpg_desktop> [LAN IPv4]
 // P2E_NETWORK_ONLY=arena or coop runs one game's checks; lobby runs only the
-// arena's server lifecycle (three matches over a rotation of two maps). P2E_NETWORK_SOAK=30
+// arena's server lifecycle (three matches over a rotation of two maps); race runs the
+// networked race alone (netplay_racing_server, netplay_racing_bot and netplay_racing_desktop,
+// found beside the arena's): the console races three laps against a desktop client and a bot
+// with a computer car over a lossy, late link, twice. P2E_NETWORK_SOAK=30
 // runs, in place of the checks, 30 minutes of each game (or of the one named)
 // with a changing bad network, restarts and clients that come and go
 // (network_soak.mjs); it needs netplay_arena_bot and netplay_rpg_bot beside
@@ -22,6 +25,7 @@ import {copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, 
 import {networkInterfaces} from 'node:os';
 import {basename, join, resolve} from 'node:path';
 import {setTimeout as delay} from 'node:timers/promises';
+import {dirname} from 'node:path';
 import {EMU_DIR, RUN_FILE, readJson} from '../../tools/emulator/lib.mjs';
 import {setIni, superblock} from './card.mjs';
 import {prepareSoak} from './network_soak.mjs';
@@ -34,7 +38,11 @@ assert(cook && serverExe && desktopExe && rpgServerExe && rpgDesktopExe,
 for (const file of [cook, serverExe, desktopExe, rpgServerExe, rpgDesktopExe])
   assert(existsSync(file), `${file} is not built`);
 const only = process.env.P2E_NETWORK_ONLY;
-assert(!only || ['arena', 'coop', 'lobby'].includes(only), 'P2E_NETWORK_ONLY is arena, coop or lobby');
+assert(!only || ['arena', 'coop', 'lobby', 'race'].includes(only), 'P2E_NETWORK_ONLY is arena, coop, lobby or race');
+const sibling = (exe, name) => join(dirname(exe), basename(exe).replace(/arena/, name));
+const racingServerExe = sibling(serverExe, 'racing'), racingDesktopExe = sibling(desktopExe, 'racing'),
+      racingBotExe = sibling(serverExe, 'racing').replace('server', 'bot');
+if (only === 'race') for (const file of [racingServerExe, racingDesktopExe, racingBotExe]) assert(existsSync(file), `${file} is not built`);
 // The long run in place of the checks (tests/emulator/network_soak.mjs).
 const soakMinutes = Number(process.env.P2E_NETWORK_SOAK ?? 0);
 
@@ -59,13 +67,14 @@ console.log(root);
 /* --- The builds: two templates with the network feature --------------------- */
 
 // `sources` are copied into the console's code, the first as its test driver.
-function build(folder, title, template, sources, wraps) {
+function build(folder, title, template, sources, wraps, startup) {
   const project = join(root, folder + 'project'), stage = join(root, folder + 'stage');
   execFileSync(cook, ['new', project, title, template], {stdio: 'ignore'});
   const manifest = join(project, 'project.p2proj');
   const settings = JSON.parse(readFileSync(manifest));
   assert(!settings.features.includes('network'), 'A new project must not have the network');
   settings.features.push('network');
+  if (startup) settings.startupScene = startup; // the networked race is the console's first scene
   writeFileSync(manifest, JSON.stringify(settings, null, 2));
   stageRuntime(stage, project);
   const yaml = join(stage, 'ps2.yaml');
@@ -88,19 +97,23 @@ function build(folder, title, template, sources, wraps) {
   return {project, manifest, settings, bin, pak, elf: join(bin, 'game.elf'), config: join(bin, 'NETWORK.CFG')};
 }
 
-const arena = build('', 'Foundry Circuit', 'arena', ['tests/emulator/network.c', 'tools/netplay/arena_tool.h'],
+const arena = only === 'race' ? null : build('', 'Foundry Circuit', 'arena', ['tests/emulator/network.c', 'tools/netplay/arena_tool.h'],
   ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_predict_command',
    'p2e_predict_reconcile', 'p2e_predict_show', 'p2e_interpolate_push', 'p2e_interpolate_advance',
    'p2e_interpolate_write']);
-const coop = build('coop-', 'The Quiet Bell', 'rpg',
+const coop = only === 'race' ? null : build('coop-', 'The Quiet Bell', 'rpg',
   ['tests/emulator/network_rpg.c', 'tools/netplay/rpg_bot.h', 'tools/netplay/rpg_tool.h'],
   ['network_held', 'network_frame', 'audio_update', 'profile_frame']);
-const {project, manifest, settings, pak} = arena;
-let running = arena; // whose ELF the console boots
+// The race: the console's first scene is the networked one, so that its build is the race's client.
+const race = only && only !== 'race' ? null : build('race-', 'Sunspur Circuit', 'racing', ['tests/emulator/network_race.c'],
+  ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_vehicle_advance', 'p2e_vehicle_restore',
+   'p2e_vehicle_pose', 'p2e_vehicle_computer', 'p2e_vehicle_follow'], 'scenes/online.p2scene');
+const {project, manifest, settings, pak} = arena ?? {};
+let running = arena ?? race; // whose ELF the console boots
 
 // The same game with one thing moved: other content, which the server refuses.
 const otherPak = join(root, 'OTHER.PAK');
-{
+if (arena) {
   const sceneFile = join(project, settings.startupScene), kept = readFileSync(sceneFile);
   const scene = JSON.parse(kept);
   scene.entities.find(e => e.components.meshRenderer).components.transform3d.position[0] += 0.25;
@@ -257,7 +270,10 @@ async function console_(name, ethernet, configure, body) {
 
 const numbers = line => Object.fromEntries([...line.matchAll(/(\w+)=(\d+)\b/g)].map(m => [m[1], Number(m[2])]));
 const stateLines = result => result.split(/\r?\n/).filter(l => /^(final tick|actor \d|vars|entities)/.test(l));
-const results = {elf_bytes: statSync(arena.elf).size, coop_elf_bytes: statSync(coop.elf).size};
+const results = {};
+if (arena) results.elf_bytes = statSync(arena.elf).size;
+if (coop) results.coop_elf_bytes = statSync(coop.elf).size;
+if (race) results.race_elf_bytes = statSync(race.elf).size;
 
 // A match to its result, and the console's final state against the server's.
 async function match(name, pictures, players = 2) {
@@ -369,6 +385,97 @@ async function lobby(matches = 3) {
   assert.match(server_, /join seat 0/);
   assert(cost.late === 0 && cost.loads >= matches - 1 && cost.frames > 1800, `frames: ${JSON.stringify(cost)}`);
   assert(!/\b\d+\.\d+\.\d+\.\d+:\d+/.test(server_), 'the log names no address');
+  relay.up = relay.down = relay.dropped = 0;
+}
+
+/* --- The networked race ------------------------------------------------------ */
+
+// What the server printed of each race it ended, and what the console held at each one's results.
+const serverRaces = text => [...text.matchAll(/^result (\d+) map (\d+) scene (\d+) ticks (\d+) cars (\d+) seated (\d+) timed_out (\d)\r?\n((?:car \d .+\r?\n?){1,4})/gm)]
+  .map(m => ({number: Number(m[1]), ticks: Number(m[4]), cars: Number(m[5]), seated: Number(m[6]), timedOut: Number(m[7]),
+              car: m[8].trim().split(/\r?\n/).map(l => numbers(l.replace(/(\w+) (\d+)/g, '$1=$2')))}));
+const consoleRaces = text => text.split(/P2E nettest result /).slice(1).map(block => ({
+  head: numbers(block.split(/\r?\n/)[0]),
+  car: [...block.matchAll(/P2E nettest car (n=\d+ place=\d+ finished=\d+ laps=\d+ finish_steps=\d+)/g)].map(m => numbers(m[1])),
+  predicted: numbers(block.match(/P2E nettest predicted .+/)?.[0] ?? ''),
+  feel: numbers(block.match(/P2E nettest feel=race .+/)?.[0] ?? '')}));
+
+// Two races in a row: the console (seat 0), a desktop client driving by itself (seat 1), a bot (seat 2)
+// and one computer car, over a lossy and late link, the same track twice.
+async function raceChecks() {
+  const logFile = join(root, 'race-events.log');
+  const portFile = join(root, `port-${++serverRuns}`);
+  const game = start(racingServerExe, ['--pak', race.pak, '--port', '0', '--port-file', portFile, '--join', '0',
+    '--players', '3', '--ai', '1', '--countdown', '3', '--results', '12', '--grace', '60', '--log', logFile,
+    '--stats', '10'], 'race-server');
+  for (let i = 0; i < 100 && !existsSync(portFile); i++) await delay(100);
+  relay.server = game.port = Number(readFileSync(portFile, 'utf8'));
+  relay.loss = 10;
+  relay.delay = 40;
+  relay.jitter = 20;
+  await lifecycle('waiting', 60);
+  const from_ = {down: relay.downBytes, up: relay.upBytes, at: Date.now()};
+  const other = start(racingDesktopExe, ['--pak', race.pak, '--port', String(game.port), '--pattern', 'drive'], 'race-desktop');
+  const bot = start(racingBotExe, ['--pak', race.pak, '--port', String(game.port), '--seed', '7'], 'race-bot');
+  await lifecycle('countdown', 60);
+  await picture('race-countdown');
+  await lifecycle('playing', 30);
+  await delay(5000);
+  await picture('race-playing');
+  await delay(25000);
+  await picture('race-playing-later');
+  await until(/P2E nettest result race=1 /, 300);
+  await picture('race-results');
+  await until(/P2E nettest result race=2 /, 400);
+  const seconds = (Date.now() - from_.at) / 1000;
+  const rate = {down: Math.round((relay.downBytes - from_.down) / seconds),
+                up: Math.round((relay.upBytes - from_.up) / seconds)};
+  const text = () => (existsSync(logFile) ? readFileSync(logFile, 'utf8') : '');
+  const mems = log.slice(log.indexOf('P2E nettest result race=1 ')).match(/P2E mem .+/g).map(numbers);
+  await picture('race-results-2');
+  await stop(other);
+  await stop(bot);
+  await stop(game);
+  const server_ = serverRaces(game.output), mine = consoleRaces(log);
+  assert.equal(server_.length, 2, game.output);
+  assert.equal(mine.length, 2, 'the console printed no two results');
+  for (let i = 0; i < 2; i++) {
+    const slot = mine[i].head.slot;
+    assert.equal(slot, 0, 'the console took seat 0');
+    assert.equal(mine[i].head.cars, 4);
+    assert.equal(server_[i].cars, 4);
+    // The console holds what the server decided: the place, the finish and its time, for every car.
+    for (let n = 0; n < 4; n++) {
+      const s = server_[i].car[n], c = mine[i].car[n];
+      assert.equal(c.place, s.place, `race ${i + 1} car ${n} place: ${JSON.stringify(c)} against ${JSON.stringify(s)}`);
+      assert.equal(c.finished, s.finished, `race ${i + 1} car ${n} finished`);
+      assert.equal(c.finish_steps, s.finish_steps, `race ${i + 1} car ${n} finish time`);
+      assert.equal(c.laps, s.laps, `race ${i + 1} car ${n} laps`);
+    }
+    // The console finished its three laps.
+    assert(mine[i].car[0].finished === 1 && mine[i].car[0].laps === 3, `the console did not finish race ${i + 1}: ${JSON.stringify(mine[i].car[0])}`);
+    assert.equal(server_[i].timedOut, 0);
+  }
+  const cost = numbers(log.match(/P2E nettest cost=race .+/g).at(-1));
+  const feel = numbers(log.match(/P2E nettest feel=race .+/g).at(-1));
+  const predicted = numbers(log.match(/P2E nettest predicted .+/g).at(-1));
+  const work = numbers(log.match(/P2E nettest work=race .+/g).at(-1));
+  const net = numbers(log.match(/P2E net state=playing .+/g).at(-1));
+  const seats = game.output.split(/\r?\n/).filter(l => /^(slot|snapshot bytes|step us|tick us|datagrams|payload|state bytes)/.test(l));
+  results.race = {races: mine.map((m, i) => ({console: m.car, server: server_[i].car, ticks: server_[i].ticks})), cost, feel, work,
+                  predicted, rate, seconds, net, memory_first: mems[0], memory_last: mems.at(-1), seats,
+                  relay: {up: relay.up, down: relay.down, dropped: relay.dropped, largest: relay.largest},
+                  server_log_lines: text().split('\n').length};
+  console.log('race', JSON.stringify(results.race));
+  assert(cost.frames > 3600 && net.datagrams > 1000, `frames: ${JSON.stringify(cost)}`);
+  assert.equal(cost.late, 0, 'late frames outside a scene load');
+  assert(predicted.commands > 3000 && predicted.reconciled > 300, JSON.stringify(predicted));
+  assert(predicted.most_replayed <= 24, `replay: ${JSON.stringify(predicted)}`);
+  assert.equal(mems.at(-1).heap, mems[0].heap, 'the heap grew between the races');
+  assert(mems.at(-1).stack_used - mems[0].stack_used < 1024, 'the stack grew between the races');
+  assert(results.race.relay.dropped > 100, 'the link was not lossy');
+  assert(feel.advance_max_us < 8000, `a frame of replay took ${feel.advance_max_us} us, over the 8 ms the race is allowed`);
+  assert(!/\b\d+\.\d+\.\d+\.\d+:\d+/.test(text()), 'the log names no address');
   relay.up = relay.down = relay.dropped = 0;
 }
 
@@ -593,8 +700,15 @@ try {
   const dhcp = () => writeConfig('ip=dhcp\r\n');
   if (soakMinutes) await soakRuns();
   else {
-    if (only !== "arena" && only !== "lobby") await coopChecks(dhcp);
-    if (only !== 'coop') await arenaChecks(dhcp);
+    if (only !== "arena" && only !== "lobby" && only !== 'race') await coopChecks(dhcp);
+    if (only !== 'coop' && only !== 'race') await arenaChecks(dhcp);
+    if (!only || only === 'race') {
+      running = race;
+      await console_('race', true, dhcp, async () => {
+        await until(/P2E net address=(\d+\.\d+\.\d+\.\d+)/, 60);
+        await raceChecks();
+      });
+    }
   }
   results.largest_datagram = relay.largest;
   writeFileSync(join(root, 'results.json'), JSON.stringify(results, null, 2));

@@ -9,7 +9,7 @@
  *     [--address 127.0.0.1] [--port 47800, 0 = any] [--port-file <path>]
  *     [--players 1..4] [--ai 0..3] [--min-players n] [--rotation 1,2] [--grace s]
  *     [--time-limit s] [--ready yes|no] [--countdown s] [--results s] [--join-wait s]
- *     [--rejoin s] [--log path] [--log-bytes n] [--stats s]
+ *     [--rejoin s] [--log path] [--log-bytes n] [--stats s] [--check ticks]
  *     [--ticks N, 0 = no limit] [--after-result N] [--result <path>] [--join seconds, 30, 0 = for ever]
  *     [--loss percent] [--seed S]
  *
@@ -21,6 +21,7 @@
 #include "host.h"
 
 #include "p2e/netrace.h"
+#include "racing_tool.h"
 #include "serverlog.h"
 
 #define KEEPALIVE_US (1000000u / P2E_NETGAME_SNAPSHOT_HZ)
@@ -71,11 +72,12 @@ static void watch_seats(uint64_t now_us)
     }
 }
 
-static void publish(uint64_t now_us)
+static void publish(uint64_t now_us, uint32_t check)
 {
     static P2eNetRace snapshot;
     unsigned i;
     if (!p2e_netrace_server_snapshot(&game, &snapshot)) return;
+    if (check && snapshot.next_tick % check == 0) racing_write_snapshot(stdout, &snapshot);
     for (i = 0; i < game.players; ++i) {
         const uint64_t before = wire.sent_bytes;
         p2e_net_server_send_race(&session, now_us / 1000u, i, &snapshot, wire_send, &wire);
@@ -218,6 +220,7 @@ static void log_match(uint64_t now_us, unsigned previous_state, uint32_t previou
         log_line(&server_log, now_us, "race %lu ended on track %lu (scene entry %lu) after %.1f s%s:%s",
                  (unsigned long)r->number, (unsigned long)r->map + 1ul, (unsigned long)r->scene_entry,
                  (double)r->ticks / 60.0, r->timed_out ? " (time limit)" : "", order);
+        write_result(stdout); /* for whoever runs the server from a script */
     }
     if (game.loads != previous_loads && game.loads > 1)
         log_line(&server_log, now_us, "rotation: track %lu of %lu (scene entry %lu) is loaded",
@@ -261,7 +264,7 @@ int main(int argc, char **argv)
                         "       [--min-players n] [--rotation 1,2] [--grace s] [--time-limit s] [--ready yes|no]\n"
                         "       [--countdown s] [--results s] [--join-wait s] [--rejoin s] [--log path]\n"
                         "       [--log-bytes n] [--ticks n] [--loss percent] [--seed n] [--result path]\n"
-                        "       [--join seconds] [--after-result ticks] [--stats s]\n");
+                        "       [--join seconds] [--after-result ticks] [--stats s] [--check ticks]\n");
         return NETPLAY_EXIT_USAGE;
     }
     if (o.players + o.ai > P2E_NETRACE_CARS) {
@@ -392,7 +395,7 @@ int main(int argc, char **argv)
                 at_finish = wire;
                 next_keepalive = now;
             } else if (p2e_netrace_server_snapshot_due(&game)) {
-                publish(now);
+                publish(now, o.check);
             }
             times_add(&tick_times, host_us() - before);
             times_add(&interval_times, host_us() - before);
@@ -402,7 +405,7 @@ int main(int argc, char **argv)
             next_step = now;
         }
         if (finish && now >= next_keepalive) {
-            publish(now);
+            publish(now, o.check);
             next_keepalive = now + KEEPALIVE_US;
         }
         if (finish && now >= finish) break;

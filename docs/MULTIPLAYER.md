@@ -1,9 +1,10 @@
 # Netplay
 
-There are three hosted games: the two-actor 2D game below, for two players; the
-[first-person arena](#first-person-arena), for two to four; and the
+There are four hosted games: the two-actor 2D game below, for two players; the
+[first-person arena](#first-person-arena), for two to four; the
+[networked race](#networked-race), for one to four people and up to three computer cars; and the
 [co-op role-playing game](#co-op-role-playing-game), for two. Each is one dedicated server and its
-clients. The clients are desktop programs; the arena and the role-playing game also have a
+clients. The clients are desktop programs; the arena, the race and the role-playing game also have a
 [PlayStation 2 client](#playstation-2-client).
 
 `netplay_desktop` is a standalone SDL3 and OpenGL client built with
@@ -249,6 +250,96 @@ from it. The same match in the PlayStation 2 emulator: [testing](TESTING.md#netw
 
 **Not covered:** teams, a listen server, a server directory or browser, and any administration over
 the network. Humans on pads and two computers have not been tried.
+
+## Networked race
+
+Two to four cars race Sunspur Circuit, the [racing template](GAMEPLAY.md#sunspur-circuit), three laps, on a dedicated
+server, and then the next track. `netplay_racing_server` alone decides where every car is, the
+checkpoints, laps, order, finish and results; the clients send only controls (throttle, brake, steer,
+handbrake) through INPUT ([protocol](NETWORK_PROTOCOL.md#race-snapshot)). The server runs no script: its
+rules are in C (`runtime/net/src/netrace.c`), on the engine's vehicle step and race rules, which are
+the same code as the single-player game's.
+
+```powershell
+$project = "build\sunspur"
+.\build\Release\p2cook.exe new $project "Sunspur Circuit" racing
+.\build\Release\p2cook.exe cook "$project\project.p2proj" build\GAME.PAK
+.\build\Release\netplay_racing_server.exe --pak build\GAME.PAK --players 2 --ai 2 --port 47800
+.\build\editor\Release\netplay_racing_desktop.exe --pak build\GAME.PAK --port 47800          # a person: W S A D, space, return
+.\build\editor\Release\netplay_racing_desktop.exe --pak build\GAME.PAK --port 47800 --pattern drive  # by itself
+.\build\Release\netplay_racing_bot.exe --pak build\GAME.PAK --port 47800                       # a client with no window
+```
+
+**The template.** A racing project has two scenes. The startup scene, "Sunspur Circuit", is the
+single-player race and is unchanged. "Sunspur Online" (`scenes/online.p2scene`, same track) is the
+networked one: four cars that a script drives, four chase cameras, and a HUD with the lap, the position
+of N, the lifecycle line (waiting, press X when ready, race starts in n, results) and the results. The single-player
+scene leads to it by a switched-off, far-away trigger, as the arena's two maps lead to each other, so
+that cooking the project cooks both. The server and every client play the first race scene of the PAK
+(a scene whose cars are all script-driven; the number in `rotation` counts those scenes only). A
+client's view runs one script behaviour, `netdirector`; the wall-stall rule of the single-player script is not
+used online. For a PlayStation 2 client of the race, set the project's startup scene to `scenes/online.p2scene`
+and add the Network feature ([below](#playstation-2-client)).
+
+**Cars and seats.** Car n is seat n's; the computer's cars (`--ai 0..3`, `players + ai` at most 4)
+follow the seats and fill the grid only because the server was told to. They drive with the engine's computer
+driver, at the skill the scene gives them. A seat that nobody holds when the race begins has no car in it.
+
+**The lifecycle** is the arena's ([the table](#the-arena-server-matches-lobby-and-configuration), same
+`netmatch` machine, same flags and file):
+
+| State | What happens | It ends when |
+|---|---|---|
+| Waiting for players | The track is loaded and the cars stand on the grid, held | `min_players` are seated and every seat is taken or `join_wait` has passed |
+| Ready check | Only with `ready=yes`: Start or Cross | Everybody seated is ready |
+| Countdown | The cars are held (no control: they do not move, the race clock does not run) | `countdown` seconds pass |
+| Racing | The cars have control. Three laps | The first car is home, and every person still racing has finished or `grace` seconds (20) pass; or `time_limit` |
+| Results | Every car stopped; the order stays on screen | `results` seconds: the next track of `rotation` (one entry repeats the same track), waiting |
+
+The order is: whoever finished, by finishing time; then by distance raced. A finished car stops at the line and
+leaves the track 3 seconds later. Results go to every client in the same snapshots, so what the console shows
+is the server's: place, laps and finishing time of each car.
+
+**Leaving and coming back** (the arena's rules for seats, and for a car):
+
+- *Waiting, ready check, countdown, results*: a leaver's seat is held for `rejoin` (15 s), then freed. The same client or
+  another takes it for the next race; a join in the countdown goes back to the ready check as in the arena.
+- *Racing*: the seat is held for `rejoin` while its car coasts to a stop on its last commands (repeated for
+  about a quarter of a second, then neutral). Then the seat is freed and **the car is out**: it leaves the track,
+  is not counted in the finish, and is listed out in the results. A computer does not take over a person's car. A
+  client that comes back takes a free seat, and **watches until the next race**: it has no car this one (the
+  screen says so). A person who finished before leaving keeps the finishing time.
+- When nobody is left the race is abandoned: the same track is loaded and the server waits again.
+- The race never waits for a car that is out. If every person left, it is abandoned; if only computer cars are
+  racing, it is not.
+
+**What the player sees** (the policy):
+
+| | |
+|---|---|
+| Own car | Predicted at the fixed 1/60 s step with the engine's own vehicle step (`p2e_vehicle_advance`: the track, gravity, not other cars). A snapshot restores the own car's state and runs the commands the server has not yet answered again (`P2E_NETRACE_REPLAY_MAX`: 24, 0.4 s). More than 24 unanswered (a round trip over about 350 ms): the car is drawn from the snapshot, like the others, until the commands catch up |
+| Correction | Up to 2.0 m and 0.6 rad it is blended away, 15% a tick (about 90% gone in a quarter of a second); more is taken at once |
+| Other cars | Drawn 8 ticks (133 ms) behind the newest snapshot, between the two that surround that time, so that one lost snapshot leaves two to go between. A car that was put somewhere else (the serial changed, or a jump over 6 m) is not drawn on the way |
+| Hit by a car it was not predicting | The prediction ignores other cars, so the player's car goes on as if free until the next snapshot says otherwise: that is at most a snapshot interval (67 ms) and the one-way delay after the server's collision. Then the car is moved to where the server put it; a shove up to 2 m is blended in about a quarter of a second, a larger one jumps. The server's version of the contact is always the one that stands |
+| Race fields | Lap, position, finish and times are taken from the newest snapshot, not interpolated |
+| History | The commands are kept in a ring of 64 ticks; the snapshots in a ring of 8. Nothing is allocated in play |
+
+Each client sends about 4.6 KB/s and takes 3.6 KB/s with four cars (15 snapshots a second of at most 238 bytes).
+
+**Keys.** The arena's table applies where the key means something (`score_limit` does not), and:
+
+| Key | Flag | Meaning | Default |
+|---|---|---|---|
+| `ai` | `--ai` | Computer cars after the seats, 0 to 3 (`players + ai` at most 4; the server refuses more) | 0 |
+| `grace` | `--grace` | Seconds the rest have after the first finish, 1 to 600 | 20 |
+| `rotation` | `--rotation` | Race scene numbers (the PAK's networked race scenes only), up to eight | 1 |
+
+`--check n` writes a block of what the server publishes every n ticks (n a multiple of 4), and `netplay_racing_bot --check n`
+what it took, for [`soak.mjs` and `hostile.mjs`](TESTING.md#long-and-hostile-network-runs). The server
+prints the order of each race it ends (and writes the last one to `--result`).
+
+**Not covered:** teams, rubber banding, items, split screen, a listen server, a server browser and
+authentication. The race has been played by scripted clients only: no person has driven it over the network.
 
 ## Co-op role-playing game
 
