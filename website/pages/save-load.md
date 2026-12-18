@@ -1,8 +1,10 @@
 # Test save and load in Lantern Keeper
 
 Mercury saves a small, defined set of state: the 64 game variables, held items, equipment, quest stages and the
-current scene. Positions, script state and spawned entities are not saved; scripts rebuild them from
-variables when a scene starts. In this walkthrough you save and load in the Lantern Keeper sample, find the
+current scene. Positions, script state and spawned entities are saved only for the entities and
+prefab slots you mark "Saved" or "Saved state" in the Inspector (see
+[Gameplay programming](gameplay.html#saving)); everything else is rebuilt by scripts from variables when a
+scene starts. In this walkthrough you save and load in the Lantern Keeper sample, find the
 files, and make a new object survive a load.
 
 Use a fresh **Scripted 2D game (sample)** project and a disposable slot.
@@ -90,7 +92,7 @@ door, not each frame.
 |---|---|
 | Load does nothing | The slot is empty, so the title flashes "no save"; save first. |
 | Lanterns come back dark | Their `start` does not read the variable. |
-| A spawned entity vanishes | Spawned entities are not saved; derive them from variables. |
+| A spawned entity vanishes | Mark its pool slot "Saved", or derive it from variables in `start`. |
 | `P2E_SAVE_NO_DEVICE` on PS2 | No memory card in slot 1. |
 | Script state resets | `self->state` and C statics are not saved. |
 

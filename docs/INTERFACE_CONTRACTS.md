@@ -1196,3 +1196,24 @@ a dedicated server (`p2e/netrace.h`, `netplay_racing_server`), under the match l
 
 Checked in PCSX2 and with scripted clients only: no person has played a race over a network, and
 nothing has run on a console. See D-040.
+
+## Save schema 3: entity, script and pool snapshots (C26, implemented, M-064)
+
+Schema 3 keeps the schema-2 header, the two-copy alternating write, readback verification and the
+newer-version-survives rule. After the existing records (little-endian):
+
+- type 4, authored entity snapshots, 52 bytes each: stable entity ID, position, quaternion, two motion
+  scalars, health and maximum, flags;
+- type 5, script state, 80 bytes: entity ID, behaviour hash, authored layout version, 64 state bytes;
+- type 6, active tagged pool slots, 56 bytes: the type 4 layout plus a tag hash.
+
+The scene ID is in the header. Limits 64, 32 and 32 records; over capacity gives an explicit
+`P2E_EVENT_SAVED` failure and nothing is written. A state record whose layout version or behaviour
+hash differs is rejected, not restored. Schema 1 and 2 saves load unchanged (schema 2 still skips
+unknown records and keeps its 2,048-byte rule); schema 3 rejects unknown or inconsistent records. Cap
+9,600 bytes (10 clusters per maximum copy). Handles are never saved. The opt-in flags are PAK 14 entity
+flag bits (no PAK version bump); a project that sets none writes the same records as before.
+
+Checked in the host tests (54/54, ASan on the core tests) and one targeted PCSX2 cold-restart run
+(492-byte copy, entities restored, first write 468.8 ms in the emulator); that run was not repeated
+after the last fixture edit. Not run on a console. See R-085.
