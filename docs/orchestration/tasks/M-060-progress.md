@@ -76,3 +76,13 @@ The final MSVC Release build had no warnings. All 53 Release CTests passed in 19
 M-062 starts now with the same export profile and runtime codec. Free space on E: was 4,874,797,056 bytes. Build and test logs will be in build/ and build-asan/.
 
 M-062 configure initially rejected linking the runtime network target into the offline editor. Kept the guard intact and changed the inspector to generate metadata from the shared headers and codec table constants. The tests link the real encoder independently. The new configure succeeded, and Release compilation is running. The inspector uses the exported project profile, cooked entity counts, the fixed snapshot rate and the same bounded process stats pipe as the playtest panel. The Arena and Racing projects are prepared under build/. No host network settings changed.
+
+## Installed M-062 editor
+
+Generated Racing with `build/Release/p2cook.exe new build/m062-racing 'Racing replication' racing` and enabled the network feature in that fixture and the Arena fixture. Reinstalled the p2e component into build/m060-install. The installed executable exited 0 for Arena, Racing, and the offline skinning sample with `--show replication --screenshot <capture>`. The offline panel said "This project has no network game." Arena showed four configured seats and the 1,198-byte worst-case snapshot. Racing showed 94 to 238 bytes across one through four human seats.
+
+The installed editor also exited 0 for `build/m062-racing/project.p2proj --show replication --play-clients 2 --screenshot build/m062-racing-live.png`. The panel showed the loopback server's bounded stats line with two seated players in playing state, tick times, and cumulative byte counters. The committed captures exclude the status bar and contain no host address or project path.
+
+![Installed Arena replication inspector](M-062-Arena.png)
+
+![Installed Racing replication inspector with live statistics](M-062-Racing.png)
