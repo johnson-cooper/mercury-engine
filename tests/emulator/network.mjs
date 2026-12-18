@@ -258,7 +258,7 @@ async function console_(name, ethernet, configure, body) {
     instance('stop');
     writeFileSync(ini, original);
     rmSync(card, {recursive: true, force: true});
-    writeFileSync(join(root, name + '.console.log'), log);
+    writeFileSync(join(root, name + '.console.log'), read());
     for (const record of [...children]) await stop(record);
     relay.server = 0;
     relay.loss = relay.delay = relay.jitter = 0;
