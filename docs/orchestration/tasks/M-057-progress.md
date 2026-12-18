@@ -11,3 +11,5 @@ Follow-up before verification: normalize an existing destination selected with a
 Source inspection caught a profile detection error before the first test run. Secondary bodies inherit the primary player's movement settings and lack their own Player or FpsPlayer component. The selector now uses the reserved guest IDs and checks the authored primary and body shape.
 
 Targeted MSVC AddressSanitizer playtest_process passed (1/1) with the ASan runtime on PATH. The site built 21 pages using the local build/site-python dependency folder. dumpbin /dependents on the Release server confirmed its VCRUNTIME140.dll dependency. The generated hosting README now names the Visual C++ Redistributable prerequisite for MSVC packages. Full tests and the editor capture are next.
+
+The first desktop build reported C4458 for the local host-tool path hiding Editor::tools. Renamed the local and added the playtest startup error to the editor log for scripted diagnostics. The final build will recompile this translation unit.

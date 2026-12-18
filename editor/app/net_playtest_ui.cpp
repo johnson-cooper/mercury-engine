@@ -50,14 +50,14 @@ bool Editor::startNetworkPlaytest(int count)
         const Scene startup = loadScene(doc.project);
         const NetworkProfile profile = networkProfile(doc.project, startup);
         if (count < 2 || count > profile.seats)
-            throw std::runtime_error("This startup scene supports up to " + std::to_string(profile.seats) + " network players.");
+            throw std::runtime_error("This game supports up to " + std::to_string(profile.seats) + " network players.");
         const std::string address = networkAddress[0] ? networkAddress : "127.0.0.1";
         const std::string connect = address == "0.0.0.0" ? "127.0.0.1" : address;
-        const auto tools = toolsDirectory();
-        std::vector<std::string> server = {argument(networkProgram(tools, profile.server)), "--pak", "GAME.PAK",
+        const auto hostTools = toolsDirectory();
+        std::vector<std::string> server = {argument(networkProgram(hostTools, profile.server)), "--pak", "GAME.PAK",
             "--address", address, "--port", "0", "--join", "0", "--stats", "1"};
         if (profile.game == NetworkGame::Arena) server.insert(server.end(), {"--players", std::to_string(count)});
-        const std::vector<std::string> client = {argument(networkProgram(tools, profile.client)), "--pak", "GAME.PAK",
+        const std::vector<std::string> client = {argument(networkProgram(hostTools, profile.client)), "--pak", "GAME.PAK",
                                                  "--address", connect};
         const CookResult result = cookNetworkGame(doc.project, startup);
         const fs::path parent = fs::absolute(doc.project.root / ".build" / "netplay");
@@ -72,6 +72,7 @@ bool Editor::startNetworkPlaytest(int count)
     } catch (const std::exception& error) {
         stopNetworkPlaytest();
         networkPlaytestError = error.what();
+        log("Network playtest failed: " + networkPlaytestError);
         return false;
     }
 }
