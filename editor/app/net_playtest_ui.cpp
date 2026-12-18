@@ -56,7 +56,7 @@ bool Editor::startNetworkPlaytest(int count)
         const auto hostTools = toolsDirectory();
         std::vector<std::string> server = {argument(networkProgram(hostTools, profile.server)), "--pak", "GAME.PAK",
             "--address", address, "--port", "0", "--join", "0", "--stats", "1"};
-        if (profile.game == NetworkGame::Arena) server.insert(server.end(), {"--players", std::to_string(count)});
+        if (profile.game != NetworkGame::Party) server.insert(server.end(), {"--players", std::to_string(count)});
         const std::vector<std::string> client = {argument(networkProgram(hostTools, profile.client)), "--pak", "GAME.PAK",
                                                  "--address", connect};
         const CookResult result = cookNetworkGame(doc.project, startup);

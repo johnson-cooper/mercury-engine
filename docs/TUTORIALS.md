@@ -503,3 +503,17 @@ settings, are under [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client).
    an empty folder and follow the generated `README.txt` to run the server separately.
 4. To let another machine join, follow the [hosting instructions](MULTIPLAYER.md#export-and-host-a-dedicated-server)
    and give the other player a build using the same cooked game.
+
+## Playtest and host a networked race
+
+1. Create a **Racing** project and enable **Network** in **Project features**.
+2. Choose **Play → Play with 2 clients**, **Play with 3 clients**, or **Play with 4 clients**.
+   The **Network playtest** panel shows how many players have taken their seats, the race
+   state, and the server's tick timings. After the countdown, use W to accelerate, S to
+   brake, A and D to steer, and Space for the handbrake in the focused client.
+3. Click **Stop**, then choose **Export... → Dedicated server folder...**. Select an empty
+   folder and run the packaged racing server as described in `README.txt`.
+4. In `server.cfg`, set `players` and `min_players` for the people joining the race. Set
+   `ai` to fill spare grid positions, up to four total cars, and use `grace` to adjust
+   how long other cars have to finish. See [networked racing](MULTIPLAYER.md#networked-race)
+   for the remaining match settings.

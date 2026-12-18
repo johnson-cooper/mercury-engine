@@ -116,6 +116,7 @@ static void counters(void)
            (unsigned long)wire.received, (unsigned long long)wire.received_bytes, (unsigned long)wire.sent,
            (unsigned long long)wire.sent_bytes, (unsigned long)wire.bad, (unsigned long)wire.refused,
            (unsigned long)game.put_backs);
+    fflush(stdout);
 }
 
 static void summarize(uint64_t now_us, const Wire *from, const uint64_t *out_from, const uint64_t *in_from,
@@ -332,6 +333,7 @@ int main(int argc, char **argv)
     }
     printf("listening on %u.%u.%u.%u:%u for %lu players and %lu computer cars\n", local.address[0], local.address[1],
            local.address[2], local.address[3], local.port, (unsigned long)o.players, (unsigned long)o.ai);
+    fflush(stdout);
     log_line(&server_log, start,
              "start: port %u, %lu seats (at least %lu), %lu computer cars, rotation of %lu, grace %lu s, time limit %lu s, "
              "ready %s, countdown %lu s, results %lu s, join wait %lu s, rejoin %lu s",

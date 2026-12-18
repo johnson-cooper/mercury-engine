@@ -4,7 +4,7 @@
 
 namespace p2e {
 
-enum class NetworkGame { Arena, Party };
+enum class NetworkGame { Arena, Party, Racing };
 
 struct NetworkProfile {
     NetworkGame game;

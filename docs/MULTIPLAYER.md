@@ -15,9 +15,9 @@ locally.
 
 ## Playtest from the editor
 
-Open an Arena or RPG template project and turn on **Network** in **Project features**.
-From **Play**, choose **Play with 2 clients**. An arena with the extra player bodies also
-supports three or four clients. Co-op has two seats. The editor saves and cooks the startup
+Open an Arena, RPG or Racing template project and turn on **Network** in **Project features**.
+From **Play**, choose **Play with 2 clients**. Racing and arenas with the extra player bodies also
+support three or four clients. Co-op has two seats. The editor saves and cooks the startup
 scene, starts a dedicated server on an available UDP port, then opens the desktop client
 windows. Keyboard and mouse control the focused client. Use **Bind IPv4** in the **Play**
 menu if you need a specific bind address. The default is loopback.
@@ -25,13 +25,13 @@ menu if you need a specific bind address. The default is loopback.
 The **Network playtest** panel shows the number of running desktop clients, the server's
 reported state and seated players, tick times in microseconds, and recent process output.
 **Stop** closes the playtest server and its clients. A closed client leaves the server and
-other clients running. The playtest uses the supplied Arena or RPG host binaries, which
+other clients running. The playtest uses the supplied Arena, RPG or Racing host binaries, which
 include the template behaviours. Custom C behaviours require rebuilding the corresponding
 host binaries.
 
 ## Export and host a dedicated server
 
-Enable **Network** in an Arena or RPG project. In the editor choose **Export... → Dedicated
+Enable **Network** in an Arena, RPG or Racing project. In the editor choose **Export... → Dedicated
 server folder...** and select an empty folder. The CLI equivalent is
 `p2cook export-server project.p2proj server-folder`. The folder contains the executable
 for the host OS, the project's `GAME.PAK`, a commented `server.cfg`, and `README.txt`.
@@ -45,6 +45,10 @@ address and port with players, and use clients built with the matching PAK. The 
 assumes a trusted network and has no player authentication.
 
 Arena hosting supports the [match settings below](#the-arena-server-matches-lobby-and-configuration).
+Racing hosting uses the [race lifecycle settings](#networked-race), including `ai` for
+computer cars and `grace` for the time remaining after the first finish. The stock racing
+project's startup scene links to Sunspur Online, so the same project can be exported with
+either of those scenes as its startup scene.
 Co-op hosting uses `pak`, `address`, `port`, and `stats` from the same config format and
 waits for both players at startup.
 

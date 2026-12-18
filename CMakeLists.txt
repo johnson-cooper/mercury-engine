@@ -260,7 +260,7 @@ target_link_libraries(netplay_rpg_server PRIVATE p2e_netgame p2e_udp_host)
 if(WIN32)
   target_link_libraries(netplay_rpg_server PRIVATE winmm)
 endif()
-add_dependencies(p2cook netplay_arena_server netplay_rpg_server)
+add_dependencies(p2cook netplay_arena_server netplay_rpg_server netplay_racing_server)
 
 # Scripted clients with no window, for the long and hostile runs
 # (tools/netplay/soak.mjs, hostile.mjs).
@@ -312,12 +312,21 @@ add_test(NAME server_export COMMAND ${CMAKE_COMMAND}
   "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/server-export" "-DEXE=${CMAKE_EXECUTABLE_SUFFIX}"
   -P "${PROJECT_SOURCE_DIR}/tests/unit/net/server_export_test.cmake")
 set_tests_properties(server_export PROPERTIES TIMEOUT 90)
+add_test(NAME racing_server_export COMMAND ${CMAKE_COMMAND}
+  "-DCOOKER=$<TARGET_FILE:p2cook>" "-DTOOLS=$<TARGET_FILE_DIR:p2cook>"
+  "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/server-export" "-DEXE=${CMAKE_EXECUTABLE_SUFFIX}"
+  -DGAMES=racing -P "${PROJECT_SOURCE_DIR}/tests/unit/net/server_export_test.cmake")
+set_tests_properties(racing_server_export PROPERTIES TIMEOUT 180)
+
+add_executable(p2e_network_profile_tests tests/unit/net/test_network_profile.cpp)
+target_link_libraries(p2e_network_profile_tests PRIVATE p2e_cooker)
+add_test(NAME network_profile COMMAND p2e_network_profile_tests)
 
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
   target_sources(mercury_editor PRIVATE editor/app/net_playtest.cpp editor/app/net_playtest_ui.cpp)
-  set(network_tools netplay_arena_server netplay_rpg_server netplay_arena_desktop netplay_rpg_desktop)
-  set(network_copies netplay_arena_server netplay_rpg_server)
+  set(network_copies netplay_arena_server netplay_rpg_server netplay_racing_server)
+  set(network_tools ${network_copies} netplay_arena_desktop netplay_rpg_desktop netplay_racing_desktop)
   set(network_directory $<TARGET_FILE_DIR:mercury_editor>)
   if(APPLE)
     set(network_directory $<TARGET_BUNDLE_CONTENT_DIR:mercury_editor>/Resources)

@@ -1,16 +1,59 @@
 #include "server_export.hpp"
 
 #include <algorithm>
+#include <set>
 #include <stdexcept>
 
 namespace fs = std::filesystem;
 
 namespace p2e {
+namespace {
+
+int racingSeats(const Scene& scene)
+{
+    int cars = 0;
+    int points = 0;
+    for (const Entity& entity : scene.entities) {
+        if (entity.vehicle) {
+            if (entity.vehicle->driver != Driver::Script) return 0;
+            ++cars;
+        }
+        if (entity.trackPoint) ++points;
+    }
+    return cars >= 2 && points >= 3 ? std::min(cars, 4) : 0;
+}
+
+int racingSeats(const Project& project, const Scene& startup)
+{
+    // Follow reachable scene references. The stock offline race links to
+    // its online grid through a disabled goal, which the cooker still follows.
+    std::set<std::string> seen{project.startupScene};
+    std::vector<std::string> pending;
+    const auto queue = [&](const std::string& path) {
+        if (!path.empty() && seen.insert(path).second) pending.push_back(path);
+    };
+    const auto follow = [&](const Scene& scene) {
+        for (const Entity& entity : scene.entities) {
+            if (entity.script) queue(entity.script->scene);
+            if (entity.trigger && entity.trigger->kind == TriggerKind::Goal) queue(entity.trigger->scene);
+        }
+    };
+    if (const int seats = racingSeats(startup)) return seats;
+    follow(startup);
+    for (std::size_t i = 0; i < pending.size(); ++i) {
+        const Scene scene = loadScene(project, pending[i]);
+        if (const int seats = racingSeats(scene)) return seats;
+        follow(scene);
+    }
+    return 0;
+}
+
+} // namespace
 
 NetworkProfile networkProfile(const Project& project, const Scene& startup)
 {
     if (!(project.features & kFeatureNetwork))
-        throw std::runtime_error("This project has no network game. Enable Network in an Arena or RPG network project.");
+        throw std::runtime_error("This project has no network game. Enable Network in an Arena, RPG or Racing project.");
     const auto arenaBody = [&](Id id) {
         return std::any_of(startup.entities.begin(), startup.entities.end(), [&](const Entity& e) {
             return e.id == id && !e.parent && e.trigger && e.trigger->kind == TriggerKind::Script;
@@ -24,6 +67,8 @@ NetworkProfile networkProfile(const Project& project, const Scene& startup)
         if (seats == 3 && arenaBody(kArenaFourthId)) ++seats;
         return {NetworkGame::Arena, "netplay_arena_server", "netplay_arena_desktop", seats};
     }
+    if (const int seats = racingSeats(project, startup))
+        return {NetworkGame::Racing, "netplay_racing_server", "netplay_racing_desktop", seats};
     // The RPG template starts in a title menu. Its two bodies are in gameplay scenes.
     if (!firstPerson) {
         constexpr NetworkProfile party{NetworkGame::Party, "netplay_rpg_server", "netplay_rpg_desktop", 2};
@@ -38,7 +83,7 @@ NetworkProfile networkProfile(const Project& project, const Scene& startup)
             if (path != project.startupScene && hasParty(loadScene(project, path))) return party;
         }
     }
-    throw std::runtime_error("This project has no supported network game. Use an Arena startup scene or an RPG scene with the co-op player.");
+    throw std::runtime_error("This project has no supported network game. Use a networked Arena, RPG or Racing scene.");
 }
 
 CookResult cookNetworkGame(const Project& project, const Scene& startup)
@@ -83,12 +128,26 @@ void exportServer(const Project& project, const fs::path& folder, const fs::path
         "port=47800\npak=GAME.PAK\n"
         "# Seconds between statistics reports.\n"
         "stats=30\n";
-    if (profile.game == NetworkGame::Arena) {
+    if (profile.game != NetworkGame::Party) {
         settings +=
             "# Seats and minimum for a match. With join_wait=0 wait for all seats.\n"
-            "players=2\nmin_players=2\njoin_wait=0\n"
-            "# Scene numbers in rotation order, and match limits. Zero disables the timer.\n"
-            "rotation=1\nscore_limit=5\ntime_limit=0\n"
+            "players=2\nmin_players=2\njoin_wait=0\n";
+        if (profile.game == NetworkGame::Racing) {
+            settings +=
+                "# Computer cars (0 to 3). Players plus computer cars must fit the grid.\n"
+                "ai=0\n"
+                "# Seconds the remaining cars can race after the first finish.\n"
+                "grace=20\n"
+                "# Networked track numbers in rotation order.\n"
+                "rotation=1\n";
+        } else {
+            settings +=
+                "# Arena scene numbers in rotation order, and the score to win.\n"
+                "rotation=1\nscore_limit=5\n";
+        }
+        settings +=
+            "# Match timer in seconds. Zero disables it.\n"
+            "time_limit=0\n"
             "# Optional ready check and countdown/results durations in seconds.\n"
             "ready=no\ncountdown=5\nresults=10\n"
             "# Reserve a disconnected player's seat for this many seconds.\n"
