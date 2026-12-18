@@ -252,3 +252,15 @@ stopped afterwards: `orchestration worker-stop --dispatch ctx_bc6c65dd44b8`, com
 `WIP M-053: ...` in its worktree, then `worker-start --task task_df5ed2416a77 --retry-of ctx_bc6c65dd44b8
 --agent codex --model gpt-6.2-sol --effort medium` (or Claude if Codex stays out and Claude has usage).
 Claude: week 96%, 5-hour 9%.
+
+## State at release 0.3.0 (2026-12-18)
+
+M-053 is done (R-082, D-041); M-054 is "not reproduced" (blocked, reopen on a console or a new run);
+M-059 done (R-081). Release 0.3.0 (network racing, lifecycle, server export for arena, co-op and
+racing, bounded replay) was pushed and published on the user's authorization of 2026-12-18 (the one
+further push and release): `main` fast-forwarded, tag `v0.3.0`, CI draft checked, published. That
+authorization is now **used**: a later push or release needs the user. Last full suite: R-080 (before
+M-059 and M-053; both changed only tools, editor, `runtime/net` and `runtime/ps2/net`, whose checks
+passed). Next, if usage remains (Codex week ~35%, Claude ~97%): the P4 editor authoring tools
+(material and animation inspector, collision and navigation tools, network replication inspector),
+streaming refinement, then P5; write each as a TASKS entry with a brief first.
