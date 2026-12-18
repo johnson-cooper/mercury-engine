@@ -54,8 +54,11 @@ fs::path networkProgram(const fs::path& directory, const char* name)
     return fs::absolute(path);
 }
 
-void exportServer(const Project& project, const fs::path& destination, const fs::path& tools)
+void exportServer(const Project& project, const fs::path& folder, const fs::path& tools)
 {
+    if (folder.empty()) throw std::runtime_error("Choose a folder for the dedicated server.");
+    fs::path destination = fs::absolute(folder).lexically_normal();
+    if (!destination.has_filename() && destination != destination.root_path()) destination = destination.parent_path();
     const Scene startup = loadScene(project);
     const NetworkProfile profile = networkProfile(project, startup);
     const fs::path program = networkProgram(tools, profile.server);
@@ -101,8 +104,8 @@ void exportServer(const Project& project, const fs::path& destination, const fs:
         "If hosting across a router, forward that UDP port to the host if needed.\n"
         "Tell players the reachable address and UDP port. Use Ctrl+C to stop.\n";
 
-    fs::create_directories(fs::absolute(destination).parent_path());
-    const fs::path staging = fs::absolute(destination).parent_path() / (".mercury-server-" + idToString(newId()));
+    fs::create_directories(destination.parent_path());
+    const fs::path staging = destination.parent_path() / (".mercury-server-" + idToString(newId()));
     if (!fs::create_directory(staging)) throw std::runtime_error("Could not reserve an export folder.");
     bool removedEmptyDestination = false;
     try {

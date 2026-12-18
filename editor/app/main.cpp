@@ -12,6 +12,7 @@
 // UI checks without touching the real mouse, combined with --screenshot:
 //   [--tool paint|erase|rect] [--brush N] [--drag x0,y0,x1,y1]... [--undo N] [--save]
 #include <array>
+#include <charconv>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -97,7 +98,13 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--report") && i + 1 < argc) reportArg = argv[++i];
         else if (!std::strcmp(argv[i], "--game")) game = true;
         else if (!std::strcmp(argv[i], "--play")) play = true;
-        else if (!std::strcmp(argv[i], "--play-clients") && i + 1 < argc) networkClients = std::atoi(argv[++i]);
+        else if (!std::strcmp(argv[i], "--play-clients")) {
+            if (++i >= argc) return 2;
+            const char* end = argv[i] + std::strlen(argv[i]);
+            const auto count = std::from_chars(argv[i], end, networkClients);
+            if (count.ec != std::errc{} || count.ptr != end || networkClients < 2 ||
+                networkClients > p2e::NetPlaytest::maxClients) return 2;
+        }
         else if (!std::strcmp(argv[i], "--build")) buildOnce = true;
         else if (!std::strcmp(argv[i], "--export") && i + 1 < argc) exportArg = argv[++i];
         else if (!std::strcmp(argv[i], "--theme") && i + 1 < argc) themeArg = argv[++i];

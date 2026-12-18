@@ -9,6 +9,7 @@
 #include <cstring>
 #include <exception>
 #include <stdexcept>
+#include <string_view>
 
 #include "budget.hpp"
 #include "cook.hpp"
@@ -23,7 +24,7 @@ std::filesystem::path toolDirectory(const char* executable)
 {
     namespace fs = std::filesystem;
     const fs::path invoked(executable);
-    if (invoked.has_parent_path() || fs::is_regular_file(invoked))
+    if (invoked.has_parent_path())
         return fs::canonical(invoked).parent_path();
     const char* path = std::getenv("PATH");
     std::string_view dirs = path ? path : "";
