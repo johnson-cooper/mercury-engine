@@ -28,6 +28,24 @@ NAVIGATION = [
         ("first-2d-game", "Your first 2D game", "website/pages/first-2d-game.md"),
         ("first-3d-level", "Your first 3D level", "website/pages/first-3d-level.md"),
         ("first-script", "Your first script", "website/pages/first-script.md"),
+    ]),
+    ("Sample games", [
+        ("top-down", "Build on Lantern Keeper", "website/pages/top-down.md"),
+        ("first-person", "Explore Relay Station", "website/pages/first-person.md"),
+        ("arena", "Play and edit Foundry Circuit", "website/pages/arena.md"),
+        ("racing", "Drive Sunspur Circuit", "website/pages/racing.md"),
+        ("rpg", "Start The Quiet Bell", "website/pages/rpg.md"),
+        ("benchmark-scenes", "Open the benchmark scenes", "website/pages/benchmark-scenes.md"),
+    ]),
+    ("Project walkthroughs", [
+        ("model-animation", "Import and preview a skinned model", "website/pages/model-animation.md"),
+        ("menu-hud", "Build a menu and HUD", "website/pages/menu-hud.md"),
+        ("save-load", "Test save and load in Lantern Keeper", "website/pages/save-load.md"),
+        ("sound-music", "Add a sound effect and scene music", "website/pages/sound-music.md"),
+        ("import-assets", "Import your own assets", "website/pages/import-assets.md"),
+        ("host-game", "Playtest and host a networked game", "website/pages/host-game.md"),
+        ("debug-crash", "Read a crash report", "website/pages/debug-crash.md"),
+        ("check-budgets", "Check your PS2 budgets", "website/pages/check-budgets.md"),
         ("play-on-console", "Play it on a PS2", "website/pages/play-on-console.md"),
     ]),
     ("Guides", [
@@ -38,6 +56,7 @@ NAVIGATION = [
         ("budgets", "PS2 budget tools", "docs/BUDGET_TOOLS.md"),
         ("extensions", "Extensions", "docs/EXTENSIONS.md"),
         ("platforms", "Desktop, emulator, console", "docs/PLATFORMS_AND_TIPS.md"),
+        ("networking", "Multiplayer", "docs/MULTIPLAYER.md"),
     ]),
     ("Reference", [
         ("hardware-validation", "Hardware validation", "docs/HARDWARE_VALIDATION.md"),
@@ -47,6 +66,7 @@ NAVIGATION = [
         ("memory", "Memory budgets", "docs/MEMORY_BUDGETS.md"),
         ("build-system", "Build system", "docs/BUILD_SYSTEM.md"),
         ("licensing", "Licensing", "docs/LICENSING.md"),
+        ("development-status", "Development status", "DEVELOPMENT_STATUS.md"),
     ]),
 ]
 PAGES = {source: name for _, pages in NAVIGATION for name, _, source in pages}

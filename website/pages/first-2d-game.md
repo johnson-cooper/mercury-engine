@@ -66,5 +66,9 @@ under **PS2 Budget > Profiler**.
 
 ## Next
 
+**Verified with** Mercury Engine 0.4.0: generated and cooked the platformer, checked its budgets,
+and captured its first Play frames in the installed editor. The interactive edits and export
+remain to be rerun. The PS2 build was tested in the PCSX2 emulator only; not yet run on a console.
+
 A moving platform is a sprite with a **Mover** component. Animate the hero with
 **SpriteAnimation**. Then [write your first script](first-script.html).

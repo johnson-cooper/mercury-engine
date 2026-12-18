@@ -63,7 +63,7 @@ node tools/netplay/desktop-demo.mjs build/Release/netplay_server.exe build/edito
 ```
 
 The script prints its run directory, cooks the PAK there, starts the server
-on a free UDP port on 127.0.0.1, and opens two clients. Move the windows
+on a free UDP port on loopback, and opens two clients. Move the windows
 side by side. Focus the keyboard window and use arrows or WASD and Space
 (jump). The pad window accepts the D-pad or left stick and the south button
 (jump) while the keyboard window has focus. Closing both client windows
@@ -89,7 +89,7 @@ netplay_desktop --pak GAME.PAK --actor 12345678abcdef01 --actor 12345678abcdef02
 netplay_desktop --pak GAME.PAK --actor 12345678abcdef01 --actor 12345678abcdef02 --port 47800 --pad 2
 ```
 
-All programs default to 127.0.0.1. Both clients need the same PAK and
+All programs default to loopback. Both clients need the same PAK and
 authored second-actor IDs as the server. The server assigns player slots in
 join order. The title shows Connecting, Waiting for a player, Playing,
 Server gone, Rejected, or Scene changed. A terminal session state stays
@@ -145,7 +145,7 @@ build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --port
 build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --port 47800
 ```
 
-The programs default to 127.0.0.1; use `--address` for another. For three or four, give the server
+The programs default to loopback; use `--address` for another. For three or four, give the server
 `--players 3` or `--players 4` and start that many clients. The server waits 30 seconds for the
 players. The title shows the connection state and which player you are.
 
@@ -259,7 +259,7 @@ command line names a command or a script, and the server has no administration i
 
 | Key | Flag | Meaning | Default |
 |---|---|---|---|
-| `address`, `port` | `--address`, `--port` | Where to listen | 127.0.0.1, 47800 |
+| `address`, `port` | `--address`, `--port` | Where to listen | loopback, 47800 |
 | `players` | `--players` | Seats, 1 to 4 | 2 |
 | `min_players` | `--min-players` | Seated players needed for a match | all seats |
 | `rotation` | `--rotation 1,2` | Up to eight map numbers | 1 |
@@ -508,12 +508,12 @@ A game built with the feature is a client and nothing else: it has no offline pl
 ### 1. Start the server
 
 Cook the game, then start its server on the address of the computer's network card, not
-127.0.0.1. Both sides need the same game data, so cook the project the console build comes from.
+loopback. Replace `HOST_IPV4` below with the host's address on the game network. Both sides need the same game data, so cook the project the console build comes from.
 This is the arena; for the role-playing game use `netplay_rpg_server` and `netplay_rpg_desktop`.
 
 ```powershell
-build/Release/netplay_arena_server.exe --pak build/arena/GAME.PAK --address 192.168.1.10 --port 47800 --join 0
-build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --address 192.168.1.10 --port 47800
+build/Release/netplay_arena_server.exe --pak build/arena/GAME.PAK --address HOST_IPV4 --port 47800 --join 0
+build/editor/Release/netplay_arena_desktop.exe --pak build/arena/GAME.PAK --address HOST_IPV4 --port 47800
 ```
 
 If the system's firewall asks, allow the server on your private network.
@@ -533,7 +533,7 @@ with no server set, and never replaces one you have edited with that template. A
 put the file in the project before making the image.
 
 ```text
-server=192.168.1.10
+server=HOST_IPV4
 port=47800
 ip=dhcp
 ```
@@ -558,7 +558,7 @@ with the network: build it from the same project, or use the editor's export.
 
 In **Settings > Network & HDD** enable Ethernet, set the device type to **Sockets**, choose the
 computer's network adapter and turn **Intercept DHCP** on for `ip=dhcp`. Give `server=` the
-computer's LAN address: the Sockets device does not reach 127.0.0.1.
+computer's LAN address: the Sockets device does not reach loopback.
 
 ### What the screen says
 

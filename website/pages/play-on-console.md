@@ -1,5 +1,9 @@
 # Play it on a PS2
 
+**Verified with** Mercury Engine 0.4.0 repository evidence for the boot paths below. No new boot
+check was run while editing this page. USB, memory card and disc were tested in the PCSX2
+emulator only; not yet run on a console.
+
 > **Be aware:** this engine has been tested in the PCSX2 emulator only. No game has yet run on a
 > physical console. If you try it, please
 > [tell us what happened](https://github.com/johnson-cooper/mercury-engine/issues), good or bad.
