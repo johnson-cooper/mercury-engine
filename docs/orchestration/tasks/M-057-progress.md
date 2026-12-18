@@ -36,3 +36,24 @@ ctest --test-dir build-asan-m057 -C Release --output-on-failure --parallel 3
 Added the MSVC 14.44.35207 bin/Hostx64/x64 directory to PATH for the sanitizer CTests. The final Release build had zero warnings and CTest passed 49/49 in 115.74 s. Server export passed in 62.97 s and playtest_process in 1.63 s. Host ASan CTest passed 46/46 in 164.08 s. Server export passed in 77.12 s. The ASan Release compiler and linker issued C5072 and LNK4302 about missing debug info. Logs are build/m057-{release,asan}-{final-build,ctest}.log. The first non-ASan build logs were moved to build/m057-configure.log and build/m057-first-build.log.
 
 Next: finish the p2e install and the scripted editor runs, then record the screenshot and integrate it into the editor-tour page. No tracked source changes are pending.
+
+## Delivery and installed-editor verification
+
+`cmake --install build --config Release --component p2e --prefix build/m057-install` exited 0. The installed directory contains the editor, cooker, both server tools and both desktop client tools. With that directory prepended to PATH, `p2cook.exe export-server build/m057-editor-arena/project.p2proj build/m057-installed-server` exited 0 and delivered GAME.PAK, netplay_arena_server.exe, README.txt and server.cfg.
+
+Created fresh fixtures with `build/Release/p2cook.exe new build/m057-editor-arena "Mercury Network Playtest" arena` and the same command with `build/m057-editor-rpg` and `rpg`. Added `network` to each fixture's project features. Ran the following installed-editor commands via Start-Process with -PassThru -Wait and redirected output to build/m057-installed-*.log and .err. All four processes exited 0. The scripted success condition checks that the server reports the requested number of seats in play.
+
+```text
+build/m057-install/mercury-engine.exe build/m057-editor-arena/project.p2proj --play-clients 2
+build/m057-install/mercury-engine.exe build/m057-editor-arena/project.p2proj --play-clients 3
+build/m057-install/mercury-engine.exe build/m057-editor-arena/project.p2proj --play-clients 4 --screenshot build/m057-installed-playtest.png
+build/m057-install/mercury-engine.exe build/m057-editor-rpg/project.p2proj --play-clients 2
+```
+
+The screenshot committed as website/img/network-playtest.png was captured with the build/editor/Release editor and the same four-client invocation, using `--screenshot build/m057-playtest.png`. Visually checked all four seated clients, the playing state and the tick report. The image shows no host address. Ran `python -m pip install --disable-pip-version-check --target build/site-python markdown` and built the website with `python tools/website/build.py` and that local PYTHONPATH. The build emitted 21 pages. The editor-tour page links the image and the generated site's PNG SHA-256 matches the committed source.
+
+Source commits: 019b0d8, c8bcd59, c8b2e55, 368e70c, f9f2769, 21b9b88, de482cb, and the final screenshot and worker report commit. `git diff a091264 --check` passed. No tracked edits are pending. Build outputs and logs remain local under build/ and build-asan-m057/.
+
+Verification scope: the CLI, installed editor playtest, and host tests ran on Windows. The export dialog calls the same export routine tested by the CLI. The file picker was not itself exercised. Host ASan excluded the GUI. Linux, macOS, LAN clients, PCSX2 and retail hardware were not run. No runtime, wire protocol, or staging files were touched. M-056 racing is outside the assigned base and integration had not merged it during this work. Stock host executables include the template behaviours.
+
+Next for the coordinator: review and integrate the candidate, then record the host verification above. This worker's base predates the WORKERS.md registration, which is present in integration commit 61d53be. No shared records were edited by the worker.
