@@ -86,3 +86,25 @@ The installed editor also exited 0 for `build/m062-racing/project.p2proj --show 
 ![Installed Arena replication inspector](M-062-Arena.png)
 
 ![Installed Racing replication inspector with live statistics](M-062-Racing.png)
+
+## M-062 verification commands and handoff
+
+```powershell
+cmake -S . -B build
+cmake --build build --config Release --parallel 2
+ctest --test-dir build -C Release -R '^(replication_inspection|playtest_process|network_profile)$' --output-on-failure --parallel 2
+ctest --test-dir build -C Release --output-on-failure --parallel 2
+cmake -S . -B build-asan
+cmake --build build-asan --config Release --parallel 2 --target p2e_replication_inspection_tests p2e_playtest_process_tests
+ctest --test-dir build-asan -C Release -R '^(replication_inspection|playtest_process)$' --output-on-failure
+cmake --install build --config Release --component p2e --prefix build/m060-install
+python tools/website/build.py build/m062-site
+git diff f991d64 --check
+node tools/orchestration/check.mjs
+```
+
+MSVC Release had zero warnings. Targeted Release CTest passed 3/3 in 9.69 s and final Release CTest passed 54/54 in 219.85 s. Targeted ASan passed 2/2 in 1.24 s with no sanitizer findings. ASan used the same compiler PATH and debug-information warning scope as M-060. Logs are build/m062-{final-configure,release-build,targeted-ctest,release-ctest,install,site}.log and build-asan/m062-{configure,build,ctest}.log. The website built 21 pages with the Markdown module from the previous worker's local dependency folder on PYTHONPATH. No installed racing playtest processes remained. Free space on E: was 4,851,953,664 bytes.
+
+Feature commits are 3df4161 (M-060), 00dac70 (M-061), and 6a2a8be (M-062). The final orchestration check reported that the worker checkout's WORKERS.md lacks this branch and worktree and that STATUS.md predates the three source commits. Its output is build/m062-orchestration.log. The dispatch assigns shared records to the coordinator, so this worker made no shared-record edits. Next are independent review and integration, followed by the coordinator's record update.
+
+Replication estimates cover snapshot UDP payload output at the shared protocol rate. Arena and co-op estimates budget for changed entries up to the wire caps. Racing uses human seats and the export's default of zero computer cars. The live verification was a two-client localhost run. No runtime, wire, PAK format or contract files changed. ASan covered the targeted host tests with the GUI disabled. Linux, macOS, remote network clients, PCSX2 and retail hardware were outside this verification.
