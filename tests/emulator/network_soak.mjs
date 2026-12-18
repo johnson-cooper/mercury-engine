@@ -111,7 +111,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
     const lines = rest.split(/\r?\n/);
     rest = lines.pop();
     for (const line of lines) {
-      assert.doesNotMatch(line, /P2E (ERROR|CRASH|scripts unresolved)/);
+      assert.doesNotMatch(line, /P2E (ERROR|CRASH|scripts unresolved|nettest replay exceeded budget)/);
       const state = line.match(/P2E net state=(\S+)/)?.[1];
       if (state && state !== s.state) {
         s.state = state;

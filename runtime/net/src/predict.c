@@ -47,6 +47,7 @@ void p2e_predict_command(P2ePredict *p, P2eWorld *w, uint32_t slot, uint32_t tic
     p->samples[index] = *sample;
     p->ticks[index] = tick;
     p->held[index] = 1;
+    if (p->suspended) return;
     p->end = tick + 1u;
     if (!p->known) return;
     ++p->stats.commands;
@@ -63,15 +64,17 @@ static float wrapped(float angle)
 /* Run the commands of [from, from + count) on the predicted state. A tick with
  * none gets what the server does with one it has not heard: the last again,
  * and nothing after P2E_NETGAME_REPEAT_TICKS. */
-static void replay(P2ePredict *p, P2eWorld *w, uint32_t slot, uint32_t from, uint32_t count)
+static int replay(P2ePredict *p, P2eWorld *w, uint32_t slot, uint32_t from, uint32_t count)
 {
     const P2eNetInputSample neutral = {0};
     P2eNetInputSample last = {0};
     unsigned missing = 0;
     uint32_t i;
+    if (p->budget && count > p->budget->steps) return 0;
     last.buttons = (uint16_t)p->buttons;
     for (i = 0; i < count; ++i) {
         const uint32_t tick = from + i, index = tick % P2E_PREDICT_HISTORY;
+        if (p->budget && p->budget->can_step && !p->budget->can_step()) return 0;
         if (p->held[index] && p->ticks[index] == tick) {
             last = p->samples[index];
             missing = 0;
@@ -81,19 +84,23 @@ static void replay(P2ePredict *p, P2eWorld *w, uint32_t slot, uint32_t from, uin
         ++p->stats.replayed;
         run(p, w, slot, &last);
     }
+    return 1;
 }
 
 void p2e_predict_reconcile(P2ePredict *p, P2eWorld *w, uint32_t slot, const P2eNetWorldActor *actor,
                            uint32_t next_tick, uint32_t input_tick)
 {
     const P2ePlayerState *current;
+    P2ePlayerState authoritative;
     float before[3], yaw, pitch;
     uint32_t count = input_tick - next_tick, k;
-    int comparable, active;
+    int comparable, active, same_life, was_suspended;
     if (!p || !w || !actor || !(current = state_of(w, slot))) return;
     active = (actor->flags & P2E_NET_ACTOR_ACTIVE) != 0;
     /* A prediction of this very life, so that the two can be compared. */
-    comparable = p->known && p->active && active && p->serial == actor->serial;
+    same_life = p->known && p->active && active && p->serial == actor->serial;
+    was_suspended = p->suspended;
+    comparable = same_life && !was_suspended;
     memcpy(before, p->position, sizeof before);
     yaw = p->state.yaw;
     pitch = p->state.pitch;
@@ -108,19 +115,45 @@ void p2e_predict_reconcile(P2ePredict *p, P2eWorld *w, uint32_t slot, const P2eN
     p->active = (uint8_t)active;
     p->serial = actor->serial;
     p->known = 1;
+    p->suspended = 0;
     /* The server may already be past the newest command. */
     if (count >= UINT32_C(0x80000000)) count = 0;
     if (count > P2E_PREDICT_HISTORY) {
         ++p->stats.overflow;
+        p->suspended = active && p->budget != NULL;
         comparable = 0;
         count = 0;
     }
     /* Nothing has been sent yet: nothing to run. */
     if (!p->stats.commands && !p->held[(next_tick + count - 1u) % P2E_PREDICT_HISTORY]) count = 0;
-    if (active) replay(p, w, slot, next_tick, count);
+    if (active && count) {
+        authoritative = p->state;
+        if (!replay(p, w, slot, next_tick, count)) {
+            /* The display takes the new authority this frame. Keep the input
+             * history for a future snapshot, with no partial replay to finish. */
+            p->state = authoritative;
+            memcpy(p->position, actor->position, sizeof p->position);
+            p->buttons = actor->buttons;
+            p->suspended = 1;
+            ++p->stats.budget_fallbacks;
+            comparable = 0;
+            count = 0;
+        }
+    }
     /* Where the clock jumped, the old and new predictions are of other ticks. */
     if (p->end != next_tick + count) comparable = 0;
     p->end = next_tick + count;
+
+    if (same_life && was_suspended != p->suspended) {
+        float distance_sq = 0.0f;
+        for (k = 0; k < 3; ++k) {
+            const float moved = before[k] + p->offset[k] - p->position[k];
+            distance_sq += moved * moved;
+        }
+        const float distance = sqrtf(distance_sq);
+        ++p->stats.budget_switches;
+        if (distance > p->stats.budget_switch_max) p->stats.budget_switch_max = distance;
+    }
 
     if (!comparable) {
         memset(p->offset, 0, sizeof p->offset);

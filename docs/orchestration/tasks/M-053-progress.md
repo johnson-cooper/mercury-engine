@@ -54,3 +54,9 @@ The repeat also records reconciliation time specifically. The 6 ms target concer
 The seven server-gone events occurred during blackout-4s (twice), server-restart, blackout-8s, console-link-cut, blackout-20s and restart-while-bad. All had zero relay datagrams in the preceding three seconds. No unexplained silence was observed in this run.
 
 The second unchanged run uses the same command and the plan above. Output is `runtime/ps2/build/network-hnKNeR`, launch log `runtime/ps2/build/m053-baseline-repeat/console.log`. Wait for its staged builds to complete before editing tracked runtime source, then implement and verify the candidate while this run continues.
+
+## Candidate implementation
+
+The second baseline has staged both original runtime ELFs and begun its clean stretch. The candidate limits the PS2 arena to one local reconciliation per frame, 24 replay steps, and a 4 ms deadline checked between steps. The newest same-scene snapshot is already stored for interpolation. Cases exceeding either replay limit immediately display that snapshot and suppress fresh speculation until a later snapshot can be replayed. The new metrics count fallbacks and transitions in the same life, with displacement at a transition reported separately from aligned corrections.
+
+The arena soak driver asserts the 6 ms reconciliation budget and the runtime step limit on every frame. The Windows baseline and desktop policy are unchanged by the console's opt-in. Next rebuild Release and ASan, run the required host checks, then run the private emulator short cases and repeat the long plan on the candidate.

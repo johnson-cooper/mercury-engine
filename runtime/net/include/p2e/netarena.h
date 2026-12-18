@@ -151,7 +151,7 @@ typedef struct P2eNetArenaClient {
     uint32_t want_scene;       /* PAK entry, or P2E_NONE */
     uint32_t scene_loads;
     P2eNetWorldSnapshot waiting;
-    uint8_t have_waiting;
+    uint8_t have_waiting, pending_snapshot;
     const P2eBehaviour *behaviours;
     uint32_t behaviour_count;
     uint64_t guest_id, more_ids[P2E_ACTOR_SLOTS - 2u];
@@ -180,9 +180,13 @@ void p2e_netarena_client_slot(P2eNetArenaClient *client, P2eWorld *world, unsign
 /* Take a delivered WORLD_SNAPSHOT: the variables at once, the actors and every
  * other 3D entity (as authored unless listed) as the render clock reaches it,
  * and one's own actor predicted from it. Only one newer than the last that names this scene and only replicated entities.
- * Returns 1 if taken. `ack` is the session's snapshot_ack, or NULL. */
+ * Returns 1 if taken. `ack` is the session's snapshot_ack, or NULL.
+ * With predict.budget set, local reconciliation waits for _flush. */
 int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
                                  const P2eNetWorldSnapshot *snapshot, const P2eNetWindow *ack);
+/* After the receive drain and before the ticks, reconcile the newest
+ * snapshot once when replay is budgeted. */
+void p2e_netarena_client_flush(P2eNetArenaClient *client, P2eWorld *world);
 /* Once per 60 Hz tick: build and send the INPUT of the held state, as
  * p2e_netgame_client_send, and predict what it does. */
 P2eNetAction p2e_netarena_client_send(P2eNetArenaClient *client, P2eWorld *world, P2eNetClient *session,

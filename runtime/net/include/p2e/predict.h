@@ -25,6 +25,13 @@ extern "C" {
 /* What is left of a correction after each tick: about 90% is gone in 0.25 s. */
 #define P2E_PREDICT_BLEND 0.85f
 
+/* Optional replay policy supplied by the caller. The predicate is checked
+ * before each movement step and may be NULL for a step limit alone. */
+typedef struct P2ePredictReplayBudget {
+    uint32_t steps;
+    int (*can_step)(void);
+} P2ePredictReplayBudget;
+
 typedef struct P2ePredictStats {
     uint32_t commands;    /* predicted as they were sent */
     uint32_t replayed;    /* run again after snapshots */
@@ -32,7 +39,10 @@ typedef struct P2ePredictStats {
     uint32_t corrected;   /* of those, ones that moved it by 1/1000 unit or more */
     uint32_t blended, snapped; /* how those were applied */
     uint32_t overflow;    /* snapshots too old for the history */
+    uint32_t budget_fallbacks; /* snapshots shown directly when replay would exceed the budget */
+    uint32_t budget_switches; /* transitions between prediction and authority within the same life */
     float error_sum, error_max; /* of the corrections, world units */
+    float budget_switch_max; /* largest displayed displacement at such a transition, world units */
 } P2ePredictStats;
 
 typedef struct P2ePredict {
@@ -45,12 +55,14 @@ typedef struct P2ePredict {
     uint32_t buttons;     /* of the command last run, for new presses */
     float offset[3], yaw_offset, pitch_offset; /* what is left to blend away */
     uint8_t active, serial, known; /* from the server; `known` once reconciled */
+    uint8_t suspended; /* keep showing authority until a replay fits the budget */
+    const P2ePredictReplayBudget *budget; /* NULL retains the history limit alone */
     P2ePredictStats stats;
 } P2ePredict;
 
 /* Forget everything, the statistics too. */
 void p2e_predict_reset(P2ePredict *predict);
-/* The command of `tick` has been sent: remember it and run it. */
+/* The command of `tick` has been sent: remember it and run it when predicting. */
 void p2e_predict_command(P2ePredict *predict, P2eWorld *world, uint32_t slot, uint32_t tick,
                          const P2eNetInputSample *sample);
 /* The server's state of the actor after all commands before `next_tick`; run

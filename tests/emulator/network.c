@@ -177,14 +177,16 @@ static void corrections(const P2eNetArenaClient *arena)
 {
     const P2ePredictStats *s = &arena->predict.stats;
     printf("P2E nettest predicted commands=%u replayed=%u reconciled=%u corrected=%u snapped=%u overflow=%u "
-           "error_avg_milli=%u error_max_milli=%u held=%u resyncs=%u actors=%u\n",
+           "error_avg_milli=%u error_max_milli=%u held=%u resyncs=%u actors=%u "
+           "budget_fallbacks=%u budget_switches=%u switch_max_milli=%u\n",
            (unsigned)s->commands, (unsigned)s->replayed, (unsigned)s->reconciled, (unsigned)s->corrected,
            (unsigned)s->snapped, (unsigned)s->overflow,
            (unsigned)(s->corrected ? s->error_sum * 1000.0f / (float)s->corrected : 0.0f),
            (unsigned)(s->error_max * 1000.0f), (unsigned)arena->interpolate.held,
            (unsigned)arena->interpolate.resyncs,
            (unsigned)(arena->interpolate.count
-                          ? arena->interpolate.ring[arena->interpolate.newest].actor_count : 0u));
+                          ? arena->interpolate.ring[arena->interpolate.newest].actor_count : 0u),
+           (unsigned)s->budget_fallbacks, (unsigned)s->budget_switches, (unsigned)(s->budget_switch_max * 1000.0f));
 }
 
 int __wrap_network_frame(P2eWorld *w, unsigned buttons)
@@ -245,6 +247,11 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     const int loading = shown_scene != ~0u && scene != shown_scene;
     shown_scene = scene;
 #ifdef P2E_SOAK
+    const P2eNetArenaClient *arena = network_play()->game.self;
+    const P2ePredictReplayBudget *budget = arena ? arena->predict.budget : NULL;
+    if (budget && (replay_steps > budget->steps || reconcile_now > (uint64_t)6000 * kBUSCLK / 1000000u))
+        printf("P2E nettest replay exceeded budget frame=%u steps=%u reconcile_us=%u\n",
+               frame, replay_steps, us(reconcile_now));
     if (predicting.now > window.predict) {
         window.predict = predicting.now;
         window.frame = frame;

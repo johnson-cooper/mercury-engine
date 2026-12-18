@@ -50,6 +50,7 @@ static struct {
     P2eNetRaceClient race;
 #elif P2E_FEATURE_3D
     P2eNetArenaClient client;
+    u64 replay_started;
 #endif
 #if !P2E_NET_RACE
     P2eNetPartyClient party;
@@ -156,9 +157,17 @@ static const char *start_race(P2eWorld *world, P2eNetPlayGame *playing)
     return NULL;
 }
 #elif P2E_FEATURE_3D
+enum { ARENA_REPLAY_STEPS = 24, ARENA_REPLAY_US = 4000 };
+
+static int arena_replay_has_time(void)
+{
+    return GetTimerSystemTime() - net.replay_started < (u64)ARENA_REPLAY_US * kBUSCLK / 1000000u;
+}
+
 // The arena's client, with the players the settings name.
 static const char *start_arena(P2eWorld *world, P2eNetPlayGame *playing)
 {
+    static const P2ePredictReplayBudget replay_budget = {ARENA_REPLAY_STEPS, arena_replay_has_time};
     net.actor = net.config_ok && net.config.actor ? net.config.actor : P2E_NETARENA_TEMPLATE_GUEST;
     if (p2e_netarena_client_init(&net.client, world, net.pak, net.arena, net.arena_size, net.actor,
                                  p2e_behaviours, p2e_behaviour_count) != P2E_OK)
@@ -170,6 +179,7 @@ static const char *start_arena(P2eWorld *world, P2eNetPlayGame *playing)
     const uint64_t fourth = net.config_ok && net.config.actor4 ? net.config.actor4 : P2E_NETARENA_TEMPLATE_FOURTH;
     if (p2e_netarena_client_add(&net.client, world, third) == P2E_OK)
         p2e_netarena_client_add(&net.client, world, fourth);
+    net.client.predict.budget = &replay_budget;
     *playing = p2e_netarena_playing(&net.client, world);
     return NULL;
 }
@@ -250,6 +260,7 @@ void network_entered(P2eWorld *world)
 #if P2E_FEATURE_3D
     if (net.arena_game) {
         // The next map of the server's rotation: the views and the players again.
+        net.replay_started = GetTimerSystemTime();
         const P2eResult result = p2e_netarena_client_entered(&net.client, world);
         printf("P2E net entered scene=%u tick=%u result=%u\n", (unsigned)world->scene_entry,
                (unsigned)net.client.link.next_tick, (unsigned)result);
@@ -420,6 +431,12 @@ int network_frame(P2eWorld *world, unsigned buttons)
     const P2eNetPlayFacts facts = {settling ? (uint8_t)P2E_NETPLAY_ADAPTER_STARTING : net.adapter,
                                    (uint8_t)link_up, (uint8_t)address(link_up)};
     p2e_netplay_frame(&net.play, GetTimerSystemTime() / (kBUSCLK / 1000), &facts);
+#if !P2E_NET_RACE && P2E_FEATURE_3D
+    if (net.arena_game && net.client.pending_snapshot) {
+        net.replay_started = GetTimerSystemTime();
+        p2e_netarena_client_flush(&net.client, world);
+    }
+#endif
     show();
     report();
     return blocked;
