@@ -11,6 +11,7 @@
 
 #include <graph.h>
 #include <stdio.h>
+#include <string.h>
 #include <tamtypes.h>
 #include <timer.h>
 
@@ -35,10 +36,20 @@ static struct {
 } predicting, drawing;
 #ifdef P2E_SOAK
 static struct {
-    uint64_t predict;
-    unsigned frame, steps;
+    uint64_t predict, move;
+    unsigned frame, steps, most_steps;
 } window;
 static unsigned replay_steps;
+
+void __real_p2e_actor_move(P2eWorld *, uint32_t, const P2eInput *, uint32_t);
+
+void __wrap_p2e_actor_move(P2eWorld *w, uint32_t slot, const P2eInput *input, uint32_t pressed)
+{
+    const uint64_t began = GetTimerSystemTime();
+    __real_p2e_actor_move(w, slot, input, pressed);
+    const uint64_t elapsed = GetTimerSystemTime() - began;
+    if (elapsed > window.move) window.move = elapsed;
+}
 #endif
 
 #define TIMED(part, call)                                   \
@@ -257,15 +268,17 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
             window.frame = frame;
             window.steps = replay_steps;
         }
+        if (replay_steps > window.most_steps) window.most_steps = replay_steps;
 #endif
         if (++since == REPORT_FRAMES) {
             since = 0;
             costs("running");
 #ifdef P2E_SOAK
-            printf("P2E nettest window frame=%u worst_frame=%u predict_max_us=%u replay_steps=%u\n",
-                   frame, window.frame, us(window.predict), window.steps);
+            printf("P2E nettest window frame=%u worst_frame=%u predict_max_us=%u replay_steps=%u "
+                   "most_steps=%u move_max_us=%u\n", frame, window.frame, us(window.predict), window.steps,
+                   window.most_steps, us(window.move));
             corrections(network_play()->game.self);
-            window.predict = 0;
+            memset(&window, 0, sizeof window);
 #endif
         }
     }

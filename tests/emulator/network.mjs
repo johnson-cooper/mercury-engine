@@ -100,7 +100,7 @@ function build(folder, title, template, sources, wraps, startup) {
 const arena = only === 'race' ? null : build('', 'Foundry Circuit', 'arena', ['tests/emulator/network.c', 'tools/netplay/arena_tool.h'],
   ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_predict_command',
    'p2e_predict_reconcile', 'p2e_predict_show', 'p2e_interpolate_push', 'p2e_interpolate_advance',
-   'p2e_interpolate_write']);
+   'p2e_interpolate_write', ...(soakMinutes ? ['p2e_actor_move'] : [])]);
 const coop = only === 'race' ? null : build('coop-', 'The Quiet Bell', 'rpg',
   ['tests/emulator/network_rpg.c', 'tools/netplay/rpg_bot.h', 'tools/netplay/rpg_tool.h'],
   ['network_held', 'network_frame', 'audio_update', 'profile_frame']);
