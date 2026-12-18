@@ -14,7 +14,7 @@
 static const char *const tags[P2E_NETRACE_CARS] = {"car0", "car1", "car2", "car3"};
 static const char *const computer_names[P2E_NETRACE_CARS] = {"YOU", "MARA", "OTTO", "PIP"};
 
-P2E_STATIC_ASSERT(netrace_vars, P2E_NETRACE_VAR_FINISHED < P2E_VARS);
+P2E_STATIC_ASSERT(netrace_vars, P2E_NETRACE_VAR_SEATS < P2E_VARS);
 
 uint64_t p2e_netrace_fingerprint(const P2ePak *pak)
 {
@@ -606,6 +606,7 @@ static void take_vars(P2eNetRaceClient *client, const P2eNetRace *race)
     var[P2E_NETRACE_VAR_SEATED] = race->match.seated;
     var[P2E_NETRACE_VAR_READY] = race->match.ready;
     var[P2E_NETRACE_VAR_FINISHED] = (int32_t)done;
+    var[P2E_NETRACE_VAR_SEATS] = race->match.seats;
 }
 
 static void take_match(P2eNetRaceClient *client, const P2eNetRace *race)

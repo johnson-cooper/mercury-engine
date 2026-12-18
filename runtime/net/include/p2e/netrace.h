@@ -45,13 +45,14 @@ extern "C" {
 #define P2E_NETRACE_PARTS 16u
 
 /* What the clients' views read, as variables of the client's game. */
-#define P2E_NETRACE_VAR_STATE 40u   /* P2eNetMatchState */
-#define P2E_NETRACE_VAR_SECONDS 41u /* left in the countdown, results and a limited race */
-#define P2E_NETRACE_VAR_SLOT 42u    /* this client's seat */
-#define P2E_NETRACE_VAR_CARS 43u    /* in the race */
-#define P2E_NETRACE_VAR_SEATED 44u  /* a bit a seat */
-#define P2E_NETRACE_VAR_READY 45u
-#define P2E_NETRACE_VAR_FINISHED 46u /* a bit a car: finished; with the place in the car's own state */
+#define P2E_NETRACE_VAR_STATE 48u   /* P2eNetMatchState */
+#define P2E_NETRACE_VAR_SECONDS 49u /* left in the countdown, results and a limited race */
+#define P2E_NETRACE_VAR_SLOT 50u    /* this client's seat */
+#define P2E_NETRACE_VAR_CARS 51u    /* in the race */
+#define P2E_NETRACE_VAR_SEATED 52u  /* a bit a seat */
+#define P2E_NETRACE_VAR_READY 53u
+#define P2E_NETRACE_VAR_FINISHED 54u /* a bit a car: finished */
+#define P2E_NETRACE_VAR_SEATS 55u    /* seats for people: the cars after them are the computer's */
 
 /* FNV-1a-64 over "MERCURY-RACE-1" and the PAK's content hash, little-endian. */
 uint64_t p2e_netrace_fingerprint(const P2ePak *pak);

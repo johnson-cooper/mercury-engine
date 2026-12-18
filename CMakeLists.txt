@@ -268,6 +268,11 @@ target_include_directories(p2e_netlobby_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netlobby_tests PRIVATE p2e_netgame p2e_cooker)
 add_test(NAME netlobby COMMAND p2e_netlobby_tests)
 set_tests_properties(netlobby PROPERTIES TIMEOUT 300)
+add_executable(p2e_netrace_tests tests/unit/net/test_netrace.cpp ${CMAKE_CURRENT_SOURCE_DIR}/samples/racing/scripts/racing.c)
+target_include_directories(p2e_netrace_tests PRIVATE tools/netplay)
+target_link_libraries(p2e_netrace_tests PRIVATE p2e_netgame p2e_cooker)
+add_test(NAME netrace COMMAND p2e_netrace_tests)
+set_tests_properties(netrace PROPERTIES TIMEOUT 600)
 add_executable(p2e_netparty_tests tests/unit/net/test_netparty.cpp ${rpg_script})
 target_include_directories(p2e_netparty_tests PRIVATE tools/netplay)
 target_link_libraries(p2e_netparty_tests PRIVATE p2e_netgame p2e_cooker)
@@ -325,7 +330,7 @@ endforeach()
 if(WIN32)
   foreach(program p2cook p2e_tests p2e_rpg_tests p2e_racing_tests p2e_headless_tests p2e_net_tests p2e_session_tests
       netplay_server netplay_client netplay_desktop netplay_arena_server netplay_arena_desktop
-      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot p2e_netparty_tests p2e_netlobby_tests p2e_serverlog_tests
+      netplay_rpg_server netplay_rpg_desktop netplay_arena_bot netplay_rpg_bot p2e_netparty_tests p2e_netlobby_tests p2e_netrace_tests p2e_serverlog_tests
       p2e_netgame_tests p2e_netarena_tests p2e_netplay_tests p2e_netconfig_tests mercury_editor p2e_document_tests p2e_ui_tests p2e_compiler_tests)
     if(TARGET ${program})
       target_sources(${program} PRIVATE ${PROJECT_SOURCE_DIR}/branding/utf8.manifest)
