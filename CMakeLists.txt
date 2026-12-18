@@ -100,6 +100,7 @@ add_library(p2e_cooker STATIC
   tools/asset_cooker/gameplay.cpp
   tools/asset_cooker/mesh.cpp
   tools/asset_cooker/package.cpp
+  tools/asset_cooker/server_export.cpp
   tools/asset_cooker/palette.cpp
   tools/asset_cooker/platformer.cpp
   tools/asset_cooker/prefab.cpp
@@ -248,6 +249,8 @@ target_link_libraries(netplay_rpg_server PRIVATE p2e_netgame p2e_udp_host)
 if(WIN32)
   target_link_libraries(netplay_rpg_server PRIVATE winmm)
 endif()
+add_dependencies(p2cook netplay_arena_server netplay_rpg_server)
+
 # Scripted clients with no window, for the long and hostile runs
 # (tools/netplay/soak.mjs, hostile.mjs).
 add_executable(netplay_arena_bot tools/netplay/bot.c ${arena_script})
@@ -288,8 +291,45 @@ add_test(NAME netplay COMMAND ${CMAKE_COMMAND}
   -P ${PROJECT_SOURCE_DIR}/tests/unit/net/netplay_test.cmake)
 set_tests_properties(netplay PROPERTIES TIMEOUT 120)
 
+add_test(NAME server_export COMMAND ${CMAKE_COMMAND}
+  "-DCOOKER=$<TARGET_FILE:p2cook>" "-DTOOLS=$<TARGET_FILE_DIR:p2cook>"
+  "-DDIR=${CMAKE_CURRENT_BINARY_DIR}/server-export" "-DEXE=${CMAKE_EXECUTABLE_SUFFIX}"
+  -P "${PROJECT_SOURCE_DIR}/tests/unit/net/server_export_test.cmake")
+set_tests_properties(server_export PROPERTIES TIMEOUT 90)
+
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
+  target_sources(mercury_editor PRIVATE editor/app/net_playtest.cpp editor/app/net_playtest_ui.cpp)
+  set(network_tools netplay_arena_server netplay_rpg_server netplay_arena_desktop netplay_rpg_desktop)
+  set(network_copies netplay_arena_server netplay_rpg_server)
+  set(network_directory $<TARGET_FILE_DIR:mercury_editor>)
+  if(APPLE)
+    set(network_directory $<TARGET_BUNDLE_CONTENT_DIR:mercury_editor>/Resources)
+    set(network_copies ${network_tools})
+    install(TARGETS ${network_tools} RUNTIME DESTINATION mercury-engine.app/Contents/Resources COMPONENT p2e)
+  endif()
+  install(TARGETS ${network_tools} RUNTIME DESTINATION . COMPONENT p2e)
+  add_custom_target(mercury_net_tools)
+  add_dependencies(mercury_net_tools ${network_tools})
+  foreach(tool IN LISTS network_copies)
+    add_custom_command(TARGET mercury_net_tools POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E make_directory "${network_directory}"
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "$<TARGET_FILE:${tool}>" "${network_directory}"
+      VERBATIM)
+  endforeach()
+  add_dependencies(mercury_editor mercury_net_tools)
+endif()
+
+if(WIN32 OR P2E_BUILD_EDITOR)
+  add_executable(p2e_playtest_process_tests tests/unit/net/test_playtest_process.cpp
+    editor/app/net_playtest.cpp editor/app/process.cpp)
+  target_include_directories(p2e_playtest_process_tests PRIVATE ${PROJECT_SOURCE_DIR})
+  target_link_libraries(p2e_playtest_process_tests PRIVATE Threads::Threads)
+  if(NOT WIN32)
+    target_link_libraries(p2e_playtest_process_tests PRIVATE SDL3::SDL3-static)
+  endif()
+  add_test(NAME playtest_process COMMAND p2e_playtest_process_tests --test "${CMAKE_CURRENT_BINARY_DIR}/playtest-process")
+  set_tests_properties(playtest_process PROPERTIES TIMEOUT 20)
 endif()
 
 # Offline programs link no network code: configuring fails if one comes to.

@@ -4,6 +4,7 @@
 //            [--scene scenes/name.p2scene] [--show about|shortcuts|extensions|setup|game-data]
 // mercury-engine project.p2proj --build      build and run once, then exit
 //   with --screenshot: stay until the game has reported for a while, then capture
+// mercury-engine project.p2proj --play-clients N [--screenshot out.png]
 // mercury-engine project.p2proj --export folder-or-file.iso   build, write the game, exit
 // [--theme graphite|midnight|light|contrast] [--layout default|outliner|viewport|profiling]
 // [--import file]    add an asset after opening
@@ -87,7 +88,7 @@ int main(int argc, char** argv)
     const char* themeArg = nullptr;
     const char* layoutArg = nullptr;
     const char* exportArg = nullptr;
-    int brush = 0, undo = 0, capture = 0;
+    int brush = 0, undo = 0, capture = 0, networkClients = 0;
     std::vector<std::array<float, 4>> drags;
     for (int i = 1; i < argc; i++) {
         if (!std::strcmp(argv[i], "--screenshot") && i + 1 < argc) screenshot = argv[++i];
@@ -96,6 +97,7 @@ int main(int argc, char** argv)
         else if (!std::strcmp(argv[i], "--report") && i + 1 < argc) reportArg = argv[++i];
         else if (!std::strcmp(argv[i], "--game")) game = true;
         else if (!std::strcmp(argv[i], "--play")) play = true;
+        else if (!std::strcmp(argv[i], "--play-clients") && i + 1 < argc) networkClients = std::atoi(argv[++i]);
         else if (!std::strcmp(argv[i], "--build")) buildOnce = true;
         else if (!std::strcmp(argv[i], "--export") && i + 1 < argc) exportArg = argv[++i];
         else if (!std::strcmp(argv[i], "--theme") && i + 1 < argc) themeArg = argv[++i];
@@ -160,13 +162,13 @@ int main(int argc, char** argv)
         std::error_code ec;
         fs::create_directories(path(folder), ec);
         editor.prefDir = path(folder);
-    } else if (screenshot || buildOnce) {
+    } else if (screenshot || buildOnce || networkClients) {
         // Automation leaves the user's settings alone.
     } else if (char* pref = SDL_GetPrefPath("MercuryEngine", "editor")) {
         editor.prefDir = path(pref);
         SDL_free(pref);
     }
-    if (screenshot || buildOnce) {
+    if (screenshot || buildOnce || networkClients) {
         io.IniFilename = nullptr; // reproducible layout
     } else if (!editor.prefDir.empty()) {
         const auto ini = (editor.prefDir / "layout.ini").u8string();
@@ -185,7 +187,7 @@ int main(int argc, char** argv)
         return 1;
     }
     p2e::loadLogo(editor);
-    if (!screenshot && !buildOnce) p2e::offerSetup(editor);
+    if (!screenshot && !buildOnce && !networkClients) p2e::offerSetup(editor);
     if (projectArg) editor.openProject(projectArg);
     if (sceneArg && editor.open) editor.openScene(sceneArg);
     editor.gameView = game;
@@ -195,7 +197,7 @@ int main(int argc, char** argv)
     if (select)
         for (const auto& e : editor.doc.scene.entities)
             if (e.name == select) editor.selected = e.id;
-    if (screenshot || buildOnce) editor.askRecover = false;
+    if (screenshot || buildOnce || networkClients) editor.askRecover = false;
     editor.showAbout = show && !std::strcmp(show, "about");
     editor.showGameData = show && !std::strcmp(show, "game-data");
     editor.showShortcuts = show && !std::strcmp(show, "shortcuts");
@@ -208,6 +210,10 @@ int main(int argc, char** argv)
                       : !std::strcmp(tool, "rect")  ? p2e::Tool::Rect
                                                     : p2e::Tool::Select;
     if (brush > 0) editor.brush = static_cast<std::uint16_t>(brush);
+    if (networkClients && (play || buildOnce || !editor.startNetworkPlaytest(networkClients))) {
+        SDL_Log("Could not start the network playtest.");
+        return 1;
+    }
     if (buildOnce) {
         if (!editor.open) return 1;
         const auto report = [](const std::string& line) { editor.log(line); };
@@ -226,6 +232,7 @@ int main(int argc, char** argv)
     }
 
     Uint64 last = SDL_GetTicksNS();
+    const Uint64 networkDeadline = last + 25'000'000'000ull;
     float sinceAutosave = 0;
     int frames = 0, exitCode = 0, gesturesDone = 0;
     Uint64 launched = 0;
@@ -303,8 +310,17 @@ int main(int argc, char** argv)
             for (int i = 0; i < undo; i++) editor.doc.undo();
             if (saveAfter) editor.save();
         }
+        if (networkClients) {
+            const std::string players = " seated " + std::to_string(networkClients) + " state playing ";
+            const bool ready = editor.networkPlaytest.stats().find(players) != std::string::npos;
+            if (ready || !editor.networkPlaytest.running() || now >= networkDeadline) {
+                exitCode = ready && (!screenshot || saveScreenshot(window, screenshot)) ? 0 : 1;
+                if (exitCode) SDL_Log("%s\n%s", editor.networkPlaytest.status().c_str(), editor.networkPlaytest.log().c_str());
+                editor.quit = true;
+            }
+        }
         const int captureAt = capture > 0 ? capture : std::max(play ? 60 : 12, drags.empty() ? 0 : gesturesDone + 4);
-        if (screenshot && (buildOnce ? launched && now - launched > 15'000'000'000ull : frames == captureAt)) {
+        if (screenshot && !networkClients && (buildOnce ? launched && now - launched > 15'000'000'000ull : frames == captureAt)) {
             // Without a project this captures the welcome window.
                 const bool ready = !projectArg || (editor.open && editor.preview.world() && (!play || editor.playing));
                 const bool measured = !buildOnce || !editor.capture.perf.empty();
@@ -319,6 +335,7 @@ int main(int argc, char** argv)
         SDL_GL_SwapWindow(window);
     }
 
+    editor.stopNetworkPlaytest();
     editor.jobs.shutdown();
     editor.installs.shutdown();
     editor.endLog();

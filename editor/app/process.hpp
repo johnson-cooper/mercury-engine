@@ -3,6 +3,7 @@
 #pragma once
 
 #include <filesystem>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,8 @@ public:
     bool running() const { return handle_ != nullptr; }
     // Appends new output. True once the program has ended, with its exit code;
     // the object is then free to start another.
-    bool poll(std::string& output, int& exitCode);
+    bool poll(std::string& output, int& exitCode,
+              std::size_t readLimit = std::numeric_limits<std::size_t>::max());
     void kill();    // ends it and, on Windows, what it started
     void release(); // forgets it; the program keeps running
 

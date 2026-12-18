@@ -3,3 +3,5 @@
 Base a091264. Worktree started clean with 11.8 GB free on E:. The orchestration check ran in the worker worktree. M-056 is outside this base. C24 fixes co-op at two seats; arena supports two through four.
 
 The isolated MSVC Release baseline is building in build/ using dependency sources from the integration build. Commands and results will be recorded below. Next is shared export and host-only co-op config support, then the editor process owner and tests. There are no uncommitted source edits.
+
+Implemented dedicated-server export, co-op config loading, and the editor's network playtest panel and process owner. Added export and process CTests plus scripted editor playtest support. The current build's logs are m057-configure.log and m057-baseline.log in this worktree and build/m057-asan-*.log. The first Release build regenerated after source edits, so it will not be reported as a pristine baseline. Next: build the current revision, run CTest and the scripted editor, and capture the panel for the website. No PS2 files, staging files, shared records or contracts were edited.

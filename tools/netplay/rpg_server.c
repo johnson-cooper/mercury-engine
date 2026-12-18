@@ -1,7 +1,7 @@
 /* Dedicated server of the co-op role-playing game (contract C24), built with the
  * template's script. It alone runs the rules; two people join.
  *
- *   netplay_rpg_server --pak GAME.PAK [--address 127.0.0.1] [--port 47800, 0 = any]
+ *   netplay_rpg_server --pak GAME.PAK | --config server.cfg [--address 127.0.0.1] [--port 47800, 0 = any]
  *     [--port-file <path>] [--ticks N, 0 = no limit] [--loss percent] [--seed S]
  *     [--result <path>] [--join seconds, 30, 0 = for ever] [--after-result N]
  *
@@ -95,9 +95,10 @@ static void progress(void)
 }
 
 /* One line of counters, for a run that is watched or stopped from outside. */
-static void counters(void)
+static void counters(const char *state)
 {
     printf("stats tick %lu seated %u ", (unsigned long)game.tick, established());
+    printf("state %s ", state);
     times_write(stdout, &tick_times);
     printf(" received %lu bytes %llu sent %lu bytes %llu bad %lu refused %lu omitted %lu scenes %lu rejoins %lu\n",
            (unsigned long)wire.received, (unsigned long long)wire.received_bytes, (unsigned long)wire.sent,
@@ -145,7 +146,8 @@ int main(int argc, char **argv)
 
     host_begin();
     if (!parse_options(&o, argc, argv, NETPLAY_RPG_SERVER)) {
-        fprintf(stderr, "usage: netplay_rpg_server --pak <GAME.PAK> [--address a.b.c.d] [--port n]\n"
+        if (o.config_failed) return 1;
+        fprintf(stderr, "usage: netplay_rpg_server --pak <GAME.PAK> | --config server.cfg [--address a.b.c.d] [--port n]\n"
                         "       [--port-file path] [--ticks n] [--loss percent] [--seed n] [--result path]\n"
                         "       [--join seconds] [--after-result ticks]\n");
         return NETPLAY_EXIT_USAGE;
@@ -245,7 +247,7 @@ int main(int argc, char **argv)
         }
         if (finish && now >= finish) break;
         if (o.stats && now >= next_stats) {
-            counters();
+            counters(finish ? "finished" : started ? (established() ? "playing" : "paused") : "waiting");
             next_stats = now + (uint64_t)o.stats * 1000000u;
         }
         host_sleep();

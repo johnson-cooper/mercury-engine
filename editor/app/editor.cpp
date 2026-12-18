@@ -46,7 +46,7 @@ void showDialog(Editor& e, DialogKind kind)
     } else if (kind == DialogKind::Report) {
         static const SDL_DialogFileFilter filters[] = {{"Reports and logs", "txt;log"}};
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
-    } else if (kind == DialogKind::ExportFolder) {
+    } else if (kind == DialogKind::ExportFolder || kind == DialogKind::ExportServer) {
         SDL_ShowOpenFolderDialog(dialogCallback, request, e.window, nullptr, false);
     } else if (kind == DialogKind::ExportIso) {
         static const SDL_DialogFileFilter filters[] = {{"ISO image", "iso"}};
@@ -220,6 +220,22 @@ void menuBar(Editor& e)
     static bool twoD = true;
     if (ImGui::BeginMenu("Scene", e.open)) {
         sceneMenu(e, askName, twoD);
+        ImGui::EndMenu();
+    }
+    if (ImGui::BeginMenu("Play", e.open)) {
+        ImGui::BeginDisabled(e.networkPlaytest.running());
+        ImGui::SetNextItemWidth(155 * e.scale);
+        ImGui::InputTextWithHint("Bind IPv4", "Local loopback", e.networkAddress, sizeof e.networkAddress);
+        for (int count = 2; count <= NetPlaytest::maxClients; ++count) {
+            const std::string label = "Play with " + std::to_string(count) + " clients";
+            if (ImGui::MenuItem(label.c_str())) e.startNetworkPlaytest(count);
+        }
+        ImGui::EndDisabled();
+        if (ImGui::MenuItem("Stop network playtest", nullptr, false, e.networkPlaytest.running())) e.stopNetworkPlaytest();
+        if (ImGui::MenuItem("Network playtest panel")) {
+            e.showNetworkPlaytest = true;
+            e.focusNetworkPlaytest = true;
+        }
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Build", e.open)) {
@@ -685,6 +701,7 @@ void Editor::loadRecent()
 void Editor::openProject(const fs::path& file)
 {
     try {
+        stopNetworkPlaytest();
         doc.open(file);
         open = true;
         cache.clear();
@@ -1056,6 +1073,8 @@ void Editor::buildAndRun()
     }
 }
 
+void Editor::exportServerDialog() { showDialog(*this, DialogKind::ExportServer); }
+
 void Editor::exportDialog(bool iso) { showDialog(*this, iso ? DialogKind::ExportIso : DialogKind::ExportFolder); }
 
 void Editor::exportGame(const fs::path& destination, bool iso)
@@ -1164,6 +1183,7 @@ void Editor::frame(float dt)
         if (kind == DialogKind::Report) openReport(fromUtf8(path));
         if (kind == DialogKind::ExportFolder) exportGame(fromUtf8(path), false);
         if (kind == DialogKind::ExportIso) exportGame(fromUtf8(path), true);
+        if (kind == DialogKind::ExportServer) exportDedicatedServer(fromUtf8(path));
         if (kind == DialogKind::Pcsx2 && !prefDir.empty()) {
             try {
                 writeFileAtomic(prefDir / "pcsx2.txt", path);
@@ -1256,6 +1276,7 @@ void Editor::frame(float dt)
     if (ui.show[kViewport]) drawViewport(*this, dt);
     else if (playing) setPlaying(false); // the game is stepped by the viewport
     followGame();
+    networkPlaytestWindow();
     if (ui.show[kBudget]) drawBudget(*this);
     gameDataWindow(*this);
     popups(*this);

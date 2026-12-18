@@ -491,3 +491,15 @@ Change the level in the editor and edit `scripts/arena.c` to tune the weapons an
 Turn on the **Network** feature, run the dedicated server on a computer, and set its address in
 `NETWORK.CFG`. The console then plays as one of two to four players. The steps, with the PCSX2
 settings, are under [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client).
+
+
+## Playtest and host a two-player arena
+
+1. Create an **Arena** project and enable **Network** in **Project features**.
+2. Choose **Play → Play with 2 clients**. Switch between the two client windows to try
+   movement and aiming. The **Network playtest** panel reports the server's lobby state,
+   seated players, and tick time as the match starts.
+3. Click **Stop** in the panel, then choose **Export... → Dedicated server folder...**. Select
+   an empty folder and follow the generated `README.txt` to run the server separately.
+4. To let another machine join, follow the [hosting instructions](MULTIPLAYER.md#export-and-host-a-dedicated-server)
+   and give the other player a build using the same cooked game.

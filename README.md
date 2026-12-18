@@ -238,10 +238,20 @@ p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|rpg|benchmark]
 p2cook cook <project.p2proj> <GAME.PAK> [scene]
 p2cook budget <project.p2proj> [scene]
 p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>
+p2cook export-server <project.p2proj> <folder>
 
 mercury-engine <project.p2proj> --export <folder or file.iso>
 mercury-engine <project.p2proj> --screenshot out.png [--play] [--scene scenes/name.p2scene]
+mercury-engine <project.p2proj> --play-clients N [--screenshot out.png]
 ```
+
+For Arena and RPG projects with **Network** enabled, choose **Play → Play with 2 clients**
+to open a local server and two desktop clients. Arena supports up to four clients. See
+[MULTIPLAYER.md](docs/MULTIPLAYER.md#playtest-from-the-editor) for the playtest controls.
+
+Use **Export... → Dedicated server folder...** or `p2cook export-server project.p2proj server-folder`
+to package the host server, `GAME.PAK`, configuration, and a hosting README.
+
 
 For `p2cook export`, use PS2Build to build a PAK 14 runtime with the project's
 features and scripts linked in. Keep the ELF's section
