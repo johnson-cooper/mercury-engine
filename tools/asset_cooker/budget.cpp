@@ -226,9 +226,10 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         use.arenaBytes = p2e_world_memory(&pak, cookedScene.entry);
         use.bytes = pak.entries[cookedScene.entry].size;
         use.entities = header->section[P2E_SEC_ENTITY].count;
-        const auto* entities = static_cast<const P2eEntity*>(p2e_section(header, P2E_SEC_ENTITY));
-        const auto* tags = static_cast<const P2eTag*>(p2e_section(header, P2E_SEC_TAG));
-        const auto tagCount = p2e_count(header, P2E_SEC_TAG);
+        const auto* sceneBytes = reinterpret_cast<const std::uint8_t*>(header);
+        const auto* entities = reinterpret_cast<const P2eEntity*>(sceneBytes + header->section[P2E_SEC_ENTITY].offset);
+        const auto* tags = reinterpret_cast<const P2eTag*>(sceneBytes + header->section[P2E_SEC_TAG].offset);
+        const auto tagCount = header->section[P2E_SEC_TAG].count;
         unsigned saves = 0, spawns = 0, scripts = 0;
         for (unsigned j = 0; j < use.entities; ++j) {
             if (entities[j].flags & P2E_ENTITY_SAVED) {

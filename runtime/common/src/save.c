@@ -40,7 +40,7 @@ static void put32(uint8_t *p, uint32_t value)
     put16(p + 2, value >> 16);
 }
 
-/* Both versions use the same CRC field. Never need a second copy to clear it. */
+/* Every schema uses the same CRC field. No second copy is needed to clear it. */
 static uint32_t checksum(const uint8_t *data, size_t size)
 {
     uint32_t crc = 0xFFFFFFFFu;
@@ -489,7 +489,7 @@ static uint32_t check_snapshot_targets(const P2ePak *pak, uint32_t entry, const 
     return P2E_SAVE_OK;
 }
 
-static void apply_entity(P2eWorld *w, const uint8_t *record, int spawn)
+static void apply_entity(P2eWorld *w, const uint8_t *record)
 {
     const uint32_t entity = p2e_pak_entity_index(w->pak, w->scene_entry, get64(record));
     const uint32_t bits = get32(record + 48);
@@ -497,7 +497,6 @@ static void apply_entity(P2eWorld *w, const uint8_t *record, int spawn)
     const float a = get_float(record + 36), b = get_float(record + 40);
     P2eEntity *e = &w->entities[entity];
     uint32_t k;
-    if (spawn) p2e_activate(w, entity);
     for (k = 0; k < 3; k++) e->position[k] = get_float(record + 8 + 4 * k);
     for (k = 0; k < 4; k++) e->rotation[k] = get_float(record + 20 + 4 * k);
     e->flags = (e->flags & ~P2E_ENTITY_ENABLED) | (bits & 1u);
@@ -526,9 +525,9 @@ void p2e_save_apply(P2eWorld *w)
     if (!game || !game->saved_scene) return;
     if (game->saved_scene == w->pak->entries[w->scene_entry].asset_id) {
         for (i = 0; i < game->saved_spawn_bytes; i += P2E_SAVE_SPAWN_BYTES)
-            apply_entity(w, game->saved_spawns + i, 1);
+            apply_entity(w, game->saved_spawns + i);
         for (i = 0; i < game->saved_entity_bytes; i += P2E_SAVE_ENTITY_BYTES)
-            apply_entity(w, game->saved_entities + i, 0);
+            apply_entity(w, game->saved_entities + i);
         for (i = 0; i < game->saved_script_bytes; i += P2E_SAVE_SCRIPT_BYTES) {
             const uint8_t *record = game->saved_scripts + i;
             const uint32_t entity = p2e_pak_entity_index(w->pak, w->scene_entry, get64(record));

@@ -325,7 +325,7 @@ static void snapshotSchema(const p2e::Project& project)
     CHECK(p2e_spawn(&r.world, p2e_hash("pool")) == second);
     r.steps(1);
     auto script = [](Run& run, std::uint32_t entity) -> P2eScript& {
-        for (std::uint32_t i = 0; i < p2e_count(run.world.scene, P2E_SEC_SCRIPT); ++i)
+        for (std::uint32_t i = 0; i < run.world.scene->section[P2E_SEC_SCRIPT].count; ++i)
             if (run.world.scripts[i].entity == entity) return run.world.scripts[i];
         std::abort();
     };

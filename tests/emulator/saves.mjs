@@ -38,7 +38,9 @@ if (stack) {
   copyFileSync('tests/emulator/mmce_stack.c', join(root, 'ps2/ee/mmce_stack.c'));
 }
 writeFileSync(join(root, 'ps2.yaml'), yaml);
-execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, stdio: 'inherit'});
+const ninja = process.env.P2E_SAVE_NINJA;
+execFileSync('ps2build', [ninja ? 'generate' : 'build', '--toolchain', 'gcc'], {cwd: root, stdio: 'inherit'});
+if (ninja) execFileSync(ninja, ['-C', 'build', '-j1'], {cwd: root, stdio: 'inherit'});
 const bin = join(root, 'build/bin'), pak = join(bin, 'GAME.PAK');
 const cookGame = () => execFileSync(cook, ['cook', join(project, 'project.p2proj'), pak]);
 const snapshotScene = join(project, 'scenes/cave.p2scene');

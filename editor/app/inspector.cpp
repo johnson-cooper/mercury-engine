@@ -631,6 +631,10 @@ bool entityComponents(Editor& e, Entity& entity)
     if (component(e, "CameraFollow", entity.cameraFollow)) ImGui::TextDisabled("The 2D camera follows this entity.");
     if (component(e, "Spin", entity.spin)) changed |= ImGui::DragFloat3("Degrees/s", entity.spin->degreesPerSecond.data(), 1.0f);
     if (component(e, "Script", entity.script)) changed |= script(e, *entity.script);
+    if (!entity.script && entity.savedStateVersion) {
+        entity.savedStateVersion = 0;
+        changed = true;
+    }
     if (component(e, "Keyframes", entity.keyframes)) changed |= keyframes(*entity.keyframes, entity.is2D());
     if (component(e, "Vehicle", entity.vehicle)) changed |= vehicle(*entity.vehicle);
     if (component(e, "Track point", entity.trackPoint)) {
@@ -774,9 +778,6 @@ void drawInspector(Editor& e)
                 }
                 ImGui::SetItemTooltip("Increment this when the behaviour changes how it uses its 64 state bytes.");
             }
-        } else if (entity->savedStateVersion) {
-            entity->savedStateVersion = 0;
-            changed = true;
         }
         changed |= ImGui::InputText("Tag", &entity->tag);
         changed |= socket(e, *entity);
