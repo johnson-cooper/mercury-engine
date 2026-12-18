@@ -291,3 +291,5 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   worktree `mercury-savestate`, brief `tasks/M-064-brief.md`. On merge: add its proposed C26 to
   `docs/INTERFACE_CONTRACTS.md`, run a targeted PCSX2 save check, reconcile the "derive them from
   variables" text with M-063's website pages.
+- 2026-12-18: Codex 5-hour limit hit (both workers, M-063 round 2 `ctx_ddef33e447c9` and M-064
+  `ctx_6d2e6438b3b4`). Orca resumes them itself at 22:25Z. Do not start other Codex workers before then.
