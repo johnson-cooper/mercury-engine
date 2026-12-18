@@ -287,3 +287,7 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   worktree `mercury-manual`, brief `tasks/M-063-brief.md`. Merge it on `mercury/integration` after
   review (build the site with `python tools/website/build.py`, CTest, check.mjs). The site publishes
   only when `main` is pushed (`.github/workflows/pages.yml`), which needs the user's approval.
+- M-064 (save positions, script state and spawned entities, schema 3): Codex worker `ctx_6d2e6438b3b4`,
+  worktree `mercury-savestate`, brief `tasks/M-064-brief.md`. On merge: add its proposed C26 to
+  `docs/INTERFACE_CONTRACTS.md`, run a targeted PCSX2 save check, reconcile the "derive them from
+  variables" text with M-063's website pages.
