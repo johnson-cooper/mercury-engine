@@ -46,7 +46,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
 
   const s = {name, server: null, runs: [], bots: new Map(), mismatches: [], stretches: [], memory: [], mem: [],
              late: [], loads: [], gone: [], sent: [], retries: 0, state: '', pending: [], matched: 0, lastMatch: 0, cost: '', work: '',
-             states: {}, deaths: [], prediction: [], corrections: []};
+             states: {}, deaths: [], prediction: [], corrections: [], receive_gaps: []};
   let stretchName = 'boot', began = Date.now();
   const at = () => Math.round((Date.now() - began) / 1000);
 
@@ -119,7 +119,8 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
         // What the relay passed to the console while it says it heard nothing:
         // tells a silent network or server from a console that does not receive.
         if (state === 'server-gone')
-          s.gone.push({at: at(), stretch: stretchName, relay_passed_in_last_3s: passed(3000), ...fields(line)});
+          s.gone.push({at: at(), utc_ms: Date.now(), stretch: stretchName,
+                       relay_passed_in_last_3s: passed(3000), ...fields(line)});
       }
       const check = line.match(/(?:final tick|actor \d|vars|items|quests|equipped|dialogue|entities) .*/)?.[0];
       if (check) consoleBlock(check.trimEnd());
@@ -131,6 +132,8 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
       if (line.includes('P2E nettest window ')) s.prediction.push({at: at(), stretch: stretchName, ...fields(line)});
       if (line.includes('P2E nettest predicted '))
         s.corrections.push({at: at(), stretch: stretchName, attempt: s.attempt, ...fields(line)});
+      if (line.includes('P2E nettest receive_gap '))
+        s.receive_gaps.push({at: at(), utc_ms: Date.now(), stretch: stretchName, ...fields(line)});
       if (state) s.attempt = fields(line).attempt;
       if (/P2E mem /.test(line)) s.mem.push({at: at(), stretch: stretchName, ...fields(line)});
     }
@@ -220,6 +223,7 @@ export async function prepareSoak({name, minutes, root, lan, pak, config, server
       mismatches: s.mismatches.slice(0, 5), retries: s.retries, late: s.late.slice(0, 100), late_count: s.late.length,
       server_gone: s.gone, loads: s.loads.length, load_lines: s.loads.slice(-10), cost: s.cost, work: s.work, console_memory: s.mem,
       prediction: s.prediction, corrections: s.corrections,
+      receive_gaps: s.receive_gaps,
       server_memory: s.memory, server_runs: s.runs.map(r => r.stats),
       relay: {console: consoleSide.count, largest: lanRelay.largest, overflow: lanRelay.overflow},
     };

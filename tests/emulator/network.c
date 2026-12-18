@@ -8,6 +8,7 @@
 #include "arena_tool.h"
 #include "audio.h"
 #include "profile.h"
+#include "p2e/udp.h"
 
 #include <graph.h>
 #include <stdio.h>
@@ -41,8 +42,32 @@ static struct {
 } window;
 static uint64_t reconcile_now;
 static unsigned replay_steps;
+static struct {
+    uint64_t last;
+    unsigned datagrams, empty, gap_ms, gap_empty;
+} receiving;
 
 void __real_p2e_actor_move(P2eWorld *, uint32_t, const P2eInput *, uint32_t);
+P2eUdpResult __real_p2e_udp_receive(const P2eUdpSocket *, P2eUdpEndpoint *, void *, size_t, size_t *);
+
+P2eUdpResult __wrap_p2e_udp_receive(const P2eUdpSocket *socket, P2eUdpEndpoint *peer,
+                                    void *data, size_t capacity, size_t *length)
+{
+    const P2eUdpResult result = __real_p2e_udp_receive(socket, peer, data, capacity, length);
+    if (result == P2E_UDP_OK) {
+        const uint64_t now = GetTimerSystemTime();
+        if (receiving.last && now - receiving.last >= kBUSCLK) {
+            receiving.gap_ms = (unsigned)((now - receiving.last) / (kBUSCLK / 1000u));
+            receiving.gap_empty = receiving.empty;
+        }
+        receiving.last = now;
+        receiving.empty = 0;
+        ++receiving.datagrams;
+    } else if (result == P2E_UDP_WOULD_BLOCK) {
+        ++receiving.empty;
+    }
+    return result;
+}
 
 void __wrap_p2e_actor_move(P2eWorld *w, uint32_t slot, const P2eInput *input, uint32_t pressed)
 {
@@ -249,6 +274,11 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
 #ifdef P2E_SOAK
     const P2eNetArenaClient *arena = network_play()->game.self;
     const P2ePredictReplayBudget *budget = arena ? arena->predict.budget : NULL;
+    if (receiving.gap_ms) {
+        printf("P2E nettest receive_gap frame=%u gap_ms=%u empty=%u datagrams=%u\n",
+               frame, receiving.gap_ms, receiving.gap_empty, receiving.datagrams);
+        receiving.gap_ms = 0;
+    }
     if (budget && (replay_steps > budget->steps || reconcile_now > (uint64_t)6000 * kBUSCLK / 1000000u))
         printf("P2E nettest replay exceeded budget frame=%u steps=%u reconcile_us=%u\n",
                frame, replay_steps, us(reconcile_now));
