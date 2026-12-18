@@ -141,19 +141,24 @@ Id pick2D(const Editor& e, const Frame& f, ImVec2 mouse)
     return best;
 }
 
+void cameraRay(const Editor& e, ImVec2 ndc, float origin[3], float direction[3])
+{
+    const P2eMat4 cam = e.camera.world();
+    const float th = std::tan(kFov * 0.5f);
+    const float local[3] = {ndc.x * th * 4.0f / 3.0f, ndc.y * th, -1.0f};
+    for (int i = 0; i < 3; i++) {
+        origin[i] = cam.m[12 + i];
+        direction[i] = cam.m[i] * local[0] + cam.m[4 + i] * local[1] + cam.m[8 + i] * local[2];
+    }
+}
+
 Id pickMesh(const Editor& e, ImVec2 ndc)
 {
     const P2eWorld* w = e.preview.world();
     const auto& ids = e.preview.cooked().entities;
     if (w->scene_entry != 0) return 0;
-    const P2eMat4 cam = e.camera.world();
-    const float th = std::tan(kFov * 0.5f);
-    const float local[3] = {ndc.x * th * 4.0f / 3.0f, ndc.y * th, -1.0f};
     float origin[3], direction[3];
-    for (int i = 0; i < 3; i++) {
-        origin[i] = cam.m[12 + i];
-        direction[i] = cam.m[i] * local[0] + cam.m[4 + i] * local[1] + cam.m[8 + i] * local[2];
-    }
+    cameraRay(e, ndc, origin, direction);
     Id best = 0;
     float nearest = INFINITY;
     const auto* meshes = sceneArray<P2eMeshInstance>(w, P2E_SEC_MESH);
@@ -319,31 +324,37 @@ void paint(Editor& e, const Frame& f, ImDrawList* draw, bool hovered)
 void overlays(Editor& e, const Frame& f, ImDrawList* draw, const float camera[2])
 {
     const P2eWorld* world = e.preview.world();
-    for (const auto& entity : e.doc.scene.entities) {
-        Box box;
-        if (!entity.enabled || !box2D(e, entity, box)) continue;
-        const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
-        float p[2], scale[2];
-        position2D(e, entity, p, scale);
-        if (entity.tilemap && e.showCollision) {
-            const Tilemap& map = *entity.tilemap;
-            const float tw = static_cast<float>(map.tileSize[0]), th = static_cast<float>(map.tileSize[1]);
-            const int x0 = std::max(0, static_cast<int>((f.view[0] - p[0]) / tw));
-            const int y0 = std::max(0, static_cast<int>((f.view[1] - p[1]) / th));
-            const int x1 = std::min(map.width - 1, static_cast<int>((f.view[0] + f.size.x / f.zoom - p[0]) / tw));
-            const int y1 = std::min(map.height - 1, static_cast<int>((f.view[1] + f.size.y / f.zoom - p[1]) / th));
-            for (int y = y0; y <= y1; y++) {
-                for (int x = x0; x <= x1; x++) {
-                    const std::uint16_t tile = map.cell(x, y);
-                    const std::uint8_t flags = tile && tile <= map.flags.size() ? map.flags[tile - 1] : 0;
+    if (e.showCollision && e.levelCookProblem.empty()) {
+        const auto* maps = sceneArray<P2eTilemap>(world, P2E_SEC_TILEMAP);
+        for (std::uint32_t i = 0; i < world->scene->section[P2E_SEC_TILEMAP].count; ++i) {
+            const auto tiles = levelTiles(*world, maps[i]);
+            if (!tiles.header) continue;
+            const float tw = static_cast<float>(tiles.header->tile_width), th = static_cast<float>(tiles.header->tile_height);
+            const int x0 = std::max(0, static_cast<int>((f.view[0] - tiles.x) / tw));
+            const int y0 = std::max(0, static_cast<int>((f.view[1] - tiles.y) / th));
+            const int x1 = std::min(static_cast<int>(tiles.header->width) - 1,
+                                    static_cast<int>((f.view[0] + f.size.x / f.zoom - tiles.x) / tw));
+            const int y1 = std::min(static_cast<int>(tiles.header->height) - 1,
+                                    static_cast<int>((f.view[1] + f.size.y / f.zoom - tiles.y) / th));
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x) {
+                    const auto flags = tiles.at(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(y));
                     if (!flags) continue;
-                    const ImVec2 a = f.toScreen(p[0] + x * tw, p[1] + y * th), b = f.toScreen(p[0] + (x + 1) * tw, p[1] + (y + 1) * th);
+                    const ImVec2 a = f.toScreen(tiles.x + x * tw, tiles.y + y * th);
+                    const ImVec2 b = f.toScreen(tiles.x + (x + 1) * tw, tiles.y + (y + 1) * th);
                     if (flags & P2E_TILE_SOLID) draw->AddRect(a, b, IM_COL32(255, 80, 80, 130));
                     if (flags & P2E_TILE_PLATFORM) draw->AddLine(a, ImVec2(b.x, a.y), IM_COL32(255, 220, 60, 255), 2);
                     if (flags & P2E_TILE_HAZARD) draw->AddRectFilled(a, b, IM_COL32(255, 40, 200, 80));
                 }
             }
         }
+    }
+    for (const auto& entity : e.doc.scene.entities) {
+        Box box;
+        if (!entity.enabled || !box2D(e, entity, box)) continue;
+        const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
+        float p[2], scale[2];
+        position2D(e, entity, p, scale);
         if (entity.trigger) {
             const ImU32 colour = entity.trigger->kind == TriggerKind::Collect ? IM_COL32(120, 255, 120, 180)
                                  : entity.trigger->kind == TriggerKind::Hazard ? IM_COL32(255, 90, 90, 200)
@@ -528,6 +539,61 @@ void overlays3D(const Editor& e, const Frame& f, ImDrawList* draw, const GlRende
             for (int k = 0; k < 3; k++)
                 if (!((c >> k) & 1)) line(corner[c], corner[c | (1 << k)], color, width);
     };
+    if (e.showCookedLevel && e.levelCookProblem.empty()) {
+        const auto collision = levelCollision(*w);
+        const auto corners = collision.corners;
+        for (std::size_t i = 0; i < corners.size(); i += 9) {
+            const float* v = corners.data() + i;
+            constexpr ImU32 color = IM_COL32(105, 210, 252, 130);
+            line(v, v + 3, color, 1);
+            line(v + 3, v + 6, color, 1);
+            line(v + 6, v, color, 1);
+        }
+        const auto* colliders = sceneArray<P2eCollider>(w, P2E_SEC_COLLIDER);
+        for (std::uint32_t i = 0; i < w->scene->section[P2E_SEC_COLLIDER].count; ++i) {
+            MovingBox shape{};
+            if (levelMovingBox(*w, colliders[i], shape))
+                box(nullptr, shape.center.data(), shape.half.data(), IM_COL32(105, 210, 252, 220), 1.5f);
+        }
+        const auto grid = levelGrid(*w);
+        if (grid.header) {
+            const int width = grid.header->width;
+            constexpr int steps[8][2] = P2E_NAV_STEP;
+            for (std::size_t i = 0; i < grid.heights.size(); ++i) {
+                if (grid.heights[i] == P2E_NAV_BLOCKED) continue;
+                auto a = grid.center(i);
+                a[1] += 0.035f;
+                constexpr ImU32 green = IM_COL32(115, 255, 150, 145);
+                if (!grid.links[i]) {
+                    box(nullptr, a.data(), std::array<float, 3>{0.04f, 0.01f, 0.04f}.data(), green, 1);
+                    continue;
+                }
+                for (unsigned d = 0; d < 4; ++d) {
+                    if (!(grid.links[i] & (1u << d))) continue;
+                    const int index = static_cast<int>(i) + steps[d][0] + steps[d][1] * width;
+                    auto b = grid.center(static_cast<std::size_t>(index));
+                    b[1] += 0.035f;
+                    line(a.data(), b.data(), green, 1);
+                }
+            }
+        }
+        constexpr ImU32 yellow = IM_COL32(255, 218, 100, 255);
+        constexpr std::array<float, 3> probeHalf{0.1f, 0.1f, 0.1f};
+        for (unsigned i = 0; i < e.levelPicks; ++i)
+            box(nullptr, e.levelPoints[i].data(), probeHalf.data(), yellow, 2);
+        if (e.levelPath.status == P2E_PATH_READY) {
+            auto previous = e.levelPoints[0];
+            previous[1] += 0.12f;
+            for (std::size_t i = 0; i < e.levelPath.count; ++i) {
+                auto next = e.levelPath.points[i];
+                next[1] += 0.12f;
+                line(previous.data(), next.data(), yellow, 3);
+                previous = next;
+            }
+        }
+    }
+    if (!e.showVolumes) return;
+
     const auto& ids = e.preview.cooked().entities;
     // The track, by the numbers as they stand, finished or not: the line along
     // it and a gate across it at each point.
@@ -690,6 +756,7 @@ void drawViewport(Editor& e, float dt)
 {
     ImGui::Begin("Viewport", &e.ui.show[kViewport]);
     toolbar(e);
+    e.levelTools();
     if (e.playing) step(e, dt);
 
     const ImVec2 available = ImGui::GetContentRegionAvail();
@@ -781,7 +848,7 @@ void drawViewport(Editor& e, float dt)
     bool gizmoBusy = false;
     const int index = world->scene_entry == 0 ? cookedIndex(e, e.selected) : -1;
     const Entity* selected = e.doc.scene.find(e.selected);
-    if (orbiting && !e.playing && index >= 0 && selected && selected->transform3d) {
+    if (orbiting && !e.playing && !(e.levelProbe && world->nav) && index >= 0 && selected && selected->transform3d) {
         ImGuizmo::SetOrthographic(false);
         ImGuizmo::SetDrawlist();
         ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
@@ -791,7 +858,7 @@ void drawViewport(Editor& e, float dt)
         gizmoBusy = ImGuizmo::IsUsing() || ImGuizmo::IsOver();
     }
     if (flat && !e.playing) overlays(e, frame, draw, camera);
-    if (orbiting && !e.playing && e.showVolumes) overlays3D(e, frame, draw, view);
+    if (orbiting && !e.playing && (e.showVolumes || e.showCookedLevel)) overlays3D(e, frame, draw, view);
 
     const bool painting = flat && !e.playing && e.tool != Tool::Select && selected && selected->tilemap;
     static Id dragging = 0;
@@ -803,7 +870,12 @@ void drawViewport(Editor& e, float dt)
         Id hit = orbiting ? 0 : pick2D(e, frame, mouse);
         if (orbiting) {
             const ImVec2 ndc((mouse.x - origin.x) / size.x * 2 - 1, 1 - (mouse.y - origin.y) / size.y * 2);
-            hit = pickMesh(e, ndc);
+            if (e.levelProbe && world->nav) {
+                float rayOrigin[3], direction[3];
+                cameraRay(e, ndc, rayOrigin, direction);
+                e.pickLevelPoint(rayOrigin, direction);
+                hit = e.selected;
+            } else hit = pickMesh(e, ndc);
         }
         e.selected = hit;
         const Entity* entity = e.doc.scene.find(hit);

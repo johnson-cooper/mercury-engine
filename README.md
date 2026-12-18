@@ -46,6 +46,7 @@
 - **Build and Run** compiles it with [PS2Build](https://ps2build.dev/) and starts it in PCSX2;
   timings from the running game appear in the editor.
 - **Model inspector** previews skin clips and shows glTF material inputs and cooked PS2 texture costs.
+- **Level tools** show cooked collision and navigation, check spawn and level geometry, and probe runtime paths.
 - **PS2 budget** window: main, graphics and sound memory, warnings that link to their cause.
 - Four themes, saved window layouts, keyboard shortcuts.
 - **Extensions**: your own menu commands, file importers and export steps, in C (the editor

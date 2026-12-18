@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "project.hpp"
+#include "p2e/runtime.h"
 
 namespace p2e {
 
@@ -90,6 +91,10 @@ struct CookCache {
 // that links back to it use `scene` rather than the file. Throws std::runtime_error.
 CookResult cook(const Project& project, const Scene& scene, CookCache* cache = nullptr, const std::string& scenePath = {},
                 std::optional<std::string_view> gameDataSource = std::nullopt);
+
+// The navigation cooker's static floor and walker clearance queries.
+bool navigationFloor(const P2eWorld& world, float x, float top, float z, float reach, float& y, float& up);
+bool navigationClear(const P2eWorld& world, const P2eFpsPlayer& body, float ax, float az, float bx, float bz, float feet);
 
 // Throws a record-qualified diagnostic for invalid source.
 void validateGameData(std::string_view source);

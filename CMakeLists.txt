@@ -153,6 +153,11 @@ endforeach()
 
 set_tests_properties(core.text PROPERTIES TIMEOUT 30)
 
+add_executable(p2e_level_inspection_tests tests/unit/test_level_inspection.cpp editor/app/level_inspection.cpp)
+target_include_directories(p2e_level_inspection_tests PRIVATE editor/app)
+target_link_libraries(p2e_level_inspection_tests PRIVATE p2e_cooker)
+add_test(NAME level_inspection COMMAND p2e_level_inspection_tests "${CMAKE_CURRENT_BINARY_DIR}/level-inspection-fixture")
+
 add_executable(p2e_arena_tests tests/unit/arena/match.cpp samples/arena/scripts/arena.c)
 target_link_libraries(p2e_arena_tests PRIVATE p2e_cooker)
 add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/arena-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/arena/expected.txt")
@@ -324,7 +329,8 @@ add_test(NAME network_profile COMMAND p2e_network_profile_tests)
 
 if(P2E_BUILD_EDITOR)
   add_subdirectory(editor)
-  target_sources(mercury_editor PRIVATE editor/app/net_playtest.cpp editor/app/net_playtest_ui.cpp editor/app/model_inspector.cpp)
+  target_sources(mercury_editor PRIVATE editor/app/net_playtest.cpp editor/app/net_playtest_ui.cpp editor/app/model_inspector.cpp
+    editor/app/level_inspection.cpp editor/app/level_tools.cpp)
   set(network_copies netplay_arena_server netplay_rpg_server netplay_racing_server)
   set(network_tools ${network_copies} netplay_arena_desktop netplay_rpg_desktop netplay_racing_desktop)
   set(network_directory $<TARGET_FILE_DIR:mercury_editor>)

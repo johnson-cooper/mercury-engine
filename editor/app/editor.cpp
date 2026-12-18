@@ -730,6 +730,11 @@ void Editor::openProject(const fs::path& file)
 void Editor::sceneChanged()
 {
     clipPreview = {};
+    levelProbe = false;
+    levelPicks = 0;
+    levelPath = {};
+    levelInspection = {};
+    levelCookProblem.clear();
     if (playing) setPlaying(false);
     selected = 0;
     preview.reset();
@@ -1265,6 +1270,10 @@ void Editor::frame(float dt)
             play.reset();
             play.scene(*preview.world());
         }
+        levelCookProblem = error;
+        levelPicks = 0;
+        levelPath = {};
+        levelInspection = {};
         updateModelWarnings();
         budget.reset();
         if (error.empty()) {

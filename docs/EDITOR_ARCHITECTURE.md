@@ -66,3 +66,10 @@ drag assets into the viewport, project settings, and cancellable cooking on a wo
 The Inspector reads source glTF material data through the cooker importer and shows texture
 allocation from the cooked budget report. Animation frame counts come from the skin importer,
 and the Scene view draws a temporary clip state through the existing CPU skinning path.
+
+## Collision and navigation inspection
+
+The Scene view reads the validated preview PAK for static triangles, moving boxes, tile flags
+and links between navigation cells. The level check shares the cooker's static floor and
+walker-clearance queries. The probe advances the runtime navigation search without stepping
+scripts or gameplay.

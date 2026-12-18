@@ -281,6 +281,15 @@ A script can also choose a clip through a computed hash.
 
 The **GS** tab of the PS2 Budget window lists every texture and can apply the lossless formats.
 
+## Check collision and navigation
+
+In the 3D Scene view, turn on **Cooked collision and navigation** to see the static triangles
+and moving boxes in blue and the walker's connected floor grid in green. The 2D **Collision**
+toggle shows the cooked tile flags. **Check level** reports the grid and shape limits, missing
+spawn floor, entities embedded in collision, and floor regions outside the spawn grid.
+**Show** selects or frames a result. With a cooked navigation grid, turn on **Path probe** and
+click two floor points. A yellow line shows the runtime waypoints when the search finds a path.
+
 ## Music and sound effects
 
 - Import PCM WAV, 8 or 16 bit, 4000 to 48000 Hz. Stereo becomes mono.

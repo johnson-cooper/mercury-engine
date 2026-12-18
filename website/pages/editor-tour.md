@@ -45,6 +45,12 @@ Select a model or mesh entity to see its glTF materials, shared images and cooke
 On a skinned entity, open **Animation clips** to see frame and bone counts and preview or scrub
 the pose in the Scene view. The Inspector and **PS2 Budget** list model warnings.
 
+## Collision and navigation
+
+Turn on **Cooked collision and navigation** in the Scene view to see the collision shapes and
+the walkable grid the game uses. **Check level** reports blocked starts, missing floor and
+disconnected regions. Use **Path probe** to pick two floor points and see the runtime path.
+
 ## Shortcuts
 
 | Keys | Action |

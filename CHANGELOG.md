@@ -5,6 +5,9 @@
 - The editor inspects glTF materials and skin clips, reports their cooked texture and skinning costs,
   and previews clips in the Scene view with playback and scrubbing.
 
+- The Scene view can draw cooked collision and navigation, check spawn and level geometry,
+  and probe a path between two points using the runtime search.
+
 ## 0.3.0 (2026-12-18)
 
 Network racing, a server-side match lifecycle, server export for all three network games, and a

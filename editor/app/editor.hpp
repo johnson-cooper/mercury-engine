@@ -19,6 +19,7 @@
 #include "extensions.hpp"
 #include "jobs.hpp"
 #include "layout.hpp"
+#include "level_inspection.hpp"
 #include "mesh.hpp"
 #include "net_playtest.hpp"
 #include "play.hpp"
@@ -130,6 +131,15 @@ struct Editor {
     Tool tool = Tool::Select;
     std::uint16_t brush = 1; // tile painted by Paint and Rect
     bool showCollision = true;
+    bool showCookedLevel = false;
+    std::string levelCookProblem;
+    LevelInspection levelInspection;
+    bool levelProbe = false;
+    unsigned levelPicks = 0;
+    std::array<std::array<float, 3>, 2> levelPoints{};
+    LevelPath levelPath;
+    void levelTools();
+    void pickLevelPoint(const float origin[3], const float direction[3]);
     bool showVolumes = true; // 3D: colliders, triggers, lights and the player
 
     PlayDevices play;
