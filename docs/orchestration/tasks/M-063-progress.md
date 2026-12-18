@@ -31,3 +31,15 @@ template. Ran the installed editor with `<project> --play --game --frames 12 --s
 `python tools/website/build.py` built 37 pages with links and images checked. No release or
 hardware run was performed. Next are the editor manual, script API, command and format
 reference, guides, search, and site acceptance test.
+
+## Editor and scripting reference
+
+The installed editor's startup captures and R-083 provided panel evidence. The editor menu,
+shortcuts and Scene view pages were also checked against `editor/app` and `editor/viewport`.
+No full interactive menu pass was run. The C API page is rendered from native declarations and
+event macros at build time. The example projects and existing gameplay guide carry complete
+examples. Examples for each individual call are still pending.
+
+`ctest --test-dir ../ps2game-engine/build -C Release -R 'core\.(platformer|firstperson|sample|racing|arena|rpg|audio|gameplay|skinning|budgets|menus|save)' --output-on-failure --parallel 2`
+passed 10/10 in 170.66 seconds. `python tools/website/build.py <scratch>/mercury-manual-stage`
+built 40 pages. Next are the cooker and format reference and guide collection.

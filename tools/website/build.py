@@ -13,6 +13,7 @@ import shutil
 import sys
 
 import markdown
+from script_reference import render as render_script_reference
 
 ROOT = pathlib.Path(__file__).resolve().parents[2]
 SITE = ROOT / "website"
@@ -23,6 +24,10 @@ NAVIGATION = [
     ("Start here", [
         ("getting-started", "Get started", "docs/GETTING_STARTED.md"),
         ("editor-tour", "Tour of the editor", "website/pages/editor-tour.md"),
+    ]),
+    ("Editor manual", [
+        ("editor-manual", "Editor manual", "website/pages/editor-manual.md"),
+        ("scene-view", "Scene view controls", "website/pages/scene-view.md"),
     ]),
     ("Walkthroughs", [
         ("first-2d-game", "Your first 2D game", "website/pages/first-2d-game.md"),
@@ -59,6 +64,7 @@ NAVIGATION = [
         ("networking", "Multiplayer", "docs/MULTIPLAYER.md"),
     ]),
     ("Reference", [
+        ("scripting-reference", "Native C scripting reference", "website/pages/scripting-reference.md"),
         ("hardware-validation", "Hardware validation", "docs/HARDWARE_VALIDATION.md"),
         ("crashes", "Crash reports", "docs/CRASH_DIAGNOSTICS.md"),
         ("architecture", "Architecture", "docs/ARCHITECTURE.md"),
@@ -149,7 +155,10 @@ def main():
     for source, name in PAGES.items():
         converter = markdown.Markdown(extensions=["tables", "fenced_code", "toc", "sane_lists"],
                                       extension_configs={"toc": {"slugify": slug}})
-        body = converter.convert((ROOT / source).read_text(encoding="utf-8"))
+        contents = (ROOT / source).read_text(encoding="utf-8")
+        if name == "scripting-reference":
+            contents += "\n\n" + render_script_reference(ROOT)
+        body = converter.convert(contents)
         body = re.sub(r'(href|src)="([^"]*)"', lambda m: f'{m[1]}="{html.escape(rewrite(html.unescape(m[2]), source))}"', body)
         title = next(t for _, pages in NAVIGATION for n, t, _ in pages if n == name)
         # Pictures open full size: on a phone they are too small to read in place.
