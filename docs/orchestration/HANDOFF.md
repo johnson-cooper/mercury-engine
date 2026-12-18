@@ -204,3 +204,14 @@ start Claude workers while its week is above 80%.
   push `mercury/integration` to `main` as a fast-forward, tag `v*`, wait for the CI draft, check the
   archives, publish with honest notes (PCSX2 only, nothing on a console). Nothing else is pushed
   without the user: no force, no other branches.
+
+## Release 0.2 state (2026-12-18)
+
+`main` and tag `v0.2.0` are on GitHub (commit `5c238f8`). The CI of the tag **failed** on Linux, macOS
+and the sanitizer job (one test, `core.collision`, line 685; Windows passes), so the CI's release job
+was skipped and **no GitHub release exists for 0.2.0** (0.1.0 is still the latest). M-058 (Codex
+worker, `mercury-linuxcollide`) fixes it. When it is merged: run CTest, push `mercury/integration` to
+`main` (fast-forward), wait for CI on `main` to pass on all jobs, then set the version 0.2.1, CHANGELOG
+heading, tag `v0.2.1`, push the tag, wait for the draft, check the archives (win64 zip, Linux and
+Darwin tar.gz, TinyCC source), publish with notes. Do not move or delete `v0.2.0`; say in the notes that
+0.2.0 had no release. This is covered by the user's authorization of 2026-12-18 above.
