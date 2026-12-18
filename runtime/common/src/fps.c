@@ -176,8 +176,13 @@ static void slide(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, float d
         /* A steep face is a wall. Project horizontally so pressing into it
          * cannot convert forward motion into a climb. */
         if (n[1] < P2E_GROUND_NORMAL && n[1] > -P2E_GROUND_NORMAL) {
-            into = (delta[0] * n[0] + delta[2] * n[2]) / (n[0] * n[0] + n[2] * n[2]);
+            const float x = delta[0] * n[0], z = delta[2] * n[2];
+            into = x + z;
             if (into < 0.0f) {
+                /* Leave room for projection roundoff. A tiny inward remainder
+                 * can otherwise hit the same wall at zero on every recast. */
+                const float margin = 4.0f * FLT_EPSILON * (fabsf(x) + fabsf(z));
+                into = (into - margin) / (n[0] * n[0] + n[2] * n[2]);
                 delta[0] -= into * n[0];
                 delta[2] -= into * n[2];
             }
