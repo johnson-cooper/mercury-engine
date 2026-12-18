@@ -119,3 +119,26 @@ save-state worktree entries and STATUS.md still points at `f8facd5`. Those share
 remain coordinator-owned. The worker tree was clean, its private emulator was stopped,
 and E: had 4.04 GiB free at the final check. Review the five implementation and
 verification commits ending at `39d346d` before integration.
+
+## Follow-up depth pass
+
+Rebased the worker branch onto `e7022ce` after the first manual merge at `7607b84`.
+Reused the installed build at `6a2a8be`. New scratch projects and logs are under
+`%TEMP%/mercury-manual-deep`; the E: floor remains 4 GiB. Source-synced orchestration
+records remain coordinator-owned.
+
+- Arena. Ran `p2cook new foundry-practice "Foundry Practice" arena`, followed by
+  `cook` and `budget` on its project. Edited the Pump housing Z coordinate from 3.1
+  to 2.3 in the scratch JSON scene, then repeated cook and budget. Both versions
+  passed. The installed editor's Play capture exited 0. The attempt to reproduce the
+  earlier coordinate-driven probe capture exited 1 without a PNG. Ran
+  `ctest --test-dir ../ps2game-engine/build -C Release -R '^(core.arena|level_inspection)$'
+  --output-on-failure --parallel 2`, with 2/2 passing.
+- Racing. Generated `sunspur-practice` with `new ... "Manual Practice" racing`,
+  ran `cook` and `budget` and captured Play with the installed editor. The stock
+  `p2cook racetrack sunspur-practice/project.p2proj` exited 0. The full driving and
+  changed centre-line passes are pending.
+
+Next are the RPG, top-down and first-person walkthrough expansions. Stock `new`, `cook`,
+`budget` and installed-editor starts also passed for those three templates. Interactive
+keyboard and Inspector steps remain pending unless explicitly recorded above.
