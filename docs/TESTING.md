@@ -95,7 +95,7 @@ frame, with or without this feature (M-048). Pictures, logs and `results.json`
 (frame cost, prediction and interpolation cost, correction sizes, bytes per second, EE memory and
 IOP free, emulator figures) stay in
 `runtime/ps2/build/network-*`. The pictures and logs show the LAN address: do not publish them.
-`P2E_NETWORK_ONLY=coop` or `arena` runs one game's boots alone, and `lobby` only the lifecycle's.
+`P2E_NETWORK_ONLY=coop`, `arena` or `race` runs one game's boots alone, and `lobby` only the lifecycle's.
 
 The arena checks above keep the server's first result on show (`--results 120`) so that the two
 final states can be compared. The **lifecycle boot** (`lobby`, M-055) starts the server with a
@@ -108,6 +108,20 @@ about 50 ms each), the EE heap equal and the stack within 1 KiB over the matches
 load, and no address in the server's log. Pictures of the ready check, countdown, play and results
 are kept.
 
+The **race boot** (`P2E_NETWORK_ONLY=race`, M-056) builds the Racing template with the startup
+scene `scenes/online.p2scene` (the build then defines `P2E_NET_RACE`: the race client and no arena
+code), its test driver `tests/emulator/network_race.c` (a pilot drives the console's car through
+the same predicted-state computer driver the game uses; the build wraps the vehicle calls to time
+them) and a server of `netplay_racing_server --players 3 --ai 1 --countdown 3 --results 12 --grace 60`
+with a desktop client (`--pattern drive`) and a bot. The link is the relay at 10% loss each way,
+40 ms delay and 20 ms jitter. Two races of three laps must finish. It compares, for all four cars,
+the console's place, finished flag, finish step and laps with the server's `result` lines and
+requires the console's car to have finished three laps, no late frame outside a scene load, the EE
+heap equal and the stack within 1 KiB between the races, the worst predicted-car replay in one
+frame under 8000 us, more than 100 datagrams dropped (so the link was bad) and no address in the
+log. `results.json` has `feel` (replay and pilot cost), `predicted` (commands, replays,
+reconciles, corrections) and the memory lines.
+
 `features.mjs` checks that a build without the feature links nothing of lwIP, the network modules
 or either client, and builds the feature with and without 3D.
 
@@ -118,6 +132,20 @@ CTest `netlobby` runs the arena server and scripted clients over the impaired in
 loss, 5% duplicates, delay) through the ready check, a countdown stopped by a leave and a join,
 players leaving and rejoining in every state, a late joiner, a score limit, a time limit,
 an abandoned match and a rotation of two maps with the scores back at zero.
+
+CTest `netrace` (M-056) runs the racing server and scripted clients over the impaired in-process
+link (10% loss, 5% duplicates, 3 to 6 ticks of delay and jitter): a race of two people (their
+cars driven by the client's pilot) and two computer drivers, held on the grid through the ready
+check and countdown, to three laps and the results (places by finishing time, finishers first,
+every client agreeing with the server's places, the client's predicted car never far from the
+server's and its replay never over 24 commands), and the same track again with a fresh world;
+and players who leave and rejoin: in the waiting state, in the ready check (it waits for the
+returning player), in the countdown (a leave stops it), in the race (the car is held, coasts to a
+stop and is removed when the seat is freed; a newcomer takes the seat and watches, with no car
+that race), in the results (the next race gives the seat a car again), and everyone gone in the
+race (abandoned, the world entered afresh). The golden bytes of RACE_SNAPSHOT are in
+`p2e_net_tests`. The codec and profile tests were written after the code, not before; the golden
+bytes were computed by hand from the layout in `NETWORK_PROTOCOL.md`, not by the codec.
 
 CTest `netparty` runs the co-op server and two scripted clients over an in-process link with loss,
 duplication, delay and reordering, three games to the ending: in real time and by turns with
@@ -132,10 +160,11 @@ use only this computer, and are repeated with their settings from `--seed`.
 
 ```powershell
 node tools/netplay/soak.mjs --build build --out build/soak30            # 30 minutes
-node tools/netplay/hostile.mjs --build build --out build/hostile         # about 6 minutes
+node tools/netplay/hostile.mjs --build build --out build/hostile         # about 4 minutes for each game
+node tools/netplay/soak.mjs --build build --minutes 5 --game racing --out build/soak-race
 ```
 
-`soak.mjs` runs the arena (four players) and the role-playing game (two) at once: the dedicated
+`soak.mjs` runs the arena (four players), the role-playing game (two) and, since M-056, the racing game (three bots and one computer driver, `--time-limit 120 --grace 15 --results 8`) at once (`--game` picks): the dedicated
 server, scripted clients with no window (`netplay_arena_bot`, `netplay_rpg_bot`: the console's
 client states over a real socket, pressing Start when it is offered) and a relay between them
 (`tools/netplay/relay.mjs`). Thirteen stretches change the network and stop things:
