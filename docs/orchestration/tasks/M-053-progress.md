@@ -82,3 +82,21 @@ The candidate passed the same 13 ASan network tests (58.71 s) and `ps2build buil
 The required host tests both passed. `node tools/netplay/hostile.mjs --build build --out build/m053-hostile` passed arena, co-op and racing at 4,000 datagrams/s. `node tools/netplay/soak.mjs --build build --minutes 5 --out build/m053-host-soak` passed all three games and all 13 stretches. Reports are in the named folders. The candidate with both diagnostic wraps also linked via `ps2build build --toolchain gcc` in `runtime/ps2/build/m053-candidate-compile`.
 
 Next, wait for the second baseline and use its full correction and gap figures. Then run the candidate for 30 minutes under the same plan. Launch log `runtime/ps2/build/m053-candidate-soak/console.log`. Use the Release cooker and headless servers from this worktree's `build/Release` and the desktop executable arguments from the integration worktree's `build/editor/Release`. Once the candidate's test writes its staged `NETWORK.CFG`, use `python tests/emulator/network_capture.py <that config> 1860` to collect host arrivals beside its report. After the soak, run all short cases with the soak environment cleared and capture the launch log in `runtime/ps2/build/m053-all-cases/console.log`.
+
+## Completed second baseline and candidate soak started
+
+`network-hnKNeR` passed all 13 stretches with 98,400 reported connected frames, no late frames and no mismatches. Worst reconciliation was 7,812 us (harsh) and worst total prediction was 7,937 us. Across frame windows the maximum replay was 75 steps and the maximum individual movement step took 515 us. The last periodic sample of each attempt sums to 347 corrections over 8,377 comparable reconciliations, with six ordinary snaps and a maximum correction of 2.967 units.
+
+This baseline's two mild server-gone transitions followed the storage stall described above. The seven other transitions coincided with planned outages. The host trace, started after the storage event, ran to 08:33:15 UTC and reported 12,155 captured endpoint arrivals with zero drops. Across both unchanged runs there were 199,800 reported connected frames. The R-074 cause remains open.
+
+Candidate output is `runtime/ps2/build/network-EPRF1t`. Exact launch in PowerShell (output redirected to the previously recorded launch log):
+
+```powershell
+$env:P2E_NETWORK_ONLY='arena'
+$env:P2E_NETWORK_SOAK='30'
+$desktopBuild='E:/orca/workspaces/ps2game-engine/ps2game-engine/build/editor/Release'
+node tests/emulator/network.mjs build/Release/p2cook.exe build/Release/netplay_arena_server.exe "$desktopBuild/netplay_arena_desktop.exe" build/Release/netplay_rpg_server.exe "$desktopBuild/netplay_rpg_desktop.exe"
+python tests/emulator/network_capture.py runtime/ps2/build/network-EPRF1t/stage/build/bin/NETWORK.CFG 1860
+```
+
+Run the Python command independently as soon as the harness has written the config, with output in `network-EPRF1t/host-adapter-udp.jsonl`. Next verify the candidate peak and correction figures, correlate any receive gap with the trace, and run all short PCSX2 network cases.
