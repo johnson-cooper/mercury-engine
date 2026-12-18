@@ -77,13 +77,15 @@ using json = nlohmann::ordered_json;
 // CHECK per field, so a failure names the one that was lost.
 void compare(const p2e::Entity& was, const p2e::Entity& now)
 {
-    const auto& [id, parent, name, enabled, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
+    const auto& [id, parent, name, enabled, saved, savedStateVersion, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
                  player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, skin, sector,
                  particles, vehicle, trackPoint, chaseCamera, joint, tag, prefab, prefabPart] = was;
     CHECK(id == now.id);
     CHECK(parent == now.parent);
     CHECK(name == now.name);
     CHECK(enabled == now.enabled);
+    CHECK(saved == now.saved);
+    CHECK(savedStateVersion == now.savedStateVersion);
     CHECK(transform3d == now.transform3d);
     CHECK(transform2d == now.transform2d);
     CHECK(camera == now.camera);
