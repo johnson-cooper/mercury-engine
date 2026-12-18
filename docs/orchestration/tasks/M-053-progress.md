@@ -104,3 +104,52 @@ Run the Python command independently as soon as the harness has written the conf
 Through the first four candidate stretches, maxima were 4,140 us for reconciliation, 4,397 us for total prediction and 24 replay steps in a frame. The harsh stretch passed with 11 matching state checkpoints and 0 late frames. The latest correction sample had 22 ordinary corrections, no ordinary snaps, 15 budget fallbacks and 12 switches. Largest switch displacement so far was 1.384 units. Host capture matched the private PCSX2 socket port at startup, confirmed by `Get-NetUDPEndpoint -OwningProcess`. Continue through the blackout and rejoin phases before drawing conclusions about the full run.
 
 The candidate's first two injected blackouts verified the paired receive instrumentation. The EE reported 4,054/4,070 ms between datagrams and 243/244 would-block polls. Complete interior host buckets, after trimming 300 ms from either end for observer timing, contained zero UDP arrivals at the private adapter endpoint. The relay count at both server-gone observations was also zero. These controlled gaps validate the counters. They do not identify the origin of R-074.
+
+## Final verification and disposition
+
+The candidate passed all 13 stretches (`network-EPRF1t`), matching 149 console state
+checkpoints, with 101,400 reported connected frames, zero late frames and zero mismatches.
+Peak reconciliation was 4,227 us, peak total prediction 4,579 us, maximum movement step
+687 us and maximum replay work 24 steps in one frame. The full archived console log contains
+zero budget violation markers. Work p50/p95/p99 was 1,500/3,020/4,160 us and peak frame work
+was 7,625 us. The harsh stretch peaked at 4,140 us reconciliation, down from 7,812 us in
+baseline two. The peak across all stretches fell to 4,227 us. The candidate's latest sample
+per attempt yields 84 ordinary corrections over 9,097 comparable reconciliations, one
+ordinary snap and 1.003 units maximum ordinary correction. The correction-weighted mean
+of the rounded averages was about 0.133 units (baseline one 0.115, baseline two 0.130).
+There were 58 budget fallbacks, 44 in-life budget transitions and a maximum transition
+displacement of 1.736 units. Samples omit some partial windows.
+
+D-041 proposal for integration: coalesce local arena reconciliation after the PS2 receive
+drain. Use the newest same-scene snapshot, at most 24 unchanged controller steps and a 4 ms
+deadline before another step. If replay cannot finish within policy, show the current
+authority in the same displayed frame (one 16.7 ms frame at 60 Hz) and continue sending
+and retaining controls. Speculation resumes on the first replay that fits. The cap adds no
+frames of outstanding replay debt, while the freshness of authority still depends on
+datagram delivery. The 6 ms ceiling was measured under the soak template and plan. A single
+collision step is indivisible and its cost depends on scene content. The alternative
+trade-offs are recorded above.
+
+The candidate host capture reported 24,207 datagrams and zero capture drops. All seven
+server-gone events followed the planned impairments with zero relayed datagrams in the
+previous three seconds. In the 8-second blackout, the scripted retry switched away from
+the old port before the relay recovered. The host trace shows the resumed snapshot stream
+still reaching the old port while the new ports received one reject each until the seat
+could be taken. Those follow-on 4.137 s gaps are explained by the retry interval and seat
+reservation. The USB stall in baseline two occurred before host capture started, and the
+original R-074 gap remains open. The available evidence supports no IOP or driver change.
+
+All 10 short PCSX2 cases passed in `runtime/ps2/build/network-4it4SB`: coop, coop-turns,
+match, loss, four, restart, settings, lobby, adapter and race. The command was the candidate
+PowerShell invocation above with both P2E_NETWORK environment variables cleared. The
+private instance stopped and restored `EthEnable=false`. Full `suite.ps1` was outside the
+requested trigger since runtime edits are limited to `runtime/net` and `runtime/ps2/net`.
+The editor was disabled in the local CMake test build. The GUI test client binaries came
+from the integration build as described above. Retail hardware, human play and multiple
+physical hosts remain unverified.
+
+The orchestration checker still reports that the coordinator's WORKERS records omit the
+console and race-export branches and worktrees, and that the branch has code newer than the
+shared status pointer `b3fea4f`. Its output is in `build/m053-final-orchestration.log`.
+Those records remain with the coordinator. The task branch has no pending edits after the
+report commit.

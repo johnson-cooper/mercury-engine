@@ -482,6 +482,11 @@ Two things seen in the M-051 PCSX2 runs:
   network, said the server had stopped answering and connected again. The datagrams it had been
   sent arrived afterwards in one burst. The cause remains undetermined.
 
+Two repeat runs at reader priority 120 covered 199,800 reported connected frames. One
+unplanned gap coincided with a USB storage reset and a 47-second wall-clock gap in the
+emulator. A subsequent run with the host and EE counters captured the planned interruptions
+and their reconnects across 101,400 connected frames. M-054 remains open.
+
 The runs that show this, and how to repeat them, are in
 [testing](TESTING.md#long-and-hostile-network-runs). They use scripted players on one computer and
 PCSX2; no people, no second computer and no console.

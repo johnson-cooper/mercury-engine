@@ -362,3 +362,29 @@ Emulator and desktop figures, not hardware. Commit `bbec8dd` and later.
 The lifecycle adds two bytes to every WORLD_SNAPSHOT (the largest datagram goes from 1196 to 1198
 bytes) and nothing to the other direction.
 
+
+## PS2 arena replay budget (M-053)
+
+Three 30-minute PCSX2 runs used the same 13-stretch plan and four players. The candidate used
+runtime commit `3b80e17`. The first baseline measured all prediction together. The repeat
+also timed reconciliation separately and counted replay steps across each frame.
+
+| Figure | Baseline 1 | Baseline 2 | Budgeted |
+|---|---:|---:|---:|
+| Reported connected frames | 101,400 | 98,400 | 101,400 |
+| Peak reconciliation | — | 7.812 ms | 4.227 ms |
+| Peak total prediction | 11.574 ms | 7.937 ms | 4.579 ms |
+| Most replay steps in a frame | — | 75 | 24 |
+| Peak frame work | 13.442 ms | 10.789 ms | 7.625 ms |
+| Ordinary corrections / comparable reconciliations | 467 / 8,682 | 347 / 8,377 | 84 / 9,097 |
+| Ordinary snaps | 5 | 6 | 1 |
+| Largest ordinary positional correction | 1.131 units | 2.967 units | 1.003 units |
+
+In the harsh stretch reconciliation peaked at 4.140 ms, down from 7.812 ms in the
+instrumented baseline. The soak checked the 6 ms reconciliation ceiling and 24-step cap on
+every candidate frame. The largest single movement step measured 0.687 ms. The deadline is
+checked between movement steps, whose costs depend on the scene. The periodic samples
+observed 58 budget fallbacks and 44 transitions into or out of fallback within the same life.
+The largest such transition moved the displayed position by 1.736 units. Correction counts
+use the last periodic sample per attempt. All three runs reported zero late frames and zero
+state mismatches. Retail hardware validation remains pending.

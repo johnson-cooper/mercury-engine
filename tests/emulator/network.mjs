@@ -253,7 +253,7 @@ async function console_(name, ethernet, configure, body) {
     configure();
     instance('launch', '--elf', running.elf);
     await body();
-    assert.doesNotMatch(read(), /P2E (ERROR|CRASH|scripts unresolved)/);
+    assert.doesNotMatch(read(), /P2E (ERROR|CRASH|scripts unresolved|nettest replay exceeded budget)/);
   } finally {
     instance('stop');
     writeFileSync(ini, original);
