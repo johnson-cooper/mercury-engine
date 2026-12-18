@@ -68,6 +68,7 @@ const id = readFileSync(pak).readUInt32LE(24).toString(16).toUpperCase().padStar
 const elf = join(bin, id + '.elf');
 copyFileSync(join(bin, 'game.elf'), elf);
 const cards = join(EMU_DIR, 'pcsx2/memcards');
+mkdirSync(cards, {recursive: true});
 const card = mkdtempSync(join(cards, 'p2e-saves-'));
 const dir = join(card, 'P2E-' + id);
 const first = join(dir, 'slot1a.sav'), second = join(dir, 'slot1b.sav');
@@ -106,9 +107,9 @@ async function run(label, load, score, save, device = card) {
   config = setIni(config, 'MemoryCards', 'Slot2_Enable', 'false');
   writeFileSync(ini, config);
   rmSync(log, {force: true});
-  instance('launch', '--elf', elf);
   let text = '';
   try {
+    instance('launch', '--elf', elf);
     const deadline = Date.now() + 35000;
     while (Date.now() < deadline) {
       await delay(250);
@@ -120,8 +121,9 @@ async function run(label, load, score, save, device = card) {
           (!text.includes('P2E save slot=1 status=1') || text.includes('FolderMcd: Done!'))) break;
     }
   } finally {
-    instance('stop');
+    if (existsSync(log)) text = readFileSync(log, 'utf8');
     writeFileSync(join(root, label + '.log'), text);
+    instance('stop');
   }
   console.log(label, ...(text.match(/(?:P2E (?:save|load|ERROR|scripts|card)|Crystal) .+/g) ?? []));
   assert.doesNotMatch(text, /P2E (ERROR|scripts unresolved|card service unavailable)/);
@@ -150,7 +152,7 @@ async function checkSnapshots() {
   assert.match(restored, /Snapshot position=444 state=386 pool=555 health=21/);
   const times = Array.from(fresh.matchAll(/save_us=(\d+)/g), m => Number(m[1]));
   assert(Math.max(...times) > 0, 'Missing save service timing');
-  console.log('PASS cold snapshot restore, %d bytes, peak save service %d us',
+  console.log('PASS cold snapshot restore, %d bytes, peak save/load service window %d us',
               saved.length, Math.max(...times));
 }
 
