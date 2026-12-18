@@ -593,3 +593,12 @@ Kept as recorded at the time; not read by the check.
 - Acceptance: a script can loop, change and stop an effect, a moving source updates its level and
   pan, and scene music can fade into the next. Bounded voices and IOP cost, contract first.
 - Evidence: R-063. Merged `529ff03`. Built and checked on host and PCSX2; **not heard yet**.
+
+### M-058 core.collision fails on Linux and macOS
+- Status: in-progress
+- Priority: 1
+- Agent: isolated Codex worker (gpt-6.2-sol, medium). Brief `tasks/M-058-brief.md`.
+- Depends on: M-033
+- Acceptance: the walls-turned-off-the-axes case at `test_collision.cpp:685` passes on Linux and
+  macOS CI (found by the CI run of `v0.2.0`, run 50207116114), with a stated cause, no loosened
+  check, CTest 48/48 on Windows. The 0.2 release waits for it (the release job needs a green CI).
