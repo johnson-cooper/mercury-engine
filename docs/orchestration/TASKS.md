@@ -477,7 +477,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-074. Scripted players, one computer; emulator only. Open: M-053, M-054.
 
 ### M-053 Bounded prediction replay on the console
-- Status: in-progress
+- Status: done
+- Evidence: R-082. PCSX2 only.
 - Priority: 4
 - Agent: Codex worker (sol, medium), with M-054. Brief `tasks/M-053-brief.md`
 - Depends on: M-051
@@ -486,7 +487,8 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   long run, with correction figures recorded before and after.
 
 ### M-054 The console receives nothing for seconds
-- Status: in-progress
+- Status: blocked
+- Note: repeated on current code (R-082): not reproduced; the one gap seen was a host USB reset. Reopen if a console or another run shows it.
 - Priority: 4
 - Agent: Codex worker (sol, medium), with M-053. Brief `tasks/M-053-brief.md`
 - Depends on: M-051

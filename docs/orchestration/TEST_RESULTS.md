@@ -1054,3 +1054,25 @@ Codex worker (gpt-6.2-sol, medium) `5e6157a..d9dcf06` from `b66d7c8`; coordinato
   including `server_export`, `racing_server_export`, `network_profile`, `playtest_process`. The editor
   playtest itself and ASan were not repeated here.
 - Not run: Linux, macOS, the export dialog's file picker, PCSX2 (nothing on the console changed), console.
+
+### R-082 M-053 bounded prediction replay and M-054 evidence, 2026-12-18
+
+Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinator review; merged.
+
+- M-053: the PS2 arena client reconciles once a frame after the receive drain, replays at most 24
+  steps with a 4 ms deadline checked between steps, and above that shows the server's state and
+  resumes prediction when a replay fits (`predict.budget`, `p2e_netarena_client_flush`). Paired
+  30-minute PCSX2 runs (baseline vs candidate): peak reconciliation 7,812 to 4,227 us, total
+  prediction 7,937 to 4,579 us, replay 75 to 24 steps a frame; 101,400 frames, 0 late, 141 state
+  checks, 0 mismatches, all 13 stretches pass; work p50/p95/p99 1,500/3,020/4,160 us, peak frame work
+  7.6 ms. Cost: 58 budget fallbacks and 44 in-life switches with a largest displacement of 1.7 world
+  units; ordinary corrections 84 of 9,097 (baseline 0.115 to 0.130 mean, candidate about 0.133 units).
+- M-054 evidence: the repeat of the baseline had a 47 s gap with a host USB reset (UASPStor 129,
+  disk retries) around it; the candidate run had a host capture of 24,207 datagrams with no capture
+  drops and every server-gone event followed a planned impairment. The original R-074 silence was
+  **not reproduced**; the evidence supports no IOP or driver change.
+- Worker: Release CTest 47/47 (editor off), ASan net tests 13/13, hostile traffic, 5-minute host
+  soak, all ten PCSX2 cases.
+- Here, on the merge: Release build no warnings; CTest 52/52; PCSX2 `network.mjs` all ten cases PASS
+  (`network-AgYc58`); EthEnable false. Not run: the full suite (runtime changes are in `runtime/net`
+  and `runtime/ps2/net` only), ASan on the merge, console, a person playing.

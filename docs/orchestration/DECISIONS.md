@@ -366,3 +366,16 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - The client predicts only its own car and replays the unacknowledged commands (bounded; 0.5 ms
   worst on the console in PCSX2); other cars are interpolated. Car-to-car contact is the server's.
 - The console's test driver is test-only code (`network_race.c`); a person would use the pad.
+
+## D-041 M-053 the console's replay is bounded (2026-12-18)
+
+- The PS2 arena client coalesces local reconciliation after the receive drain, uses the newest
+  same-scene snapshot, replays at most 24 unchanged controller steps with a 4 ms deadline checked
+  between steps; if a replay cannot finish it shows the server's state in that frame and sends and
+  keeps controls as before. Speculation resumes on the first replay that fits. The same collision
+  step as the server is kept.
+- Trade-off accepted: a visible snap (largest 1.7 world units in the harsh stretch) instead of a
+  long frame. Not chosen: a cheaper collision query in replay (it would make prediction disagree
+  with the server), spreading the replay over frames (debt grows without bound under loss).
+- A single collision step is indivisible and its cost depends on the scene; the 6 ms target was
+  measured under the soak's scene only.

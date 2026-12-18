@@ -115,13 +115,15 @@
   moving door or platform would cause corrections. The arena template has none.
 - A PS2 client that cannot bind a third or fourth player (a wrong `actor3=` or `actor4=`) in a
   match of three or four only keeps saying that it waits for the other players.
-- Prediction runs every unanswered command again after each snapshot. In two 30-minute arena
-  runs over a bad link one frame's prediction took up to 14 ms of EE time and the frame's work up
-  to 16.1 of 16.7 ms (emulator). No frame was late, but a heavier level or a console could miss
-  one (M-053).
-- In one of those two runs the PS2 client twice received nothing for 5 to 11 s, showed that the
-  server was gone and rejoined after Start. The second run and the co-op run did not. The cause
-  is not known (M-054).
+- The PS2 arena client's prediction is bounded (M-053): one reconciliation a frame, at most 24
+  replay steps and a 4 ms deadline; over that it shows the server's position and predicts again once
+  a replay fits. Over a bad link in PCSX2 that gave up to 44 such switches in a stretch with the
+  largest jump 1.7 world units, so a player on a very bad link can see a small snap. Peak
+  reconciliation fell from 7.8 to 4.2 ms. Not measured on a console.
+- In one of two earlier 30-minute arena runs the PS2 client twice received nothing for 5 to 11 s,
+  showed that the server was gone and rejoined after Start. A repeat on current code showed one
+  47 s gap that matched a USB storage reset of the host's drive (Windows event log), not the
+  engine, and no other gap; the original cause is still not known (M-054, open).
 - A network silence longer than the server keeps a seat (arena 15 s, co-op 5 s) needs Start on
   the PS2; the desktop clients do not reconnect and must be restarted. A flood that fills a
   socket's buffers loses real datagrams too.

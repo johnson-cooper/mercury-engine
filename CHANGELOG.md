@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.3.0 (2026-12-18)
 
+Network racing, a server-side match lifecycle, server export for all three network games, and a
+bounded prediction cost on the PS2. **Nothing has been run on a real PlayStation 2**; the PS2 side is
+checked in PCSX2 only and no person has played the network games.
+
+- Network arena on the PS2: the client's movement prediction now takes at most about 4 ms of a
+  frame however many commands are unanswered; on a very bad link it may briefly show the server's
+  position instead (a small snap). Measured in PCSX2 only.
 - The dedicated-server export and **Play with N clients** now cover the racing game too.
 - **Network racing**: one to four people and up to three computer cars race *Sunspur Circuit* on the
   new dedicated server `netplay_racing_server`, with the same ready check, countdown, results and
