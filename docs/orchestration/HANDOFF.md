@@ -188,3 +188,17 @@ start Claude workers while its week is above 80%.
 4. Console tests (M-013, H-001) stay pending for the user.
 5. Method that works here: `docs/TESTING.md`; targeted emulator tests per change, the full suite
    only at a phase end or for broad changes (user preference).
+
+## User decisions of 2026-12-18 (after release 0.2.0)
+
+- **Use Claude until it runs out.** This overrides the Fuel Gauge advice of no new work above 80%.
+  Claude keeps coordinating and may start Claude workers while it has usage; when it is out
+  (a usage-limit message, or `latest.json` at 100% for the week), Codex takes over from these records.
+- **Codex workers are `--agent codex --model gpt-6.2-sol --effort medium`**, including every worker
+  Codex's coordinator spawns. Do not raise the effort without the user.
+- **One more push and release is authorized**, before both providers' weekly usage is gone: when
+  both are nearly out (the lower one under about 5% left, or the user says so), merge what is done
+  and validated, set the version (0.3.0 if P4 features were added, else 0.2.1), CHANGELOG, records,
+  push `mercury/integration` to `main` as a fast-forward, tag `v*`, wait for the CI draft, check the
+  archives, publish with honest notes (PCSX2 only, nothing on a console). Nothing else is pushed
+  without the user: no force, no other branches.
