@@ -479,7 +479,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-053 Bounded prediction replay on the console
 - Status: planned
 - Priority: 4
-- Agent: coordinator or worker
+- Agent: Codex worker (sol, medium), with M-054. Brief `tasks/M-053-brief.md`
 - Depends on: M-051
 - Acceptance: the PS2 arena client's prediction cannot take more than a stated share of one
   frame (draft: 6 ms) however many commands are unanswered, under the worst stretches of the
@@ -488,7 +488,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 ### M-054 The console receives nothing for seconds
 - Status: planned
 - Priority: 4
-- Agent: coordinator or worker
+- Agent: Codex worker (sol, medium), with M-053. Brief `tasks/M-053-brief.md`
 - Depends on: M-051
 - Note: first repeat the run with M-052's reader priority, which may change it: the network
   driver's priority was not measured.
@@ -605,3 +605,12 @@ Kept as recorded at the time; not read by the check.
 - Acceptance: the walls-turned-off-the-axes case at `test_collision.cpp:685` passes on Linux and
   macOS CI (found by the CI run of `v0.2.0`, run 50207116114), with a stated cause, no loosened
   check, CTest 48/48 on Windows. The 0.2 release waits for it (the release job needs a green CI).
+
+### M-059 Racing in the server export and the editor playtest
+- Status: planned
+- Priority: 4
+- Agent: Codex worker (sol, medium). Brief `tasks/M-059-brief.md`.
+- Depends on: M-056, M-057
+- Acceptance: `p2cook export-server` and the editor package the racing server for a networked-race
+  project, and Play with N clients runs it with two to four racing clients, with export tests and docs
+  as for the arena and co-op games.
