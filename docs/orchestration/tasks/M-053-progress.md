@@ -30,3 +30,13 @@ node tests/emulator/network.mjs "$hostBuild/Release/p2cook.exe" "$hostBuild/Rele
 `C:/Program Files/CMake/bin/cmake.exe -S . -B build -G "Visual Studio 17 2022" -A x64 -DP2E_BUILD_EDITOR=OFF`, then `cmake --build build --config Release --parallel 2` completed without compiler warnings in `build/m053-baseline-build.log`. `ctest --test-dir build -C Release --output-on-failure` passed 47/47, 85.74 s, with output in `build/m053-baseline-ctest.log`.
 
 The first complete sample windows had peaks of 4,008 us (28 replayed steps) in clean, 4,791 us (20) in mild, and 5,998 us (39) in leave-and-rejoin. At the end of the mild sample, attempt 1 had 65 corrections, 3 snaps, 0.133 mean and 1.131 maximum correction units. The run is continuing through the remaining impairment stretches. Next collect its full report and stage a second unchanged run.
+
+## D-041 candidate, pending after measurements
+
+The baseline reached 11,574 us of accumulated prediction work (42 replay steps on frame 32,061) during the harsh stretch. Keep the collision controller and fixed step used by the server. Batch only local reconciliation after the PS2 receive drain, using the newest accepted snapshot for the current scene. Keep the ordinary interpolation samples and session handling.
+
+Start with 24 replay steps per frame and a 4 ms deadline checked between steps. The deadline leaves 2 ms of the 6 ms target for an in-flight movement step and other prediction work. A movement step is indivisible here, so the deadline alone is not an absolute time bound. Measure the whole prediction window and maximum step cost. If either budget is exhausted, show the new authority in that frame, keep recording and sending input, and resume speculative movement at the first snapshot that fits. This carries zero frames of replay debt. Authority is still as fresh as the most recent snapshot, which depends on the link and the server's 15 Hz publishes.
+
+Considered carrying leftover commands into subsequent frames, which requires staging the world used by collision and could keep a known correction off screen across several snapshots. Combining steps changes jump edges and collision sweeps. A cheaper collision variant introduces another source of client/server differences. The bounded snap uses current authoritative state immediately and trades away local responsiveness while the link keeps producing a backlog over budget.
+
+This is proposed text for the coordinator to revise with the measured limits and results. Next finish the baseline, record its peak and corrections, and stage the unchanged M-054 repeat.
