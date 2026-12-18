@@ -1035,3 +1035,22 @@ sectors, racing, disc, soak-short, skinning, animation, features); output
 (diag damaged, disc retry and unreadable, enemy `failures=0`, sectors damaged sector). This clears the
 three steps that failed under low host memory in M-056's own run (network coop-turns, disc
 unreadable, skinning): they passed here. PCSX2 only; no console.
+
+### R-081 M-059 racing in the server export and the editor playtest, 2026-12-18
+
+Codex worker (gpt-6.2-sol, medium) `5e6157a..d9dcf06` from `b66d7c8`; coordinator review; merged
+(`1ae5c6e`; the merged code is the worker's code, since integration had only record commits since its base).
+
+- Built: `p2cook export-server` and the editor's export dialog package the racing server for a
+  networked-race project (PAK, commented `server.cfg` with `ai`, `grace` and the lifecycle keys,
+  README); Play with N clients starts the racing server and two to four racing clients; tests
+  `racing_server_export` and `network_profile`; hosting docs and tutorial; website screenshot of four
+  racing clients (read here: no address).
+- Review: no process killed by name, no address added beyond documentation ones.
+- Worker: MSVC Release no warnings, CTest 52/52; host ASan 49/49; the installed editor seated two,
+  three and four racing clients.
+- Here: the merged code built without warnings in a separate folder (`build-v`, editor off, because
+  the M-053 worker's soak held the integration build's server binaries open) and CTest passed 49/49
+  including `server_export`, `racing_server_export`, `network_profile`, `playtest_process`. The editor
+  playtest itself and ASan were not repeated here.
+- Not run: Linux, macOS, the export dialog's file picker, PCSX2 (nothing on the console changed), console.

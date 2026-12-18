@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The dedicated-server export and **Play with N clients** now cover the racing game too.
 - **Network racing**: one to four people and up to three computer cars race *Sunspur Circuit* on the
   new dedicated server `netplay_racing_server`, with the same ready check, countdown, results and
   next-track flow as the arena. Your own car is predicted; the others are smoothed. A PS2 build with

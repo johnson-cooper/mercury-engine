@@ -607,7 +607,8 @@ Kept as recorded at the time; not read by the check.
   check, CTest 48/48 on Windows. The 0.2 release waits for it (the release job needs a green CI).
 
 ### M-059 Racing in the server export and the editor playtest
-- Status: in-progress
+- Status: done
+- Evidence: R-081. Windows only.
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-059-brief.md`.
 - Depends on: M-056, M-057

@@ -13,3 +13,4 @@ node_modules/
 .claude/settings.local.json
 build-asan/
 _site/
+build-*/
