@@ -29,7 +29,8 @@ enum {
     P2E_NET_INPUT = 6,
     P2E_NET_SNAPSHOT = 7,
     P2E_NET_WORLD_SNAPSHOT = 8,
-    P2E_NET_PARTY_SNAPSHOT = 9
+    P2E_NET_PARTY_SNAPSHOT = 9,
+    P2E_NET_RACE_SNAPSHOT = 10
 };
 
 enum { P2E_NET_CONTENT_MISMATCH = 1, P2E_NET_CAPACITY_UNAVAILABLE = 2 };
@@ -159,6 +160,42 @@ typedef struct P2eNetParty {
     P2eNetPartyMoved moved[P2E_NET_PARTY_MOVED];  /* by rising entity */
 } P2eNetParty;
 
+/* RACE_SNAPSHOT: the cars of a networked race and how the lifecycle stands (contract C25).
+ * Each one is complete, so a lost one costs nothing. A car is the state that a vehicle
+ * step needs to go on from (p2e/game.h, P2eVehicleState) and the race's own: where it is
+ * in the order and what time it finished with. */
+#define P2E_NET_RACE_CARS 4u
+/* Flags of a car. */
+#define P2E_NET_CAR_GROUNDED 1u
+#define P2E_NET_CAR_CONTROL 2u   /* its driver is heard (not held, not finished) */
+#define P2E_NET_CAR_ACTIVE 4u    /* in the race; a seat nobody takes has no car */
+#define P2E_NET_CAR_WRONG_WAY 8u
+#define P2E_NET_CAR_COMPUTER 16u /* the server's computer driver has it */
+#define P2E_NET_CAR_FLAGS 31u
+
+typedef struct P2eNetRaceCar {
+    float position[3];  /* metres; the centre of its sphere, as IEEE 754 bits */
+    float velocity[3];  /* metres a second */
+    float yaw;          /* radians, within +-pi */
+    int16_t up[3];      /* the ground it tilts with, 1/32767 */
+    uint8_t lap;        /* laps completed */
+    uint8_t checkpoint; /* the next one to cross */
+    uint8_t place;      /* 1 leads */
+    uint8_t flags;      /* P2E_NET_CAR_* */
+    uint8_t serial;     /* changes when the car is put somewhere else */
+    uint32_t finish_steps; /* 1/60 s since it first had control; 0 until it finished */
+    uint32_t race_steps;   /* since it first had control, until it finished */
+} P2eNetRaceCar;
+
+typedef struct P2eNetRace {
+    uint64_t scene_id;
+    uint32_t next_tick;
+    P2eNetMatchInfo match;
+    uint8_t car_count; /* 1 to P2E_NET_RACE_CARS, in seat order, then the computer's */
+    uint8_t laps;      /* the scene's, 1 to 99 */
+    P2eNetRaceCar cars[P2E_NET_RACE_CARS];
+} P2eNetRace;
+
 /* Zero-initialize before filling. Fields absent for this kind must stay zero. */
 typedef struct P2eNetPacket {
     uint64_t nonce, fingerprint;
@@ -171,6 +208,7 @@ typedef struct P2eNetPacket {
         P2eNetSnapshot snapshot;
         P2eNetWorldSnapshot world;
         P2eNetParty party;
+        P2eNetRace race;
     } game;
 } P2eNetPacket;
 

@@ -226,7 +226,7 @@ add_test(NAME serverlog COMMAND p2e_serverlog_tests WORKING_DIRECTORY ${CMAKE_CU
 
 add_library(p2e_netgame STATIC ${net_test_sources} runtime/net/src/session.c runtime/net/src/netgame.c
   runtime/net/src/netarena.c runtime/net/src/netmatch.c runtime/net/src/srvconfig.c runtime/net/src/netparty.c runtime/net/src/netplay.c runtime/net/src/predict.c
-  runtime/net/src/interpolate.c runtime/net/src/lagcomp.c)
+  runtime/net/src/interpolate.c runtime/net/src/lagcomp.c runtime/net/src/netrace.c)
 target_include_directories(p2e_netgame PUBLIC runtime/net/include)
 target_link_libraries(p2e_netgame PUBLIC p2e_runtime)
 foreach(side server client)

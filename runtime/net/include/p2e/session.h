@@ -80,6 +80,9 @@ P2eNetAction p2e_net_client_receive_world(P2eNetClient *client, uint64_t now_ms,
 P2eNetAction p2e_net_client_receive_party(P2eNetClient *client, uint64_t now_ms,
                                           const P2eUdpEndpoint *peer, const uint8_t *data, size_t length,
                                           P2eNetParty *party);
+/* The same, for RACE_SNAPSHOT. */
+P2eNetAction p2e_net_client_receive_race(P2eNetClient *client, uint64_t now_ms, const P2eUdpEndpoint *peer,
+                                         const uint8_t *data, size_t length, P2eNetRace *race);
 /* Send one INPUT once established: fills session, sequence and ACK. The
  * sequence advances only when the send is accepted. P2E_NET_IGNORED if the
  * session is not established or has idled out, or an argument is missing;
@@ -149,6 +152,9 @@ P2eNetAction p2e_net_server_send_world(P2eNetServer *server, uint64_t now_ms, un
 /* The same for PARTY_SNAPSHOT. */
 P2eNetAction p2e_net_server_send_party(P2eNetServer *server, uint64_t now_ms, unsigned slot,
                                        const P2eNetParty *party, P2eNetSend send, void *context);
+/* The same for RACE_SNAPSHOT. */
+P2eNetAction p2e_net_server_send_race(P2eNetServer *server, uint64_t now_ms, unsigned slot, const P2eNetRace *race,
+                                      P2eNetSend send, void *context);
 
 #ifdef __cplusplus
 }

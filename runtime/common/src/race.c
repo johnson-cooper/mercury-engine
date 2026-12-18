@@ -305,4 +305,10 @@ uint32_t p2e_race_laps(const P2eWorld *w) { return w->vehicles && w->vehicles->p
 
 uint32_t p2e_race_checkpoints(const P2eWorld *w) { return w->vehicles ? w->vehicles->checkpoints : 0u; }
 
+/* Where on the track a state is, for a driver that has only the state to go by. */
+void p2e_race_locate(const P2eWorld *w, P2eVehicleState *s)
+{
+    if (w->vehicles && w->vehicles->points) s->point = nearest_point(w, s->position, s->point);
+}
+
 #endif
