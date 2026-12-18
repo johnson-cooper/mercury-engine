@@ -24,3 +24,9 @@ $env:P2E_NETWORK_SOAK = '30'
 $hostBuild = 'E:/orca/workspaces/ps2game-engine/ps2game-engine/build'
 node tests/emulator/network.mjs "$hostBuild/Release/p2cook.exe" "$hostBuild/Release/netplay_arena_server.exe" "$hostBuild/editor/Release/netplay_arena_desktop.exe" "$hostBuild/Release/netplay_rpg_server.exe" "$hostBuild/editor/Release/netplay_rpg_desktop.exe"
 ```
+
+## Host baseline
+
+`C:/Program Files/CMake/bin/cmake.exe -S . -B build -G "Visual Studio 17 2022" -A x64 -DP2E_BUILD_EDITOR=OFF`, then `cmake --build build --config Release --parallel 2` completed without compiler warnings in `build/m053-baseline-build.log`. `ctest --test-dir build -C Release --output-on-failure` passed 47/47, 85.74 s, with output in `build/m053-baseline-ctest.log`.
+
+The first complete sample windows had peaks of 4,008 us (28 replayed steps) in clean, 4,791 us (20) in mild, and 5,998 us (39) in leave-and-rejoin. At the end of the mild sample, attempt 1 had 65 corrections, 3 snaps, 0.133 mean and 1.131 maximum correction units. The run is continuing through the remaining impairment stretches. Next collect its full report and stage a second unchanged run.
