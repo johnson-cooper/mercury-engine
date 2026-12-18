@@ -1,5 +1,10 @@
 # Your first script
 
+**Verified with** the installed editor and compiler at `6a2a8be`: compiled the coin snippet,
+attached it in a scratch platformer and launched the edited scene in Play. Listening for its
+effect and walking through the attachment UI remain to be rerun. The stock PS2 build was tested
+in the PCSX2 emulator only; not yet run on a console.
+
 Components cover players, hazards, exits and doors without code. For anything else you write a
 small C behaviour. The same file runs in Play and on the console.
 

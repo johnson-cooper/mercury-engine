@@ -66,5 +66,10 @@ under **PS2 Budget > Profiler**.
 
 ## Next
 
+**Verified with** the cooker at `f63a6a9` and the installed editor at `6a2a8be`: cooked
+the platformer, checked its budgets, captured its first Play frames and booted both the game
+folder and ISO exports. Interactive edits remain to be rerun. The PS2 build was tested in the
+PCSX2 emulator only; not yet run on a console.
+
 A moving platform is a sprite with a **Mover** component. Animate the hero with
 **SpriteAnimation**. Then [write your first script](first-script.html).

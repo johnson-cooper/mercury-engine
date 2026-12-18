@@ -165,6 +165,11 @@ P2E_REGISTER({.name = "coin", .contact = coin_contact});
 
 ## Documentation
 
+The [website manual](https://johnson-cooper.github.io/mercury-engine/) includes
+[sample walkthroughs](website/pages/first-2d-game.md), the [editor manual](website/pages/editor-manual.md),
+a [native C API reference](https://johnson-cooper.github.io/mercury-engine/scripting-reference.html),
+[cooker commands](website/pages/cooker-reference.md) and a [gameplay cookbook](website/pages/cookbook.md).
+
 | Read | For |
 |---|---|
 | [Getting started](docs/GETTING_STARTED.md) | Setup, projects, assets, scenes, testing, export |

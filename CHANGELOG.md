@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Expanded the website with sample walkthroughs, an editor manual, a native C API reference
+  generated from headers, cooker and project file references, and offline manual search.
+
 ## 0.4.0 (2026-12-18)
 
 - The editor inspects glTF materials and skin clips, reports their cooked texture and skinning costs,

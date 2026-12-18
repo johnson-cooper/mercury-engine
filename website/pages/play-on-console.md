@@ -1,5 +1,10 @@
 # Play it on a PS2
 
+**Verified with** the installed editor and cooker at `6a2a8be`: exported the platformer with
+PS2Build v2026.11.11, rebuilt its folder and ISO through the cooker with the same ELF, and
+booted both exports in PCSX2. Existing USB and memory card coverage is recorded below.
+These paths were tested in the PCSX2 emulator only; not yet run on a console.
+
 > **Be aware:** this engine has been tested in the PCSX2 emulator only. No game has yet run on a
 > physical console. If you try it, please
 > [tell us what happened](https://github.com/johnson-cooper/mercury-engine/issues), good or bad.
