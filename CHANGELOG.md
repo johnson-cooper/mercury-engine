@@ -1,5 +1,10 @@
 # Changelog
 
+- Dedicated-server export (`p2cook export-server`, and the editor's export dialog) for the arena and
+  co-op games, with a commented `server.cfg` and a README, and a **Play with N clients** item in the
+  editor's Play menu that starts a local server and two to four desktop clients. Windows only so
+  far; Linux and macOS untried.
+
 ## 0.2.0 (2026-12-17)
 
 A general-purpose engine release: materials and animation, sectors and streaming, effects,

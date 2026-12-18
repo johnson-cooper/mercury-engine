@@ -81,9 +81,8 @@ suite (52/52) ran on the code that is merged, so it is P3's phase-end suite.
 **M-055 is done** (R-076: match lifecycle, lobby, server configuration; D-039; arena fingerprint
 MERCURY-FPS-2). **Running now:** M-056 (network racing; brief `tasks/M-056-brief.md`; one Claude worker). On its
 report: review, merge, build, CTest, ASan, hostile, `network.mjs` (race case), contracts from its
-report, record. M-057 (server export and playtest; brief `tasks/M-057-brief.md`) is running with a Codex worker
-(dispatch `ctx_d840bb1ea933`, worktree `mercury-serverexport`); review it the same way (CTest, ASan,
-export contents, no committed addresses). M-053 (prediction replay cost) and M-054
+report, record. **M-057 is done** (R-077: server export and editor network playtest for arena and co-op; racing
+export to be added after M-056 merges). M-053 (prediction replay cost) and M-054
 (console receives nothing for seconds; repeat it first with the new reader priority) are
 follow-ups of P3.
 Disk on `E:` had 16 GB free on 2026-12-17, after the compiled output of the worktrees for M-040,

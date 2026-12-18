@@ -963,3 +963,22 @@ Claude worker `ee98443..30bb116` from `3561cb6`; coordinator review; merged as `
 - Not run: a 30-minute lifecycle soak; the console's long run (`P2E_NETWORK_SOAK`) with the
   lifecycle; a real-UDP CTest of `--config`; console; a real network or a second computer; a
   person playing; macOS; Linux. Emulator results are not hardware results.
+
+### R-077 M-057 server export and editor network playtest, 2026-12-18
+
+Codex worker (gpt-6.2-sol, medium) `019b0d8..4d30532` from `a091264`; coordinator review; merged.
+
+- Built: `p2cook export-server` (and the editor's export dialog) writes a dedicated-server package
+  (server executable, PAK, commented `server.cfg`, README; arena and co-op profiles, a project
+  without a network game is refused); a Play menu "Play with N clients" (2 to 4) that cooks, starts
+  the server and N desktop clients as child processes owned by handle, shows the server's stats
+  line, and stops exactly those processes; capped log capture. Racing is not covered (M-056 not
+  merged when this was written).
+- Review: no process killed by name (children by handle); no address in the added lines but the
+  documentation address `192.0.2.2` in an export test; the website screenshot
+  (`network-playtest.png`) shows four seated clients and no address.
+- Worker: MSVC Release no warnings, CTest 49/49; host ASan 46/46 (GUI excluded); installed
+  editor seated 2, 3 and 4 arena clients and 2 co-op clients.
+- Here, on the merge: Release build without warnings (an out-of-memory linker error in a parallel
+  build, while other workers were building, went away with one job); CTest 49/49.
+- Not run: the export dialog's file picker, Linux, macOS, LAN clients, PCSX2, console; ASan on the merge.
