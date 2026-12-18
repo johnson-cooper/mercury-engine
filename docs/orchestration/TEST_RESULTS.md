@@ -1094,3 +1094,14 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
   `tests/website_check.py` passes (55 pages, 596 search entries, 131 API identifiers). Not run:
   a person reading it. Most walkthrough pages are short (about 22 lines); a second round is deepening
   them. Not published (needs a push to `main`, which needs the user).
+
+### R-085 Save schema 3 (M-064) and the second website round, 2026-12-18
+- M-064 worker (Codex then Claude takeover, report `tasks/M-064-progress.md`): MSVC Release without
+  warnings, CTest 54/54, ASan on the core tests (27 passed), one targeted PCSX2 cold-restart save
+  (492-byte schema-3 copy, entities restored, first write 468.8 ms in the emulator). Not repeated after
+  the last fixture edit; ASan not run on arena, rpg and racing; the Inspector and budget UI were not
+  clicked through; no console.
+- M-063 round 2 (Claude worker): 70 pages; `tests/website_check.py` passes (70 pages, 813 search
+  entries, 131 API identifiers); scripting examples compile as one file with MSVC; many click-throughs
+  were not run and say so on each page.
+- Here, on the merge: Release build 0 warnings (a first build clashed with a second one I had started and failed to link `main.obj`; the rebuild alone passed); CTest 54/54; site build and check pass. Not run: the PCSX2 save check again (the setup needs the worker's D: junction and ninja path), ASan on the merge, a person, a console.

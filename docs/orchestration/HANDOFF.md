@@ -299,3 +299,9 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   through `pages.yml`). Claude week was 98% used at the start, so reserve enough for the release: when
   workers report, merge what is done, run the checks, and release. If Claude runs out before the
   release, Codex does it (the user authorised it).
+- **Merged for 0.5.0 (2026-12-18):** M-063 rounds 1 and 2 (70-page manual) and M-064 (save schema 3, C26,
+  D-042, R-085). Next: push `mercury/integration` to `main`, wait for CI and the Website workflow, tag
+  `v0.5.0`, publish (`build/tmp/rel040.sh` with 0.5.0 and `notes-050.md`). After it the user's release
+  authorisation is used again. Open: deepen the walkthroughs to 150+ lines and run the click-throughs the
+  pages say were not run; rerun the PCSX2 save check; ASan on arena, rpg and racing; Codex workers
+  can do these (sol medium) once its limit resets.

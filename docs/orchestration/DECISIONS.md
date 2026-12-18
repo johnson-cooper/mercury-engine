@@ -379,3 +379,14 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   with the server), spreading the replay over frames (debt grows without bound under loss).
 - A single collision step is indivisible and its cost depends on the scene; the 6 ms target was
   measured under the soak's scene only.
+
+## D-042 M-064 saves are opt-in snapshots, schema 3 (2026-12-18)
+
+- Decision: C26. Entities and prefab pool slots marked "Saved" keep position, rotation, health and the
+  enabled flag; "Saved state" keeps the 64-byte script state, guarded by a behaviour hash and an authored
+  layout version (a mismatch is rejected, not restored). Limits 64, 32 and 32; over capacity writes
+  nothing and reports it. Cap 9,600 bytes. Old saves load unchanged; handles are still never saved.
+- Why: the user asked for it. Opt-in keeps a project that marks nothing at the old small save, and the
+  bounds keep memory-card writes short (about 0.47 s in PCSX2 for the sample).
+- Not chosen: saving every entity and every script blindly (16 KiB of script state alone; the layout can
+  change with the next cook), and saving handles (not stable).

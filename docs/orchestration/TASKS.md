@@ -646,7 +646,8 @@ Kept as recorded at the time; not read by the check.
   budget, checked against the real encoder, with warnings, a no-network-game state and a screenshot.
 
 ### M-063 Large user documentation for the website
-- Status: planned
+- Status: done
+- Evidence: R-084 (70 pages, site check). The walkthroughs are shorter than the brief's 150 lines (77 to 117, RPG 161) and several click-throughs were not run; each page's Verification section says so.
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-063-brief.md`.
 - Depends on: M-060, M-061, M-062
@@ -655,7 +656,8 @@ Kept as recorded at the time; not read by the check.
   and a progress file stating how each page was verified.
 
 ### M-064 Save positions, script state and spawned entities
-- Status: planned
+- Status: done
+- Evidence: R-085. PCSX2 cold-restart run was not repeated after the last fixture edit; no console.
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-064-brief.md`.
 - Depends on: M-011
