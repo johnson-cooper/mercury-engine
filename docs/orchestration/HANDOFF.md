@@ -275,3 +275,6 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   as for 0.3.0. If Claude is out of usage first, Codex does the same steps after merging.
 - Merge steps: review the diff, build (`--parallel 2`, no warnings), CTest, check.mjs, update TASKS,
   TEST_RESULTS, DECISIONS, STATUS, CHANGELOG ("0.4.0"), project VERSION 0.4.0.
+- **M-060..M-062 merged (`f63a6a9`, R-083), version 0.4.0 committed.** Next: push `mercury/integration`
+  to `main`, wait for CI, tag `v0.4.0`, publish the draft with notes from the CHANGELOG 0.4.0 section.
+  Then the P4 streaming refinement and hardware matrix and P5 remain, to Codex sol medium workers.
