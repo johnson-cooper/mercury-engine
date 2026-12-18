@@ -24,10 +24,12 @@ The WSL editor build initially failed because the Windows-sourced TinyCC scripts
 
 Windows ASan built the collision executable, with compiler/linker diagnostics about missing debug symbols. Its first run ran out of ASan allocator memory, and the retry uses `ASAN_OPTIONS=quarantine_size_mb=16:thread_local_quarantine_size_kb=128:malloc_context_size=12`. The parallel MSVC Release build also hit a compiler heap error building SDL, so the next build attempt will run serially. The candidate cooker built without warnings.
 
-PCSX2 arena passed against the host result at 616 steps with zero late frames and zero dropped ticks. PS2Build compiled the platformer and replay variants. The first platformer boot exceeded the private listener startup time and logged D3D12 `8007000E` when creating a command queue. I will retry the same built fixtures after the racing check on the private instance.
+The first platformer boot exceeded the private listener startup time and logged D3D12 `8007000E` when creating a command queue. The same PS2Build artifacts passed the boot and heartbeat checks on retry after racing finished.
 
 ## Verification results
 
+- Windows MSVC 19.44, editor-enabled Release. `cmake -S . -B build -DP2E_BUILD_EDITOR=ON` with the pinned local JSON, STB, cgltf, SDL, ImGui, ImGuizmo and TinyCC FetchContent sources. `cmake --build build --config Release --target p2cook --parallel 1` and `cmake --build build --config Release --parallel 1` completed without warnings. The interrupted initial parallel build left `tcc.exe` without `libtcc1.a`, which the compiler test detected. Moved that generated executable aside and rebuilt it with `cmake --build build --config Release --target mercury_tinycc --parallel 1`. The rebuilt compiler and archive passed the fixture. Logs `build/cook-build.log`, `build/build-serial.log` and `build/tinycc-rebuild.log`.
+- Windows Release CTest passed **47/47** across two selections. `ctest --test-dir build -C Release --output-on-failure -R '^core\.'` passed **30/30** (collision in 87.07 s), and `ctest --test-dir build -C Release --output-on-failure -E '^core\.'` passed **17/17** after the TinyCC rebuild. Logs `build/core-ctest.log` and `build/noncore-ctest-final.log`. The two selections cover all registered tests without repeating the ten-minute core run.
 - Ubuntu 26.04 WSL, GCC 15.2, full editor-enabled Release. `LP_NUM_THREADS=2 ctest --test-dir build-linux/release -C Release --output-on-failure` from the native mirror passed **48/48** in 25.29 s, including `netplay_desktop` in 6.23 s. Log `build-linux/full-ctest-retry.log`.
 - Windows MSVC 19.44 ASan. `cmake -S . -B build-asan -DP2E_BUILD_EDITOR=OFF -DP2E_ASAN=ON` with local pinned FetchContent inputs, then `cmake --build build-asan --config Release --target p2e_tests --parallel 1`. `ctest --test-dir build-asan -C Release --output-on-failure -R '^core\.collision$'` with the reduced quarantine above passed **1/1** in 220.37 s. Log `build-asan/ctest-low-memory.log`.
 - `node tests/emulator/platformer.mjs <absolute build/Release/p2cook.exe> <fresh runtime/ps2/build/m058-targeted/platformer> <its PS2Build game.elf>` built the replay, dense and transform fixtures. `node build/m058-platformer-heartbeats.cjs` proved `--platformer`, `--roundtrip`, `--restart`, `--dense` and `--transforms` on those same artifacts using private `launch --elf`, `heartbeat.mjs`, and `stop`. All five passed with zero dropped ticks at the measured heartbeats. Outputs `runtime/ps2/build/m058-targeted/platformer-retry.log` and `runtime/ps2/build/replay-7b9aIa/`.
@@ -35,3 +37,13 @@ PCSX2 arena passed against the host result at 616 steps with zero late frames an
 - `node tests/emulator/racing.mjs build/Release/p2cook.exe` passed both boots, with all four cars in the expected order, lap and finish deltas within one tick, and the best lap persisted and restored at 1,325 ticks. Outputs `runtime/ps2/build/m058-targeted/racing.log` and `build/racing-emu-XVdhWN/`.
 
 The private instance is stopped and both listener lists are empty. No retail PS2, macOS, or post-fix GitHub release job was run. Windows registers 47 tests in this checkout. The read-only tagged CI log confirms Windows also ran 47 on tag `v0.2.0`. The Linux-only `netplay_desktop` check gives WSL 48. The coordinator has since registered the branch and worktree in `WORKERS.md` on `mercury/integration`.
+
+## Commits
+
+- `b2480c0` baseline and build setup.
+- `5c553f5` adds the 45° regression.
+- `37cb74e` fixes the FPS wall projection.
+- `b2ecc26`, `aaba0f9`, `2817d83` record verification and retries.
+- The tip after those commits contains this final Windows verification report. `git diff 9344387 --check` passed, and `E:` finished with 8.01 GiB free.
+
+Candidate is ready for coordinator review. The original CI failure angle remains unconfirmed. The reproducible 29.9999962° and 45° stalls show the same zero-fraction repeated wall contact, and the fix passed the local regression and perturbation runs.
