@@ -1076,3 +1076,12 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
 - Here, on the merge: Release build no warnings; CTest 52/52; PCSX2 `network.mjs` all ten cases PASS
   (`network-AgYc58`); EthEnable false. Not run: the full suite (runtime changes are in `runtime/net`
   and `runtime/ps2/net` only), ASan on the merge, console, a person playing.
+
+### R-083 Editor authoring tools M-060 to M-062, 2026-12-18
+- Worker (Codex sol medium, report `tasks/M-060-progress.md`): MSVC Release without warnings, CTest
+  54/54, targeted ASan checks, installed-editor captures (model inspector with clip preview, Arena
+  collision and navigation overlay with a probe path, replication inspector for Arena and Racing with a
+  live two-client playtest stats line), sample PAK output byte-identical to before.
+- Here, on the merge `f63a6a9`: Release build 0 warnings; CTest 54/54 (195 s). I viewed the Racing
+  replication screenshot: no address, no user path. Not run: PCSX2 (no runtime change), ASan on the
+  merge, the full suite, a person using the panels, a console.

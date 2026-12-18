@@ -618,7 +618,8 @@ Kept as recorded at the time; not read by the check.
   project, and Play with N clients runs it with two to four racing clients, with export tests and docs
   as for the arena and co-op games.
 ### M-060 Material and animation inspector
-- Status: planned
+- Status: done
+- Evidence: R-083. Windows editor only.
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-060-brief.md`.
 - Depends on: M-007
@@ -626,7 +627,8 @@ Kept as recorded at the time; not read by the check.
   budget warnings, with CTest cases on the data and warnings and a screenshot from the installed editor.
 
 ### M-061 Collision and navigation tools
-- Status: planned
+- Status: done
+- Evidence: R-083. Windows editor only.
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-060-brief.md`.
 - Depends on: M-060
@@ -635,7 +637,8 @@ Kept as recorded at the time; not read by the check.
   cases on fixtures and a screenshot.
 
 ### M-062 Network replication inspector
-- Status: planned
+- Status: done
+- Evidence: R-083. Windows editor only.
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-060-brief.md`.
 - Depends on: M-061, M-057

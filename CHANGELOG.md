@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.0 (2026-12-18)
 
 - The editor inspects glTF materials and skin clips, reports their cooked texture and skinning costs,
   and previews clips in the Scene view with playback and scrubbing.
