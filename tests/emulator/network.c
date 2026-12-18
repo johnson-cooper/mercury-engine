@@ -8,9 +8,11 @@
 #include "arena_tool.h"
 #include "audio.h"
 #include "profile.h"
+#include "p2e/udp.h"
 
 #include <graph.h>
 #include <stdio.h>
+#include <string.h>
 #include <tamtypes.h>
 #include <timer.h>
 
@@ -33,6 +35,48 @@ void __real_p2e_interpolate_write(P2eWorld *, const uint8_t *, const P2eNetWorld
 static struct {
     uint64_t now, sum, worst;
 } predicting, drawing;
+#ifdef P2E_SOAK
+static struct {
+    uint64_t predict, reconcile, move;
+    unsigned frame, steps, most_steps;
+} window;
+static uint64_t reconcile_now;
+static unsigned replay_steps;
+static struct {
+    uint64_t last;
+    unsigned datagrams, empty, gap_ms, gap_empty;
+} receiving;
+
+void __real_p2e_actor_move(P2eWorld *, uint32_t, const P2eInput *, uint32_t);
+P2eUdpResult __real_p2e_udp_receive(const P2eUdpSocket *, P2eUdpEndpoint *, void *, size_t, size_t *);
+
+P2eUdpResult __wrap_p2e_udp_receive(const P2eUdpSocket *socket, P2eUdpEndpoint *peer,
+                                    void *data, size_t capacity, size_t *length)
+{
+    const P2eUdpResult result = __real_p2e_udp_receive(socket, peer, data, capacity, length);
+    if (result == P2E_UDP_OK) {
+        const uint64_t now = GetTimerSystemTime();
+        if (receiving.last && now - receiving.last >= kBUSCLK) {
+            receiving.gap_ms = (unsigned)((now - receiving.last) / (kBUSCLK / 1000u));
+            receiving.gap_empty = receiving.empty;
+        }
+        receiving.last = now;
+        receiving.empty = 0;
+        ++receiving.datagrams;
+    } else if (result == P2E_UDP_WOULD_BLOCK) {
+        ++receiving.empty;
+    }
+    return result;
+}
+
+void __wrap_p2e_actor_move(P2eWorld *w, uint32_t slot, const P2eInput *input, uint32_t pressed)
+{
+    const uint64_t began = GetTimerSystemTime();
+    __real_p2e_actor_move(w, slot, input, pressed);
+    const uint64_t elapsed = GetTimerSystemTime() - began;
+    if (elapsed > window.move) window.move = elapsed;
+}
+#endif
 
 #define TIMED(part, call)                                   \
     do {                                                    \
@@ -50,7 +94,15 @@ void __wrap_p2e_predict_command(P2ePredict *p, P2eWorld *w, uint32_t slot, uint3
 void __wrap_p2e_predict_reconcile(P2ePredict *p, P2eWorld *w, uint32_t slot, const P2eNetWorldActor *actor,
                                   uint32_t next_tick, uint32_t input_tick)
 {
+#ifdef P2E_SOAK
+    const uint32_t replayed = p->stats.replayed;
+    const uint64_t before = predicting.now;
+#endif
     TIMED(predicting, __real_p2e_predict_reconcile(p, w, slot, actor, next_tick, input_tick));
+#ifdef P2E_SOAK
+    replay_steps += p->stats.replayed - replayed;
+    reconcile_now += predicting.now - before;
+#endif
 }
 
 void __wrap_p2e_predict_show(P2ePredict *p, P2eWorld *w, uint32_t slot, unsigned ticks)
@@ -150,14 +202,16 @@ static void corrections(const P2eNetArenaClient *arena)
 {
     const P2ePredictStats *s = &arena->predict.stats;
     printf("P2E nettest predicted commands=%u replayed=%u reconciled=%u corrected=%u snapped=%u overflow=%u "
-           "error_avg_milli=%u error_max_milli=%u held=%u resyncs=%u actors=%u\n",
+           "error_avg_milli=%u error_max_milli=%u held=%u resyncs=%u actors=%u "
+           "budget_fallbacks=%u budget_switches=%u switch_max_milli=%u\n",
            (unsigned)s->commands, (unsigned)s->replayed, (unsigned)s->reconciled, (unsigned)s->corrected,
            (unsigned)s->snapped, (unsigned)s->overflow,
            (unsigned)(s->corrected ? s->error_sum * 1000.0f / (float)s->corrected : 0.0f),
            (unsigned)(s->error_max * 1000.0f), (unsigned)arena->interpolate.held,
            (unsigned)arena->interpolate.resyncs,
            (unsigned)(arena->interpolate.count
-                          ? arena->interpolate.ring[arena->interpolate.newest].actor_count : 0u));
+                          ? arena->interpolate.ring[arena->interpolate.newest].actor_count : 0u),
+           (unsigned)s->budget_fallbacks, (unsigned)s->budget_switches, (unsigned)(s->budget_switch_max * 1000.0f));
 }
 
 int __wrap_network_frame(P2eWorld *w, unsigned buttons)
@@ -217,6 +271,25 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
     const int connected = state == P2E_NETPLAY_WAITING || state == P2E_NETPLAY_PLAYING;
     const int loading = shown_scene != ~0u && scene != shown_scene;
     shown_scene = scene;
+#ifdef P2E_SOAK
+    const P2eNetArenaClient *arena = network_play()->game.self;
+    const P2ePredictReplayBudget *budget = arena ? arena->predict.budget : NULL;
+    if (receiving.gap_ms) {
+        printf("P2E nettest receive_gap frame=%u gap_ms=%u empty=%u datagrams=%u\n",
+               frame, receiving.gap_ms, receiving.gap_empty, receiving.datagrams);
+        receiving.gap_ms = 0;
+    }
+    if (budget && (replay_steps > budget->steps || reconcile_now > (uint64_t)6000 * kBUSCLK / 1000000u))
+        printf("P2E nettest replay exceeded budget frame=%u steps=%u reconcile_us=%u\n",
+               frame, replay_steps, us(reconcile_now));
+    if (predicting.now > window.predict) {
+        window.predict = predicting.now;
+        window.frame = frame;
+        window.steps = replay_steps;
+    }
+    if (reconcile_now > window.reconcile) window.reconcile = reconcile_now;
+    if (replay_steps > window.most_steps) window.most_steps = replay_steps;
+#endif
     if (loading && previous) {
         // The frame that changes the scene: a load, not a late frame.
         ++loads;
@@ -241,10 +314,21 @@ void __wrap_profile_frame(unsigned frame, unsigned scene, uint64_t end, uint64_t
         if (++since == REPORT_FRAMES) {
             since = 0;
             costs("running");
+#ifdef P2E_SOAK
+            printf("P2E nettest window frame=%u worst_frame=%u predict_max_us=%u replay_steps=%u "
+                   "reconcile_max_us=%u most_steps=%u move_max_us=%u\n", frame, window.frame,
+                   us(window.predict), window.steps, us(window.reconcile), window.most_steps, us(window.move));
+            corrections(network_play()->game.self);
+            memset(&window, 0, sizeof window);
+#endif
         }
     }
     connected_before = connected;
     previous = end;
     predicting.now = drawing.now = 0;
+#ifdef P2E_SOAK
+    replay_steps = 0;
+    reconcile_now = 0;
+#endif
     __real_profile_frame(frame, scene, end, update, audio, draw, s, saving, dropped);
 }

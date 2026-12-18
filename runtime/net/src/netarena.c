@@ -479,6 +479,15 @@ P2eResult p2e_netarena_client_add(P2eNetArenaClient *client, P2eWorld *world, ui
     return result;
 }
 
+static void reset_views(P2eNetArenaClient *client)
+{
+    const P2ePredictReplayBudget *budget = client->predict.budget;
+    p2e_predict_reset(&client->predict);
+    client->predict.budget = budget;
+    client->pending_snapshot = 0;
+    p2e_interpolate_reset(&client->interpolate);
+}
+
 void p2e_netarena_client_reset(P2eNetArenaClient *client)
 {
     const P2ePak *pak;
@@ -490,8 +499,7 @@ void p2e_netarena_client_reset(P2eNetArenaClient *client)
     client->want_scene = P2E_NONE;
     client->have_waiting = 0;
     memset(&client->match, 0, sizeof client->match);
-    p2e_predict_reset(&client->predict);
-    p2e_interpolate_reset(&client->interpolate);
+    reset_views(client);
 }
 
 void p2e_netarena_client_slot(P2eNetArenaClient *client, P2eWorld *world, unsigned slot)
@@ -591,6 +599,7 @@ int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
         p2e_netgame_client_advance(&client->link, snapshot->next_tick, ack);
         client->waiting = *snapshot;
         client->have_waiting = 1;
+        client->pending_snapshot = 0;
         client->want_scene = entry;
         return 1;
     }
@@ -599,8 +608,16 @@ int p2e_netarena_client_snapshot(P2eNetArenaClient *client, P2eWorld *world,
     client->want_scene = P2E_NONE;
     client->have_waiting = 0;
     p2e_netgame_client_advance(&client->link, snapshot->next_tick, ack);
-    show_snapshot(client, world, snapshot);
+    if (client->predict.budget) client->pending_snapshot = 1;
+    else show_snapshot(client, world, snapshot);
     return 1;
+}
+
+void p2e_netarena_client_flush(P2eNetArenaClient *client, P2eWorld *world)
+{
+    if (!client || !world || !client->pending_snapshot) return;
+    client->pending_snapshot = 0;
+    show_snapshot(client, world, newest(client));
 }
 
 P2eResult p2e_netarena_client_entered(P2eNetArenaClient *client, P2eWorld *world)
@@ -620,8 +637,7 @@ P2eResult p2e_netarena_client_entered(P2eNetArenaClient *client, P2eWorld *world
         if (p2e_actors_add(&client->actors, world, client->more_ids[i]) != P2E_OK) break;
     client->link.scene_id = client->link.pak->entries[world->scene_entry].asset_id;
     choose_replicated(world, client->replicated);
-    p2e_predict_reset(&client->predict);
-    p2e_interpolate_reset(&client->interpolate);
+    reset_views(client);
     p2e_netarena_client_slot(client, world, client->slot);
     ++client->scene_loads;
     if (world->scene_entry == client->want_scene) client->want_scene = P2E_NONE;

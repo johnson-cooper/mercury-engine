@@ -100,7 +100,7 @@ function build(folder, title, template, sources, wraps, startup) {
 const arena = only === 'race' ? null : build('', 'Foundry Circuit', 'arena', ['tests/emulator/network.c', 'tools/netplay/arena_tool.h'],
   ['network_held', 'network_frame', 'audio_update', 'profile_frame', 'p2e_predict_command',
    'p2e_predict_reconcile', 'p2e_predict_show', 'p2e_interpolate_push', 'p2e_interpolate_advance',
-   'p2e_interpolate_write']);
+   'p2e_interpolate_write', ...(soakMinutes ? ['p2e_actor_move', 'p2e_udp_receive'] : [])]);
 const coop = only === 'race' ? null : build('coop-', 'The Quiet Bell', 'rpg',
   ['tests/emulator/network_rpg.c', 'tools/netplay/rpg_bot.h', 'tools/netplay/rpg_tool.h'],
   ['network_held', 'network_frame', 'audio_update', 'profile_frame']);
@@ -253,12 +253,12 @@ async function console_(name, ethernet, configure, body) {
     configure();
     instance('launch', '--elf', running.elf);
     await body();
-    assert.doesNotMatch(read(), /P2E (ERROR|CRASH|scripts unresolved)/);
+    assert.doesNotMatch(read(), /P2E (ERROR|CRASH|scripts unresolved|nettest replay exceeded budget)/);
   } finally {
     instance('stop');
     writeFileSync(ini, original);
     rmSync(card, {recursive: true, force: true});
-    writeFileSync(join(root, name + '.console.log'), log);
+    writeFileSync(join(root, name + '.console.log'), read());
     for (const record of [...children]) await stop(record);
     relay.server = 0;
     relay.loss = relay.delay = relay.jitter = 0;

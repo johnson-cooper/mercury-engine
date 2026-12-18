@@ -216,6 +216,13 @@ one is missing. A difference up to 1 unit and 0.5 radians is blended away (15% o
 each tick); a larger one, a respawn or a new scene is taken at once. Every rule stays the
 server's.
 
+On PS2, the arena reconciles local movement once after polling the socket each frame, using
+the newest accepted snapshot of the current scene. The replay can start at most 24 steps.
+It checks a 4 ms deadline before each step. If the backlog is larger or the deadline prevents
+another step, the client immediately displays the authoritative actor and continues
+sending and retaining input. Prediction resumes as soon as a snapshot's replay fits the
+budget. The interpolation buffer still takes each accepted snapshot.
+
 **Interpolation.** Other actors and replicated entities are drawn 8 ticks (133 ms) behind the
 newest snapshot, between the two snapshots around that moment; the render clock never passes the
 newest one. Nothing is blended across a changed serial, across appearing or disappearing, or over

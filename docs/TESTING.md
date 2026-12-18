@@ -209,6 +209,21 @@ frames, frame work percentiles and EE and IOP memory over the run. Its `server_g
 each time the console said the server had stopped answering, with the datagrams the relay had
 passed to it in the 3 s before: none for a silence the plan made.
 
+For the arena, `prediction` lists peak total prediction, peak reconciliation, maximum movement-step
+time and replay steps in each reporting window. A window can span an impairment change. The
+`corrections` samples are cumulative within each session attempt and include transitions into and
+out of budget fallback. The soak fails on any console arena frame that starts more replay steps
+than its policy allows or spends more than 6 ms reconciling.
+
+Arena `receive_gaps` records a gap of at least one EE second when the socket resumes receiving.
+It includes successful datagrams and polls that returned would-block. On Windows with Npcap
+installed, `python tests/emulator/network_capture.py <arena-stage>/build/bin/NETWORK.CFG <seconds>`
+counts the relay's UDP datagrams at the host loopback boundary in UTC second buckets by
+destination port. Match those ports with the private emulator's `DEV9: Socket: Binding UDP fixed
+port` lines. This measures arrival at the adapter's host endpoint. The emulated socket and the
+host trace supply distinct counts. The capture writes counts and timestamps, with no payloads
+or addresses. [Npcap loopback interface](https://npcap.com/guide/npcap-devguide.html)
+
 ## World sectors: the music's timing
 
 On a disc, whether a sector load can disturb a frame depends on where the music's reads fall
