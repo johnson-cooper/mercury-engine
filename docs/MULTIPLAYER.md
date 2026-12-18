@@ -543,10 +543,31 @@ itself; a server of the old classic mode (tests only) restarts a finished match 
   the socket is nonblocking, at most 64 datagrams are taken a frame, and anything malformed or
   unexpected is dropped by the protocol's rules.
 - Sounds the views ask for are played. Jump and movement sounds are not replicated.
-- A scene with first-person players is the arena's; any other needs a second 2D player in every
-  level, as the role-playing template has, or the game stops at start with a message.
+- A scene with first-person players is the arena's; a startup scene of the networked race (vehicles,
+  all script-driven) makes the console the race's client ([below](#the-racing-game-on-the-console));
+  any other needs a second 2D player in every level, as the role-playing template has, or the
+  game stops at start with a message.
 - Starting a game from a launcher that keeps its own network stack running (ps2link) is not
   supported.
+
+### The racing game on the console
+
+Set the racing project's `startupScene` to `scenes/online.p2scene` (the cooked PAK holds both
+scenes) and turn **Network** on with the 3D and vehicle features. The staged build then defines
+`P2E_NET_RACE`: the race client (`runtime/net/src/netrace.c`) is linked in place of the arena's
+client, prediction, interpolation and lag compensation, and nothing of the arena is in the ELF.
+Start `netplay_racing_server` as above, on the computer's LAN address, and set `NETWORK.CFG` as
+for the arena. The console reads the same ready check, countdown, race and results as the desktop
+client; Start or Cross is its ready press.
+
+The console predicts its own car at 1/60 s with the vehicle step, replays at most 24 unanswered
+commands and draws the other cars 8 ticks behind, as in the table above. In PCSX2, with the relay at 10% loss,
+40 ms delay and 20 ms jitter and a desktop client, a bot and a computer driver in the other seats:
+a replay cost at most **506 us in a frame** (13 steps; the bound of 24 would be about 0.9 ms by the same
+figure) against the 8 ms asked, the worst whole frame was 6.6 ms, none of 11,768 was late, and the
+console's places, laps and finishing steps in two races were those of the server
+([figures](BENCHMARKS.md#network-racing-m-056), [memory](MEMORY_BUDGETS.md#network-racing-client-m-056)).
+This is an emulator measurement; no console has run it and nobody has played it.
 
 `node tests/emulator/network.mjs` runs both games in PCSX2 against their servers
 ([testing](TESTING.md#network-client-on-pcsx2)). CTest `netconfig` covers the settings file and
