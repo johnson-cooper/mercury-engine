@@ -19,6 +19,7 @@
 #include "extensions.hpp"
 #include "jobs.hpp"
 #include "layout.hpp"
+#include "net_playtest.hpp"
 #include "play.hpp"
 #include "renderer.hpp"
 #include "scripts.hpp"
@@ -71,7 +72,7 @@ struct FlatCamera {
 
 enum class Tool { Select, Paint, Erase, Rect };
 
-enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report, ExportFolder, ExportIso };
+enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report, ExportFolder, ExportIso, ExportServer };
 
 enum class ProjectTemplate { Empty, Platformer, FirstPerson, Benchmark, Gameplay, Arena, Rpg, Racing };
 
@@ -193,6 +194,14 @@ struct Editor {
     // Asks for a destination, then builds and writes the game there.
     void exportDialog(bool iso);
     void exportGame(const std::filesystem::path& destination, bool iso);
+    void exportServerDialog();
+    void exportDedicatedServer(const std::filesystem::path& destination);
+    NetPlaytest networkPlaytest;
+    bool showNetworkPlaytest = false, focusNetworkPlaytest = false;
+    char networkAddress[16] = {}; // optional IPv4 bind address for this session
+    bool startNetworkPlaytest(int clients);
+    void stopNetworkPlaytest();
+    void networkPlaytestWindow();
     void setPlaying(bool play);
     // Adds an entity where the current view can see it, and selects it.
     void addEntity(NewEntity kind, Id parent);
@@ -211,6 +220,8 @@ struct Editor {
     void frame(float dt); // builds the whole UI
 
 private:
+    std::filesystem::path networkPlaytestDirectory;
+    std::string networkPlaytestError;
     void sceneChanged();
     void followGame();
 };

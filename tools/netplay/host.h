@@ -368,7 +368,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     o->rules = 1;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     /* The file first, so that the command line wins. */
-    for (i = 1; program == NETPLAY_ARENA_SERVER && i + 1 < argc; i += 2)
+    for (i = 1; matches && i + 1 < argc; i += 2)
         if (!strcmp(argv[i], "--config")) {
             o->config = argv[i + 1];
             if (!options_config(o, o->config)) {
@@ -380,7 +380,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         uint64_t number = 0;
         if (!value) return 0;
-        if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--config")) continue;
+        if (matches && !strcmp(name, "--config")) continue;
         if (program == NETPLAY_ARENA_SERVER &&
             (!strcmp(name, "--rotation") || !strcmp(name, "--score-limit") || !strcmp(name, "--time-limit") ||
              !strcmp(name, "--ready") || !strcmp(name, "--countdown") || !strcmp(name, "--results") ||

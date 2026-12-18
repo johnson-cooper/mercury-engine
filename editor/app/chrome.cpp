@@ -137,6 +137,7 @@ void mainToolbar(Editor& e)
         if (ImGui::BeginPopup("export")) {
             if (ImGui::MenuItem("Game folder (USB, memory card, MMCE)...")) e.exportDialog(false);
             if (ImGui::MenuItem("ISO image...")) e.exportDialog(true);
+            if (ImGui::MenuItem("Dedicated server folder...")) e.exportServerDialog();
             ImGui::EndPopup();
         }
 

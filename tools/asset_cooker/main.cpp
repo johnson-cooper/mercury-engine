@@ -5,16 +5,46 @@
 //   p2cook budget <project.p2proj> [scene]     exit 1 if something cannot fit
 //   p2cook ps2yaml <project.p2proj> <staged.yaml> <out/ps2.yaml>   the build file of an export
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <exception>
 #include <stdexcept>
+#include <string_view>
 
 #include "budget.hpp"
 #include "cook.hpp"
 #include "package.hpp"
 #include "staging.hpp"
+#include "server_export.hpp"
 
 namespace {
+
+// argv[0] can be a bare name when the cooker is launched through PATH.
+std::filesystem::path toolDirectory(const char* executable)
+{
+    namespace fs = std::filesystem;
+    const fs::path invoked(executable);
+    if (invoked.has_parent_path())
+        return fs::canonical(invoked).parent_path();
+    const char* path = std::getenv("PATH");
+    std::string_view dirs = path ? path : "";
+#ifdef _WIN32
+    constexpr char separator = ';';
+#else
+    constexpr char separator = ':';
+#endif
+    for (;;) {
+        const auto end = dirs.find(separator);
+        auto candidate = fs::path(dirs.substr(0, end)) / invoked;
+#ifdef _WIN32
+        if (!candidate.has_extension()) candidate += ".exe";
+#endif
+        if (fs::is_regular_file(candidate)) return fs::canonical(candidate).parent_path();
+        if (end == std::string_view::npos) break;
+        dirs.remove_prefix(end + 1);
+    }
+    throw std::runtime_error("Could not locate p2cook's host tools.");
+}
 
 void printBudget(const p2e::BudgetReport& r)
 {
@@ -128,6 +158,11 @@ int main(int argc, char** argv)
             p2e::writeFileAtomic(argv[4], p2e::stagedBuildFile(p2e::readFile(argv[3]), project.features));
             return 0;
         }
+        if (argc == 4 && !std::strcmp(argv[1], "export-server")) {
+            p2e::exportServer(p2e::loadProject(argv[2]), argv[3], toolDirectory(argv[0]));
+            std::printf("exported dedicated server to %s\n", argv[3]);
+            return 0;
+        }
         if (argc == 6 && !std::strcmp(argv[1], "export") && !std::strcmp(argv[4], "--elf")) {
             exportGame(argv[2], argv[3], argv[5]);
             return 0;
@@ -137,6 +172,7 @@ int main(int argc, char** argv)
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
                              "       p2cook budget <project.p2proj> [scene]\n"
                              "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n"
+                             "       p2cook export-server <project.p2proj> <folder>\n"
                              "       p2cook ps2yaml <project.p2proj> <staged.yaml> <ps2.yaml>\n"
                              "Export requires a prebuilt PS2 ELF with the matching PAK version, features and project scripts.\n");
         return 2;

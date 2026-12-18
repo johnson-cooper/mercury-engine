@@ -12,6 +12,41 @@ client, server, and fixture generator. The fixture generator cooks the
 platformer template with a second robot and generates all art and audio
 locally.
 
+## Playtest from the editor
+
+Open an Arena or RPG template project and turn on **Network** in **Project features**.
+From **Play**, choose **Play with 2 clients**. An arena with the extra player bodies also
+supports three or four clients. Co-op has two seats. The editor saves and cooks the startup
+scene, starts a dedicated server on an available UDP port, then opens the desktop client
+windows. Keyboard and mouse control the focused client. Use **Bind IPv4** in the **Play**
+menu if you need a specific bind address. The default is loopback.
+
+The **Network playtest** panel shows the number of running desktop clients, the server's
+reported state and seated players, tick times in microseconds, and recent process output.
+**Stop** closes the playtest server and its clients. A closed client leaves the server and
+other clients running. The playtest uses the supplied Arena or RPG host binaries, which
+include the template behaviours. Custom C behaviours require rebuilding the corresponding
+host binaries.
+
+## Export and host a dedicated server
+
+Enable **Network** in an Arena or RPG project. In the editor choose **Export... → Dedicated
+server folder...** and select an empty folder. The CLI equivalent is
+`p2cook export-server project.p2proj server-folder`. The folder contains the executable
+for the host OS, the project's `GAME.PAK`, a commented `server.cfg`, and `README.txt`.
+The package uses the startup scene regardless of the scene currently open in the editor.
+
+Run the executable from that folder with `--config server.cfg`. By default it listens on
+loopback on UDP port 47800. For remote players, add an `address` setting with the host's
+IPv4 address on the intended network, and allow inbound UDP on the configured port. If
+players connect across a router, the host may also need UDP forwarding. Share the reachable
+address and port with players, and use clients built with the matching PAK. The server
+assumes a trusted network and has no player authentication.
+
+Arena hosting supports the [match settings below](#the-arena-server-matches-lobby-and-configuration).
+Co-op hosting uses `pak`, `address`, `port`, and `stats` from the same config format and
+waits for both players at startup.
+
 ## Play on one computer
 
 Connect a gamepad before starting. Run the following from the repository

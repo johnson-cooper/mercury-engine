@@ -1,5 +1,7 @@
 #include "process.hpp"
 
+#include <algorithm>
+
 #ifdef _WIN32
 #include <windows.h>
 #else
@@ -125,15 +127,17 @@ bool Process::start(const std::vector<std::string>& args, const fs::path& cwd, b
     return true;
 }
 
-bool Process::poll(std::string& output, int& exitCode)
+bool Process::poll(std::string& output, int& exitCode, std::size_t readLimit)
 {
     if (!handle_) return false;
     // Check for the exit first, so output written before it is still read below.
     const bool finished = WaitForSingleObject(handle_, 0) == WAIT_OBJECT_0;
     char buffer[4096];
-    for (DWORD available = 0, n = 0; pipe_ && PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr) && available;) {
-        if (!ReadFile(pipe_, buffer, available < sizeof buffer ? available : sizeof buffer, &n, nullptr) || !n) break;
+    for (DWORD available = 0, n = 0; readLimit && pipe_ && PeekNamedPipe(pipe_, nullptr, 0, nullptr, &available, nullptr) && available;) {
+        const auto limit = static_cast<DWORD>(std::min({readLimit, sizeof buffer, static_cast<std::size_t>(available)}));
+        if (!ReadFile(pipe_, buffer, limit, &n, nullptr) || !n) break;
         output.append(buffer, n);
+        readLimit -= n;
     }
     if (!finished) return false;
     DWORD code = 1;
@@ -185,14 +189,17 @@ bool Process::start(const std::vector<std::string>& args, const fs::path& cwd, b
     return handle_ != nullptr;
 }
 
-bool Process::poll(std::string& output, int& exitCode)
+bool Process::poll(std::string& output, int& exitCode, std::size_t readLimit)
 {
     if (!handle_) return false;
     SDL_Process* process = static_cast<SDL_Process*>(handle_);
     const bool finished = SDL_WaitProcess(process, false, &exitCode);
     SDL_IOStream* stream = SDL_GetProcessOutput(process);
     char buffer[4096];
-    for (std::size_t n; stream && (n = SDL_ReadIO(stream, buffer, sizeof buffer)) > 0;) output.append(buffer, n);
+    for (std::size_t n; readLimit && stream && (n = SDL_ReadIO(stream, buffer, std::min(readLimit, sizeof buffer))) > 0;) {
+        output.append(buffer, n);
+        readLimit -= n;
+    }
     if (!finished) return false;
     release();
     return true;

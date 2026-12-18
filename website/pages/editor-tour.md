@@ -57,3 +57,17 @@ and file size as you work.
 The editor autosaves beside each scene every 30 seconds and before Play, and offers the autosave
 when you reopen after a crash. It keeps a log (**Help > Open the log folder**) and says at start
 if the last run did not close normally.
+
+
+## Network playtest
+
+![The Network playtest panel showing four seated arena clients and server tick times](img/network-playtest.png)
+
+Enable **Network** in an Arena or RPG project and choose **Play → Play with 2 clients**.
+The editor cooks the startup scene, starts a local dedicated server, and opens each client
+in its own window. An arena with four seats can also be tested with three or four clients.
+The **Network playtest** panel shows the lobby state, seated players, tick time, and recent
+process output. Select **Stop** there to end the session.
+
+To host separately, use **Export... → Dedicated server folder...** and choose an empty folder.
+The generated README explains how to run the server and open its UDP port for other players.
