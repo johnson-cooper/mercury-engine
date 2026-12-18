@@ -653,3 +653,12 @@ Kept as recorded at the time; not read by the check.
 - Acceptance: at least 20 new tested walkthrough, editor, scripting, command-line and guide pages built
   by `tools/website/build.py` with search, a site test (links, no private data, script functions covered)
   and a progress file stating how each page was verified.
+
+### M-064 Save positions, script state and spawned entities
+- Status: planned
+- Priority: 4
+- Agent: Codex worker (sol, medium). Brief `tasks/M-064-brief.md`.
+- Depends on: M-011
+- Acceptance: opt-in, bounded save schema 3 records for marked entities' positions, saved script state
+  and spawned entities, with old saves still loading, tests, a targeted PCSX2 card save and reload, and
+  updated documentation.
