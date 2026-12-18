@@ -46,3 +46,11 @@ ASan host baseline passed 13/13 network unit tests in 54.88 s. Configured `build
 The next soak additionally times the longest individual arena movement step and reports the largest replay step count in each window. These hooks are in the test driver. The next run's log will be `runtime/ps2/build/m053-baseline-repeat/console.log`. Start it on the same runtime base after the active baseline completes.
 
 The repeat also records reconciliation time specifically. The 6 ms target concerns reconciliation, while the separate full-prediction figure includes new input and writing the predicted state. The windows include frames that change connection state.
+
+## First complete unchanged console baseline
+
+`runtime/ps2/build/network-orihf7/soak-arena.json` and `soak-arena.console.log` are the 30-minute capture. All 13 stretches passed. There were 101,400 reported connected frames, 0 late frames, 141 matched console state checkpoints, and 0 mismatches. Work was 1,500/2,940/4,020 us at p50/p95/p99 with a 13,442 us maximum. Prediction peaked at 11,574 us in harsh, then at 8,340 us in blackout-20s and 7,493 us in console-link-cut. The latest periodic samples per attempt sum to 467 corrections over 8,682 comparable reconciliations, including five ordinary snaps. The largest positional correction was 1.131 units. The samples may omit the last partial window of an attempt.
+
+The seven server-gone events occurred during blackout-4s (twice), server-restart, blackout-8s, console-link-cut, blackout-20s and restart-while-bad. All had zero relay datagrams in the preceding three seconds. No unexplained silence was observed in this run.
+
+The second unchanged run uses the same command and the plan above. Output is `runtime/ps2/build/network-hnKNeR`, launch log `runtime/ps2/build/m053-baseline-repeat/console.log`. Wait for its staged builds to complete before editing tracked runtime source, then implement and verify the candidate while this run continues.
