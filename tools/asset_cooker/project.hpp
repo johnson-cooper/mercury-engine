@@ -227,6 +227,8 @@ struct Entity {
     Id parent = 0; // 0 = root
     std::string name;
     bool enabled = true;
+    bool saved = false;
+    std::uint32_t savedStateVersion = 0; // zero opts out
     std::optional<Transform3D> transform3d;
     std::optional<Transform2D> transform2d;
     std::optional<Camera> camera;

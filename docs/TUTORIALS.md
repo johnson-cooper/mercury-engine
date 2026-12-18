@@ -82,6 +82,9 @@ P2E_REGISTER({.name = "talk", .contact = talk, .event = hush});
 
 Keep your own progress in the 64 variables (`p2e_set_var`): they survive scene changes and are
 saved. Items, quests and dialogue are written as game data; see [Talking and quests](#talking-and-quests).
+To keep an entity's position or its private script state, use **Saved** and **Saved state** in the
+Inspector. Lantern Keeper's fireflies use these switches. After saving at the well and choosing
+**Continue**, their positions and flight phases resume from the save. See [Saving](GAMEPLAY.md#saving).
 
 ## Starting from the RPG template
 
@@ -522,10 +525,10 @@ settings, are under [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client).
 ## Playtest and host a two-player arena
 
 1. Create an **Arena** project and enable **Network** in **Project features**.
-2. Choose **Play → Play with 2 clients**. Switch between the two client windows to try
+2. Choose **Play â†’ Play with 2 clients**. Switch between the two client windows to try
    movement and aiming. The **Network playtest** panel reports the server's lobby state,
    seated players, and tick time as the match starts.
-3. Click **Stop** in the panel, then choose **Export... → Dedicated server folder...**. Select
+3. Click **Stop** in the panel, then choose **Export... â†’ Dedicated server folder...**. Select
    an empty folder and follow the generated `README.txt` to run the server separately.
 4. To let another machine join, follow the [hosting instructions](MULTIPLAYER.md#export-and-host-a-dedicated-server)
    and give the other player a build using the same cooked game.
@@ -533,11 +536,11 @@ settings, are under [PlayStation 2 client](MULTIPLAYER.md#playstation-2-client).
 ## Playtest and host a networked race
 
 1. Create a **Racing** project and enable **Network** in **Project features**.
-2. Choose **Play → Play with 2 clients**, **Play with 3 clients**, or **Play with 4 clients**.
+2. Choose **Play â†’ Play with 2 clients**, **Play with 3 clients**, or **Play with 4 clients**.
    The **Network playtest** panel shows how many players have taken their seats, the race
    state, and the server's tick timings. After the countdown, use W to accelerate, S to
    brake, A and D to steer, and Space for the handbrake in the focused client.
-3. Click **Stop**, then choose **Export... → Dedicated server folder...**. Select an empty
+3. Click **Stop**, then choose **Export... â†’ Dedicated server folder...**. Select an empty
    folder and run the packaged racing server as described in `README.txt`.
 4. In `server.cfg`, set `players` and `min_players` for the people joining the race. Set
    `ai` to fill spare grid positions, up to four total cars, and use `grace` to adjust

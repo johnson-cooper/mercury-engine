@@ -42,7 +42,8 @@ P2E_REGISTER({.name = "coin", .contact = coin_contact});
 ## 3. Show the score
 
 **Add > Text** and set it to `COINS {v0}`. `{v0}` shows variable 0; there are 64 of them, they
-survive scene changes, and they are what a save game stores. Tick **Fixed on screen (HUD)** so
+survive scene changes and are included in saves. The Inspector also lets you opt entities and
+script state into saves. Tick **Fixed on screen (HUD)** so
 it does not scroll.
 
 ## 4. Play

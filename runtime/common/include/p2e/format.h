@@ -450,6 +450,9 @@ typedef struct P2eSceneHeader {
 } P2eSceneHeader;
 
 #define P2E_ENTITY_ENABLED 1u
+#define P2E_ENTITY_SAVED 2u
+#define P2E_ENTITY_STATE_SHIFT 8u
+#define P2E_ENTITY_STATE_MAX 0xFFFFFFu
 
 /* 2D entities use canvas pixels in position x/y (+y down) and rotate about z,
  * which reads clockwise on screen. */

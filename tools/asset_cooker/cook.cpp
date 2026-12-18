@@ -1440,7 +1440,10 @@ struct Cooker {
                 std::copy(t.scale.begin(), t.scale.end(), out.scale);
                 quaternion(t.rotation, out.rotation);
             }
-            out.flags = e->enabled ? P2E_ENTITY_ENABLED : 0;
+            if (e->savedStateVersion > P2E_ENTITY_STATE_MAX || (e->savedStateVersion && !e->script))
+                fail(name + ": Saved state needs a script and a version from 1 to 16777215.");
+            out.flags = (e->enabled ? P2E_ENTITY_ENABLED : 0u) | (e->saved ? P2E_ENTITY_SAVED : 0u) |
+                        (e->savedStateVersion << P2E_ENTITY_STATE_SHIFT);
             out.parent = e->parent ? static_cast<std::int32_t>(indexOf.at(e->parent)) : -1;
             entities.push_back(out);
             P2eMat4 matrix;
@@ -2071,6 +2074,16 @@ struct Cooker {
             bounded = true;
         }
         h.music = asset(source.music, AssetType::Sound, source.name + " music", true);
+        unsigned savedEntities = 0, savedSpawns = 0, savedScripts = 0;
+        for (const Entity* entity : sources) {
+            if (entity->saved) {
+                if (!entity->enabled && !entity->tag.empty()) ++savedSpawns;
+                else ++savedEntities;
+            }
+            if (entity->savedStateVersion) ++savedScripts;
+        }
+        if (savedEntities > P2E_SAVE_ENTITIES || savedSpawns > P2E_SAVE_SPAWNS || savedScripts > P2E_SAVE_SCRIPTS)
+            result.warnings.push_back(source.name + ": save capacity exceeded (64 entities, 32 pool slots, 32 script states).");
         if (!meshes.empty() && cameras.empty()) result.warnings.push_back(source.name + ": no camera, so meshes will not be drawn.");
         if (worldEmitters && cameras.empty())
             result.warnings.push_back(source.name + ": no camera, so particles in the world will not be drawn.");

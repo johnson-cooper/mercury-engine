@@ -16,8 +16,8 @@ extern "C" {
 #define P2E_SAVE_SLOTS 3u
 #define P2E_SAVE_MAGIC P2E_FOURCC('P', '2', 'S', 'V')
 #define P2E_SAVE_VERSION 1u /* legacy P2eSaveFile and its helpers */
-#define P2E_SAVE_SCHEMA_VERSION 2u /* written by p2e_save_slot */
-#define P2E_SAVE_MAX_BYTES 2048
+#define P2E_SAVE_SCHEMA_VERSION 3u /* written by p2e_save_slot */
+#define P2E_SAVE_MAX_BYTES 9600
 #define P2E_SAVE_READ_BYTES (P2E_SAVE_MAX_BYTES + 1) /* detect trailing data */
 
 enum { P2E_REQUEST_NONE, P2E_REQUEST_SAVE, P2E_REQUEST_LOAD };
@@ -29,10 +29,12 @@ enum {
     P2E_SAVE_CORRUPT,   /* files exist, none is valid */
     P2E_SAVE_NO_DEVICE, /* no memory card, or it cannot be used */
     P2E_SAVE_FULL,
-    P2E_SAVE_IO_ERROR
+    P2E_SAVE_IO_ERROR,
+    P2E_SAVE_CAPACITY,  /* scene exceeds a snapshot record limit */
+    P2E_SAVE_STATE_VERSION /* script identity or layout version changed */
 };
 
-/* Version 1 only. Version 2 uses a byte stream, never a struct image. */
+/* Version 1 only. Later schemas use a byte stream, never a struct image. */
 typedef struct P2eSaveFile {
     uint32_t magic, version, game_id, sequence;
     uint64_t scene_id; /* asset_id of the scene to resume */

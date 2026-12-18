@@ -631,6 +631,10 @@ bool entityComponents(Editor& e, Entity& entity)
     if (component(e, "CameraFollow", entity.cameraFollow)) ImGui::TextDisabled("The 2D camera follows this entity.");
     if (component(e, "Spin", entity.spin)) changed |= ImGui::DragFloat3("Degrees/s", entity.spin->degreesPerSecond.data(), 1.0f);
     if (component(e, "Script", entity.script)) changed |= script(e, *entity.script);
+    if (!entity.script && entity.savedStateVersion) {
+        entity.savedStateVersion = 0;
+        changed = true;
+    }
     if (component(e, "Keyframes", entity.keyframes)) changed |= keyframes(*entity.keyframes, entity.is2D());
     if (component(e, "Vehicle", entity.vehicle)) changed |= vehicle(*entity.vehicle);
     if (component(e, "Track point", entity.trackPoint)) {
@@ -758,6 +762,23 @@ void drawInspector(Editor& e)
     } else {
         changed |= ImGui::InputText("Name", &entity->name);
         changed |= ImGui::Checkbox("Enabled", &entity->enabled);
+        changed |= ImGui::Checkbox("Saved", &entity->saved);
+        if (entity->script) {
+            bool saveState = entity->savedStateVersion != 0;
+            if (ImGui::Checkbox("Saved state", &saveState)) {
+                entity->savedStateVersion = saveState ? 1u : 0u;
+                changed = true;
+            }
+            if (saveState) {
+                int version = static_cast<int>(entity->savedStateVersion);
+                if (ImGui::InputInt("State layout version", &version)) {
+                    entity->savedStateVersion = static_cast<std::uint32_t>(
+                        std::clamp(version, 1, static_cast<int>(P2E_ENTITY_STATE_MAX)));
+                    changed = true;
+                }
+                ImGui::SetItemTooltip("Increment this when the behaviour changes how it uses its 64 state bytes.");
+            }
+        }
         changed |= ImGui::InputText("Tag", &entity->tag);
         changed |= socket(e, *entity);
         if (!entity->prefab.empty()) ImGui::TextDisabled("Instance of %s", entity->prefab.c_str());

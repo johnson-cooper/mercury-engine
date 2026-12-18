@@ -1,9 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.5.0 (2026-12-18)
 
 - Expanded the website with sample walkthroughs, an editor manual, a native C API reference
   generated from headers, cooker and project file references, and offline manual search.
+- Save schema 3 supports opt-in entity and script snapshots and active pool slots. The PS2 Budget
+  panel shows worst-case save size. Schema 1 and 2 saves still load.
 
 ## 0.4.0 (2026-12-18)
 

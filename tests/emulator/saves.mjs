@@ -12,15 +12,21 @@ import {EMU_DIR} from '../../tools/emulator/lib.mjs';
 import {setIni, superblock} from './card.mjs';
 import {stageRuntime} from './stage.mjs';
 
-const [cook, stack] = process.argv.slice(2);
-assert(cook && (!stack || stack === 'mmce'), 'Usage: node tests/emulator/saves.mjs <p2cook> [mmce]');
+const [cook, mode] = process.argv.slice(2);
+assert(cook && (!mode || ['mmce', 'snapshot'].includes(mode)),
+       'Usage: node tests/emulator/saves.mjs <p2cook> [mmce|snapshot]');
+const stack = mode === 'mmce';
+const snapshot = mode === 'snapshot';
 const instance = (...args) => execFileSync('node', ['tools/emulator/pcsx2-instance.mjs', ...args], {encoding: 'utf8'});
 assert.equal(JSON.parse(instance('status')).running, false, 'Stop the private instance first');
 const ini = join(EMU_DIR, 'pcsx2/inis/PCSX2.ini'), log = join(EMU_DIR, 'pcsx2/logs/emulog.txt');
 const original = readFileSync(ini, 'utf8');
 assert.match(original, /^ExtraMemory\s*=\s*false\s*$/mi);
+assert.match(original, /^EthEnable\s*=\s*false\s*$/mi);
 mkdirSync('runtime/ps2/build', {recursive: true});
-const root = resolve(mkdtempSync('runtime/ps2/build/saves-'));
+const root = process.env.P2E_SAVE_RUN ? resolve(process.env.P2E_SAVE_RUN) :
+  resolve(mkdtempSync('runtime/ps2/build/saves-'));
+if (process.env.P2E_SAVE_RUN) mkdirSync(root);
 console.log(root);
 const project = join(root, 'fixture');
 cpSync('tests/emulator/saves', project, {recursive: true});
@@ -32,15 +38,37 @@ if (stack) {
   copyFileSync('tests/emulator/mmce_stack.c', join(root, 'ps2/ee/mmce_stack.c'));
 }
 writeFileSync(join(root, 'ps2.yaml'), yaml);
-execFileSync('ps2build', ['build', '--toolchain', 'gcc'], {cwd: root, stdio: 'inherit'});
+const ninja = process.env.P2E_SAVE_NINJA;
+execFileSync('ps2build', [ninja ? 'generate' : 'build', '--toolchain', 'gcc'], {cwd: root, stdio: 'inherit'});
+if (ninja) execFileSync(ninja, ['-C', 'build', '-j1'], {cwd: root, stdio: 'inherit'});
 const bin = join(root, 'build/bin'), pak = join(bin, 'GAME.PAK');
 const cookGame = () => execFileSync(cook, ['cook', join(project, 'project.p2proj'), pak]);
+const snapshotScene = join(project, 'scenes/cave.p2scene');
+function snapshotFixture(collect) {
+  const scene = JSON.parse(readFileSync('tests/emulator/saves/scenes/cave.p2scene', 'utf8'));
+  const crystal = scene.entities[0];
+  crystal.saved = true;
+  crystal.savedStateVersion = 1;
+  crystal.components.script.params[0] = collect ? 37 : 0;
+  crystal.components.script.params[2] = 1;
+  scene.entities.push({
+    ...crystal, id: '0200000000000002', name: 'Pooled crystal', enabled: false,
+    tag: 'saved-pool', savedStateVersion: 0,
+    components: {
+      transform2d: {position: [320, 350]},
+      spriteRenderer: crystal.components.spriteRenderer
+    }
+  });
+  writeFileSync(snapshotScene, JSON.stringify(scene));
+}
+if (snapshot) snapshotFixture(true);
 cookGame();
 const id = readFileSync(pak).readUInt32LE(24).toString(16).toUpperCase().padStart(8, '0');
 // PCSX2 filters folder cards by the ELF basename, even across cold starts.
 const elf = join(bin, id + '.elf');
 copyFileSync(join(bin, 'game.elf'), elf);
 const cards = join(EMU_DIR, 'pcsx2/memcards');
+mkdirSync(cards, {recursive: true});
 const card = mkdtempSync(join(cards, 'p2e-saves-'));
 const dir = join(card, 'P2E-' + id);
 const first = join(dir, 'slot1a.sav'), second = join(dir, 'slot1b.sav');
@@ -57,7 +85,7 @@ legacy.writeInt32LE(-9, 284);
 function expectedSave(sequence, size = 292) {
   const bytes = Buffer.alloc(size);
   legacy.copy(bytes, 0, 0, 24);
-  bytes.writeUInt32LE(2, 4);
+  bytes.writeUInt32LE(size > 292 ? 2 : 3, 4);
   bytes.writeUInt32LE(sequence, 12);
   bytes.writeUInt32LE(size - 32, 24);
   bytes.writeUInt16LE(1, 32);
@@ -79,9 +107,9 @@ async function run(label, load, score, save, device = card) {
   config = setIni(config, 'MemoryCards', 'Slot2_Enable', 'false');
   writeFileSync(ini, config);
   rmSync(log, {force: true});
-  instance('launch', '--elf', elf);
   let text = '';
   try {
+    instance('launch', '--elf', elf);
     const deadline = Date.now() + 35000;
     while (Date.now() < deadline) {
       await delay(250);
@@ -93,8 +121,9 @@ async function run(label, load, score, save, device = card) {
           (!text.includes('P2E save slot=1 status=1') || text.includes('FolderMcd: Done!'))) break;
     }
   } finally {
-    instance('stop');
+    if (existsSync(log)) text = readFileSync(log, 'utf8');
     writeFileSync(join(root, label + '.log'), text);
+    instance('stop');
   }
   console.log(label, ...(text.match(/(?:P2E (?:save|load|ERROR|scripts|card)|Crystal) .+/g) ?? []));
   assert.doesNotMatch(text, /P2E (ERROR|scripts unresolved|card service unavailable)/);
@@ -108,10 +137,26 @@ async function run(label, load, score, save, device = card) {
   assert.deepEqual(text.match(/(?:P2E (?:save|load)|Crystal) .+/g), expected);
   // Frame zero and each synchronous request are excluded from the first window.
   assert(text.includes('P2E perf v=1 frame=' + (save ? 62 : 61) + ' scene=1 frames=60 '));
+  return text;
 }
 
-try {
-  writeFileSync(join(card, '_pcsx2_superblock'), superblock());
+async function checkSnapshots() {
+  const fresh = await run('snapshot-save', EMPTY, 0, OK);
+  assert.match(fresh, /Snapshot position=320 state=17 pool=0 health=0/);
+  const saved = readFileSync(first);
+  assert.equal(saved.readUInt32LE(4), 3);
+  assert.equal(saved.length, 492);
+  snapshotFixture(false);
+  cookGame();
+  const restored = await run('snapshot-restart', OK, 37);
+  assert.match(restored, /Snapshot position=444 state=386 pool=555 health=21/);
+  const times = Array.from(fresh.matchAll(/save_us=(\d+)/g), m => Number(m[1]));
+  assert(Math.max(...times) > 0, 'Missing save service timing');
+  console.log('PASS cold snapshot restore, %d bytes, peak save/load service window %d us',
+              saved.length, Math.max(...times));
+}
+
+async function checkLegacyAndRecovery() {
   await run('fresh', EMPTY, 0, OK);
   const older = readFileSync(first);
   assert.deepEqual(older, expectedSave(1));
@@ -202,6 +247,12 @@ try {
   assert.deepEqual(readFileSync(first), older);
   assert.equal(readFileSync(join(second, 'keep'), 'utf8'), 'occupied');
   console.log('PASS saves, reload, recovery, browser files and card errors');
+}
+
+try {
+  writeFileSync(join(card, '_pcsx2_superblock'), superblock());
+  if (snapshot) await checkSnapshots();
+  else await checkLegacyAndRecovery();
 } finally {
   writeFileSync(ini, original);
   rmSync(card, {recursive: true, force: true});

@@ -17,7 +17,7 @@
 // --- Gameplay -----------------------------------------------------------------
 namespace play {
 
-enum { Starts, Updates, Ticks, Entered, Left, Pings, Destroyed, BulletStarts, Spawned, Refused, Stale };
+enum { Starts, Updates, Ticks, Entered, Left, Pings, Destroyed, BulletStarts, Spawned, Refused, Stale, SaveResult };
 
 static void add(P2eWorld* w, int var) { p2e_set_var(w, var, p2e_var(w, var) + 1); }
 
@@ -31,6 +31,7 @@ static const P2eBehaviour table[] = {
      [](P2eWorld* w, P2eScript*, const P2eEvent* e) {
          if (e->name == p2e_hash("tick")) add(w, Ticks);
          if (e->name == p2e_hash("ping")) add(w, Pings);
+         if (e->name == P2E_EVENT_SAVED) p2e_set_var(w, SaveResult, e->value);
      },
      nullptr},
     {"zone", nullptr, nullptr, [](P2eWorld* w, P2eScript*, int entered) { add(w, entered ? Entered : Left); }, nullptr, nullptr},
@@ -167,8 +168,12 @@ static void saveSchema()
     CHECK(b.size() == 144);
     store.keep = -1;
     CHECK(save() == P2E_SAVE_OK && a == legacy && b.size() == 292);
-    CHECK(b[4] == 2 && b[12] == 2 && b[24] == 4 && b[25] == 1 && b[32] == 1 && b[34] == 0 && b[35] == 1);
-    CHECK(b[28] == 0x3a && b[29] == 0x4d && b[30] == 0xa3 && b[31] == 0x7f); // independent zlib CRC
+    CHECK(b[4] == P2E_SAVE_SCHEMA_VERSION && b[12] == 2 && b[24] == 4 && b[25] == 1 && b[32] == 1 && b[34] == 0 && b[35] == 1);
+    {
+        auto sealed = b; // the schema byte is covered, so compare with the test's own bitwise zlib CRC
+        seal(sealed);
+        CHECK(std::equal(b.begin() + 28, b.begin() + 32, sealed.begin() + 28));
+    }
     const auto current = b;
     game = {};
     CHECK(load() == P2E_SAVE_OK && at == 1 && game.var[0] == INT32_MIN && game.var[63] == INT32_MAX);
@@ -183,7 +188,7 @@ static void saveSchema()
     seal(b);
     CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
     game.var[0] = 99;
-    CHECK(save() == P2E_SAVE_OK && a[4] == 1 && b[4] == 2);
+    CHECK(save() == P2E_SAVE_OK && a[4] == 1 && b[4] == P2E_SAVE_SCHEMA_VERSION);
     CHECK(std::all_of(b.begin() + 12, b.begin() + 16, [](auto v) { return v == 0; }));
     CHECK(load() == P2E_SAVE_OK && game.var[0] == 99);
     std::swap(a, b);
@@ -200,8 +205,9 @@ static void saveSchema()
     seal(b);
     CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
 
-    // An unknown record is stepped over wherever it is.
+    // Schema 2 still skips unknown records.
     b = current;
+    b[4] = 2;
     b.insert(b.begin() + 32, {9, 0, 2, 0, 0xaa, 0xbb});
     b[24] = static_cast<std::uint8_t>(b.size() - 32);
     seal(b);
@@ -209,15 +215,17 @@ static void saveSchema()
 
     // One well-formed extension up to the cap. Appending one byte must be observable.
     b = current;
+    b[4] = 2;
     b.insert(b.end(), {7, 0, 216, 6});
-    b.resize(P2E_SAVE_MAX_BYTES);
+    b.resize(2048);
     b[24] = 224; // payload = 0x07e0
     b[25] = 7;
     seal(b);
     CHECK(load() == P2E_SAVE_OK && game.var[0] == INT32_MIN);
     b.push_back(0);
     CHECK(load() == P2E_SAVE_OK && game.var[0] == 37);
-    b[4] = 3; // recognizable even if larger than this reader or with a different CRC
+    b.resize(P2E_SAVE_READ_BYTES);
+    b[4] = P2E_SAVE_SCHEMA_VERSION + 1; // recognizable even if larger than this reader or with a different CRC
     const auto future = b;
     const int writes = store.writes;
     CHECK(save() == P2E_SAVE_IO_ERROR && store.writes == writes && b == future && a == legacy);
@@ -234,7 +242,7 @@ static void saveSchema()
     };
     rejected();
     a = current;
-    a[4] = 3;
+    a[4] = P2E_SAVE_SCHEMA_VERSION + 1;
     seal(a);
     rejected();
     a = legacy;
@@ -305,6 +313,80 @@ static void saveSchema()
 }
 
 #include "story_tests.hpp"
+
+static void snapshotSchema(const p2e::Project& project)
+{
+    p2e::Scene scene;
+    const auto authored = entity2d(scene, "Authored", 10, 20, "counter").id;
+    const auto pooled = entity2d(scene, "Pool", 30, 40, "counter").id;
+    scene.entities[0].saved = scene.entities[1].saved = true;
+    scene.entities[0].savedStateVersion = scene.entities[1].savedStateVersion = 1;
+    scene.entities[1].enabled = false;
+    scene.entities[1].tag = "pool";
+
+    const auto cooked = p2e::cook(project, scene);
+    Run r(cooked);
+    const auto index = [&](p2e::Id id) { return p2e_pak_entity_index(&r.pak, r.world.scene_entry, id); };
+    const auto first = index(authored), second = index(pooled);
+    CHECK(p2e_spawn(&r.world, p2e_hash("pool")) == second);
+    r.steps(1);
+    auto script = [](Run& run, std::uint32_t entity) -> P2eScript& {
+        for (std::uint32_t i = 0; i < run.world.scene->section[P2E_SEC_SCRIPT].count; ++i)
+            if (run.world.scripts[i].entity == entity) return run.world.scripts[i];
+        std::abort();
+    };
+    p2e_position(&r.world, first)[0] = 101;
+    p2e_position(&r.world, second)[1] = 202;
+    p2e_rotate(&r.world, first, 1, 0.8f);
+    const float savedRotation = r.world.entities[first].rotation[1];
+    p2e_set_health(&r.world, first, 55);
+    script(r, first).state.i[0] = 12345;
+    script(r, second).state.i[15] = -54321;
+
+    Store store, same;
+    auto storage = store.storage();
+    auto sameStorage = same.storage();
+    CHECK(p2e_save_slot(&storage, &r.world, 0) == P2E_SAVE_OK);
+    CHECK(p2e_save_slot(&sameStorage, &r.world, 0) == P2E_SAVE_OK);
+    auto& bytes = store.files["slot0a.sav"];
+    CHECK(bytes == same.files["slot0a.sav"] && bytes.size() == 572);
+    std::uint32_t entry = P2E_NONE;
+    CHECK(p2e_load_slot(&storage, &r.pak, 0, &r.game, &entry) == P2E_SAVE_OK);
+    CHECK(r.start(entry) == 0 && p2e_enabled(&r.world, second));
+    CHECK(p2e_position(&r.world, first)[0] == 101 && p2e_position(&r.world, second)[1] == 202);
+    CHECK(r.world.entities[first].rotation[1] == savedRotation && p2e_health(&r.world, first) == 55);
+    const int starts = r.var(Starts);
+    r.steps(1);
+    CHECK(r.var(Starts) == starts + 2);
+    CHECK(script(r, first).state.i[0] == 12345 && script(r, second).state.i[15] == -54321);
+
+    auto changed = scene;
+    changed.entities[0].savedStateVersion = 2;
+    Run updated(p2e::cook(project, changed));
+    CHECK(p2e_load_slot(&storage, &updated.pak, 0, &updated.game, &entry) == P2E_SAVE_STATE_VERSION);
+    CHECK(updated.game.saved_scene == 0);
+
+    bytes[292] = 7; // unknown schema-3 record with a valid CRC
+    seal(bytes);
+    CHECK(p2e_load_slot(&storage, &r.pak, 0, &r.game, &entry) == P2E_SAVE_CORRUPT);
+    bytes = same.files["slot0a.sav"];
+    bytes[292 + 4 + 48] = 8; // unsupported motion type
+    seal(bytes);
+    CHECK(p2e_load_slot(&storage, &r.pak, 0, &r.game, &entry) == P2E_SAVE_CORRUPT);
+
+    while (scene.entities.size() <= P2E_SAVE_ENTITIES + 1u) {
+        entity2d(scene, "Additional snapshot", 0, 0);
+        scene.entities.back().saved = true;
+    }
+    const auto over = p2e::cook(project, scene);
+    CHECK(!over.warnings.empty());
+    Run full(over);
+    p2e_request_save(&full.world, 1);
+    p2e_save_service(&full.world, &storage);
+    CHECK(full.game.status == P2E_SAVE_CAPACITY && !store.files.count("slot1a.sav"));
+    full.steps(1);
+    CHECK(full.var(SaveResult) == P2E_SAVE_CAPACITY);
+}
 
 static void run(const fs::path& dir)
 {
@@ -442,6 +524,7 @@ static void run(const fs::path& dir)
     CHECK(p2e_load_slot(&storage, &r.pak, 2, &loaded, &at) == P2E_SAVE_CORRUPT);
     CHECK(p2e_save_slot(&storage, &r.world, 3) == P2E_SAVE_IO_ERROR);
     saveSchema();
+    snapshotSchema(project);
     storyTests();
 
     // Through scripts: change scene with a fade, save there, load back into it.

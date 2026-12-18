@@ -93,14 +93,15 @@ static int write_file(const char *name, const void *data, int size)
     return bytes == size ? 0 : -P2E_SAVE_IO_ERROR;
 }
 
-static int ensure_directory(int available)
+static int ensure_directory(int available, int bytes)
 {
     static sceMcTblGetDir entry;
     static mcIcon info ALIGNED(64);
     int found = finish(mcGetDir(0, 0, directory, 0, 1, &entry));
     if (found == 0 || found == sceMcResNoEntry) {
-        // Three 1 KiB directory clusters (., .. and three entries), three files.
-        if (available < 6) return -P2E_SAVE_FULL;
+        // Three directory clusters for five entries, plus two one-cluster icons
+        // and the actual first save copy. The card also checks each allocation.
+        if (available < 5 + (bytes + 1023) / 1024) return -P2E_SAVE_FULL;
         int result = finish(mcMkDir(0, 0, directory));
         if (result < 0) return failure(result);
     } else {
@@ -126,7 +127,7 @@ static int store_file(void *ctx, const char *name, const void *data, int size)
     if (size <= 0 || size > P2E_SAVE_MAX_BYTES) return -P2E_SAVE_IO_ERROR;
     int available = 0;
     int error = probe(&available);
-    if (!error) error = ensure_directory(available);
+    if (!error) error = ensure_directory(available, size);
     if (error) return error;
     memcpy(buffer, data, size);
     return write_file(name, buffer, size);

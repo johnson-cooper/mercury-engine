@@ -165,6 +165,10 @@ void p2e_player2d_respawn(P2eWorld *w, const P2ePlayer *p, P2ePlayerState *s);
 
 /* First-person character (fps.c). */
 /* `p` names the entity and the movement settings, `s` the actor's own state. */
+#define P2E_SCRIPT_RESTORED 4u
+#define P2E_SCRIPT_RESTORED_HEALTH 8u
+void p2e_save_apply(P2eWorld *w);
+
 void p2e_fps_init(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s);
 void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, float dt, const P2eInput *input,
                     uint32_t pressed);

@@ -338,6 +338,8 @@ Project createGameplayProject(const fs::path& folder, const std::string& name)
         const Id id = instantiatePrefab(scene, loadPrefab(project, fireflyPrefab), fireflyPrefab, 0);
         scene.find(id)->name = "Firefly " + std::to_string(i + 1);
         scene.find(id)->enabled = false;
+        scene.find(id)->saved = true;
+        scene.find(id)->savedStateVersion = 1; // firefly phase, stored in state.f[0]
     }
 
     Entity ground = entity("Garden", 0, 0);
