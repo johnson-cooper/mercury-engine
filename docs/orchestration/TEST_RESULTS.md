@@ -1025,3 +1025,13 @@ Claude worker `d51dac8..e7bd10a` from `fd63d84`; coordinator review; merged (one
   `runtime/common` changed); ASan on the merge; a 30-minute race soak; console; a person playing;
   macOS and Linux for the racing tools. The cause of the one coop-turns failure under load is not
   found; it passed three times since (worker's rerun, here).
+
+### R-080 Full emulator suite on the merge of M-055 to M-058, 2026-12-18
+
+`tests/emulator/suite.ps1` on `mercury/integration` at `f494bd0` (M-056 network racing, M-057 and
+M-058 merged), machine otherwise idle: **53 of 53 steps PASS** (includes network with all ten cases,
+sectors, racing, disc, soak-short, skinning, animation, features); output
+`runtime/ps2/build/suite-merge056`. The 53 UTF-16 logs scanned: only the deliberate failure cases
+(diag damaged, disc retry and unreadable, enemy `failures=0`, sectors damaged sector). This clears the
+three steps that failed under low host memory in M-056's own run (network coop-turns, disc
+unreadable, skinning): they passed here. PCSX2 only; no console.

@@ -231,7 +231,6 @@ M-054, the editor authoring tasks, P5. 0.2.0 and 0.2.1 were the first release (0
 another push and release before both providers run out (see "User decisions of 2026-12-18") is
 still **unused**: use it for the next one, on the conditions stated there.
 
-**Running (2026-12-18 ~04:10Z):** the full emulator suite on the merged integration branch
-(M-056 included), output `runtime/ps2/build/suite-merge056`, started by the coordinator; about an
-hour; do not run other emulator work meanwhile. Codex's 5-hour window was at 86% and resets at
-07:06Z: start Codex workers after that.
+**Done (2026-12-18):** the full emulator suite on the merged branch passed 53/53 (R-080,
+`runtime/ps2/build/suite-merge056`). Nothing is running. Codex's 5-hour window was at 86% and
+resets at 07:06Z: start Codex workers after that.
