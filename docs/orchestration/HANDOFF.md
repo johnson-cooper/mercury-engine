@@ -151,7 +151,10 @@ All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 - Console test (H-001): `node tools/hardware/package.mjs`, then its `CHECKLIST.md`, starting with
   `P2EDIAG`.
 - Disk space or page file on `C:` (B-002).
-- Authorization to push: nothing since release 0.1.0 is on GitHub.
+- Authorization to push: the user said on 2026-12-18 (Claude week at 94%) to finish what matters for
+  P4 and P5, then push to GitHub and make a release when Claude is nearly out. Release 0.2.0 was
+  pushed (fast-forward of `main`, tag `v0.2.0`, the CI makes the draft, then published) on that
+  authorization. Anything after it needs the user again.
 - Listen to `samples/listening` in desktop Play and PCSX2 and report what differed from its README.
 - Also welcome: play in PCSX2 with a pad and sound, and try the macOS and Linux downloads.
 
@@ -159,3 +162,29 @@ All branches and worktrees are listed in [WORKERS.md](WORKERS.md).
 
 Push, pull request, release, license change, destructive migration, major scope change. Never use
 the shared PCSX2 or kill it by name. Never delete a worktree or branch or discard changes.
+
+## Takeover by Codex (written 2026-12-18, Claude week 94% used)
+
+Read `~/.local/share/fuel-gauge/latest.json` first. Codex is at 0%: it coordinates from here when
+Claude is out, and workers should be Codex (D-018; `--agent codex`, gpt-6.2-sol medium). Do not
+start Claude workers while its week is above 80%.
+
+1. **M-056 (network racing) is nearly done** in worktree `E:/orca/workspaces/ps2game-engine/mercury-netrace`,
+   branch `johnson-cooper/mercury-netrace` (base `fd63d84`), Claude dispatch `ctx_f29e6d293702`,
+   task `task_de682ff52787`. It was running the full suite (`runtime/ps2/build/suite-m056`, about an
+   hour) because `runtime/common` changed. Its report is `tasks/M-056-progress.md` in that branch.
+   Then: wait for its `worker_done`, or read its progress file; review the diff (no address of this
+   computer, vehicle step unchanged, fingerprint `MERCURY-RACE-1`, kind 10); merge; MSVC Release no
+   warnings, CTest (48), ASan (build-asan, PATH to the MSVC `bin/Hostx64/x64`), `hostile.mjs
+   --game racing`, `P2E_NETWORK_ONLY=race node tests/emulator/network.mjs ...`; read the suite logs
+   with `build/tmp/scan_logs.py` (expected failures only: diag damaged, disc retry/unreadable, enemy
+   failures=0, sectors damaged); contract C25 and the other text from its progress file; GENRE_SUPPORT
+   line 14 (racing network: done); R-077, D-040, TASKS, ROADMAP, WORKERS, STATUS, CHANGELOG, KNOWN_ISSUES,
+   README. If Claude is gone and its worker never reports, take the branch as it is.
+2. **M-057** (server export and multi-client playtest, planned): write its brief, then a Codex worker.
+3. Then M-053 (prediction replay cost on the console) and M-054 (console receives nothing for
+   seconds; repeat first with reader priority 120), then the editor authoring tasks of P4
+   (material/animation inspector, collision/navigation tools, network replication inspector), then P5.
+4. Console tests (M-013, H-001) stay pending for the user.
+5. Method that works here: `docs/TESTING.md`; targeted emulator tests per change, the full suite
+   only at a phase end or for broad changes (user preference).

@@ -1,6 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-17)
+
+A general-purpose engine release: materials and animation, sectors and streaming, effects,
+vehicles and racing, networked play, and the editor tools for them. **Nothing has been run on a
+real PlayStation 2.** The PS2 side is checked in PCSX2 only, and no person has played the network
+games. See [known issues](KNOWN_ISSUES.md) and [what has been tested](DEVELOPMENT_STATUS.md).
 
 - Arena server: a match lifecycle (ready check, countdown, results, next map), a rotation of
   up to eight maps, score and time limits, a `--config` file, and a bounded log with tick time,

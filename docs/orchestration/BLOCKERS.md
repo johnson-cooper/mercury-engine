@@ -52,3 +52,8 @@ nothing are in [KNOWN_ISSUES.md](../../KNOWN_ISSUES.md). IDs are not reused.
 - Symptom: "Codex stopped this response after a safety check" (M-002, and M-031 on 2026-12-15,
   a loader robustness review of this project's own code).
 - Handled: move the task to a Claude worker in the same worktree.
+- Cleared 2026-12-18 02:05Z: the Fuel Gauge plugin (`~/.local/share/fuel-gauge/latest.json`) reads
+  Codex at 0% on its 5-hour and weekly windows (weekly resets 2026-12-25T02:06Z), earlier than the
+  22nd. Codex workers may be started again (D-018: preferred). Claude read 94% of its week used
+  (resets 2026-12-23T01:00Z): start no new Claude worker; Codex takes over coordination when Claude
+  runs out. Read the file before launching a worker.

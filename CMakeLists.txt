@@ -2,7 +2,7 @@
 cmake_minimum_required(VERSION 3.24)
 # Without this a macOS build runs only on the version that built it, or newer.
 set(CMAKE_OSX_DEPLOYMENT_TARGET "13.3" CACHE STRING "Oldest macOS the programs run on")
-project(mercury_engine VERSION 0.1.0 LANGUAGES C CXX)
+project(mercury_engine VERSION 0.2.0 LANGUAGES C CXX)
 
 set(CMAKE_C_STANDARD 99)
 set(CMAKE_CXX_STANDARD 20)
