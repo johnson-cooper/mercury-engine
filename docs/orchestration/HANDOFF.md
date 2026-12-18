@@ -244,3 +244,11 @@ resets at 07:06Z: start Codex workers after that.
 M-059 (`mercury-raceexport`, dispatch `ctx_7b1b9520bb5c`), Codex sol medium. On each report: review,
 merge, build (`--parallel 2`), CTest, ASan, the checks in its brief, record (R-081, R-082, D-041),
 then consider the next release under the user's standing authorization.
+
+**2026-12-18 09:06Z:** the M-053/M-054 Codex worker (dispatch `ctx_bc6c65dd44b8`, worktree
+`mercury-consolenet`, WIP commits up to `6083dbd`, one uncommitted file `tests/emulator/network.mjs`) hit
+Codex's 5-hour limit (91%, resets 12:23Z; week 28%). Orca resumes it by itself at 12:23Z. If it is still
+stopped afterwards: `orchestration worker-stop --dispatch ctx_bc6c65dd44b8`, commit the uncommitted file as
+`WIP M-053: ...` in its worktree, then `worker-start --task task_df5ed2416a77 --retry-of ctx_bc6c65dd44b8
+--agent codex --model gpt-6.2-sol --effort medium` (or Claude if Codex stays out and Claude has usage).
+Claude: week 96%, 5-hour 9%.
