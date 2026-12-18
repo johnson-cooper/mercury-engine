@@ -169,7 +169,11 @@ static void saveSchema()
     store.keep = -1;
     CHECK(save() == P2E_SAVE_OK && a == legacy && b.size() == 292);
     CHECK(b[4] == P2E_SAVE_SCHEMA_VERSION && b[12] == 2 && b[24] == 4 && b[25] == 1 && b[32] == 1 && b[34] == 0 && b[35] == 1);
-    CHECK(b[28] == 0x3a && b[29] == 0x4d && b[30] == 0xa3 && b[31] == 0x7f); // independent zlib CRC
+    {
+        auto sealed = b; // the schema byte is covered, so compare with the test's own bitwise zlib CRC
+        seal(sealed);
+        CHECK(std::equal(b.begin() + 28, b.begin() + 32, sealed.begin() + 28));
+    }
     const auto current = b;
     game = {};
     CHECK(load() == P2E_SAVE_OK && at == 1 && game.var[0] == INT32_MIN && game.var[63] == INT32_MAX);
