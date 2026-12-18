@@ -61,11 +61,11 @@ if the last run did not close normally.
 
 ## Network playtest
 
-![The Network playtest panel showing four seated arena clients and server tick times](img/network-playtest.png)
+![The Network playtest panel showing four seated racing clients and server tick times](img/racing-playtest.png)
 
-Enable **Network** in an Arena or RPG project and choose **Play → Play with 2 clients**.
+Enable **Network** in an Arena, RPG or Racing project and choose **Play → Play with 2 clients**.
 The editor cooks the startup scene, starts a local dedicated server, and opens each client
-in its own window. An arena with four seats can also be tested with three or four clients.
+in its own window. Racing and arenas with four seats also support three or four clients.
 The **Network playtest** panel shows the lobby state, seated players, tick time, and recent
 process output. Select **Stop** there to end the session.
 
