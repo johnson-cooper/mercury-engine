@@ -46,3 +46,15 @@ M-060 ASan targeted CTest passed 3/3 in 31.53 seconds. No sanitizer errors were 
 M-061 starts now. Use the Scene preview's validated PAK collision and navigation sections for the overlay. Reuse cooker floor and clearance queries for the check and drive the existing path search directly without stepping gameplay. M-061 build and test outputs will be under build/ and build-asan/.
 
 M-061 source and fixture are in place. The first targeted Release CTest passed (1/1, 1.04 s) on the generated clean floor, sealed room, isolated island, entity inside a wall, missing spawn floor, oversized collider and encoder-independent runtime path comparison. The baseline and candidate Arena PAK hashes match at 263B7DCD0789A7635133AB9782E9F43B98D0D168A4B9C6211C2F7F738E27F44C. The complete Release build is in progress. Next are final test and ASan runs and the installed Arena capture. No runtime source changed.
+
+## Installed M-061 editor
+
+Generated Arena with `../ps2game-engine/build/Release/p2cook.exe new build/m061-arena 'Arena collision and navigation' arena`. Cooked it with both cookers to establish the hash above. Reinstalled the Release p2e component into build/m060-install. Ran the installed editor with these arguments:
+
+```text
+build/m061-arena/project.p2proj --screenshot build/m061-path.png --frames 78 --drag 449,103,449,103 --drag 561,132,561,132 --drag 539,465,539,465 --drag 717,454,717,454
+```
+
+The overlay, path and Check level screenshot runs exited 0. The probe drew two runtime waypoints in yellow. Check level showed 156 static triangles and a 42 x 42 navigation grid against the 128 x 128 limit. The committed capture excludes the status bar with the project path.
+
+![Installed editor showing the cooked Arena collision, navigation grid and a probe path](M-061-overlay.png)
