@@ -239,3 +239,8 @@ resets at 07:06Z: start Codex workers after that.
 (`tasks/M-053-brief.md`, Orca task `task_df5ed2416a77`) and M-059 (`tasks/M-059-brief.md`, Orca task
 `task_959819d2564d`), each `--agent codex --model gpt-6.2-sol --effort medium --worktree new-child
 --base-branch mercury/integration`, `--parallel 2` builds, registered in WORKERS/STATUS when started.
+
+**Started 2026-12-18 07:22Z:** M-053 with M-054 (`mercury-consolenet`, dispatch `ctx_bc6c65dd44b8`) and
+M-059 (`mercury-raceexport`, dispatch `ctx_7b1b9520bb5c`), Codex sol medium. On each report: review,
+merge, build (`--parallel 2`), CTest, ASan, the checks in its brief, record (R-081, R-082, D-041),
+then consider the next release under the user's standing authorization.

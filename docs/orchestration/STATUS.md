@@ -8,7 +8,7 @@ As of 2026-12-18. Synced with code at: `b3fea4f`
 | Active milestone | P4: next is M-053/M-054 and the editor authoring tasks (M-055 to M-058 done) M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | none |
+| Workers running | M-053/M-054 and M-059 (Codex) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

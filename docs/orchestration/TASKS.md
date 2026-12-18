@@ -477,7 +477,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
 - Evidence: R-074. Scripted players, one computer; emulator only. Open: M-053, M-054.
 
 ### M-053 Bounded prediction replay on the console
-- Status: planned
+- Status: in-progress
 - Priority: 4
 - Agent: Codex worker (sol, medium), with M-054. Brief `tasks/M-053-brief.md`
 - Depends on: M-051
@@ -486,7 +486,7 @@ Criteria of planned tasks are drafts, fixed when the task's brief is written.
   long run, with correction figures recorded before and after.
 
 ### M-054 The console receives nothing for seconds
-- Status: planned
+- Status: in-progress
 - Priority: 4
 - Agent: Codex worker (sol, medium), with M-053. Brief `tasks/M-053-brief.md`
 - Depends on: M-051
@@ -607,7 +607,7 @@ Kept as recorded at the time; not read by the check.
   check, CTest 48/48 on Windows. The 0.2 release waits for it (the release job needs a green CI).
 
 ### M-059 Racing in the server export and the editor playtest
-- Status: planned
+- Status: in-progress
 - Priority: 4
 - Agent: Codex worker (sol, medium). Brief `tasks/M-059-brief.md`.
 - Depends on: M-056, M-057
