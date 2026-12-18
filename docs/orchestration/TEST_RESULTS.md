@@ -1085,3 +1085,12 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
 - Here, on the merge `f63a6a9`: Release build 0 warnings; CTest 54/54 (195 s). I viewed the Racing
   replication screenshot: no address, no user path. Not run: PCSX2 (no runtime change), ASan on the
   merge, the full suite, a person using the panels, a console.
+
+### R-084 Website manual, first round (M-063), 2026-12-18
+- Worker (report `tasks/M-063-progress.md`): the manual grew from 21 to 55 pages with offline search
+  and a site check in CI; seven template projects cooked and opened in Play; platformer ELF and ISO
+  reached frame 120 in private PCSX2; ten targeted host tests.
+- Here, on the merge `7607b84`: `python tools/website/build.py build/site` builds 55 pages;
+  `tests/website_check.py` passes (55 pages, 596 search entries, 131 API identifiers). Not run:
+  a person reading it. Most walkthrough pages are short (about 22 lines); a second round is deepening
+  them. Not published (needs a push to `main`, which needs the user).
