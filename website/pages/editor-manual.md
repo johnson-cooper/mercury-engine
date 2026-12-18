@@ -50,6 +50,67 @@ Drag dock tabs to reorganize the workspace, then use **View > Layout > Save layo
 to keep your arrangement. Use a preset to restore a known layout. **View > Theme** changes
 the editor appearance. Extension installation and commands are covered in [Extensions](extensions.html).
 
+## 5. Panel reference
+
+| Panel | Holds | Notes |
+|---|---|---|
+| Projects | Template list, name, folder, **Create**, **Open project file...** | Shown with no project open |
+| Hierarchy | Scene tree; **Add**; right-click for child, duplicate, delete, save prefab, make a pool | Click empty space to edit scene settings |
+| Viewport | **Scene** (edit) and **Game** (play) tabs; **2D**; **Frame** | Right-drag turns or pans, wheel zooms |
+| Inspector | Components of the selection; with nothing selected, scene settings | Ctrl-click a drag number to type it |
+| Assets | Imported textures, models, sounds, fonts; drag in or **Import...** | Right-click a texture for its format |
+| Console | Imports, cooker and compiler output, script errors | Read first when Play does nothing |
+| PS2 Budget | Warnings, Memory, GS, Audio, Scenes, Profiler, Targets | See [Check your PS2 budgets](check-budgets.html) |
+| Network playtest | Lobby state, seats, tick time, server output, **Stop** | Needs the Network feature |
+| Network replication inspector | Snapshot contents and byte cost per client count | **Play** menu |
+| Game data window | Items, quests, dialogues | **File > Game data...** |
+| Setup assistant | Whether PS2Build and tools are present | **Help > Set up tools...** |
+
+## 6. Menu reference
+
+| Menu | Items |
+|---|---|
+| File | Save; import asset; Game data...; Project features; Close project; Quit |
+| Edit | Undo, Redo, Duplicate, Delete |
+| Scene | Add entities; new or open scene; make the current scene the startup scene |
+| Play | Play with 2 clients; bind interface; stop; Network playtest and replication panels |
+| Build | Build and Run (F5); cancel build; Export game folder, ISO image, cooked data (GAME.PAK), dedicated server folder; choose PCSX2; tool setup |
+| View | Restore panels; Theme (Graphite, Midnight, Light, High contrast); Layout (Default, Outliner right, Large viewport, Profiling, save and delete your own) |
+| Extensions | Run a command; cancel; manage ([Extensions](extensions.html)) |
+| Help | Manual; keyboard shortcuts; setup; open the log folder; issue tracker; version |
+
+## 7. Project features
+
+**File > Project features** enables modules. Those named in the documentation: **Network**, **Particles**, **Vehicles**, **World sectors**
+(needs 3D) and skinning for skeletal models. A script or data that refers to an optional module needs it enabled in the target build.
+
+## 8. Settings found in scenes
+
+Click empty space in the Hierarchy: **Music** and **Fade**, light, fog, **Sky** and **Tint**, **Navigation grid**, **Laps** (races), **Resident sectors**.
+
+## 9. Shortcuts
+
+| Keys | Action |
+|---|---|
+| Ctrl+S | Save |
+| F5 | Build and Run |
+| Esc | Stop Play |
+| Ctrl+Z, Ctrl+Y | Undo, redo |
+| Ctrl+D, Del | Duplicate, delete |
+| W, E, R | 3D: move, rotate, scale |
+| V, B, E, R | 2D: select, paint, erase, fill rectangle |
+| Right drag, wheel | Turn or pan, zoom |
+
+## 10. Safety nets
+
+Autosave every 30 seconds beside each scene and before Play; the editor offers it after a crash. **Help > Open the log folder** holds
+`editor.previous.log`. Settings can be isolated per run for tests.
+
+## More guides
+
+[Scene and prefab authoring](scene-prefab-authoring.html), [collision and navigation](collision-navigation.html), [UI and fonts](ui-and-fonts.html),
+[input and pads](input-and-pads.html), [cameras](cameras.html), [particles](particles-effects.html).
+
 ## Common mistakes
 
 Check the startup scene before building, exporting or launching a network playtest. A scene can
@@ -58,3 +119,7 @@ be open for editing while the project boots into a different scene.
 ## Next
 
 [Scene view controls](scene-view.html) and [editor shortcuts](editor-tour.html#shortcuts).
+
+## Verification
+
+The panel and menu lists were written from the installed editor documentation, `editor/app` sources and startup captures; no full interactive menu pass was run.

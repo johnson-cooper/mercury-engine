@@ -142,3 +142,31 @@ records remain coordinator-owned.
 Next are the RPG, top-down and first-person walkthrough expansions. Stock `new`, `cook`,
 `budget` and installed-editor starts also passed for those three templates. Interactive
 keyboard and Inspector steps remain pending unless explicitly recorded above.
+
+## Round 2 (Claude takeover, 2026-12-18)
+
+Rebased on `mercury/integration` (`0c56974`). Usage was nearly exhausted, so most content comes from the existing docs, headers and
+sample sources; only cheap runs were repeated.
+
+Ran with the built `build/Release/p2cook.exe`: `new`, `budget` and `cook` for gameplay and rpg; `new` and `budget` for firstperson,
+platformer and racing (all exit 0); `budget` with a missing scene (exit 1, `error: Cannot open ...`). The budget figures printed in the
+rpg, top-down, first-person, sound, check-budgets and vehicles pages are from those runs.
+
+Examples: `website/pages/scripting-examples.md` has one example per call group. Its C blocks compiled as one file with MSVC 14.44
+(`cl /std:c11 /W3 /Zs`, exit 0). The first attempt failed with four errors (missing `p2e/save.h`, `P2eShot.target`, `P2E_PATH_IDLE`,
+`P2eQueryFilter`), fixed. They were syntax-checked only, not run in Play. `gcc` on this machine cannot find `stddef.h`.
+
+`python tests/website_check.py` passes: 70 pages, 813 search entries, 131 API identifiers.
+
+| Item | State |
+|---|---|
+| Walkthroughs rewritten | rpg 161 lines, top-down 116, menu-hud 117, save-load 107, first-person 99, model-animation 89, sound-music 95, import-assets 77, host-game 81, check-budgets 100, debug-crash 89. arena (157) and racing (152) were done earlier. **Eleven are below the 150-line request.** |
+| scripting-reference | links to the new examples page; per-function signatures remain generated from the headers |
+| editor-manual | added panel, menu, project-feature, scene-setting, shortcut and safety-net sections |
+| New pages | scene-prefab-authoring, collision-navigation, ui-and-fonts, input-and-pads, particles-effects, cameras, ai-enemies, dialogue-quests-inventory, vehicles-tuning, streaming-big-levels, packaging-distribution, upgrading, profiling, complete-small-game, scripting-examples |
+| Does not exist | Localisation (stated in ui-and-fonts), key rebinding (stated in input-and-pads), behaviour-tree or AI authoring tool (ai-enemies) |
+
+Not done: no editor click-through, listening, remote-client, injected crash, upgrade or sector run was performed; each page's Verification
+section says what was and was not run. The coin-dash game in `complete-small-game` was not built end to end. Remaining: bring the eleven
+short walkthroughs to 150 lines with measured steps, run the editor interactively for screenshots, and have the coordinator reconcile the
+save-format text with M-064.
