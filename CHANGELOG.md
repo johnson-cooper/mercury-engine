@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.1 (2026-12-18)
+
+Release 0.2.0 was tagged but never published: its checks failed on Linux and macOS. 0.2.1 is the
+same plus the changes below.
+
+- Fixed: a first-person walker pressing into a wall that is turned off the grid axes could stop
+  dead instead of sliding, depending on how the processor rounds (seen on Linux and macOS test
+  runs). Measured in PCSX2 and on Windows and Linux (WSL); macOS untried.
 - Dedicated-server export (`p2cook export-server`, and the editor's export dialog) for the arena and
   co-op games, with a commented `server.cfg` and a README, and a **Play with N clients** item in the
   editor's Play menu that starts a local server and two to four desktop clients. Windows only so
