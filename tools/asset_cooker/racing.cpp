@@ -1076,7 +1076,7 @@ void addNetInterface(Stage& s)
     s.centred("Counting", 412, "RACE STARTS IN {v18}", 16, kAmber, "net-counting");
     s.centred("Racing", 412, "X GAS  SQUARE BRAKE  O DRIFT", 14, kPlain, "net-racing");
     s.centred("Next race", 412, "NEXT RACE IN {v49}", 16, kSkyText, "net-next");
-    s.centred("Spectating", 412, "WATCHING: YOUR SEAT HAS NO CAR THIS RACE", 14, kRose, "net-watching");
+    s.centred("Spectating", 412, "WATCHING: NO CAR FOR YOU", 14, kRose, "net-watching");
 
     s.panel("Results panel", 96, 70, 448, 300, "results");
     s.centred("Results title", 84, "RESULTS", 24, kAmber, "results");

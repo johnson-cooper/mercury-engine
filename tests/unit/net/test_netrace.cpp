@@ -383,6 +383,8 @@ void race(const Data& data)
         if (result.car[n].finished) CHECK(result.car[n].laps == 3 && result.car[n].finish_steps > 60 * 20);
     }
     CHECK(mask == 15u && finished >= 1);
+    // The pilots drive the people's cars round three laps too, a little behind the computer's.
+    CHECK(result.car[0].finished && result.car[1].finished && finished == 4);
     // The order is by finishing time among those that finished, and the finishers come first.
     for (unsigned i = 0; i < 4; i++)
         for (unsigned k = 0; k < 4; k++)

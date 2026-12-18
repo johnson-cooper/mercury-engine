@@ -43,6 +43,9 @@ extern "C" {
 #define P2E_NETRACE_JUMP_METRES 6.0f
 #define P2E_NETRACE_RESYNC 16
 #define P2E_NETRACE_PARTS 16u
+/* The pilot drives at this share of the car's own computer speed: a car that a person steers has less
+ * steering than the template's rivals and cannot take a corner at their speed. */
+#define P2E_NETRACE_PILOT_SKILL 0.8f
 
 /* What the clients' views read, as variables of the client's game. */
 #define P2E_NETRACE_VAR_STATE 48u   /* P2eNetMatchState */
@@ -185,8 +188,11 @@ typedef struct P2eNetRaceClient {
     uint8_t have_waiting;
     const P2eBehaviour *behaviours;
     uint32_t behaviour_count;
-    /* The pilot's own state of the car (counters the computer driver keeps). */
+    /* The pilot's own state of the car: the prediction, with the gates and laps it has passed itself (the
+     * snapshots that confirm them come a round trip later) and the counters the computer driver keeps. */
     P2eVehicleState pilot;
+    float pilot_was[3];
+    uint8_t pilot_live, pilot_serial;
 } P2eNetRaceClient;
 
 /* Initialize a world for the first race scene with the views of `behaviours`
@@ -217,7 +223,7 @@ void p2e_netrace_client_tick(P2eNetRaceClient *client, P2eWorld *world);
 void p2e_netrace_client_authority(P2eNetRaceClient *client, P2eWorld *world);
 /* A held input that drives the own car round the track with the engine's
  * computer driver, from the predicted state: for scripted clients and tests.
- * `skill` is 0.1 to 1. Neutral until the car is known and has control. */
+ * The speed share is P2E_NETRACE_PILOT_SKILL. Neutral until the car is known and has control. */
 void p2e_netrace_client_pilot(P2eNetRaceClient *client, P2eWorld *world, P2eNetInputSample *held);
 
 /* The adapter for p2e_netplay_init (PlayStation 2 and the tests). */

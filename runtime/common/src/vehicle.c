@@ -499,12 +499,22 @@ int p2e_vehicle_pose(P2eWorld *w, const P2eVehicleState *state)
     return 1;
 }
 
-int p2e_vehicle_computer(P2eWorld *w, P2eVehicleState *state)
+int p2e_vehicle_computer(P2eWorld *w, P2eVehicleState *state, float skill)
 {
     const uint32_t i = state ? index_of(w, state->entity) : P2E_NONE;
+    P2eVehicle record;
     if (i == P2E_NONE) return 0;
+    record = *record_of(w, i);
+    if (skill > 0.0f && skill < 1.0f) record.skill *= skill;
     p2e_race_locate(w, state);
-    p2e_driver_controls(w, state, record_of(w, i));
+    p2e_driver_controls(w, state, &record);
+    return 1;
+}
+
+int p2e_vehicle_follow(P2eWorld *w, P2eVehicleState *state, const float was[3])
+{
+    if (!state || !was || index_of(w, state->entity) == P2E_NONE) return 0;
+    p2e_race_follow(w, state, was);
     return 1;
 }
 

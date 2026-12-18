@@ -238,6 +238,7 @@ typedef struct Options {
     const char *config, *log;
     uint32_t min_players, ready, countdown, results, join_wait, rejoin, score_limit, time_limit, log_bytes;
     uint32_t rotation[P2E_SRV_ROTATION], rotation_count; /* scene numbers, 1 based */
+    uint32_t ai, grace; /* racing server: computer cars, seconds after the first finish */
     int config_failed; /* the file was wrong and said so: no usage text */
     char path_text[2][P2E_SRV_PATH]; /* the PAK and log named by the configuration file */
 } Options;
@@ -298,6 +299,8 @@ static inline void options_take(Options *o, const P2eSrvConfig *c, unsigned key)
     case P2E_SRV_REJOIN: o->rejoin = c->rejoin_s; break;
     case P2E_SRV_LOG: memcpy(o->path_text[1], c->log, sizeof c->log); o->log = o->path_text[1]; break;
     case P2E_SRV_LOG_BYTES: o->log_bytes = c->log_bytes; break;
+    case P2E_SRV_AI: o->ai = c->ai; break;
+    case P2E_SRV_GRACE: o->grace = c->grace_s; break;
     default: memcpy(o->path_text[0], c->pak, sizeof c->pak); o->pak = o->path_text[0]; break;
     }
 }
@@ -343,16 +346,19 @@ static inline int options_key(Options *o, const char *name, const char *value, u
 
 typedef enum NetplayProgram {
     NETPLAY_SERVER, NETPLAY_SCRIPTED, NETPLAY_DESKTOP, NETPLAY_ARENA_SERVER, NETPLAY_ARENA_DESKTOP,
-    NETPLAY_RPG_SERVER, NETPLAY_RPG_DESKTOP
+    NETPLAY_RPG_SERVER, NETPLAY_RPG_DESKTOP, NETPLAY_RACING_SERVER, NETPLAY_RACING_DESKTOP, NETPLAY_RACING_BOT
 } NetplayProgram;
 
 static int parse_options(Options *o, int argc, char **argv, NetplayProgram program)
 {
     const int rpg = program == NETPLAY_RPG_SERVER || program == NETPLAY_RPG_DESKTOP;
-    const int matches = program == NETPLAY_ARENA_SERVER || program == NETPLAY_RPG_SERVER;
+    const int racing = program == NETPLAY_RACING_SERVER;
+    /* the servers that run the match lifecycle and read a configuration file */
+    const int lifecycle = program == NETPLAY_ARENA_SERVER || racing;
+    const int matches = lifecycle || program == NETPLAY_RPG_SERVER;
     const int server = program == NETPLAY_SERVER || matches;
     const int desktop = program == NETPLAY_DESKTOP || program == NETPLAY_ARENA_DESKTOP ||
-                        program == NETPLAY_RPG_DESKTOP;
+                        program == NETPLAY_RPG_DESKTOP || program == NETPLAY_RACING_DESKTOP;
     int i;
     memset(o, 0, sizeof *o);
     /* options_take writes into this structure, so its text lives here */
@@ -368,7 +374,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     o->rules = 1;
     o->pattern = program == NETPLAY_SCRIPTED ? "walk" : NULL;
     /* The file first, so that the command line wins. */
-    for (i = 1; program == NETPLAY_ARENA_SERVER && i + 1 < argc; i += 2)
+    for (i = 1; lifecycle && i + 1 < argc; i += 2)
         if (!strcmp(argv[i], "--config")) {
             o->config = argv[i + 1];
             if (!options_config(o, o->config)) {
@@ -380,8 +386,12 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         const char *name = argv[i], *value = i + 1 < argc ? argv[i + 1] : NULL;
         uint64_t number = 0;
         if (!value) return 0;
-        if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--config")) continue;
-        if (program == NETPLAY_ARENA_SERVER &&
+        if (lifecycle && !strcmp(name, "--config")) continue;
+        if (racing && (!strcmp(name, "--ai") || !strcmp(name, "--grace"))) {
+            if (!options_key(o, name + 2, value, name[2] == 'a' ? P2E_SRV_AI : P2E_SRV_GRACE)) return 0;
+            continue;
+        }
+        if (lifecycle &&
             (!strcmp(name, "--rotation") || !strcmp(name, "--score-limit") || !strcmp(name, "--time-limit") ||
              !strcmp(name, "--ready") || !strcmp(name, "--countdown") || !strcmp(name, "--results") ||
              !strcmp(name, "--join-wait") || !strcmp(name, "--min-players") || !strcmp(name, "--rejoin") ||
@@ -405,7 +415,8 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         else if (!server && !strcmp(name, "--pattern")) {
             if (strcmp(value, "idle") && (rpg || strcmp(value, "walk")) &&
                 (program != NETPLAY_ARENA_DESKTOP || strcmp(value, "hunt")) &&
-                (program != NETPLAY_RPG_DESKTOP || strcmp(value, "bot"))) return 0;
+                (program != NETPLAY_RPG_DESKTOP || strcmp(value, "bot")) &&
+                ((program != NETPLAY_RACING_DESKTOP && program != NETPLAY_RACING_BOT) || strcmp(value, "drive"))) return 0;
             o->pattern = value;
         } else if (program == NETPLAY_RPG_DESKTOP && !strcmp(name, "--rules")) {
             if (strcmp(value, "real") && strcmp(value, "turns")) return 0;
@@ -438,7 +449,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
         } else if (program == NETPLAY_SERVER && !strcmp(name, "--wait")) {
             if (!parse_number(value, 10, P2E_NETGAME_PLAYERS, &number)) return 0;
             o->wait = (uint32_t)number;
-        } else if (program == NETPLAY_ARENA_SERVER && !strcmp(name, "--players")) {
+        } else if (lifecycle && !strcmp(name, "--players")) {
             if (!parse_number(value, 10, P2E_ACTOR_SLOTS, &number) || !number) return 0;
             o->players = (uint32_t)number;
         } else if (matches && !strcmp(name, "--join")) {
@@ -459,6 +470,7 @@ static int parse_options(Options *o, int argc, char **argv, NetplayProgram progr
     if ((program == NETPLAY_ARENA_SERVER || program == NETPLAY_ARENA_DESKTOP) && !o->actor_count)
         o->actors[o->actor_count++] = P2E_NETARENA_TEMPLATE_GUEST;
     if (rpg && !o->actor_count) o->actors[o->actor_count++] = P2E_NETPARTY_TEMPLATE_GUEST;
+    if (racing || program == NETPLAY_RACING_DESKTOP || program == NETPLAY_RACING_BOT) return o->pak != NULL;
     return o->pak && o->actor_count;
 }
 

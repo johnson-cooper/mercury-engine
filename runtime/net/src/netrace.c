@@ -436,6 +436,7 @@ static void forget_prediction(P2eNetRaceClient *client)
     client->yaw_offset = 0.0f;
     client->end = 0;
     client->known = 0;
+    client->pilot_live = 0;
 }
 
 static void forget_snapshots(P2eNetRaceClient *client)
@@ -866,21 +867,42 @@ void p2e_netrace_client_authority(P2eNetRaceClient *client, P2eWorld *world)
     p2e_world_transforms(world);
 }
 
+/* How far round the race a state is, in gates. */
+static uint32_t gates_passed(const P2eWorld *world, const P2eVehicleState *s)
+{
+    const uint32_t n = p2e_race_checkpoints(world);
+    return s->lap * n + (s->checkpoint ? s->checkpoint : n);
+}
+
 void p2e_netrace_client_pilot(P2eNetRaceClient *client, P2eWorld *world, P2eNetInputSample *held)
 {
-    P2eVehicleState *p;
+    P2eVehicleState *p, before;
     float steer;
     memset(held, 0, sizeof *held);
-    if (!client || !world || !predicting(client) || !client->state.control) return;
-    p = &client->pilot;
-    {
-        /* The driver's counters stay in the pilot's own copy; the car is the prediction. */
-        const uint32_t stuck = p->stuck_steps, reverse = p->reverse_steps;
-        *p = client->state;
-        p->stuck_steps = stuck;
-        p->reverse_steps = reverse;
+    if (!client || !world || !predicting(client) || !client->state.control) {
+        if (client) client->pilot_live = 0;
+        return;
     }
-    if (!p2e_vehicle_computer(world, p)) return;
+    p = &client->pilot;
+    before = *p;
+    *p = client->state;
+    if (client->pilot_live && client->pilot_serial == client->serial) {
+        /* The prediction does not run the race: the pilot passes the gates itself, and takes the server's
+         * count only when that is ahead of its own. */
+        p->stuck_steps = before.stuck_steps;
+        p->reverse_steps = before.reverse_steps;
+        if (gates_passed(world, &before) >= gates_passed(world, p)) {
+            p->lap = before.lap;
+            p->checkpoint = before.checkpoint;
+            p->finish_steps = before.finish_steps;
+        }
+        p->point = before.point;
+        p2e_vehicle_follow(world, p, client->pilot_was);
+    }
+    client->pilot_live = 1;
+    client->pilot_serial = client->serial;
+    memcpy(client->pilot_was, p->position, sizeof client->pilot_was);
+    if (!p2e_vehicle_computer(world, p, P2E_NETRACE_PILOT_SKILL)) return;
     steer = p->steer * 32767.0f;
     held->left_x = (int16_t)(steer > 32767.0f ? 32767.0f : steer < -32767.0f ? -32767.0f : steer);
     if (p->throttle > 0.0f) held->buttons |= P2E_PAD_CROSS;

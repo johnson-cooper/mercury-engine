@@ -44,19 +44,19 @@ int main(void)
     CHECK(c.address[0] == 127 && c.address[3] == 1 && c.port == 47800 && c.players == 2 && c.min_players == 0);
     CHECK(c.rotation_count == 0 && !c.ready && c.countdown_s == 5 && c.results_s == 10 && c.join_wait_s == 0);
     CHECK(c.score_limit == 0 && c.time_limit_s == 0 && c.stats_s == 10 && c.rejoin_s == 15 && !c.pak[0] && !c.log[0]);
-    CHECK(c.log_bytes == 1048576u);
+    CHECK(c.log_bytes == 1048576u && c.ai == 0 && c.grace_s == 20);
 
     CHECK(parse(&c,
                 "# a deployment\r\n"
                 "address = 192.168.1.10\nport=47801  # the default is 47800\nplayers=4\nmin_players=2\n"
                 "rotation=1, 2,3\nscore_limit=10\ntime_limit=300\nready=yes\ncountdown=7\nresults=12\n"
-                "join_wait=20\nlog=logs/arena.log\nlog_bytes=65536\nstats=30\nrejoin=45\npak=GAME.PAK\n",
+                "join_wait=20\nlog=logs/arena.log\nlog_bytes=65536\nstats=30\nrejoin=45\npak=GAME.PAK\nai=0\ngrace=45\n",
                 error));
     CHECK(c.address[0] == 192 && c.address[3] == 10 && c.port == 47801 && c.players == 4 && c.min_players == 2);
     CHECK(c.rotation_count == 3 && c.rotation[0] == 1 && c.rotation[1] == 2 && c.rotation[2] == 3);
     CHECK(c.score_limit == 10 && c.time_limit_s == 300 && c.ready == 1 && c.countdown_s == 7 && c.results_s == 12);
     CHECK(c.join_wait_s == 20 && !strcmp(c.log, "logs/arena.log") && c.log_bytes == 65536 && c.stats_s == 30);
-    CHECK(c.rejoin_s == 45 && !strcmp(c.pak, "GAME.PAK"));
+    CHECK(c.rejoin_s == 45 && !strcmp(c.pak, "GAME.PAK") && c.ai == 0 && c.grace_s == 45);
     CHECK(c.set == (1u << P2E_SRV_KEYS) - 1u);
 
     /* Booleans, ends and zero. */
@@ -100,6 +100,13 @@ int main(void)
     REFUSED("log_bytes=67108865\n", "log_bytes");
     REFUSED("log=\n", "log");
     REFUSED("pak=\n", "pak");
+    REFUSED("ai=4\n", "ai is 0 to 3");
+    REFUSED("ai=-1\n", "ai");
+    REFUSED("grace=0\n", "grace");
+    REFUSED("grace=601\n", "grace");
+    REFUSED("players=2\nai=3\n", "line 2: players and ai");
+    CHECK(parse(&c, "players=1\nai=3\ngrace=600\n", error) && c.players == 1 && c.ai == 3 && c.grace_s == 600);
+    CHECK(parse(&c, "players=4\nai=0\n", error) && c.players == 4);
     /* No command or script; a path stays a path. */
     REFUSED("command=rm -rf /\n", "line 1: unknown setting");
     REFUSED("exec=x\n", "unknown setting");

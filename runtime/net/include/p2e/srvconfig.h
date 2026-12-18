@@ -14,6 +14,8 @@
  *   rejoin=15             seconds a silent player keeps a seat (3 to 3600)
  *   log=path              the server's log file          log_bytes=1048576  its cap
  *   pak=GAME.PAK          the cooked game
+ *   ai=0                  computer cars to fill empty seats, 0 to 3 (racing; players + ai is at most 4, checked by the server)
+ *   grace=20              seconds the rest of a race have after the first finish, 1 to 600 (racing)
  *
  * Values are data only: a path is never run, and a value with a character that
  * a shell or a file system treats specially ("|;&<>$`) is refused. */
@@ -36,7 +38,7 @@ enum {
     P2E_SRV_ADDRESS, P2E_SRV_PORT, P2E_SRV_PLAYERS, P2E_SRV_MIN_PLAYERS, P2E_SRV_ROTATION_KEY,
     P2E_SRV_SCORE_LIMIT, P2E_SRV_TIME_LIMIT, P2E_SRV_READY, P2E_SRV_COUNTDOWN, P2E_SRV_RESULTS,
     P2E_SRV_JOIN_WAIT, P2E_SRV_STATS, P2E_SRV_REJOIN, P2E_SRV_LOG, P2E_SRV_LOG_BYTES, P2E_SRV_PAK,
-    P2E_SRV_KEYS
+    P2E_SRV_AI, P2E_SRV_GRACE, P2E_SRV_KEYS
 };
 
 typedef struct P2eSrvConfig {
@@ -44,6 +46,8 @@ typedef struct P2eSrvConfig {
     uint8_t address[4];
     uint16_t port;
     uint8_t players, min_players; /* min_players 0: every seat */
+    uint8_t ai;                   /* computer cars (racing) */
+    uint16_t grace_s;             /* seconds after the first finish (racing) */
     uint8_t rotation_count;       /* 0: the PAK's startup scene alone */
     uint8_t rotation[P2E_SRV_ROTATION]; /* scene numbers, 1 based */
     uint8_t ready;

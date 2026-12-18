@@ -496,7 +496,10 @@ int p2e_vehicle_advance(P2eWorld *w, P2eVehicleState *state);
 int p2e_vehicle_pose(P2eWorld *w, const P2eVehicleState *state);
 /* The computer driver's controls for the next step, written into *state's throttle, brake,
  * steer and handbrake as it would for a vehicle of its own. */
-int p2e_vehicle_computer(P2eWorld *w, P2eVehicleState *state);
+int p2e_vehicle_computer(P2eWorld *w, P2eVehicleState *state, float skill);
+/* Moves a copy of a state along the track as the race does the world's own: its nearest point and the
+ * gates and laps that its movement from `was` (its position a step ago) went through. Nothing is sent. */
+int p2e_vehicle_follow(P2eWorld *w, P2eVehicleState *state, const float was[3]);
 /* The same for a script-driven vehicle of the world: its controls stay until changed, so a
  * server calls this once before each step for the vehicles it gives to the computer. */
 int p2e_vehicle_autodrive(P2eWorld *w, uint32_t entity);

@@ -99,6 +99,7 @@ void p2e_race_put_back(P2eWorld *w, P2eVehicleState *state, float radius);
 float p2e_race_distance(const P2eWorld *w, const P2eVehicleState *state);
 /* Sets state->point to the nearest point of the track, by where it is. */
 void p2e_race_locate(const P2eWorld *w, P2eVehicleState *state);
+void p2e_race_follow(P2eWorld *w, P2eVehicleState *state, const float was[3]);
 /* The computer driver's controls for the step. */
 void p2e_driver_controls(P2eWorld *w, P2eVehicleState *state, const P2eVehicle *record);
 /* Moves the chase cameras; dt of a second or more puts them where they belong. */

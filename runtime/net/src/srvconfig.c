@@ -5,7 +5,7 @@
 
 static const char *const names[P2E_SRV_KEYS] = {
     "address", "port", "players", "min_players", "rotation", "score_limit", "time_limit", "ready",
-    "countdown", "results", "join_wait", "stats", "rejoin", "log", "log_bytes", "pak"};
+    "countdown", "results", "join_wait", "stats", "rejoin", "log", "log_bytes", "pak", "ai", "grace"};
 
 static int blank(char c) { return c == ' ' || c == '\t' || c == '\r'; }
 
@@ -140,6 +140,14 @@ static const char *apply(P2eSrvConfig *c, int key, const char *v, size_t length)
         if (!number(v, length, 67108864u, &c->log_bytes) || c->log_bytes < 4096u)
             return "log_bytes is 4096 to 67108864";
         break;
+    case P2E_SRV_AI:
+        if (!number(v, length, 3, &n)) return "ai is 0 to 3";
+        c->ai = (uint8_t)n;
+        break;
+    case P2E_SRV_GRACE:
+        if (!number(v, length, 600, &n) || !n) return "grace is 1 to 600 seconds";
+        c->grace_s = (uint16_t)n;
+        break;
     default:
         if (!path(v, length, c->pak)) return "pak is a plain path under 256 characters";
         break;
@@ -165,6 +173,7 @@ int p2e_srvconfig_parse(P2eSrvConfig *out, const char *text, size_t length, char
     config.stats_s = 10;
     config.rejoin_s = 15;
     config.log_bytes = 1048576u;
+    config.grace_s = 20;
     if (length >= 3 && !memcmp(text, "\xef\xbb\xbf", 3)) at = 3;
     while (at < length) {
         size_t end = at, from = at, to, equals;
@@ -199,6 +208,9 @@ int p2e_srvconfig_parse(P2eSrvConfig *out, const char *text, size_t length, char
     }
     if (config.min_players > config.players)
         return fail(error, where[P2E_SRV_MIN_PLAYERS], "min_players is more than players");
+    /* Alone, `ai` is checked by the server against the seats it ends up with; a file that gives both is checked here. */
+    if ((config.set & (1u << P2E_SRV_AI)) && (config.set & (1u << P2E_SRV_PLAYERS)) && config.players + config.ai > 4)
+        return fail(error, where[P2E_SRV_AI], "players and ai together are at most 4");
     *out = config;
     return 1;
 }
