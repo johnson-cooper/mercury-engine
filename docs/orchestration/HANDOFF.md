@@ -305,3 +305,7 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   authorisation is used again. Open: deepen the walkthroughs to 150+ lines and run the click-throughs the
   pages say were not run; rerun the PCSX2 save check; ASan on arena, rpg and racing; Codex workers
   can do these (sol medium) once its limit resets.
+- **0.5.0 is published (2026-12-18).** `main` is `ed67922`, tag `v0.5.0`. GitHub had a connectivity
+  outage: two pushes reported errors though they arrived, and CI jobs failed to clone a dependency
+  (not a code failure); re-running the failed jobs passed. The release authorisation is used again.
+  Next work: see the open items above (Codex, sol medium, after its limit resets 22:25Z).
