@@ -982,3 +982,21 @@ Codex worker (gpt-6.2-sol, medium) `019b0d8..4d30532` from `a091264`; coordinato
 - Here, on the merge: Release build without warnings (an out-of-memory linker error in a parallel
   build, while other workers were building, went away with one job); CTest 49/49.
 - Not run: the export dialog's file picker, Linux, macOS, LAN clients, PCSX2, console; ASan on the merge.
+
+### R-078 M-058 wall slides under rounding (Linux and macOS CI), 2026-12-18
+
+Codex worker (gpt-6.2-sol, medium) `b2480c0..` from `9344387`; coordinator review; merged.
+
+- Cause (WSL, GCC 15.2): a wall slide projects the motion onto the wall; at 45 degrees and near 30
+  the projected inward remainder rounds to about -1.9e-9, so the same wall contact repeats on every
+  recast, the pass cap discards the slide, and the walker stands still (grounded, feet 0). Seven
+  angles perturbed by a few ULPs gave 11 failures. The exact angle that failed in the tag's CI was not
+  reproduced (the original 17, 30 and 61 degrees passed in WSL with GCC 15.2).
+- Fix: `runtime/common/src/fps.c` `slide` biases the horizontal projection outward by
+  4 x FLT_EPSILON x (|x| + |z|); the sweep, radius and pass limit are unchanged. The same code
+  runs on the PS2 (last bits of wall slides change). Regression: 45 degrees added to the loop in
+  `test_collision.cpp`; red on the old source and green on the new in WSL; 175 perturbed angles pass.
+- Worker: WSL Release 48/48; Windows Release 47/47, no warnings; collision under ASan; private PCSX2
+  platformer (replay, roundtrip, restart, dense, transforms), arena and racing checks pass.
+- Here, on the merge: Release build no warnings; CTest 49/49.
+- Not run: macOS; the Linux CI itself on the fix (that is the next push); retail hardware.

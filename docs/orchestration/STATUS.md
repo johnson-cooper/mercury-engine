@@ -8,7 +8,7 @@ As of 2026-12-18. Synced with code at: `21b9b88`
 | Active milestone | P4: M-056 network racing (M-055 done, R-076). M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
-| Workers running | M-056 (Claude), M-058 (Codex) |
+| Workers running | M-056 (Claude) |
 | Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
 | Hardware | Nothing has run on a console |
 

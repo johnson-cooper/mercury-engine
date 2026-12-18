@@ -596,7 +596,8 @@ Kept as recorded at the time; not read by the check.
 - Evidence: R-063. Merged `529ff03`. Built and checked on host and PCSX2; **not heard yet**.
 
 ### M-058 core.collision fails on Linux and macOS
-- Status: in-progress
+- Status: done
+- Evidence: R-078. The CI of the next push is the check on Linux and macOS.
 - Priority: 1
 - Agent: isolated Codex worker (gpt-6.2-sol, medium). Brief `tasks/M-058-brief.md`.
 - Depends on: M-033

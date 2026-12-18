@@ -73,7 +73,7 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | `E:/orca/workspaces/ps2game-engine/mercury-lobby` | `johnson-cooper/mercury-lobby` | M-055 | Claude sonnet-5-5, task `task_7590582edbde`, dispatch `ctx_2208ef3ab834`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-netrace` | `johnson-cooper/mercury-netrace` | M-056 | Claude sonnet-5-5, task `task_de682ff52787`, dispatch `ctx_f29e6d293702`; running |
 | `E:/orca/workspaces/ps2game-engine/mercury-serverexport` | `johnson-cooper/mercury-serverexport` | M-057 | Codex gpt-6.2-sol medium, task `task_24af64afb9be`, dispatch `ctx_d840bb1ea933`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-linuxcollide` | `johnson-cooper/mercury-linuxcollide` | M-058 | Codex gpt-6.2-sol medium, task `task_2ae57b95ce3e`, dispatch `ctx_1b19c7223b76`; running |
+| `E:/orca/workspaces/ps2game-engine/mercury-linuxcollide` | `johnson-cooper/mercury-linuxcollide` | M-058 | Codex gpt-6.2-sol medium, task `task_2ae57b95ce3e`, dispatch `ctx_1b19c7223b76`; merged |
 | `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
 | `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
 | `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
