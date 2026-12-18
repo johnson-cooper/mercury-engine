@@ -644,3 +644,12 @@ Kept as recorded at the time; not read by the check.
 - Depends on: M-061, M-057
 - Acceptance: a panel with per-entity and per-snapshot sizes, rates and bandwidth against the network
   budget, checked against the real encoder, with warnings, a no-network-game state and a screenshot.
+
+### M-063 Large user documentation for the website
+- Status: planned
+- Priority: 4
+- Agent: Codex worker (sol, medium). Brief `tasks/M-063-brief.md`.
+- Depends on: M-060, M-061, M-062
+- Acceptance: at least 20 new tested walkthrough, editor, scripting, command-line and guide pages built
+  by `tools/website/build.py` with search, a site test (links, no private data, script functions covered)
+  and a progress file stating how each page was verified.
