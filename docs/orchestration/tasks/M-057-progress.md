@@ -9,3 +9,5 @@ Implemented dedicated-server export, co-op config loading, and the editor's netw
 Follow-up before verification: normalize an existing destination selected with a trailing separator, reject invalid scripted client counts, and match the cooker executable via its path or PATH entry. The worker's initial orchestration check exited 1 because WORKERS.md lacks the newly dispatched branch and worktree. Shared records belong to the coordinator.
 
 Source inspection caught a profile detection error before the first test run. Secondary bodies inherit the primary player's movement settings and lack their own Player or FpsPlayer component. The selector now uses the reserved guest IDs and checks the authored primary and body shape.
+
+Targeted MSVC AddressSanitizer playtest_process passed (1/1) with the ASan runtime on PATH. The site built 21 pages using the local build/site-python dependency folder. dumpbin /dependents on the Release server confirmed its VCRUNTIME140.dll dependency. The generated hosting README now names the Visual C++ Redistributable prerequisite for MSVC packages. Full tests and the editor capture are next.

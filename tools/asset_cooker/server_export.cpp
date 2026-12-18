@@ -98,7 +98,7 @@ void exportServer(const Project& project, const fs::path& folder, const fs::path
     }
     const std::string readme =
         "Mercury Engine dedicated server\n\n"
-        "Open a terminal in this folder and run:\n\n  "
+        "Run the command below from a terminal in this folder.\n\n  "
 #ifdef _WIN32
         ".\\"
 #else
@@ -106,6 +106,9 @@ void exportServer(const Project& project, const fs::path& folder, const fs::path
 #endif
         + program.filename().string() + " --config server.cfg\n\n"
         "This executable targets the exporter's host OS and architecture.\n"
+#if defined(_MSC_VER)
+        "Install the Microsoft Visual C++ Redistributable for this architecture if needed.\n"
+#endif
         "Keep GAME.PAK beside it and give clients the matching game build.\n"
         "The default listener is loopback. For remote play add an address entry to\n"
         "server.cfg with the host's IPv4 address on the intended network. Allow\n"
