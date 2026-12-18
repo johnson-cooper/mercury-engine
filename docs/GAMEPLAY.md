@@ -405,19 +405,50 @@ nothing interrupts it. Entity numbers are only meaningful inside the current sce
 ## Saving
 
 `p2e_request_save(w, slot)` stores the variables, held items, equipment, quest stages and the
-current scene; `p2e_request_load(w, slot)` restores them and restarts that scene. Positions, script
-state and spawned entities are not saved: derive them from variables in `start`, as the lanterns
-in the sample do. The result comes back as `P2E_EVENT_SAVED` or `P2E_EVENT_NOT_LOADED`.
+current scene. `p2e_request_load(w, slot)` restores them and restarts that scene. The result comes
+back as `P2E_EVENT_SAVED` or `P2E_EVENT_NOT_LOADED`.
+
+Use the Inspector to opt each entity or prefab into a snapshot.
+
+- **Saved** keeps local position, rotation (including yaw), current and maximum health, and the
+  entity's enabled flag. It also keeps player velocity and the phase of a Mover, whose velocity
+  follows its cooked path. A script can still move the entity during or after `start`.
+- **Saved state** keeps the script's 64 state bytes. The engine calls `start` with fresh state and
+  then restores the saved bytes before the first update. Start with **State layout version** 1
+  and increment it when the behaviour changes how it uses those bytes. A changed behaviour
+  or version reports `P2E_SAVE_STATE_VERSION` on load.
+- To keep a spawned entity, mark its disabled, tagged pool slot **Saved**. The engine activates
+  the same authored slot before calling any scripts, using its saved position and enabled state.
+  Tick **Saved state** too if the slot's script needs its private state. Lantern Keeper's fireflies
+  use both switches to preserve their position and flight phase. Timers start afresh.
+
+The limits per scene are 64 authored snapshots, 32 script states and 32 saved pool slots.
+The cooker and **PS2 Budget** show when a scene exceeds a limit. A save request that would exceed
+one reports `P2E_SAVE_CAPACITY` without writing. Keep handles out of saved variables and script
+state. A handle from before the load is invalid after the scene restarts. Find the new entity by
+tag or use an authored reference.
+
+Earlier saves stored only portable progress because the 2,048-byte cap was smaller than the
+16 KiB that 256 scripts can use for state alone. Memory-card writes stall the game, entity handles
+can change, and a project's next cook can use a different script layout. Projects can still use
+variables to reconstruct objects in `start` where a snapshot would be unnecessary.
 
 On PS2 the save goes to the memory card in slot 1; in Play mode to `.build/saves/` in the
 project. Each slot is two files written alternately, so an interrupted write leaves the previous
 save. Save only at deliberate points: a card write stalls the game (about 0.6 s for the first one
 in PCSX2). On the card the folder is `P2E-` and the game ID in hexadecimal.
 
-Changing the order of variables or removing a scene breaks existing saves. Renaming the project
-does not; `"id"` in `project.p2proj` names the save data. Items and quests are found again by ID:
-one that was removed is dropped, a count above a lowered maximum is cut to it, and a quest saved
-at a stage that no longer exists starts over. A save is at most 2 KiB.
+Keep the meaning of numbered variables across releases. The project ID in `project.p2proj`
+identifies its save directory. If the saved scene was removed, loading starts at the startup
+scene with the saved variables, items and quests. Snapshots in an existing scene use stable
+authored IDs. Missing or incompatible targets in that scene cause the load to fail. Removed
+items and quests are dropped, item counts are capped at the current maximum, and a quest
+saved at a stage that no longer exists starts over.
+
+Schema 1 and 2 saves still load. Schema 3 is capped at 9,600 bytes per copy, which takes up to
+ten 1 KiB card data clusters or twenty for both copies in a slot, plus directory entries and
+icons. The first-save card preflight uses the size of the actual copy plus five clusters for
+the new directory and its icons.
 
 ## Keyframes
 
@@ -819,7 +850,7 @@ A project whose script is to run over a network is split in two. A behaviour reg
 `.view = 1` is a **view**: it runs in single player and on a client, and may only read the world and
 change what is shown or heard (2D entities, sounds, the camera through `p2e_set_camera`). The other
 behaviours are **rules** and run only where the game is simulated: in single player and on the
-server. A client therefore sees of the rules only what a snapshot carries: actors, variables 0–47,
+server. A client therefore sees of the rules only what a snapshot carries: actors, variables 0Ã¢â‚¬â€œ47,
 and the enabled flag, position and rotation of entities. Keep what a view needs in those variables,
 and count things such as shots so a view can notice a rise. `p2e_view_slot` says whose eyes a view
 draws for. `p2e_scale` returns an entity's local scale, which is not replicated; the arena's view

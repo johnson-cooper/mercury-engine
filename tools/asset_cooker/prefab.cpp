@@ -112,6 +112,8 @@ int updateInstances(Scene& scene, const Scene& prefab, const std::string& path)
         top.parent = before.parent;
         top.joint = before.joint;
         top.enabled = before.enabled;
+        top.saved = before.saved;
+        top.savedStateVersion = top.script ? before.savedStateVersion : 0;
         top.prefab = path;
         if (top.transform2d && before.transform2d) top.transform2d = before.transform2d;
         if (top.transform3d && before.transform3d) top.transform3d = before.transform3d;

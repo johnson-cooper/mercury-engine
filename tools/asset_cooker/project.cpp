@@ -594,6 +594,8 @@ std::string sceneToJson(const Scene& scene)
         json o = {{"id", idToString(e.id)}, {"name", e.name}};
         if (e.parent) o["parent"] = idToString(e.parent);
         if (!e.enabled) o["enabled"] = false;
+        if (e.saved) o["saved"] = true;
+        if (e.savedStateVersion) o["savedStateVersion"] = e.savedStateVersion;
         if (!e.tag.empty()) o["tag"] = e.tag;
         if (!e.prefab.empty()) o["prefab"] = e.prefab;
         if (e.prefabPart) o["prefabPart"] = true;
@@ -661,6 +663,8 @@ Scene sceneFromJson(const std::string& text)
             e.name = o.value("name", "Entity");
             if (o.contains("parent")) e.parent = idFromString(o.at("parent").get<std::string>());
             e.enabled = o.value("enabled", true);
+            e.saved = o.value("saved", false);
+            e.savedStateVersion = o.value("savedStateVersion", 0u);
             e.tag = o.value("tag", e.tag);
             e.prefab = o.value("prefab", e.prefab);
             e.prefabPart = o.value("prefabPart", e.prefabPart);

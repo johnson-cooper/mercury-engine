@@ -70,6 +70,7 @@ struct BudgetReport {
     // textureBytes and clutBytes are those of the scene that needs most GS memory.
     std::size_t textureBytes = 0, clutBytes = 0, soundBytes = 0, pakBytes = 0, arenaBytes = 0;
     std::size_t loadedBytes = 0, streamedBytes = 0; // held in memory at once; left in the file
+    std::size_t saveBytes = 0; // largest possible save for any cooked scene
     std::size_t residentBytes = 0; // the part that stays in memory
     std::size_t sectorTextureBytes = 0; // the sector slots' share of that scene's GS memory
     std::uint32_t emitters = 0, particles = 0; // of the scene with the most particles

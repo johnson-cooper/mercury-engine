@@ -146,9 +146,10 @@ static void storySaveBounds(const p2e::Project& project, const p2e::Scene& scene
     CHECK(p2e_save_slot(&storage, &run.world, 2) == P2E_SAVE_OK);
     auto& bytes = store.files["slot2a.sav"];
     CHECK(bytes.size() == 1868);
-    const unsigned payload = P2E_SAVE_MAX_BYTES - static_cast<unsigned>(bytes.size()) - 4;
+    bytes[4] = 2; // schema 2 accepts optional records
+    const unsigned payload = 2048u - static_cast<unsigned>(bytes.size()) - 4;
     bytes.insert(bytes.end(), {7, 0, static_cast<std::uint8_t>(payload), static_cast<std::uint8_t>(payload >> 8)});
-    bytes.resize(P2E_SAVE_MAX_BYTES);
+    bytes.resize(2048);
     bytes[24] = 224;
     bytes[25] = 7;
     seal(bytes);

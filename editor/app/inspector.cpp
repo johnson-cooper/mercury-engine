@@ -758,6 +758,26 @@ void drawInspector(Editor& e)
     } else {
         changed |= ImGui::InputText("Name", &entity->name);
         changed |= ImGui::Checkbox("Enabled", &entity->enabled);
+        changed |= ImGui::Checkbox("Saved", &entity->saved);
+        if (entity->script) {
+            bool saveState = entity->savedStateVersion != 0;
+            if (ImGui::Checkbox("Saved state", &saveState)) {
+                entity->savedStateVersion = saveState ? 1u : 0u;
+                changed = true;
+            }
+            if (saveState) {
+                int version = static_cast<int>(entity->savedStateVersion);
+                if (ImGui::SliderInt("State layout version", &version, 1, P2E_ENTITY_STATE_MAX,
+                                     "%d", ImGuiSliderFlags_AlwaysClamp)) {
+                    entity->savedStateVersion = static_cast<std::uint32_t>(version);
+                    changed = true;
+                }
+                ImGui::SetItemTooltip("Increment this when the behaviour changes how it uses its 64 state bytes.");
+            }
+        } else if (entity->savedStateVersion) {
+            entity->savedStateVersion = 0;
+            changed = true;
+        }
         changed |= ImGui::InputText("Tag", &entity->tag);
         changed |= socket(e, *entity);
         if (!entity->prefab.empty()) ImGui::TextDisabled("Instance of %s", entity->prefab.c_str());

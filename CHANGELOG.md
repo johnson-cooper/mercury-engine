@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Save schema 3 supports opt-in entity and script snapshots and active pool slots. The PS2 Budget
+  panel shows worst-case save size. Schema 1 and 2 saves still load.
+
 ## 0.4.0 (2026-12-18)
 
 - The editor inspects glTF materials and skin clips, reports their cooked texture and skinning costs,

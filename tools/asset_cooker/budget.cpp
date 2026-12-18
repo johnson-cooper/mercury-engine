@@ -1,4 +1,5 @@
 #include "budget.hpp"
+#include "p2e/save.h"
 
 #include <algorithm>
 #include <cmath>
@@ -225,6 +226,31 @@ BudgetReport analyzeBudget(const Project& project, const CookResult& cooked)
         use.arenaBytes = p2e_world_memory(&pak, cookedScene.entry);
         use.bytes = pak.entries[cookedScene.entry].size;
         use.entities = header->section[P2E_SEC_ENTITY].count;
+        const auto* entities = static_cast<const P2eEntity*>(p2e_section(header, P2E_SEC_ENTITY));
+        const auto* tags = static_cast<const P2eTag*>(p2e_section(header, P2E_SEC_TAG));
+        const auto tagCount = p2e_count(header, P2E_SEC_TAG);
+        unsigned saves = 0, spawns = 0, scripts = 0;
+        for (unsigned j = 0; j < use.entities; ++j) {
+            if (entities[j].flags & P2E_ENTITY_SAVED) {
+                bool pool = false;
+                if (!(entities[j].flags & P2E_ENTITY_ENABLED))
+                    for (unsigned k = 0; k < tagCount; ++k) pool |= tags[k].entity == j;
+                if (pool) ++spawns;
+                else ++saves;
+            }
+            if (entities[j].flags >> P2E_ENTITY_STATE_SHIFT) ++scripts;
+        }
+        std::size_t saveBytes = 32 + 4 + 4 * P2E_VARS;
+        if (pak.game_data.header)
+            saveBytes += 8 + 10 * pak.game_data.header->items + 9 * pak.game_data.header->quests;
+        if (saves) saveBytes += 4 + saves * P2E_SAVE_ENTITY_BYTES;
+        if (spawns) saveBytes += 4 + spawns * P2E_SAVE_SPAWN_BYTES;
+        if (scripts) saveBytes += 4 + scripts * P2E_SAVE_SCRIPT_BYTES;
+        report.saveBytes = std::max(report.saveBytes, saveBytes);
+        if (saves > P2E_SAVE_ENTITIES || spawns > P2E_SAVE_SPAWNS || scripts > P2E_SAVE_SCRIPTS ||
+            saveBytes > P2E_SAVE_MAX_BYTES)
+            report.diagnostics.push_back({Severity::Error,
+                "Save capacity exceeded (64 entities, 32 pool slots, 32 script states).", cookedScene.path});
         use.sectorSlots = cookedScene.sectorSlots;
         use.groupBytes = cookedScene.groupBytes;
         use.sceneTextureBytes = cookedScene.textureBytes;

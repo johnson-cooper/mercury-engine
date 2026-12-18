@@ -1,6 +1,7 @@
 // The PS2 Budget window: what the project costs (calculated), what is wrong with
 // it (and where), and what the running game reports (measured).
 #include <algorithm>
+#include "p2e/save.h"
 #include <cstdio>
 #include <vector>
 
@@ -371,6 +372,7 @@ void drawBudget(Editor& e)
         return;
     }
     const BudgetReport& r = *e.budget;
+    ImGui::Text("Worst-case save: %zu / %d bytes per copy", r.saveBytes, P2E_SAVE_MAX_BYTES);
     std::vector<Diagnostic> list = r.diagnostics;
     list.insert(list.end(), e.modelWarnings.begin(), e.modelWarnings.end());
     if (e.elf)
