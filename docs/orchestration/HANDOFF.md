@@ -313,8 +313,17 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
 
 ## Release 0.6.0 (2026-12-19)
 
-- **User request:** added folder/group/tree organization and visibility controls in the editor's
-  `Hierarchy`, `Assets`, and new `Scenes` panels (`M-065`, `D-043`, `R-086`, commit `1f80d1a`), and
-  authorized pushing to GitHub with a new release (`0.6.0`).
+- **Published `v0.6.0`:** All 7 CI jobs passed (`desktop` Windows/Linux/macOS, `sanitizers`,
+  `website`, `ps2`, `release`); `https://github.com/johnson-cooper/mercury-engine/releases/tag/v0.6.0`
+  is published with 4 assets (`M-065`, `D-043`, `R-086`, commit `1f80d1a`).
+
+## Release 0.6.1 (2026-12-19)
+
+- **User request:** persistent global HUD scene system (`Project::hudScene`, `Scene::showHud`,
+  cook-time merge, editor UI across `Scenes`/`Scene`/`Inspector`/`Viewport`) plus batch asset import
+  (multi-file dialog, recursive `Import folder...`, folder drag-and-drop) (`M-066`, `D-044`,
+  `R-087`, commit `8652150`), and authorized pushing + publishing `v0.6.1`.
 - **Checks:** Windows Release 0 warnings, CTest 54/54, `website_check.py` passed, and headless
-  editor screenshots inspected (`Hierarchy`, `Assets`, `Scenes`).
+  editor screenshots (`--show scenes` and `--game`) verified. Next: push `main`, wait for CI, tag
+  `v0.6.1`, wait for tag CI, and publish release `v0.6.1`. Another push/release afterwards requires
+  new user authorization.

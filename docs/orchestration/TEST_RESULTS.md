@@ -1118,3 +1118,19 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
 - Not run: ASan on this machine (covered by CI `sanitizers` job), Linux/macOS builds (covered by CI
   `desktop` matrix), PCSX2 (no PS2 runtime or PAK format changes), a person clicking interactively,
   a console.
+
+### R-087 Persistent global HUD and batch asset import (M-066), 2026-12-19
+- `8652150` (Windows, MSVC Release, version `0.6.1`): Release build 0 warnings; full CTest 54/54
+  passed (211.26 s), including `globalHudAndBatchImport` in `document` (verifying recursive folder
+  import into `assets/` without duplicating glTF companion textures, global HUD merge across scenes
+  without duplicating entities in `.p2scene` files, `P2E_SCREEN_SPACE` promotion, `showHud` opt-out
+  with undo/redo, and `hudScene` update on `moveScene`) and `hudScene`/`showHud` in `core.roundtrip`;
+  `website_check.py` passed (70 pages, 814 search entries, 131 API identifiers).
+- Headless editor screenshot captures (`mercury-engine.exe --screenshot ... --frames 5`, exit 0)
+  inspected on a temporary `platformer` project with `hudScene` set to `scenes/hud.p2scene`: both
+  Scene view (`--show scenes`) and Game view (`--game`) render the global HUD text cleanly without
+  duplicating the entity in `main.p2scene`, and `Scenes`, `Viewport` (`HUD` toggle), `Inspector`
+  (`Show global HUD`), and `Assets` (`Import...`) reflect the controls. Temp project removed.
+- Not run: ASan on this machine (covered by CI `sanitizers` job), Linux/macOS builds (covered by CI
+  `desktop` matrix), PCSX2 (no PS2 runtime or PAK format changes; merged HUD uses existing runtime
+  scene/sprite/text tables), interactive native file-dialog multi-select/drop click-through, a console.

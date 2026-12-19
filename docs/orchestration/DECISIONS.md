@@ -408,3 +408,19 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
 - `Scenes` is a separate dockable panel (`kScenes` in `Panel`, docked alongside `Assets` and `Console`),
   with `Tree` and `List` modes and folder management, so users can browse and organize scenes at a
   glance without overloading the top menu bar.
+
+## D-044 M-066 persistent global HUD merge and batch folder import (2026-12-19)
+
+- Global HUD authoring stores an optional `hudScene` path in `project.p2proj` and per-scene
+  `showHud` (default `true`, serialized as `"hud": false` when disabled) in `.p2scene`. During
+  cooking (`cook.cpp` -> `mergeGlobalHud`), the HUD scene's entities are appended to opted-in scenes
+  (promoting HUD sprites/texts to screen space and bumping their layer above world items), while
+  cooking `hudScene` itself does not duplicate its own entities.
+- Why merge at cook time: keeps `P2E_FORMAT_VERSION` unchanged (14), leaves `P2eWorld` / PS2 runtime
+  code untouched, naturally shares the active world's persistent `$v`/`$f` variables and entity/script
+  queries across scene transitions, and includes HUD textures accurately in per-scene GS VRAM
+  budgets and resident PAK packing without duplicating entities in `.p2scene` files.
+- Batch asset import adds multi-file selection in the native import dialog, recursive
+  `Project::importAssetFolder(...)` (preserving subfolders under `assets/` and skipping companion
+  glTF `.bin`/image files already referenced by a glTF in the same batch), and folder drag-and-drop
+  handling in the editor window.

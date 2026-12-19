@@ -677,3 +677,17 @@ Kept as recorded at the time; not read by the check.
   folder creation, and moving assets while keeping IDs; new Scenes panel lists scenes in a folder
   tree with folder creation, scene creation/moving, and startup-scene controls; unit tests and
   screenshot check pass; release `v0.6.0` pushed and published on GitHub.
+
+
+### M-066 Persistent global HUD system and batch asset import
+- Status: done
+- Evidence: R-087. Windows Release only (CTest 54/54, headless editor screenshots); no PS2 runtime or PAK format change, no console.
+- Priority: 4
+- Agent: Coordinator (Gemini Hydrogen)
+- Depends on: M-065
+- Acceptance: project supports an optional global HUD scene (`hudScene`) automatically merged into
+  cooked scenes where `showHud` is true (preserving persistent `$v`/`$f` variables and script
+  queries across scene transitions without duplicating entities in scene files), with editor UI in
+  Scenes/Inspector/Viewport; editor supports multi-file and folder batch asset import preserving
+  subfolders; unit tests, Release build, CTest, and screenshot checks pass; release `v0.6.1`
+  published after `v0.6.0`.
