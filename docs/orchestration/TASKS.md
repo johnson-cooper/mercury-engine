@@ -664,3 +664,16 @@ Kept as recorded at the time; not read by the check.
 - Acceptance: opt-in, bounded save schema 3 records for marked entities' positions, saved script state
   and spawned entities, with old saves still loading, tests, a targeted PCSX2 card save and reload, and
   updated documentation.
+
+
+### M-065 Editor Hierarchy, Assets, and Scenes organization
+- Status: done
+- Evidence: R-086. Windows Release only (CTest 54/54, headless editor screenshots); no PS2 runtime change, no console.
+- Priority: 4
+- Agent: Coordinator (Gemini Hydrogen)
+- Depends on: nothing
+- Acceptance: editor Hierarchy supports nested folders, entity grouping, tree/group views, and
+  visibility toggles without PS2 runtime cost; Assets panel supports folder trees, type grouping,
+  folder creation, and moving assets while keeping IDs; new Scenes panel lists scenes in a folder
+  tree with folder creation, scene creation/moving, and startup-scene controls; unit tests and
+  screenshot check pass; release `v0.6.0` pushed and published on GitHub.

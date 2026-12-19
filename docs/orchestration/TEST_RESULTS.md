@@ -1104,3 +1104,17 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
   entries, 131 API identifiers); scripting examples compile as one file with MSVC; many click-throughs
   were not run and say so on each page.
 - Here, on the merge: Release build 0 warnings (a first build clashed with a second one I had started and failed to link `main.obj`; the rebuild alone passed); CTest 54/54; site build and check pass. Not run: the PCSX2 save check again (the setup needs the worker's D: junction and ninja path), ASan on the merge, a person, a console.
+
+
+### R-086 Editor Hierarchy, Assets, and Scenes organization (M-065), 2026-12-19
+- `1f80d1a` (Windows, MSVC Release, version `0.6.0`): Release build 0 warnings; full CTest 54/54
+  passed (215.92 s), including new tests in `document` (`organization`), `core.document` (folder
+  round-trip and cook), and `core.roundtrip` (`SceneFolder` and `Entity::folder`); `website_check.py`
+  passed (70 pages, 813 search entries, 131 API identifiers).
+- Headless editor screenshot captures (`mercury-engine.exe --screenshot ... --frames 5`, exit 0)
+  inspected on a gameplay project with nested Hierarchy folders (`Environment`/`Gameplay`), `assets/`
+  subfolders (`audio/`, `sprites/`), and `scenes/` subfolders (`scenes/chapter1/garden.p2scene`);
+  `--show scenes` brings the new `Scenes` panel forward cleanly.
+- Not run: ASan on this machine (covered by CI `sanitizers` job), Linux/macOS builds (covered by CI
+  `desktop` matrix), PCSX2 (no PS2 runtime or PAK format changes), a person clicking interactively,
+  a console.

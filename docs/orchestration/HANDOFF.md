@@ -309,3 +309,12 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   outage: two pushes reported errors though they arrived, and CI jobs failed to clone a dependency
   (not a code failure); re-running the failed jobs passed. The release authorisation is used again.
   Next work: see the open items above (Codex, sol medium, after its limit resets 22:25Z).
+
+
+## Release 0.6.0 (2026-12-19)
+
+- **User request:** added folder/group/tree organization and visibility controls in the editor's
+  `Hierarchy`, `Assets`, and new `Scenes` panels (`M-065`, `D-043`, `R-086`, commit `1f80d1a`), and
+  authorized pushing to GitHub with a new release (`0.6.0`).
+- **Checks:** Windows Release 0 warnings, CTest 54/54, `website_check.py` passed, and headless
+  editor screenshots inspected (`Hierarchy`, `Assets`, `Scenes`).

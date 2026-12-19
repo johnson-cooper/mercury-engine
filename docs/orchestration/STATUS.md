@@ -1,6 +1,6 @@
 # Status
 
-As of 2026-12-18. Synced with code at: `445ddb6`
+As of 2026-12-19. Synced with code at: `1f80d1a`
 
 | | |
 |---|---|
@@ -9,7 +9,7 @@ As of 2026-12-18. Synced with code at: `445ddb6`
 | Branch | `mercury/integration` |
 | Providers | Claude coordinates (D-018). Codex weekly limit until 2026-12-22T00:38Z (B-006) |
 | Workers running | none |
-| Published | Release 0.1.0 (tag `v0.1.0`). Nothing from this phase is pushed |
+| Published | Release 0.5.0 (tag `v0.5.0`); releasing `0.6.0` |
 | Hardware | Nothing has run on a console |
 
 ## Done this phase

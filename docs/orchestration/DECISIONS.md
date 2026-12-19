@@ -390,3 +390,21 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   bounds keep memory-card writes short (about 0.47 s in PCSX2 for the sample).
 - Not chosen: saving every entity and every script blindly (16 KiB of script state alone; the layout can
   change with the next cook), and saving handles (not stable).
+
+
+## D-043 M-065 editor-only Hierarchy folders and subfolder trees (2026-12-19)
+
+- Hierarchy folders (`SceneFolder` in `Scene`, optional `folder` ID on root `Entity`) are editor-only
+  JSON metadata ignored by `cook.cpp`, so organizing large scenes into nested folders uses zero
+  `P2E_MAX_ENTITIES` slots and zero PS2 memory. Entities can still be grouped into an `Empty`
+  parent (`Group in new Empty`) when runtime transform parenting is wanted.
+- Scene-view visibility (`Hide`/`Show` per entity or folder) is tracked in the editor and masked on
+  `P2eWorld::visible` only while rendering/picking the editor Scene view, leaving `entity.enabled`,
+  Game view, Play, and exported PS2 PAKs unchanged.
+- `Project::sceneFiles()` now scans `scenes/` recursively and `Project` adds `assetFolders()`,
+  `sceneFolders()`, `moveAsset()` (moving file + `.meta` to keep IDs; refusing multi-file `.gltf`
+  to avoid breaking relative URIs), and `moveScene()` (updating `startupScene` and `Trigger`/`Script`
+  scene references).
+- `Scenes` is a separate dockable panel (`kScenes` in `Panel`, docked alongside `Assets` and `Console`),
+  with `Tree` and `List` modes and folder management, so users can browse and organize scenes at a
+  glance without overloading the top menu bar.
