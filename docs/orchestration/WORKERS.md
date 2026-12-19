@@ -23,63 +23,12 @@ M-027: Codex gpt-6.2-sol (medium), task `task_e570df94a3a7`, dispatch `ctx_823a2
 | M-011 | `ctx_ef3871c17944` | `ctx_31bddfec0d44` (sonnet-5-5, high) | `mercury-save-v2` | WIP `abbf217`, takeover note `710ca8a` |
 | M-025 | not started | `ctx_d9c1f19baff5` (sonnet-5-5, high) | `mercury-actors-review` | Reviews `33856d9` |
 
-## Worktrees (2026-12-14)
+## Worktrees (updated 2026-12-19)
 
 | Path | Branch | Holds | State |
 |---|---|---|---|
 | `E:/orca/ps2game-engine` | `master` | Root checkout at the first specification | User's untracked files: both Mercury prompts, `orca_prompt.md`, `resume.txt`, `mercury-engine-icon.png`. Do not touch |
 | `E:/orca/workspaces/ps2game-engine/ps2game-engine` | `mercury/integration` | Coordinator's workspace | Active |
-| `E:/orca/workspaces/ps2game-engine/codex-ps2-runtime` | `mercury/ps2-features` | M-005 | Merged, clean. Untracked build outputs include the logs of R-005. Trusted by Codex: reuse it |
-| `E:/orca/workspaces/ps2game-engine/mercury-fixtures` | `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
-| `E:/orca/workspaces/ps2game-engine/codex-ps2-audio` | `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean, unused |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-codec` | `johnson-cooper/mercury-net-codec` | M-006 | Merged as `bd2a9ad`; integration CTest passed R-017 |
-| `E:/orca/workspaces/ps2game-engine/mercury-pak6` | `johnson-cooper/mercury-pak6` | M-007 | Merged `3596e95`, integration passed R-033 |
-| `E:/orca/workspaces/ps2game-engine/mercury-world-split` | `johnson-cooper/mercury-world-split` | M-008 | Merged as `bd8ae5d`; integration passed R-038, R-039 |
-| `E:/orca/workspaces/ps2game-engine/mercury-world-review` | `johnson-cooper/mercury-world-review` | M-022 | Review report `d50ba73` integrated as `17e3702` |
-| `E:/orca/workspaces/ps2game-engine/mercury-actors` | `johnson-cooper/mercury-actors` | M-009 | Active, no emulator assigned |
-| `E:/orca/workspaces/ps2game-engine/mercury-collision` | `johnson-cooper/mercury-collision` | M-010 | Original `fed192d` held; revision active in the same worktree |
-| `E:/orca/workspaces/ps2game-engine/mercury-collision-review` | `johnson-cooper/mercury-collision-review` | M-023 | Report `a01d33f` recorded |
-| `E:/orca/workspaces/ps2game-engine/mercury-actors-review` | `johnson-cooper/mercury-actors-review` | M-025 | Review and fixtures `71c2001` merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-headless-server` | `johnson-cooper/mercury-headless-server` | M-012 | Merged with its fixes, R-049 |
-| `E:/orca/workspaces/ps2game-engine/mercury-server-review` | `johnson-cooper/mercury-server-review` | M-028 | Codex reviewer, task `task_9560a7db539f`, dispatch `ctx_3eecf139273c` |
-| `E:/orca/workspaces/ps2game-engine/mercury-fps-cost` | `johnson-cooper/mercury-fps-cost` | M-027 | Merged `a349c89`, R-048 |
-| `E:/orca/workspaces/ps2game-engine/mercury-glyph-atlas` | `johnson-cooper/mercury-glyph-atlas` | M-014 | Codex gpt-6.2-sol, task `task_7e4770390339`, dispatch `ctx_6433ba34adb9`, follow-up `ctx_9a1f261df3ec`; `835c3e8` returned (R-050), `e2c0115` merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-glyph-review` | `johnson-cooper/mercury-glyph-review` | M-031 | Claude reviewer, task `task_fa4d7343ecef`, dispatch `ctx_b80be489cbe0`; report `19a6a71` |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-lead` | `johnson-cooper/mercury-net-lead` | M-030 | Codex gpt-6.2-sol, task `task_95e46254acdf`, dispatch `ctx_0e7398866f9f`; merged `e846a9e`. Its build is at `E:/orca/mercury-M030-release` (196 MB, outside the worktree) |
-| `E:/orca/workspaces/ps2game-engine/mercury-menus` | `johnson-cooper/mercury-menus` | M-029 | Codex gpt-6.2-sol, task `task_239d47510513`, dispatch `ctx_34248212493f`; merged `82f15de` |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-client` | `johnson-cooper/mercury-net-client` | M-026 | Codex gpt-6.2-sol, task `task_a2ffb70e1309`, dispatch `ctx_07733f6ad046` (stopped, usage limit); merged `5168320` |
-| `E:/orca/workspaces/ps2game-engine/mercury-combat` | `johnson-cooper/mercury-combat` | M-032 | Claude sonnet-5-5, task `task_6858e314770c`, dispatch `ctx_d69f3bad9716`; merged `e388f3b` |
-| `E:/orca/workspaces/ps2game-engine/mercury-nav` | `johnson-cooper/mercury-nav` | M-033 | Claude sonnet-5-5, task `task_1e5688f1712f`, dispatch `ctx_11c8fd7b4522`; merged `d61292c` |
-| `E:/orca/workspaces/ps2game-engine/mercury-arena` | `johnson-cooper/mercury-arena` | M-034 | Codex gpt-6.2-sol, task `task_76942ae45bfa`, dispatch `ctx_d0fe712df93f`; merged `fda00e7` |
-| `E:/orca/workspaces/ps2game-engine/mercury-story` | `johnson-cooper/mercury-story` | M-035 | Codex gpt-6.2-sol, task `task_13adce379804`, dispatch `ctx_73184b12be28` (stopped), then Claude `ctx_7b3c0209e7f1`; merged `ca9b766` |
-| `E:/orca/workspaces/ps2game-engine/mercury-rpg` | `johnson-cooper/mercury-rpg` | M-036 | Claude sonnet-5-5, task `task_0106f6d541bf`, dispatch `ctx_447aaa98cbcd`; merged `4bc0c98` |
-| `E:/orca/workspaces/ps2game-engine/mercury-arena-net` | `johnson-cooper/mercury-arena-net` | M-039 | Claude sonnet-5-5, task `task_d121c25cf4ae`, dispatch `ctx_73f9ed8000bd`; merged `93407e1` |
-| `E:/orca/workspaces/ps2game-engine/mercury-anim` | `johnson-cooper/mercury-anim` | M-037 | Claude sonnet-5-5, task `task_88c96bb6df57`, dispatch `ctx_e9ce67ed0ec8`; merged `be93868` |
-| `E:/orca/workspaces/ps2game-engine/mercury-audio` | `johnson-cooper/mercury-audio` | M-038 | Claude sonnet-5-5, task `task_27f0af91f6b3`, dispatch `ctx_02eab8040e36`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-loops` | `johnson-cooper/mercury-loops` | M-041 | Claude sonnet-5-5, task `task_fbe0363cdc37`, dispatch `ctx_9e9015c00d8b`; merged `529ff03` |
-| `E:/orca/workspaces/ps2game-engine/mercury-anim-extras` | `johnson-cooper/mercury-anim-extras` | M-040 | Claude sonnet-5-5, task `task_cc20b989b594`, dispatch `ctx_c705bc7a69a6`; merged `8dfcbe9` |
-| `E:/orca/workspaces/ps2game-engine/mercury-materials` | `johnson-cooper/mercury-materials` | M-043 | Claude sonnet-5-5, task `task_96efceee87c0`, dispatch `ctx_a9f9f4c34c5d`; merged `67afdf8` |
-| `E:/orca/workspaces/ps2game-engine/mercury-sectors` | `johnson-cooper/mercury-sectors` | M-044 | Claude sonnet-5-5, task `task_0b1a95076df7`, dispatch `ctx_1c6e406db1e9`; merged `020d6a9` |
-| `E:/orca/workspaces/ps2game-engine/mercury-effects` | `johnson-cooper/mercury-effects` | M-045 | Claude sonnet-5-5, task `task_8e9a7d5f58e8`, dispatch `ctx_b73ff941193b`; merged `8ae20ac` |
-| `E:/orca/workspaces/ps2game-engine/mercury-vehicles` | `johnson-cooper/mercury-vehicles` | M-046 | Claude sonnet-5-5, task `task_091501ce5877`, dispatch `ctx_dd138e1a9ace`; merged `3a1e794` |
-| `E:/orca/workspaces/ps2game-engine/mercury-racing` | `johnson-cooper/mercury-racing` | M-047 | Claude sonnet-5-5, task `task_a4e80176230f`, dispatch `ctx_ac9257bec627`; merged `37eb4cb` |
-| `E:/orca/workspaces/ps2game-engine/mercury-ps2net` | `johnson-cooper/mercury-ps2net` | M-048 | Claude sonnet-5-5, task `task_0b4e2a5761cc`, dispatch `ctx_6036b1d3d5be`; merged `00ac1f8` |
-| `E:/orca/workspaces/ps2game-engine/mercury-netfeel` | `johnson-cooper/mercury-netfeel` | M-049 | Claude sonnet-5-5, task `task_4d55104d97de`, dispatch `ctx_270d09dd468d`; merged `ab57937` |
-| `E:/orca/workspaces/ps2game-engine/mercury-coop` | `johnson-cooper/mercury-coop` | M-050 | Claude sonnet-5-5, task `task_19f7f69e8a5a`, dispatch `ctx_76c34c4103cc`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-netstress` | `johnson-cooper/mercury-netstress` | M-051 | Claude sonnet-5-5, task `task_1a3612ee15f3`, dispatch `ctx_e12d6908b181`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-latephase` | `johnson-cooper/mercury-latephase` | M-052 | Claude sonnet-5-5, task `task_c6e3f66fa4a3`, dispatch `ctx_d25845cb2b73`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-lobby` | `johnson-cooper/mercury-lobby` | M-055 | Claude sonnet-5-5, task `task_7590582edbde`, dispatch `ctx_2208ef3ab834`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-netrace` | `johnson-cooper/mercury-netrace` | M-056 | Claude sonnet-5-5, task `task_de682ff52787`, dispatch `ctx_f29e6d293702`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-serverexport` | `johnson-cooper/mercury-serverexport` | M-057 | Codex gpt-6.2-sol medium, task `task_24af64afb9be`, dispatch `ctx_d840bb1ea933`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-linuxcollide` | `johnson-cooper/mercury-linuxcollide` | M-058 | Codex gpt-6.2-sol medium, task `task_2ae57b95ce3e`, dispatch `ctx_1b19c7223b76`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-consolenet` | `johnson-cooper/mercury-consolenet` | M-053, M-054 | Codex gpt-6.2-sol medium, task `task_df5ed2416a77`, dispatch `ctx_bc6c65dd44b8`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-raceexport` | `johnson-cooper/mercury-raceexport` | M-059 | Codex gpt-6.2-sol medium, task `task_959819d2564d`, dispatch `ctx_7b1b9520bb5c`; merged |
-| `E:/orca/workspaces/ps2game-engine/mercury-save-v2` | `johnson-cooper/mercury-save-v2` | M-011 | Active, no emulator assigned |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-review` | `johnson-cooper/mercury-net-review` | M-016 | Reviewer reported. Report integrated as `40f829f` |
-| `E:/orca/workspaces/ps2game-engine/mercury-pak6-review` | `johnson-cooper/mercury-pak6-review` | M-017 | Reviewer reported. Report integrated through `ac826a3` |
-| `E:/orca/workspaces/ps2game-engine/mercury-udp-review` | `johnson-cooper/mercury-udp-review` | M-019 | Review complete, findings fixed in `027500b` |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-session` | `johnson-cooper/mercury-net-session` | M-020 | Merged `98efa54`, integration passed R-032 |
-| `E:/orca/workspaces/ps2game-engine/mercury-net-session-review` | `johnson-cooper/mercury-net-session-review` | M-021 | Review report integrated as `2a49d2d` |
 
 Stashes are shared by all worktrees: none.
 
@@ -89,6 +38,13 @@ worktree (99,242 files, 15.0 GB). Logs, reports, screenshots, source and `.emu/`
 branches and worktrees. A finished worktree now needs a fresh build before anything runs from it.
 The integration worktree and the running M-040 worktree were not touched.
 
+2026-12-19, with the user's approval: all 53 finished worker and review worktrees under
+`E:/orca/workspaces/ps2game-engine/` were removed via `orca worktree rm --force` (freeing ~22.4 GiB
+on `E:`). All local Git branches were preserved (`--delete-branch` was not passed), the R-005
+`m005suite/logs` directory from `codex-ps2-runtime` was copied to
+`E:/orca/workspaces/ps2game-engine/ps2game-engine/runtime/ps2/build/m005suite/logs`, and both
+`E:/orca/ps2game-engine` and `E:/orca/workspaces/ps2game-engine/ps2game-engine` were left intact.
+
 ## Branches without a worktree
 
 | Branch | Holds | Integration |
@@ -96,6 +52,60 @@ The integration worktree and the running M-040 worktree were not touched.
 | `mercury/ps2-diag` | M-002, tip `16d7f18` | Merged `e9d46ac` |
 | `codex-ps2-runtime` | 0.1.0 tasks, tip `ded38e9` (T-013) | Merged |
 | `ps2game-engine` | Same commit as `origin/main`, `9fc306f`: the published 0.1.0 | Do not move without approval |
+| `mercury/ps2-features` | M-005 (formerly `codex-ps2-runtime`) | Merged, clean. R-005 `m005suite/logs` copied to integration |
+| `johnson-cooper/mercury-fixtures` | M-003 | Merged, clean |
+| `codex-ps2-audio` | 0.1.0 audio task T-005 | Merged, clean |
+| `johnson-cooper/mercury-net-codec` | M-006 | Merged `bd2a9ad`; integration CTest passed R-017 |
+| `johnson-cooper/mercury-pak6` | M-007 | Merged `3596e95`, integration passed R-033 |
+| `johnson-cooper/mercury-world-split` | M-008 | Merged `bd8ae5d`; integration passed R-038, R-039 |
+| `johnson-cooper/mercury-world-review` | M-022 | Review report `d50ba73` integrated as `17e3702` |
+| `johnson-cooper/mercury-actors` | M-009 | Merged, clean |
+| `johnson-cooper/mercury-collision` | M-010 | Merged, clean |
+| `johnson-cooper/mercury-collision-review` | M-023 | Report `a01d33f` recorded |
+| `johnson-cooper/mercury-actors-review` | M-025 | Review and fixtures `71c2001` merged |
+| `johnson-cooper/mercury-headless-server` | M-012 | Merged with its fixes, R-049 |
+| `johnson-cooper/mercury-server-review` | M-028 | Codex reviewer, task `task_9560a7db539f`, dispatch `ctx_3eecf139273c` |
+| `johnson-cooper/mercury-fps-cost` | M-027 | Merged `a349c89`, R-048 |
+| `johnson-cooper/mercury-glyph-atlas` | M-014 | `835c3e8` returned (R-050), `e2c0115` merged |
+| `johnson-cooper/mercury-glyph-review` | M-031 | Report `19a6a71` (kept on branch, cited in `TASKS.md`) |
+| `johnson-cooper/mercury-net-lead` | M-030 | Merged `e846a9e`. External build at `E:/orca/mercury-M030-release` |
+| `johnson-cooper/mercury-menus` | M-029 | Merged `82f15de` |
+| `johnson-cooper/mercury-net-client` | M-026 | Merged `5168320` |
+| `johnson-cooper/mercury-combat` | M-032 | Merged `e388f3b` |
+| `johnson-cooper/mercury-nav` | M-033 | Merged `d61292c` |
+| `johnson-cooper/mercury-arena` | M-034 | Merged `fda00e7` |
+| `johnson-cooper/mercury-story` | M-035 | Merged `ca9b766` |
+| `johnson-cooper/mercury-rpg` | M-036 | Merged `4bc0c98` |
+| `johnson-cooper/mercury-arena-net` | M-039 | Merged `93407e1` |
+| `johnson-cooper/mercury-anim` | M-037 | Merged `be93868` |
+| `johnson-cooper/mercury-audio` | M-038 | Merged |
+| `johnson-cooper/mercury-loops` | M-041 | Merged `529ff03` |
+| `johnson-cooper/mercury-anim-extras` | M-040 | Merged `8dfcbe9` |
+| `johnson-cooper/mercury-materials` | M-043 | Merged `67afdf8` |
+| `johnson-cooper/mercury-sectors` | M-044 | Merged `020d6a9` |
+| `johnson-cooper/mercury-effects` | M-045 | Merged `8ae20ac` |
+| `johnson-cooper/mercury-vehicles` | M-046 | Merged `3a1e794` |
+| `johnson-cooper/mercury-racing` | M-047 | Merged `37eb4cb` |
+| `johnson-cooper/mercury-ps2net` | M-048 | Merged `00ac1f8` |
+| `johnson-cooper/mercury-netfeel` | M-049 | Merged `ab57937` |
+| `johnson-cooper/mercury-coop` | M-050 | Merged |
+| `johnson-cooper/mercury-netstress` | M-051 | Merged |
+| `johnson-cooper/mercury-latephase` | M-052 | Merged |
+| `johnson-cooper/mercury-lobby` | M-055 | Merged |
+| `johnson-cooper/mercury-netrace` | M-056 | Merged |
+| `johnson-cooper/mercury-serverexport` | M-057 | Merged |
+| `johnson-cooper/mercury-linuxcollide` | M-058 | Merged |
+| `johnson-cooper/mercury-consolenet` | M-053, M-054 | Merged |
+| `johnson-cooper/mercury-raceexport` | M-059 | Merged |
+| `johnson-cooper/mercury-save-v2` | M-011 | Merged |
+| `johnson-cooper/mercury-net-review` | M-016 | Report integrated as `40f829f` |
+| `johnson-cooper/mercury-pak6-review` | M-017 | Report integrated through `ac826a3` |
+| `johnson-cooper/mercury-udp-review` | M-019 | Findings fixed in `027500b` |
+| `johnson-cooper/mercury-net-session` | M-020 | Merged `98efa54`, integration passed R-032 |
+| `johnson-cooper/mercury-net-session-review` | M-021 | Report integrated as `2a49d2d` |
+| `johnson-cooper/mercury-authoring` | M-060, M-061, M-062 | Merged `f63a6a9` |
+| `johnson-cooper/mercury-manual` | M-063 | Round 1 merged `7607b84`; Claude takeover merged `c422cc3` |
+| `johnson-cooper/mercury-savestate` | M-064 | Claude takeover merged |
 
 ## Assignments of this phase
 
@@ -142,6 +152,3 @@ started at `352d0e7`.
 | M-005 | `703ad27..cd40926` | `runtime/ps2/ee/`, `runtime/ps2/iop/`, `tests/emulator/`, `docs/{BUILD_SYSTEM,MEMORY_BUDGETS,TESTING}.md` |
 
 The full list of any of them: `git diff --name-only <commits>`.
-| `E:/orca/workspaces/ps2game-engine/mercury-authoring` | `johnson-cooper/mercury-authoring` | M-060, M-061, M-062 | Codex gpt-6.2-sol medium, task `task_813fdcb52d21`, dispatch `ctx_0a4473d54af0`; merged `f63a6a9` |
-| `E:/orca/workspaces/ps2game-engine/mercury-manual` | `johnson-cooper/mercury-manual` | M-063 | Codex gpt-6.2-sol medium, task `task_dc5f731dd549`, dispatch `ctx_2c9b10ace6a6`, round 2 `ctx_ddef33e447c9`; round 1 merged `7607b84`; round 2 `ctx_ddef33e447c9` stopped at the Codex limit; Claude takeover `ctx_79a2014b78c4` (2026-12-18, user's decision); merged `c422cc3` |
-| `E:/orca/workspaces/ps2game-engine/mercury-savestate` | `johnson-cooper/mercury-savestate` | M-064 | Codex gpt-6.2-sol medium, task `task_bf0bc3ff3a6a`, dispatch `ctx_6d2e6438b3b4` stopped at the Codex limit; Claude takeover `ctx_6ec6b693b40c` (2026-12-18, user's decision); merged |

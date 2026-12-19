@@ -27,9 +27,8 @@ PS2Build. The Project features window checked by screenshot. The emulator suite 
 ### R-005 M-005 combined suite, 2026-12-14, runtime of `8a7f3a1`
 Run by the Codex worker on its branch before the merge, with the same runtime sources; logs read by
 Claude. Every step passed, including ten feature builds. The one `FAIL` line in `diag.log` is the
-case that feeds the diagnostic damaged data and expects failure. Logs (untracked, UTF-16, on this
-machine only):
-`E:/orca/workspaces/ps2game-engine/codex-ps2-runtime/runtime/ps2/build/m005suite/logs`.
+case that feeds the diagnostic damaged data and expects failure. Logs (untracked, UTF-16, on this machine only; preserved from `codex-ps2-runtime` on 2026-12-19):
+`E:/orca/workspaces/ps2game-engine/ps2game-engine/runtime/ps2/build/m005suite/logs`.
 
 ### R-006 M-005 editor side, 2026-12-14, `be73a37`
 `ctest` 21/21, no warnings; `features.mjs` passed; `boot.mjs` 6/6 cases; a platformer exported
