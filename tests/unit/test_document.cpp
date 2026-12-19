@@ -1,6 +1,7 @@
 // Editor document operations: hierarchy, undo/redo, save and autosave recovery.
 #include <map>
 #include <cstdio>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 #include <string>
