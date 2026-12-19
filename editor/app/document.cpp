@@ -210,14 +210,22 @@ std::string Document::newSceneInFolder(const std::string& folder, const std::str
     return path;
 }
 
+std::string Document::newHudScene(const std::string& folder, const std::string& name)
+{
+    const std::string path = newSceneInFolder(folder, name, true);
+    setHudScene(path);
+    return path;
+}
+
 std::string Document::moveScene(const std::string& fromPath, const std::string& targetFolder)
 {
     const bool movingCurrent = (fromPath == scenePath);
     if (movingCurrent) commit();
     const std::string toPath = project.moveScene(fromPath, targetFolder);
-    if (project.startupScene == fromPath) {
+    if (project.startupScene == fromPath || project.hudScene == fromPath) {
         Project changed = project;
-        changed.startupScene = toPath;
+        if (changed.startupScene == fromPath) changed.startupScene = toPath;
+        if (changed.hudScene == fromPath) changed.hudScene = toPath;
         saveProject(changed);
         project = std::move(changed);
     }
@@ -248,6 +256,16 @@ void Document::makeStartupScene()
     changed.startupScene = scenePath;
     saveProject(changed);
     project = std::move(changed);
+}
+
+void Document::setHudScene(const std::string& path)
+{
+    if (!path.empty()) (void)loadScene(project, path); // validates path and JSON
+    Project changed = project;
+    changed.hudScene = path;
+    saveProject(changed);
+    project = std::move(changed);
+    ++revision_;
 }
 
 void Document::save()

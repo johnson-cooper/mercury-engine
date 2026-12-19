@@ -30,7 +30,7 @@ void SDLCALL dialogCallback(void* userdata, const char* const* files, int)
     auto* request = static_cast<std::pair<Editor*, DialogKind>*>(userdata);
     if (files && files[0]) {
         std::lock_guard lock(request->first->dialogMutex);
-        request->first->dialogResults.emplace_back(request->second, files[0]);
+        for (int i = 0; files[i]; i++) request->first->dialogResults.emplace_back(request->second, files[i]);
     }
     delete request;
 }
@@ -38,7 +38,7 @@ void SDLCALL dialogCallback(void* userdata, const char* const* files, int)
 void showDialog(Editor& e, DialogKind kind)
 {
     auto* request = new std::pair<Editor*, DialogKind>(&e, kind);
-    if (kind == DialogKind::NewProjectFolder) {
+    if (kind == DialogKind::NewProjectFolder || kind == DialogKind::ImportAssetFolder) {
         SDL_ShowOpenFolderDialog(dialogCallback, request, e.window, nullptr, false);
     } else if (kind == DialogKind::OpenProject) {
         static const SDL_DialogFileFilter filters[] = {{"Project", "p2proj"}};
@@ -55,7 +55,7 @@ void showDialog(Editor& e, DialogKind kind)
         SDL_ShowOpenFileDialog(dialogCallback, request, e.window, nullptr, 0, nullptr, false);
     } else {
         static const SDL_DialogFileFilter filters[] = {{"Images, meshes, sounds and fonts", "png;bmp;tga;jpg;jpeg;obj;gltf;glb;wav;ttf"}};
-        SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, false);
+        SDL_ShowOpenFileDialog(dialogCallback, request, e.window, filters, 1, nullptr, true);
     }
 }
 
@@ -83,6 +83,7 @@ void attempt(Editor& e, const std::function<void()>& action)
 }
 
 void openAssetImportDialog(Editor& e) { showDialog(e, DialogKind::ImportAsset); }
+void openAssetFolderImportDialog(Editor& e) { showDialog(e, DialogKind::ImportAssetFolder); }
 void duplicateSelectedEntity(Editor& e) { duplicateSelected(e); }
 void deleteSelectedEntity(Editor& e) { deleteSelected(e); }
 
@@ -182,6 +183,15 @@ void sceneMenu(Editor& e, bool& askName, bool& twoD)
             e.log(error.what());
         }
     }
+    const bool isHud = e.doc.scenePath == e.doc.project.hudScene;
+    if (ImGui::MenuItem(isHud ? "Clear global HUD" : "Make this the global HUD scene")) {
+        try {
+            e.doc.setHudScene(isHud ? std::string() : e.doc.scenePath);
+            e.refreshBrowserCaches(true);
+        } catch (const std::exception& error) {
+            e.log(error.what());
+        }
+    }
 }
 
 // Which optional modules the project uses. Kept with the project, so no undo.
@@ -222,7 +232,8 @@ void menuBar(Editor& e)
             else close();
         }
         if (ImGui::MenuItem("Save", "Ctrl+S", false, e.open)) e.save();
-        if (ImGui::MenuItem("Import asset...", nullptr, false, e.open)) showDialog(e, DialogKind::ImportAsset);
+        if (ImGui::MenuItem("Import asset(s)...", nullptr, false, e.open)) showDialog(e, DialogKind::ImportAsset);
+        if (ImGui::MenuItem("Import asset folder...", nullptr, false, e.open)) showDialog(e, DialogKind::ImportAssetFolder);
         if (ImGui::MenuItem("Game data...", nullptr, false, e.open)) e.showGameData = true;
         if (ImGui::MenuItem("Project features...", nullptr, false, e.open)) e.askFeatures = true;
         ImGui::Separator();
@@ -828,6 +839,10 @@ void Editor::assignMesh(Entity& entity, Id mesh)
 void Editor::importAsset(const fs::path& file)
 {
     if (!open) return;
+    if (fs::is_directory(file)) {
+        importAssetFolder(file);
+        return;
+    }
     if (importWithExtension(*this, file)) return;
     try {
         doc.project.importAsset(file, selectedAssetFolder);
@@ -836,6 +851,21 @@ void Editor::importAsset(const fs::path& file)
         log("Imported " + utf8(file.filename()));
     } catch (const std::exception& error) {
         log(std::string("Import failed: ") + error.what());
+    }
+}
+
+void Editor::importAssetFolder(const fs::path& folder)
+{
+    if (!open) return;
+    try {
+        const BatchImportResult r = doc.project.importAssetFolder(folder, selectedAssetFolder);
+        doc.bumpRevision();
+        refreshBrowserCaches(true);
+        log("Imported " + std::to_string(r.imported.size()) + " asset(s) from " + utf8(folder.filename()) +
+            (r.skipped.empty() ? std::string() : " (" + std::to_string(r.skipped.size()) + " skipped)") + ".");
+        for (const std::string& line : r.skipped) log("warning: " + line);
+    } catch (const std::exception& error) {
+        log(std::string("Folder import failed: ") + error.what());
     }
 }
 
@@ -1085,6 +1115,7 @@ void Editor::frame(float dt)
     for (const auto& [kind, path] : results) {
         if (kind == DialogKind::OpenProject) openProject(fromUtf8(path));
         if (kind == DialogKind::ImportAsset) importAsset(fromUtf8(path));
+        if (kind == DialogKind::ImportAssetFolder) importAssetFolder(fromUtf8(path));
         if (kind == DialogKind::Report) openReport(fromUtf8(path));
         if (kind == DialogKind::ExportFolder) exportGame(fromUtf8(path), false);
         if (kind == DialogKind::ExportIso) exportGame(fromUtf8(path), true);

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <fstream>
 #include <random>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 
@@ -593,14 +594,14 @@ std::vector<std::string> Project::sceneFiles() const
 
 std::vector<std::string> Project::sceneFolders() const { return listSubfolders(root, "scenes"); }
 
-std::string Project::createSceneFolder(const std::string& parentFolder, const std::string& name)
+std::string Project::createSceneFolder(const std::string& parentFolder, const std::string& folderName)
 {
-    if (!validSegment(name)) fail("Invalid folder name.");
+    if (!validSegment(folderName)) fail("Invalid folder name.");
     std::string base;
     const fs::path parentDir = checkedSubfolder(*this, "scenes", parentFolder.empty() ? "scenes" : parentFolder, base);
-    const fs::path target = parentDir / fromGenericUtf8(name);
+    const fs::path target = parentDir / fromGenericUtf8(folderName);
     fs::create_directories(target);
-    return base + "/" + name;
+    return base + "/" + folderName;
 }
 
 void Project::deleteEmptySceneFolder(const std::string& folder)
@@ -711,6 +712,7 @@ std::string sceneToJson(const Scene& scene)
     if (scene.residentSectors != int(P2E_DEFAULT_SECTOR_SLOTS)) j["residentSectors"] = scene.residentSectors;
     if (scene.sky.texture) j["sky"] = {{"texture", idToString(scene.sky.texture)}, {"tint", scene.sky.tint}};
     if (scene.laps != 3) j["laps"] = scene.laps;
+    if (!scene.showHud) j["hud"] = false;
     const bool three = std::any_of(scene.entities.begin(), scene.entities.end(), [](const Entity& e) { return e.mesh.has_value(); });
     if (three || !isDefault(scene.environment)) {
         const Environment& v = scene.environment;
@@ -778,6 +780,7 @@ Scene sceneFromJson(const std::string& text)
         scene.navigation = j.value("navigation", scene.navigation);
         scene.residentSectors = j.value("residentSectors", scene.residentSectors);
         scene.laps = j.value("laps", scene.laps);
+        scene.showHud = j.value("hud", true);
         if (j.contains("sky")) {
             const json& v = j.at("sky");
             scene.sky.texture = readId(v, "texture", 0);
@@ -940,6 +943,7 @@ void saveProject(const Project& project)
                          {"soundKiB", b.soundKiB}, {"pakKiB", b.pakKiB}, {"eeReserveKiB", b.eeReserveKiB}};
     json j = {{"format", "p2proj"}, {"version", kProjectVersion}, {"name", project.name}, {"startupScene", project.startupScene},
               {"budget", budget}};
+    if (!project.hudScene.empty()) j["hudScene"] = project.hudScene;
     if (!project.gameId.empty()) j["id"] = project.gameId;
     j["features"] = json::array();
     for (const FeatureInfo& f : kFeatures)
@@ -1109,16 +1113,55 @@ Id Project::importAsset(const fs::path& source, const std::string& targetFolder)
     return id;
 }
 
+BatchImportResult Project::importAssetFolder(const fs::path& folder, const std::string& targetFolder)
+{
+    if (!fs::is_directory(folder)) fail("No such folder: " + folder.string());
+    std::string baseFolder;
+    checkedSubfolder(*this, "assets", targetFolder.empty() ? "assets" : targetFolder, baseFolder);
+
+    std::vector<fs::path> files;
+    std::set<fs::path> companions;
+    for (const auto& entry : fs::recursive_directory_iterator(folder)) {
+        if (!entry.is_regular_file()) continue;
+        const fs::path rel = fs::relative(entry.path(), folder);
+        if (hasHiddenSegment(rel) || !typeOf(entry.path())) continue;
+        const fs::path abs = fs::weakly_canonical(entry.path());
+        files.push_back(entry.path());
+        if (isGltf(entry.path())) {
+            for (const auto& b : gltfBuffers(entry.path()))
+                companions.insert(fs::weakly_canonical(entry.path().parent_path() / b));
+            for (const auto& img : gltfImageFiles(entry.path()))
+                companions.insert(fs::weakly_canonical(entry.path().parent_path() / img));
+        }
+    }
+    std::sort(files.begin(), files.end());
+
+    BatchImportResult out;
+    for (const fs::path& file : files) {
+        if (companions.count(fs::weakly_canonical(file))) continue;
+        const fs::path rel = fs::relative(file, folder);
+        const fs::path relParent = rel.parent_path();
+        std::string dest = baseFolder;
+        if (!relParent.empty() && relParent != ".") dest += "/" + genericUtf8(relParent);
+        try {
+            out.imported.push_back(importAsset(file, dest));
+        } catch (const std::exception& error) {
+            out.skipped.push_back(genericUtf8(rel) + ": " + error.what());
+        }
+    }
+    return out;
+}
+
 std::vector<std::string> Project::assetFolders() const { return listSubfolders(root, "assets"); }
 
-std::string Project::createAssetFolder(const std::string& parentFolder, const std::string& name)
+std::string Project::createAssetFolder(const std::string& parentFolder, const std::string& folderName)
 {
-    if (!validSegment(name)) fail("Invalid folder name.");
+    if (!validSegment(folderName)) fail("Invalid folder name.");
     std::string base;
     const fs::path parentDir = checkedSubfolder(*this, "assets", parentFolder.empty() ? "assets" : parentFolder, base);
-    const fs::path target = parentDir / fromGenericUtf8(name);
+    const fs::path target = parentDir / fromGenericUtf8(folderName);
     fs::create_directories(target);
-    return base + "/" + name;
+    return base + "/" + folderName;
 }
 
 void Project::moveAsset(Id id, const std::string& targetFolder)
@@ -1165,6 +1208,8 @@ Project loadProject(const fs::path& projectFile)
     // that name as the id keeps old saves through a rename.
     if (p.formatVersion < 2 && p.gameId.empty()) p.gameId = p.name;
     p.startupScene = j.value("startupScene", p.startupScene);
+    p.hudScene = j.value("hudScene", p.hudScene);
+    if (!p.hudScene.empty()) scenePath(p, p.hudScene);
     if (j.contains("budget")) {
         const json& b = j.at("budget");
         BudgetProfile& out = p.budget;

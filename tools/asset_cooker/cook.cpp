@@ -2156,16 +2156,104 @@ void validateGameData(std::string_view source)
 
 namespace {
 
+Scene mergeGlobalHud(const Project& project, const Scene& source, const std::string& thisScenePath, std::optional<Scene>& cachedHud)
+{
+    if (project.hudScene.empty() || !source.showHud || thisScenePath == project.hudScene) return source;
+    if (!cachedHud) {
+        Scene loaded = loadScene(project, project.hudScene);
+        for (const Entity& e : loaded.entities) {
+            if (e.camera || e.mesh || e.skin || e.light || e.fpsPlayer || e.collider || e.player || e.tilemap ||
+                e.sector || e.vehicle || e.trackPoint || e.chaseCamera)
+                fail("Global HUD scene \"" + project.hudScene + "\" (" + e.name +
+                     ") may contain only 2D overlay items (sprites, text, scripts, particles), not world/camera/player entities.");
+        }
+        cachedHud = std::move(loaded);
+    }
+    if (cachedHud->entities.empty()) return source;
+
+    Scene out = source;
+    std::set<Id> used;
+    bool hasWorldLayer = false;
+    int maxWorldLayer = 0;
+    for (const Entity& e : out.entities) {
+        used.insert(e.id);
+        if (e.sprite) {
+            maxWorldLayer = hasWorldLayer ? std::max(maxWorldLayer, e.sprite->layer) : e.sprite->layer;
+            hasWorldLayer = true;
+        }
+        if (e.tilemap) {
+            maxWorldLayer = hasWorldLayer ? std::max(maxWorldLayer, e.tilemap->layer) : e.tilemap->layer;
+            hasWorldLayer = true;
+        }
+        if (e.text) {
+            maxWorldLayer = hasWorldLayer ? std::max(maxWorldLayer, e.text->layer) : e.text->layer;
+            hasWorldLayer = true;
+        }
+    }
+
+    bool hasHudLayer = false;
+    int minHudLayer = 0;
+    for (const Entity& e : cachedHud->entities) {
+        if (e.sprite) {
+            minHudLayer = hasHudLayer ? std::min(minHudLayer, e.sprite->layer) : e.sprite->layer;
+            hasHudLayer = true;
+        }
+        if (e.text) {
+            minHudLayer = hasHudLayer ? std::min(minHudLayer, e.text->layer) : e.text->layer;
+            hasHudLayer = true;
+        }
+    }
+    const int layerShift = (hasWorldLayer && hasHudLayer) ? std::max(0, maxWorldLayer - minHudLayer + 10) : 0;
+
+    std::map<Id, Id> remap;
+    std::vector<Entity> hudEntities = cachedHud->entities;
+    for (Entity& e : hudEntities) {
+        if (used.count(e.id)) {
+            Id next = Cooker::derived("hud", e.id, used.size() + 1);
+            while (next < 256 || used.count(next)) next = Cooker::derived("hud2", next, used.size() + 1);
+            remap[e.id] = next;
+            e.id = next;
+        }
+        used.insert(e.id);
+    }
+    const auto fixId = [&](Id& target) {
+        if (const auto it = remap.find(target); it != remap.end()) target = it->second;
+    };
+    for (Entity& e : hudEntities) {
+        fixId(e.parent);
+        e.folder = 0;
+        if (e.transform3d && !e.transform2d) {
+            e.transform2d = Transform2D{{e.transform3d->position[0], e.transform3d->position[1]}, 0, {1, 1}};
+            e.transform3d.reset();
+        }
+        if (e.sprite) {
+            e.sprite->screen = true;
+            e.sprite->layer += layerShift;
+        }
+        if (e.text) {
+            e.text->world = false;
+            e.text->layer += layerShift;
+        }
+        if (e.trigger) fixId(e.trigger->target);
+        if (e.script) fixId(e.script->target);
+    }
+    out.entities.insert(out.entities.end(), std::make_move_iterator(hudEntities.begin()),
+                        std::make_move_iterator(hudEntities.end()));
+    return out;
+}
+
 CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache, const std::string& scenePath,
                     const GameDataSource& gameData, bool present, CookCache& models, const std::set<Id>& withoutAtlas)
 {
     Cooker c{project, cache, gameData};
     c.models = &models;
     c.withoutAtlas = &withoutAtlas;
+    std::optional<Scene> cachedHud;
     const std::string startPath = scenePath.empty() ? project.startupScene : scenePath;
-    c.add(P2E_ASSET_SCENE, sceneId(startPath), scene.name, {});
+    const Scene mergedStart = mergeGlobalHud(project, scene, startPath, cachedHud);
+    c.add(P2E_ASSET_SCENE, sceneId(startPath), mergedStart.name, {});
     c.sceneOf[startPath] = 0;
-    c.blobs[0] = c.scene(scene, c.result.entities);
+    c.blobs[0] = c.scene(mergedStart, c.result.entities);
     c.result.scenes.push_back({0, startPath, c.result.entities});
     c.result.scenes.back().sectors = c.sectorsCooked;
     // Scenes reached from triggers, each cooked once.
@@ -2173,7 +2261,8 @@ CookResult cookPass(const Project& project, const Scene& scene, CookCache* cache
         const auto [path, index] = c.pending[i];
         std::vector<Id> entities;
         c.current = index;
-        Bytes blob = c.scene(loadScene(project, path), entities);
+        const Scene merged = mergeGlobalHud(project, loadScene(project, path), path, cachedHud);
+        Bytes blob = c.scene(merged, entities);
         c.blobs[index] = std::move(blob);
         c.result.scenes.push_back({static_cast<std::uint32_t>(index), path, std::move(entities)});
         c.result.scenes.back().sectors = c.sectorsCooked;

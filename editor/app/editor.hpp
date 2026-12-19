@@ -76,7 +76,17 @@ struct FlatCamera {
 
 enum class Tool { Select, Paint, Erase, Rect };
 
-enum class DialogKind { NewProjectFolder, OpenProject, ImportAsset, Pcsx2, Report, ExportFolder, ExportIso, ExportServer };
+enum class DialogKind {
+    NewProjectFolder,
+    OpenProject,
+    ImportAsset,
+    ImportAssetFolder,
+    Pcsx2,
+    Report,
+    ExportFolder,
+    ExportIso,
+    ExportServer
+};
 
 enum class ProjectTemplate { Empty, Platformer, FirstPerson, Benchmark, Gameplay, Arena, Rpg, Racing };
 
@@ -88,6 +98,7 @@ struct Editor {
     Id selectedFolder = 0;
     std::set<Id> hiddenEntities;
     std::set<Id> hiddenFolders;
+    bool showHudPreview = true;
     bool isEntityHidden(Id id) const;
     bool isFolderHidden(Id id) const;
     std::string selectedAssetFolder = "assets";
@@ -228,6 +239,7 @@ struct Editor {
     void guarded(std::function<void()> action, bool leaving = false);
     void save();
     void importAsset(const std::filesystem::path& file);
+    void importAssetFolder(const std::filesystem::path& folder);
     void reimport(); // rescans assets/ and recooks
     void exportPak();
     void buildAndRun();
@@ -278,6 +290,7 @@ void assetsPanel(Editor& editor);
 void scenesPanel(Editor& editor);
 void attempt(Editor& editor, const std::function<void()>& action);
 void openAssetImportDialog(Editor& editor);
+void openAssetFolderImportDialog(Editor& editor);
 void duplicateSelectedEntity(Editor& editor);
 void deleteSelectedEntity(Editor& editor);
 void openSetup(Editor& editor);

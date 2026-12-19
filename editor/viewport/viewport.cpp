@@ -472,6 +472,11 @@ void toolbar(Editor& e)
         return;
     }
     ImGui::Checkbox("2D", &e.view2D);
+    if (!e.doc.project.hudScene.empty() && e.doc.scenePath != e.doc.project.hudScene && e.doc.scene.showHud) {
+        ImGui::SameLine();
+        ImGui::Checkbox("HUD", &e.showHudPreview);
+        ImGui::SetItemTooltip("Preview the global HUD (%s) in the Scene view", e.doc.project.hudScene.c_str());
+    }
     if (!e.view2D) {
         ImGui::SameLine();
         ImGui::Checkbox("Volumes", &e.showVolumes);
@@ -829,7 +834,11 @@ void drawViewport(Editor& e, float dt)
     std::uint8_t skinOf[P2E_MAX_ENTITIES];
     const bool posing = orbiting && !e.playing && e.renderClipPreview(dt, posed, states, skinOf);
     e.renderer.animate(e.playing || posing);
-    const bool hideInSceneView = !e.gameView && !e.playing && (!e.hiddenEntities.empty() || !e.hiddenFolders.empty());
+    const bool maskHudInSceneView =
+        !e.gameView && !e.playing && !e.showHudPreview && !e.doc.project.hudScene.empty() &&
+        e.doc.scenePath != e.doc.project.hudScene && e.doc.scene.showHud;
+    const bool hideInSceneView =
+        (!e.gameView && !e.playing && (!e.hiddenEntities.empty() || !e.hiddenFolders.empty())) || maskHudInSceneView;
     std::vector<std::uint8_t> savedVisible;
     std::vector<std::uint8_t> savedPosedVisible;
     if (hideInSceneView && world->scene_entry == 0) {
@@ -837,7 +846,9 @@ void drawViewport(Editor& e, float dt)
         savedVisible.assign(world->visible, world->visible + ids.size());
         if (posing) savedPosedVisible.assign(posed.visible, posed.visible + ids.size());
         for (std::size_t i = 0; i < ids.size(); i++) {
-            if (!e.isEntityHidden(ids[i])) continue;
+            const bool isHudEntity = e.doc.scene.find(ids[i]) == nullptr;
+            const bool hide = (isHudEntity && maskHudInSceneView) || (!isHudEntity && e.isEntityHidden(ids[i]));
+            if (!hide) continue;
             world->visible[i] = 0;
             if (posing) posed.visible[i] = 0;
         }

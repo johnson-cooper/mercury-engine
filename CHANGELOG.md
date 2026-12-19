@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.1 (2026-12-19)
+
+- Persistent global HUD scene: added `Project::hudScene` (with `New -> Global HUD scene` /
+  `Set as global HUD` / `Clear global HUD` in `Scenes` and the `Scene` menu) and per-scene
+  `Scene::showHud` opt-out (`Show global HUD` in the Scene Inspector) plus a Viewport `HUD` preview
+  toggle. The cooker automatically merges the global HUD scene into every opted-in scene across scene
+  transitions with zero PAK format changes and without duplicating entities in scene files.
+- Batch asset import: enabled multi-file selection in the asset import dialog, added recursive
+  `Import folder...` (`Project::importAssetFolder`, available from `File` and `Assets -> Import...`)
+  that preserves subfolder structure under `assets/` and avoids duplicating companion glTF
+  textures/buffers, and added folder drag-and-drop onto the editor window.
+
 ## 0.6.0 (2026-12-19)
 
 - Hierarchy organization and visibility: added editor-only nested Hierarchy folders (`folders` in

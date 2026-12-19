@@ -9,6 +9,8 @@
 #include "cook.hpp"
 #include "document.hpp"
 #include "extensions.hpp"
+#include "p2e/runtime.h"
+#include "p2e/game.h"
 
 namespace fs = std::filesystem;
 
@@ -671,6 +673,135 @@ static void organization(const fs::path& dir)
     CHECK(d.project.sceneFolders().size() == 1 && d.project.sceneFolders()[0] == "scenes/chapter2");
 }
 
+static void globalHudAndBatchImport(const fs::path& dir)
+{
+    p2e::createProject(dir, "GlobalHud");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+
+    // Batch folder import: preserves subfolder structure and skips glTF companion textures.
+    const fs::path batch = dir / "import_src";
+    fs::create_directories(batch / "ui");
+    fs::create_directories(batch / "models");
+    std::string tga(18 + 8 * 8 * 4, '\xff');
+    const unsigned char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 32, 0x28};
+    tga.replace(0, sizeof header, reinterpret_cast<const char*>(header), sizeof header);
+    p2e::writeFileAtomic(batch / "ui" / "bar.tga", tga);
+    p2e::writeFileAtomic(batch / "top.tga", tga);
+    p2e::writeFileAtomic(batch / "ui" / "ignored.txt", "skip me");
+    const float corners[9] = {0, 0, 0, 1, 0, 0, 0, 1, 0};
+    p2e::writeFileAtomic(batch / "models" / "tri.bin", std::string(reinterpret_cast<const char*>(corners), sizeof corners));
+    p2e::writeFileAtomic(batch / "models" / "albedo.tga", tga);
+    p2e::writeFileAtomic(
+        batch / "models" / "tri.gltf",
+        R"({"asset":{"version":"2.0"},"scene":0,"scenes":[{"nodes":[0]}],"nodes":[{"mesh":0}],)"
+        R"("meshes":[{"primitives":[{"attributes":{"POSITION":0},"material":0}]}],)"
+        R"("materials":[{"pbrMetallicRoughness":{"baseColorTexture":{"index":0}}}],)"
+        R"("textures":[{"source":0}],"images":[{"uri":"albedo.tga"}],)"
+        R"("accessors":[{"bufferView":0,"componentType":5126,"count":3,"type":"VEC3","min":[0,0,0],"max":[1,1,0]}],)"
+        R"("bufferViews":[{"buffer":0,"byteLength":36}],"buffers":[{"uri":"tri.bin","byteLength":36}]})");
+    const p2e::BatchImportResult imported = d.project.importAssetFolder(batch, "assets");
+    CHECK(imported.imported.size() == 3 && imported.skipped.empty());
+    CHECK(d.project.findAssetByName("bar.tga") &&
+          d.project.findAssetByName("bar.tga")->path.generic_string() == "assets/ui/bar.tga");
+    CHECK(d.project.findAssetByName("top.tga") &&
+          d.project.findAssetByName("top.tga")->path.generic_string() == "assets/top.tga");
+    CHECK(d.project.findAssetByName("tri.gltf") &&
+          d.project.findAssetByName("tri.gltf")->path.generic_string() == "assets/models/tri.gltf");
+    CHECK(!d.project.findAssetByName("albedo.tga")); // companion image stayed un-duplicated
+
+    const p2e::Id barTex = d.project.findAssetByName("bar.tga")->id;
+
+    // Global HUD scene: authored once, cooked across scenes without entity duplication.
+    d.newScene("level2", true);
+    const p2e::Id l2Player = d.add(p2e::NewEntity::Player, 0);
+    CHECK(l2Player != 0);
+    d.save();
+
+    const std::string hudPath = d.newHudScene("scenes", "hud");
+    CHECK(hudPath == "scenes/hud.p2scene" && d.project.hudScene == hudPath);
+    const p2e::Id hudSprite = d.add(p2e::NewEntity::Sprite, 0);
+    d.scene.find(hudSprite)->sprite->texture = barTex;
+    d.scene.find(hudSprite)->sprite->screen = false; // cooker promotes HUD items to screen space
+    d.scene.find(hudSprite)->sprite->layer = 0;
+    const p2e::Id hudText = d.add(p2e::NewEntity::Text, 0);
+    d.scene.find(hudText)->text->text = "$v00";
+    d.scene.find(hudText)->text->world = true;
+    d.touch();
+    d.save();
+
+    // Self-cook of hud.p2scene must not double its entities.
+    const p2e::CookResult selfCook = p2e::cook(d.project, d.scene, nullptr, d.scenePath);
+    CHECK(selfCook.entities.size() == 2);
+
+    // Main scene transitions to level2; both receive the global HUD.
+    d.openScene("scenes/main.p2scene");
+    const p2e::Id worldSprite = d.add(p2e::NewEntity::Sprite, 0);
+    d.scene.find(worldSprite)->sprite->layer = 120;
+    const p2e::Id goal = d.add(p2e::NewEntity::Goal, 0);
+    d.scene.find(goal)->trigger->scene = "scenes/level2.p2scene";
+    d.touch();
+    d.save();
+
+    // Neither scene file has HUD entities duplicated inside it.
+    CHECK(p2e::loadScene(d.project, "scenes/main.p2scene").entities.size() == 5);
+    CHECK(p2e::loadScene(d.project, "scenes/level2.p2scene").entities.size() == 1);
+
+    const p2e::CookResult cooked = p2e::cook(d.project, d.scene, nullptr, d.scenePath);
+    CHECK(cooked.blockers.empty() && cooked.scenes.size() == 2);
+    CHECK(cooked.scenes[0].entities.size() == 7 && cooked.scenes[1].entities.size() == 3);
+
+    struct alignas(16) Block { unsigned char bytes[16]; };
+    std::vector<Block> pakBuf((cooked.pak.size() + 15) / 16);
+    std::memcpy(pakBuf.data(), cooked.pak.data(), cooked.pak.size());
+    P2ePak pak{};
+    CHECK(p2e_pak_open(&pak, pakBuf.data(), cooked.pak.size()) == P2E_OK);
+    std::vector<Block> arena(p2e_pak_world_memory(&pak) / 16 + 1);
+    P2eWorld world{};
+    CHECK(p2e_world_init(&world, &pak, cooked.scenes[0].entry, arena.data(), arena.size() * 16) == P2E_OK);
+    CHECK(p2e_pak_entity_index(&pak, cooked.scenes[0].entry, hudSprite) != P2E_NONE);
+    CHECK(p2e_pak_entity_index(&pak, cooked.scenes[1].entry, hudSprite) != P2E_NONE);
+    const auto* s0 = reinterpret_cast<const P2eSprite*>(reinterpret_cast<const std::uint8_t*>(world.scene) +
+                                                          world.scene->section[P2E_SEC_SPRITE].offset);
+    bool foundScreenHud = false;
+    for (std::uint32_t i = 0; i < world.scene->section[P2E_SEC_SPRITE].count; i++)
+        if (s0[i].entity == p2e_pak_entity_index(&pak, cooked.scenes[0].entry, hudSprite))
+            foundScreenHud = (s0[i].flags & P2E_SCREEN_SPACE) != 0;
+    CHECK(foundScreenHud);
+    CHECK(p2e_world_init(&world, &pak, cooked.scenes[1].entry, arena.data(), arena.size() * 16) == P2E_OK);
+    CHECK(p2e_entity_count(&world) == 3);
+
+    // Per-scene opt-out (e.g. title/menu scene): undoable and omits HUD from main only.
+    d.scene.showHud = false;
+    d.touch();
+    d.commit();
+    d.undo();
+    CHECK(d.scene.showHud);
+    d.redo();
+    CHECK(!d.scene.showHud);
+    d.save();
+    const p2e::CookResult optedOut = p2e::cook(d.project, d.scene, nullptr, d.scenePath);
+    CHECK(optedOut.scenes[0].entities.size() == 5 && optedOut.scenes[1].entities.size() == 3);
+
+    // Moving the HUD scene into a subfolder updates project.hudScene.
+    const std::string uiFolder = d.project.createSceneFolder("scenes", "ui");
+    const std::string movedHud = d.moveScene(hudPath, uiFolder);
+    CHECK(movedHud == "scenes/ui/hud.p2scene" && d.project.hudScene == movedHud);
+
+    // Disallowed component (Camera) in HUD scene is cleanly refused.
+    d.openScene(movedHud);
+    d.add(p2e::NewEntity::Camera, 0);
+    d.save();
+    d.openScene("scenes/level2.p2scene");
+    bool refusedCamera = false;
+    try {
+        (void)p2e::cook(d.project, d.scene, nullptr, d.scenePath);
+    } catch (const std::exception&) {
+        refusedCamera = true;
+    }
+    CHECK(refusedCamera);
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -730,6 +861,7 @@ int main()
     skySetting(dir / "sky");
     extensions(dir / "extensions-test");
     organization(dir / "organization");
+    globalHudAndBatchImport(dir / "hud-batch");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

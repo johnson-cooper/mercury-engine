@@ -45,8 +45,10 @@ public:
     void openScene(const std::string& path);             // drops unsaved edits and history
     void newScene(const std::string& name, bool twoD);   // creates scenes/<name>.p2scene
     std::string newSceneInFolder(const std::string& folder, const std::string& name, bool twoD);
+    std::string newHudScene(const std::string& folder, const std::string& name);
     std::string moveScene(const std::string& fromPath, const std::string& targetFolder);
     void makeStartupScene();
+    void setHudScene(const std::string& path);
     void save();
 
     Project project;

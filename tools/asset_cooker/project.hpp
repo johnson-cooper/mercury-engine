@@ -299,6 +299,7 @@ struct Scene {
     int residentSectors = P2E_DEFAULT_SECTOR_SLOTS;
     Sky sky;
     int laps = 3; // of a race, where the scene has track points
+    bool showHud = true; // whether the project's global HUD scene is drawn over this scene
 
     Entity* find(Id id);
     const Entity* find(Id id) const;
@@ -389,6 +390,11 @@ unsigned resolveFeatures(unsigned features);
 // The set after turning one feature on or off, keeping it consistent.
 unsigned withFeature(unsigned features, Feature feature, bool on);
 
+struct BatchImportResult {
+    std::vector<Id> imported;
+    std::vector<std::string> skipped;
+};
+
 struct Project {
     int formatVersion = kProjectVersion; // of the file it was loaded from
     BudgetProfile budget;
@@ -397,6 +403,7 @@ struct Project {
     std::string name = "Untitled";
     std::string gameId; // stable; names the game's save data. Older projects use the name.
     std::string startupScene = "scenes/main.p2scene";
+    std::string hudScene; // optional global HUD scene rendered across scenes
     std::vector<Asset> assets; // built-ins first, then assets/ with .meta sidecars
 
     const Asset* findAsset(Id id) const;
@@ -404,6 +411,8 @@ struct Project {
     void scanAssets();
     // Copies a source file into assets/ (or a subfolder of it) and gives it an ID. Throws on failure.
     Id importAsset(const std::filesystem::path& source, const std::string& targetFolder = "assets");
+    // Recursively imports supported assets from `folder`, preserving subfolder layout under `targetFolder`.
+    BatchImportResult importAssetFolder(const std::filesystem::path& folder, const std::string& targetFolder = "assets");
     // Asset folder paths relative to the root (`assets/...`), with forward slashes, sorted.
     std::vector<std::string> assetFolders() const;
     std::string createAssetFolder(const std::string& parentFolder, const std::string& name);

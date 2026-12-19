@@ -759,6 +759,21 @@ void drawInspector(Editor& e)
                 e.log(error.what());
             }
         }
+        if (!e.doc.project.hudScene.empty()) {
+            if (e.doc.scenePath == e.doc.project.hudScene) {
+                ImGui::TextDisabled("This is the project's global HUD scene.");
+                if (ImGui::Button("Clear global HUD")) {
+                    try {
+                        e.doc.setHudScene({});
+                    } catch (const std::exception& error) {
+                        e.log(error.what());
+                    }
+                }
+            } else {
+                changed |= ImGui::Checkbox("Show global HUD", &e.doc.scene.showHud);
+                ImGui::SetItemTooltip("Render %s over this scene across transitions", e.doc.project.hudScene.c_str());
+            }
+        }
     } else {
         changed |= ImGui::InputText("Name", &entity->name);
         changed |= ImGui::Checkbox("Enabled", &entity->enabled);

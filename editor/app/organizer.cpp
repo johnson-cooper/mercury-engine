@@ -620,7 +620,13 @@ void assetsPanel(Editor& e)
     bool askNewFolder = false;
     int expandRequest = 0;
 
-    if (ImGui::Button("Import...")) openAssetImportDialog(e);
+    if (ImGui::Button("Import...")) ImGui::OpenPopup("import_menu");
+    if (ImGui::BeginPopup("import_menu")) {
+        if (ImGui::MenuItem("Import file(s)...")) openAssetImportDialog(e);
+        if (ImGui::MenuItem("Import folder (recursive)...")) openAssetFolderImportDialog(e);
+        ImGui::EndPopup();
+    }
+    ImGui::SetItemTooltip("Batch import files or an entire folder into %s", e.selectedAssetFolder.c_str());
     ImGui::SameLine();
     if (ImGui::Button("+Folder")) {
         newFolderParent = e.selectedAssetFolder;
@@ -757,9 +763,13 @@ void assetsPanel(Editor& e)
                         newFolderName.clear();
                         askNewFolder = true;
                     }
-                    if (ImGui::MenuItem("Import asset here...")) {
+                    if (ImGui::MenuItem("Import file(s) here...")) {
                         e.selectedAssetFolder = node.fullPath;
                         openAssetImportDialog(e);
+                    }
+                    if (ImGui::MenuItem("Import folder here...")) {
+                        e.selectedAssetFolder = node.fullPath;
+                        openAssetFolderImportDialog(e);
                     }
                     if (!isRoot) {
                         ImGui::Separator();
@@ -827,7 +837,7 @@ void scenesPanel(Editor& e)
     static std::string newFolderName;
     static std::string newSceneFolder = "scenes";
     static std::string newSceneName;
-    static bool newScene2D = true;
+    static int newSceneKind = 0; // 0 = 2D, 1 = 3D, 2 = Global HUD
     bool askNewFolder = false;
     bool askNewScene = false;
     int expandRequest = 0;
@@ -869,6 +879,7 @@ void scenesPanel(Editor& e)
         ImGui::PushID(path.c_str());
         const bool isCurrent = path == e.doc.scenePath;
         const bool isStartup = path == e.doc.project.startupScene;
+        const bool isHud = path == e.doc.project.hudScene;
 
         std::string label = baseNameOf(path);
         if (showSubfolderHint) {
@@ -904,6 +915,14 @@ void scenesPanel(Editor& e)
                     });
                 };
             }
+            if (ImGui::MenuItem(isHud ? "Clear global HUD" : "Set as global HUD", nullptr, isHud)) {
+                pending = [&e, path, isHud] {
+                    attempt(e, [&] {
+                        e.doc.setHudScene(isHud ? std::string() : path);
+                        e.refreshBrowserCaches(true);
+                    });
+                };
+            }
             if (parentFolderOf(path) != "scenes") {
                 if (ImGui::MenuItem("Move to root (scenes/)")) {
                     pending = [&e, path] {
@@ -918,9 +937,11 @@ void scenesPanel(Editor& e)
         }
         ImGui::PopID();
         ImGui::TableNextColumn();
-        if (isCurrent && isStartup) ImGui::TextUnformatted("Open, Startup");
-        else if (isCurrent) ImGui::TextUnformatted("Open");
-        else if (isStartup) ImGui::TextUnformatted("Startup");
+        std::string role;
+        if (isCurrent) role += "Open";
+        if (isStartup) role += (role.empty() ? "" : ", ") + std::string("Startup");
+        if (isHud) role += (role.empty() ? "" : ", ") + std::string("HUD");
+        if (!role.empty()) ImGui::TextUnformatted(role.c_str());
         else ImGui::TextDisabled("Scene");
     };
 
@@ -969,13 +990,19 @@ void scenesPanel(Editor& e)
                     if (ImGui::MenuItem("New 2D scene here...")) {
                         newSceneFolder = node.fullPath;
                         newSceneName.clear();
-                        newScene2D = true;
+                        newSceneKind = 0;
                         askNewScene = true;
                     }
                     if (ImGui::MenuItem("New 3D scene here...")) {
                         newSceneFolder = node.fullPath;
                         newSceneName.clear();
-                        newScene2D = false;
+                        newSceneKind = 1;
+                        askNewScene = true;
+                    }
+                    if (ImGui::MenuItem("New global HUD here...")) {
+                        newSceneFolder = node.fullPath;
+                        newSceneName.clear();
+                        newSceneKind = 2;
                         askNewScene = true;
                     }
                     if (ImGui::MenuItem("New subfolder...")) {
@@ -1036,15 +1063,29 @@ void scenesPanel(Editor& e)
     if (ImGui::BeginPopupModal("New scene in folder", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
         ImGui::TextDisabled("Folder: %s", newSceneFolder.c_str());
         ImGui::InputText("Name", &newSceneName);
-        if (ImGui::RadioButton("2D", newScene2D)) newScene2D = true;
+        if (ImGui::RadioButton("2D", newSceneKind == 0)) newSceneKind = 0;
         ImGui::SameLine();
-        if (ImGui::RadioButton("3D", !newScene2D)) newScene2D = false;
+        if (ImGui::RadioButton("3D", newSceneKind == 1)) newSceneKind = 1;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Global HUD", newSceneKind == 2)) newSceneKind = 2;
         ImGui::BeginDisabled(newSceneName.empty());
         if (ImGui::Button("Create")) {
             const std::string name = newSceneName;
             const std::string folder = newSceneFolder;
-            const bool flat = newScene2D;
-            e.guarded([&e, name, flat, folder] { e.newScene(name, flat, folder); });
+            const int kind = newSceneKind;
+            e.guarded([&e, name, kind, folder] {
+                if (kind == 2) {
+                    try {
+                        e.doc.newHudScene(folder, name);
+                        e.openScene(e.doc.scenePath);
+                        e.view2D = true;
+                    } catch (const std::exception& error) {
+                        e.log(error.what());
+                    }
+                } else {
+                    e.newScene(name, kind == 0, folder);
+                }
+            });
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();

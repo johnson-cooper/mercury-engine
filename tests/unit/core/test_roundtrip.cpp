@@ -121,7 +121,7 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
 void compare(const p2e::Scene& was, const p2e::Scene& now)
 {
     const auto& [environment, name, clearColor, music, folders, entities, fade, navigation,
-                 residentSectors, sky, laps] = was;
+                 residentSectors, sky, laps, showHud] = was;
     CHECK(sky.texture == now.sky.texture && sky.tint == now.sky.tint);
     CHECK(environment == now.environment);
     CHECK(name == now.name);
@@ -132,6 +132,7 @@ void compare(const p2e::Scene& was, const p2e::Scene& now)
     CHECK(navigation == now.navigation);
     CHECK(residentSectors == now.residentSectors);
     CHECK(laps == now.laps);
+    CHECK(showHud == now.showHud);
     CHECK(entities.size() == now.entities.size());
     for (std::size_t i = 0; i < entities.size() && i < now.entities.size(); i++) compare(entities[i], now.entities[i]);
 }
@@ -148,6 +149,7 @@ p2e::Scene full()
     s.navigation = true;
     s.residentSectors = 4;
     s.laps = 5;
+    s.showHud = false;
     s.sky = {0x1001, {5, 6, 7, 8}};
     s.environment = {{10, 11, 12, 13}, {0.5f, 0.25f, -1}, {20, 21, 22, 23}, {30, 31, 32, 33}, 2.5f, 80};
     s.folders = {{0x4001, 0, "Level"}, {0x4002, 0x4001, "Props"}};
@@ -339,12 +341,13 @@ void projectFiles(const fs::path& dir)
     p2e::Project project = p2e::createProject(dir, "Round trip");
     project.gameId = "round-trip";
     project.startupScene = "scenes/other.p2scene";
+    project.hudScene = "scenes/hud.p2scene";
     project.budget = {"custom", 30, 1234, 567, 21, 7, 2.5f, 1000, 900, 8000, 3000};
     p2e::saveProject(project);
     const auto file = dir / "project.p2proj";
     p2e::Project loaded = p2e::loadProject(file);
     {
-        const auto& [formatVersion, budget, features, root, name, gameId, startupScene, assets] = loaded;
+        const auto& [formatVersion, budget, features, root, name, gameId, startupScene, hudScene, assets] = loaded;
         CHECK(formatVersion == p2e::kProjectVersion);
         CHECK(features == p2e::kDefaultFeatures);
         CHECK(budget == project.budget);
@@ -352,6 +355,7 @@ void projectFiles(const fs::path& dir)
         CHECK(name == project.name);
         CHECK(gameId == project.gameId);
         CHECK(startupScene == project.startupScene);
+        CHECK(hudScene == project.hudScene);
         CHECK(assets.size() == 5); // built-ins only
     }
 
