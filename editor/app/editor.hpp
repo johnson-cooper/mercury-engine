@@ -7,6 +7,7 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -84,6 +85,19 @@ struct Editor {
     Document doc;
     bool open = false;
     Id selected = 0;
+    Id selectedFolder = 0;
+    std::set<Id> hiddenEntities;
+    std::set<Id> hiddenFolders;
+    bool isEntityHidden(Id id) const;
+    bool isFolderHidden(Id id) const;
+    std::string selectedAssetFolder = "assets";
+    std::string selectedSceneFolder = "scenes";
+    bool focusScenes = false;
+    std::vector<std::string> cachedAssetFolders;
+    std::vector<std::string> cachedSceneFiles;
+    std::vector<std::string> cachedSceneFolders;
+    std::uint64_t cachedBrowserRevision = 0;
+    void refreshBrowserCaches(bool force = false);
 
     GlRenderer renderer;
     Preview preview;
@@ -208,7 +222,7 @@ struct Editor {
     void openProject(const std::filesystem::path& file);
     void newProject(const std::filesystem::path& folder, const std::string& name, ProjectTemplate kind);
     void openScene(const std::string& path);
-    void newScene(const std::string& name, bool twoD);
+    void newScene(const std::string& name, bool twoD, const std::string& folder = "scenes");
     // Runs `action` now, or after asking about unsaved changes. Game data stays
     // open across scenes, so it is only asked about when `leaving` the project.
     void guarded(std::function<void()> action, bool leaving = false);
@@ -235,7 +249,7 @@ struct Editor {
     void replicationWindow();
     void setPlaying(bool play);
     // Adds an entity where the current view can see it, and selects it.
-    void addEntity(NewEntity kind, Id parent);
+    void addEntity(NewEntity kind, Id parent, Id folder = 0);
     BuildManager build;
     std::filesystem::path pcsx2Setting() const;
     void requestQuit();
@@ -258,6 +272,14 @@ private:
 };
 
 void viewMenu(Editor& editor, bool& askLayoutName);
+void addMenu(Editor& editor, Id parent, Id folder = 0);
+void hierarchyPanel(Editor& editor);
+void assetsPanel(Editor& editor);
+void scenesPanel(Editor& editor);
+void attempt(Editor& editor, const std::function<void()>& action);
+void openAssetImportDialog(Editor& editor);
+void duplicateSelectedEntity(Editor& editor);
+void deleteSelectedEntity(Editor& editor);
 void openSetup(Editor& editor);
 void offerSetup(Editor& editor); // at startup: opens it if something needed is missing
 // True, with the setup window opened, when the tool is not there.

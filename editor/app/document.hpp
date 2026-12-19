@@ -44,6 +44,8 @@ public:
     void open(const std::filesystem::path& projectFile); // loads the startup scene
     void openScene(const std::string& path);             // drops unsaved edits and history
     void newScene(const std::string& name, bool twoD);   // creates scenes/<name>.p2scene
+    std::string newSceneInFolder(const std::string& folder, const std::string& name, bool twoD);
+    std::string moveScene(const std::string& fromPath, const std::string& targetFolder);
     void makeStartupScene();
     void save();
 
@@ -65,11 +67,20 @@ public:
     std::uint64_t revision() const { return revision_; }
     void bumpRevision() { ++revision_; }
 
-    Id add(NewEntity kind, Id parent);
+    Id add(NewEntity kind, Id parent, Id folder = 0);
     void remove(Id id);              // with descendants
     Id duplicate(Id id);             // with descendants
     bool reparent(Id id, Id parent); // false if it would create a cycle
     bool isDescendant(Id id, Id ancestor) const;
+
+    // Editor-only Hierarchy folders (zero runtime cost) and grouping.
+    Id addFolder(Id parentFolder = 0, const std::string& name = "Folder");
+    bool renameFolder(Id id, const std::string& name);
+    bool reparentFolder(Id id, Id parentFolder); // false if it would create a cycle
+    bool isFolderDescendant(Id id, Id ancestor) const;
+    bool moveEntityToFolder(Id id, Id folderId);
+    void removeFolder(Id id, bool deleteContents = false);
+    Id groupInEmpty(Id id);
 
     // Prefabs. Each throws std::runtime_error with a readable message.
     void makePrefab(Id id, const std::string& name); // the entity becomes its first instance

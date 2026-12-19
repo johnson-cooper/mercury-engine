@@ -574,6 +574,103 @@ static void gameDataOperations(p2e::Document& document)
     CHECK(!data.dirty() && data.source() == complete);
 }
 
+static void organization(const fs::path& dir)
+{
+    p2e::createProject(dir, "Organization");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+
+    // Hierarchy folders, grouping, undo/redo and persistence.
+    const p2e::Id rootFolder = d.addFolder(0, "World");
+    const p2e::Id subFolder = d.addFolder(rootFolder, "Props");
+    CHECK(d.scene.folders.size() == 2 && d.scene.findFolder(subFolder)->parent == rootFolder);
+    CHECK(!d.reparentFolder(rootFolder, subFolder)); // cycle refused
+    CHECK(!d.reparentFolder(rootFolder, rootFolder));
+
+    const p2e::Id cube = d.add(p2e::NewEntity::Cube, 0, subFolder);
+    CHECK(d.scene.find(cube)->folder == subFolder && d.scene.find(cube)->parent == 0);
+    CHECK(d.renameFolder(subFolder, "StaticProps") && d.scene.findFolder(subFolder)->name == "StaticProps");
+
+    const p2e::Id emptyGroup = d.groupInEmpty(cube);
+    CHECK(emptyGroup != 0 && d.scene.find(emptyGroup)->folder == subFolder);
+    CHECK(d.scene.find(cube)->parent == emptyGroup && d.scene.find(cube)->folder == 0);
+    d.undo();
+    CHECK(!d.scene.find(emptyGroup) && d.scene.find(cube)->parent == 0 && d.scene.find(cube)->folder == subFolder);
+    d.redo();
+    CHECK(d.scene.find(cube)->parent == emptyGroup);
+
+    // Deleting a folder while keeping entities moves root entities up to its parent folder.
+    d.removeFolder(subFolder, false);
+    CHECK(!d.scene.findFolder(subFolder) && d.scene.find(emptyGroup)->folder == rootFolder);
+    d.undo();
+    CHECK(d.scene.findFolder(subFolder) && d.scene.find(emptyGroup)->folder == subFolder);
+
+    // Deleting a folder and contents removes both the folder and its entities.
+    d.removeFolder(rootFolder, true);
+    CHECK(d.scene.folders.empty() && !d.scene.find(emptyGroup) && !d.scene.find(cube));
+    d.undo();
+    CHECK(d.scene.folders.size() == 2 && d.scene.find(cube));
+
+    d.save();
+    p2e::Document reopened;
+    reopened.open(dir / "project.p2proj");
+    CHECK(reopened.scene.folders.size() == 2 && reopened.scene.find(cube)->parent == emptyGroup);
+
+    // Asset folders and moving assets while keeping their IDs.
+    const std::string spriteDir = d.project.createAssetFolder("assets", "sprites");
+    const std::string nestedDir = d.project.createAssetFolder(spriteDir, "ui");
+    CHECK(d.project.assetFolders().size() == 2);
+
+    std::string tga(18 + 8 * 8 * 4, '\xff');
+    const unsigned char header[18] = {0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 8, 0, 8, 0, 32, 0x28};
+    tga.replace(0, sizeof header, reinterpret_cast<const char*>(header), sizeof header);
+    const fs::path src = dir / "icon.tga";
+    p2e::writeFileAtomic(src, tga);
+    const p2e::Id texId = d.project.importAsset(src, spriteDir);
+    CHECK(d.project.findAsset(texId)->path.generic_string() == "assets/sprites/icon.tga");
+    d.project.moveAsset(texId, nestedDir);
+    CHECK(d.project.findAsset(texId)->path.generic_string() == "assets/sprites/ui/icon.tga");
+
+    bool refusedNonEmpty = false;
+    try {
+        d.project.deleteEmptyAssetFolder(nestedDir);
+    } catch (const std::exception&) {
+        refusedNonEmpty = true;
+    }
+    CHECK(refusedNonEmpty);
+    d.project.moveAsset(texId, "assets");
+    d.project.deleteEmptyAssetFolder(nestedDir);
+    d.project.deleteEmptyAssetFolder(spriteDir);
+    CHECK(d.project.assetFolders().empty());
+
+    // Scene folders, recursive discovery, moving scenes and updating links & startup.
+    const std::string ch1 = d.project.createSceneFolder("scenes", "chapter1");
+    const std::string bossPath = d.newSceneInFolder(ch1, "boss", false);
+    CHECK(bossPath == "scenes/chapter1/boss.p2scene");
+    const p2e::Id goal = d.add(p2e::NewEntity::Goal, 0);
+    d.scene.find(goal)->trigger->scene = "scenes/main.p2scene";
+    d.touch();
+    d.save();
+
+    const auto allScenes = d.project.sceneFiles();
+    CHECK(allScenes.size() == 2 && allScenes[0] == "scenes/chapter1/boss.p2scene" && allScenes[1] == "scenes/main.p2scene");
+    CHECK(d.project.sceneFolders().size() == 1 && d.project.sceneFolders()[0] == "scenes/chapter1");
+
+    const std::string ch2 = d.project.createSceneFolder("scenes", "chapter2");
+    const std::string movedMain = d.moveScene("scenes/main.p2scene", ch2);
+    CHECK(movedMain == "scenes/chapter2/main.p2scene");
+    CHECK(d.project.startupScene == movedMain);
+    CHECK(d.scene.find(goal)->trigger->scene == movedMain);
+    d.save();
+
+    const p2e::CookResult cooked = p2e::cook(d.project, d.scene, nullptr, d.scenePath);
+    CHECK(cooked.blockers.empty() && !cooked.pak.empty());
+
+    d.project.moveScene(bossPath, ch2);
+    d.project.deleteEmptySceneFolder(ch1);
+    CHECK(d.project.sceneFolders().size() == 1 && d.project.sceneFolders()[0] == "scenes/chapter2");
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -632,6 +729,7 @@ int main()
     vehicleFields(dir / "vehicles");
     skySetting(dir / "sky");
     extensions(dir / "extensions-test");
+    organization(dir / "organization");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

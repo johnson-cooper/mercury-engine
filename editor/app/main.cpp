@@ -211,6 +211,10 @@ int main(int argc, char** argv)
     editor.showShortcuts = show && !std::strcmp(show, "shortcuts");
     editor.showExtensions = show && !std::strcmp(show, "extensions");
     editor.askFeatures = show && !std::strcmp(show, "features");
+    if (show && !std::strcmp(show, "scenes")) {
+        editor.ui.show[p2e::kScenes] = true;
+        editor.focusScenes = true;
+    }
     if (show && !std::strcmp(show, "setup")) p2e::openSetup(editor);
     if (tool)
         editor.tool = !std::strcmp(tool, "paint") ? p2e::Tool::Paint

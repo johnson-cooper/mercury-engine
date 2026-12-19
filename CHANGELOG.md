@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.6.0 (2026-12-19)
+
+- Hierarchy organization and visibility: added editor-only nested Hierarchy folders (`folders` in
+  `.p2scene`, zero PS2 runtime cost), entity grouping (`Group in new Empty`), a `By type` view mode,
+  expand/collapse controls, and Scene-view visibility (`Hide`/`Show`) toggles.
+- Assets panel organization: added folder tree view mirroring `assets/`, `By type` grouping, folder
+  creation/deletion, importing into a chosen folder, and drag-and-drop asset moves that keep asset IDs.
+- Scenes panel: added a dockable `Scenes` panel (`View -> Scenes` / `Scene -> Scenes panel`) with
+  recursive `scenes/` folder tree discovery, folder creation/deletion, scene creation in subfolders,
+  drag-and-drop scene moves (updating startup scene and `Trigger`/`Script` links), and startup-scene
+  toggling.
+
 ## 0.5.0 (2026-12-18)
 
 - Expanded the website with sample walkthroughs, an editor manual, a native C API reference

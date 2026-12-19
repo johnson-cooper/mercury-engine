@@ -80,6 +80,7 @@ Scene extractPrefab(const Scene& scene, Id root)
             e.parent = 0;
             e.joint.clear(); // placement, which each instance keeps for itself
         }
+        e.folder = 0;
         e.prefab.clear();
         e.prefabPart = false;
         out.entities.push_back(std::move(e));

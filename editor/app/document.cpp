@@ -186,11 +186,16 @@ void Document::adopt(Scene loaded, std::string path)
 
 void Document::openScene(const std::string& path) { adopt(loadScene(project, path), path); }
 
-void Document::newScene(const std::string& name, bool twoD)
+void Document::newScene(const std::string& name, bool twoD) { newSceneInFolder("scenes", name, twoD); }
+
+std::string Document::newSceneInFolder(const std::string& folder, const std::string& name, bool twoD)
 {
     if (name.empty() || name.find_first_of("/\\:*?\"<>|") != std::string::npos || name[0] == '.')
         throw std::runtime_error("A scene name is a plain file name.");
-    const std::string path = "scenes/" + name + ".p2scene";
+    const std::string cleanFolder = folder.empty() ? "scenes" : folder;
+    if (cleanFolder != "scenes" && !cleanFolder.starts_with("scenes/"))
+        throw std::runtime_error("Scene folders must be inside scenes/.");
+    const std::string path = cleanFolder + "/" + name + ".p2scene";
     const std::u8string u8(path.begin(), path.end());
     if (fs::exists(project.root / fs::path(u8))) throw std::runtime_error(path + " already exists.");
     Scene fresh;
@@ -202,6 +207,39 @@ void Document::newScene(const std::string& name, bool twoD)
     fresh.name = name;
     saveScene(project, fresh, path);
     adopt(std::move(fresh), path);
+    return path;
+}
+
+std::string Document::moveScene(const std::string& fromPath, const std::string& targetFolder)
+{
+    const bool movingCurrent = (fromPath == scenePath);
+    if (movingCurrent) commit();
+    const std::string toPath = project.moveScene(fromPath, targetFolder);
+    if (project.startupScene == fromPath) {
+        Project changed = project;
+        changed.startupScene = toPath;
+        saveProject(changed);
+        project = std::move(changed);
+    }
+    bool touchedOpen = false;
+    for (Entity& e : scene.entities) {
+        if (e.trigger && e.trigger->scene == fromPath) {
+            e.trigger->scene = toPath;
+            touchedOpen = true;
+        }
+        if (e.script && e.script->scene == fromPath) {
+            e.script->scene = toPath;
+            touchedOpen = true;
+        }
+    }
+    if (movingCurrent) scenePath = toPath;
+    if (touchedOpen) {
+        touch();
+        commit();
+    } else {
+        ++revision_;
+    }
+    return toPath;
 }
 
 void Document::makeStartupScene()
@@ -261,11 +299,12 @@ void Document::redo()
     restore(next);
 }
 
-Id Document::add(NewEntity kind, Id parent)
+Id Document::add(NewEntity kind, Id parent, Id folder)
 {
     Entity e;
     e.id = newId();
     e.parent = parent;
+    e.folder = parent ? 0 : (scene.findFolder(folder) ? folder : 0);
     switch (kind) {
     case NewEntity::Empty:
         e.name = "Entity";
@@ -443,9 +482,125 @@ bool Document::reparent(Id id, Id parent)
     if (!e || id == parent || (parent && (!scene.find(parent) || isDescendant(parent, id)))) return false;
     if (e->parent != parent) e->joint.clear(); // it names a joint of the old parent's skin
     e->parent = parent;
+    if (parent) e->folder = 0;
     touch();
     commit();
     return true;
+}
+
+bool Document::isFolderDescendant(Id id, Id ancestor) const
+{
+    std::size_t steps = 0;
+    for (const SceneFolder* f = scene.findFolder(id); f && f->parent && steps++ <= scene.folders.size(); f = scene.findFolder(f->parent))
+        if (f->parent == ancestor) return true;
+    return false;
+}
+
+Id Document::addFolder(Id parentFolder, const std::string& name)
+{
+    SceneFolder f;
+    f.id = newId();
+    f.parent = scene.findFolder(parentFolder) ? parentFolder : 0;
+    f.name = name.empty() ? "Folder" : name;
+    const Id id = f.id;
+    scene.folders.push_back(std::move(f));
+    touch();
+    commit();
+    return id;
+}
+
+bool Document::renameFolder(Id id, const std::string& name)
+{
+    SceneFolder* f = scene.findFolder(id);
+    if (!f || name.empty()) return false;
+    f->name = name;
+    touch();
+    commit();
+    return true;
+}
+
+bool Document::reparentFolder(Id id, Id parentFolder)
+{
+    SceneFolder* f = scene.findFolder(id);
+    if (!f || id == parentFolder || (parentFolder && (!scene.findFolder(parentFolder) || isFolderDescendant(parentFolder, id))))
+        return false;
+    f->parent = parentFolder;
+    touch();
+    commit();
+    return true;
+}
+
+bool Document::moveEntityToFolder(Id id, Id folderId)
+{
+    Entity* e = scene.find(id);
+    if (!e || (folderId && !scene.findFolder(folderId))) return false;
+    if (e->parent != 0) e->joint.clear();
+    e->parent = 0;
+    e->folder = folderId;
+    touch();
+    commit();
+    return true;
+}
+
+void Document::removeFolder(Id id, bool deleteContents)
+{
+    SceneFolder* target = scene.findFolder(id);
+    if (!target) return;
+    const Id parentFolder = target->parent;
+    if (!deleteContents) {
+        for (auto& f : scene.folders)
+            if (f.parent == id) f.parent = parentFolder;
+        for (auto& e : scene.entities)
+            if (e.folder == id) e.folder = parentFolder;
+        std::erase_if(scene.folders, [id](const SceneFolder& f) { return f.id == id; });
+    } else {
+        std::vector<Id> doomedFolders{id};
+        for (const auto& f : scene.folders)
+            if (isFolderDescendant(f.id, id)) doomedFolders.push_back(f.id);
+        std::vector<Id> doomedEntities;
+        for (const auto& e : scene.entities)
+            if (!e.parent && std::find(doomedFolders.begin(), doomedFolders.end(), e.folder) != doomedFolders.end())
+                doomedEntities.push_back(e.id);
+        const std::size_t rootCount = doomedEntities.size();
+        for (const auto& e : scene.entities)
+            for (std::size_t i = 0; i < rootCount; i++)
+                if (isDescendant(e.id, doomedEntities[i])) {
+                    doomedEntities.push_back(e.id);
+                    break;
+                }
+        std::erase_if(scene.entities,
+                      [&](const Entity& e) { return std::find(doomedEntities.begin(), doomedEntities.end(), e.id) != doomedEntities.end(); });
+        std::erase_if(scene.folders,
+                      [&](const SceneFolder& f) { return std::find(doomedFolders.begin(), doomedFolders.end(), f.id) != doomedFolders.end(); });
+    }
+    touch();
+    commit();
+}
+
+Id Document::groupInEmpty(Id id)
+{
+    const Entity* target = scene.find(id);
+    if (!target) return 0;
+    const Id parent = target->parent;
+    const Id folder = target->folder;
+    const bool twoD = target->is2D();
+    const std::string groupName = target->name + " group";
+    Entity group;
+    group.id = newId();
+    group.parent = parent;
+    group.folder = parent ? 0 : folder;
+    group.name = groupName;
+    if (twoD) group.transform2d = Transform2D{{0, 0}, 0, {1, 1}};
+    else group.transform3d = Transform3D{};
+    const Id groupId = group.id;
+    scene.entities.push_back(std::move(group));
+    Entity* child = scene.find(id);
+    child->joint.clear();
+    child->parent = groupId;
+    child->folder = 0;
+    touch();
+    commit();
+    return groupId;
 }
 
 fs::path Document::autosavePath() const

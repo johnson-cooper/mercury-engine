@@ -10,7 +10,7 @@
 
 namespace p2e {
 
-enum Panel { kHierarchy, kViewport, kInspector, kAssets, kConsole, kBudget, kPanelCount };
+enum Panel { kHierarchy, kViewport, kInspector, kAssets, kConsole, kBudget, kScenes, kPanelCount };
 const char* panelName(int panel); // also the window's title
 
 enum class LayoutPreset { Default, Outliner, Viewport, Profiling };
@@ -21,7 +21,7 @@ bool presetFromKey(const char* key, LayoutPreset& preset); // false when unknown
 
 struct UiSettings {
     Theme theme = Theme::Graphite;
-    bool show[kPanelCount] = {true, true, true, true, true, true};
+    bool show[kPanelCount] = {true, true, true, true, true, true, true};
     bool toolbar = true, statusBar = true;
     std::string layout = "Default"; // the arrangement last chosen, for display
 };

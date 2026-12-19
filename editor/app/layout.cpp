@@ -16,7 +16,7 @@ namespace fs = std::filesystem;
 namespace p2e {
 namespace {
 
-constexpr const char* kPanelNames[kPanelCount] = {"Hierarchy", "Viewport", "Inspector", "Assets", "Console", "PS2 Budget"};
+constexpr const char* kPanelNames[kPanelCount] = {"Hierarchy", "Viewport", "Inspector", "Assets", "Console", "PS2 Budget", "Scenes"};
 constexpr const char* kPresetNames[kPresetCount] = {"Default", "Outliner right", "Large viewport", "Profiling"};
 constexpr const char* kPresetKeys[kPresetCount] = {"default", "outliner", "viewport", "profiling"};
 
@@ -109,6 +109,7 @@ void buildLayout(unsigned dockspace, LayoutPreset preset, bool (&show)[kPanelCou
         dock(kHierarchy, left);
         dock(kInspector, right);
         dock(kAssets, bottomLeft);
+        dock(kScenes, bottomLeft);
         dock(kConsole, bottomLeft);
         dock(kBudget, bottomRight);
     } else if (preset == LayoutPreset::Outliner) {
@@ -120,6 +121,7 @@ void buildLayout(unsigned dockspace, LayoutPreset preset, bool (&show)[kPanelCou
         dock(kInspector, right);
         dock(kBudget, right);
         dock(kAssets, bottom);
+        dock(kScenes, bottom);
         dock(kConsole, bottom);
     } else if (preset == LayoutPreset::Viewport) {
         const ImGuiID bottom = split(ImGuiDir_Down, 0.22f);
@@ -128,6 +130,7 @@ void buildLayout(unsigned dockspace, LayoutPreset preset, bool (&show)[kPanelCou
         dock(kHierarchy, left);
         dock(kInspector, right);
         dock(kAssets, bottom);
+        dock(kScenes, bottom);
         dock(kConsole, bottom);
         dock(kBudget, right);
         show[kBudget] = false;
@@ -140,6 +143,7 @@ void buildLayout(unsigned dockspace, LayoutPreset preset, bool (&show)[kPanelCou
         dock(kInspector, left);
         dock(kConsole, bottom);
         dock(kAssets, bottom);
+        dock(kScenes, bottom);
     }
     dock(kViewport, center);
     ImGui::DockBuilderFinish(dockspace);

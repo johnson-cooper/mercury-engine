@@ -71,6 +71,50 @@ void duplicateSelected(Editor& e)
     if (e.selected) e.selected = e.doc.duplicate(e.selected);
 }
 
+} // namespace
+
+void attempt(Editor& e, const std::function<void()>& action)
+{
+    try {
+        action();
+    } catch (const std::exception& error) {
+        e.log(error.what());
+    }
+}
+
+void openAssetImportDialog(Editor& e) { showDialog(e, DialogKind::ImportAsset); }
+void duplicateSelectedEntity(Editor& e) { duplicateSelected(e); }
+void deleteSelectedEntity(Editor& e) { deleteSelected(e); }
+
+void addMenu(Editor& e, Id parent, Id folder)
+{
+    struct Item { const char* name; NewEntity kind; };
+    static constexpr Item items[] = {
+        {"Empty", NewEntity::Empty},       {"Cube", NewEntity::Cube},          {"Camera", NewEntity::Camera},
+        {"Sprite", NewEntity::Sprite},     {"Tilemap", NewEntity::Tilemap},    {"Player", NewEntity::Player},
+        {"Collectible", NewEntity::Collectible}, {"Hazard", NewEntity::Hazard}, {"Level exit", NewEntity::Goal},
+        {"Text", NewEntity::Text},
+    };
+    for (const auto& item : items) {
+        if (item.kind == NewEntity::Sprite) ImGui::SeparatorText("2D");
+        if (ImGui::MenuItem(item.name)) e.addEntity(item.kind, parent, folder);
+    }
+    ImGui::Separator();
+    if (ImGui::BeginMenu("Prefab")) {
+        const auto files = prefabFiles(e.doc.project);
+        if (files.empty()) ImGui::TextDisabled("Right-click an entity to save one.");
+        for (const auto& path : files)
+            if (ImGui::MenuItem(path.c_str()))
+                attempt(e, [&] {
+                    e.selected = e.doc.addPrefab(path, parent);
+                    if (!parent && folder) e.doc.moveEntityToFolder(e.selected, folder);
+                });
+        ImGui::EndMenu();
+    }
+}
+
+namespace {
+
 void shortcuts(Editor& e)
 {
     if (!e.open || ImGui::GetIO().WantTextInput) return;
@@ -104,43 +148,12 @@ void shortcuts(Editor& e)
     }
 }
 
-// Runs a document operation, showing its message if it cannot be done.
-void attempt(Editor& e, const std::function<void()>& action)
-{
-    try {
-        action();
-    } catch (const std::exception& error) {
-        e.log(error.what());
-    }
-}
-
-void addMenu(Editor& e, Id parent)
-{
-    struct Item { const char* name; NewEntity kind; };
-    static constexpr Item items[] = {
-        {"Empty", NewEntity::Empty},       {"Cube", NewEntity::Cube},          {"Camera", NewEntity::Camera},
-        {"Sprite", NewEntity::Sprite},     {"Tilemap", NewEntity::Tilemap},    {"Player", NewEntity::Player},
-        {"Collectible", NewEntity::Collectible}, {"Hazard", NewEntity::Hazard}, {"Level exit", NewEntity::Goal},
-        {"Text", NewEntity::Text},
-    };
-    for (const auto& item : items) {
-        if (item.kind == NewEntity::Sprite) ImGui::SeparatorText("2D");
-        if (ImGui::MenuItem(item.name)) e.addEntity(item.kind, parent);
-    }
-    ImGui::Separator();
-    if (ImGui::BeginMenu("Prefab")) {
-        const auto files = prefabFiles(e.doc.project);
-        if (files.empty()) ImGui::TextDisabled("Right-click an entity to save one.");
-        for (const auto& path : files)
-            if (ImGui::MenuItem(path.c_str())) attempt(e, [&] { e.selected = e.doc.addPrefab(path, parent); });
-        ImGui::EndMenu();
-    }
-}
+// Runs a document operation, showing its message if it cannot be done. (Defined above.)
 
 void sceneMenu(Editor& e, bool& askName, bool& twoD)
 {
     if (ImGui::BeginMenu("Add")) {
-        addMenu(e, 0);
+        addMenu(e, 0, e.selectedFolder);
         ImGui::EndMenu();
     }
     ImGui::Separator();
@@ -150,14 +163,21 @@ void sceneMenu(Editor& e, bool& askName, bool& twoD)
         twoD = false;
     }
     if (ImGui::BeginMenu("Open scene")) {
-        for (const auto& path : e.doc.project.sceneFiles())
+        e.refreshBrowserCaches();
+        for (const auto& path : e.cachedSceneFiles)
             if (ImGui::MenuItem(path.c_str(), nullptr, path == e.doc.scenePath))
                 e.guarded([&e, path] { e.openScene(path); });
         ImGui::EndMenu();
     }
+    if (ImGui::MenuItem("Scenes panel")) {
+        e.ui.show[kScenes] = true;
+        e.focusScenes = true;
+        e.saveUi();
+    }
     if (ImGui::MenuItem("Make this the startup scene", nullptr, false, e.doc.scenePath != e.doc.project.startupScene)) {
         try {
             e.doc.makeStartupScene();
+            e.refreshBrowserCaches(true);
         } catch (const std::exception& error) {
             e.log(error.what());
         }
@@ -280,12 +300,14 @@ void menuBar(Editor& e)
         ImGui::OpenPopup("New scene");
     }
     if (ImGui::BeginPopupModal("New scene", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextDisabled("Folder: %s", e.selectedSceneFolder.c_str());
         ImGui::InputText("Name", &sceneName);
         ImGui::BeginDisabled(sceneName.empty());
         if (ImGui::Button("Create")) {
             const std::string name = sceneName;
+            const std::string folder = e.selectedSceneFolder;
             const bool flat = twoD;
-            e.guarded([&e, name, flat] { e.newScene(name, flat); });
+            e.guarded([&e, name, flat, folder] { e.newScene(name, flat, folder); });
             ImGui::CloseCurrentPopup();
         }
         ImGui::EndDisabled();
@@ -352,187 +374,6 @@ void projectManager(Editor& e)
     if (!e.console.empty()) {
         ImGui::Separator();
         ImGui::TextWrapped("%s", e.console.back().c_str());
-    }
-    ImGui::End();
-}
-
-bool matches(const std::string& name, const std::string& filter)
-{
-    return std::search(name.begin(), name.end(), filter.begin(), filter.end(),
-                       [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }) != name.end();
-}
-
-void hierarchy(Editor& e)
-{
-    ImGui::Begin("Hierarchy", &e.ui.show[kHierarchy]);
-    static std::string filter;
-    if (ImGui::Button("Add")) ImGui::OpenPopup("add");
-    if (ImGui::BeginPopup("add")) {
-        addMenu(e, 0);
-        ImGui::EndPopup();
-    }
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##filter", "Search", &filter);
-
-    // Structural edits are applied after the tree is drawn.
-    std::function<void()> pending;
-    static Id prefabSource = 0;
-    static std::string prefabName;
-    bool askPrefab = false;
-    const auto row = [&](const Entity& entity, ImGuiTreeNodeFlags flags) {
-        const Id id = entity.id;
-        if (e.selected == id) flags |= ImGuiTreeNodeFlags_Selected;
-        ImGui::PushID(static_cast<int>(id));
-        ImGui::PushID(static_cast<int>(id >> 32));
-        if (!entity.enabled) ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
-        const bool isOpen = ImGui::TreeNodeEx("node", flags, "%s", entity.name.c_str());
-        if (!entity.enabled) ImGui::PopStyleColor();
-        if (ImGui::IsItemClicked() || ImGui::IsItemClicked(ImGuiMouseButton_Right)) e.selected = id;
-        if (ImGui::BeginDragDropSource()) {
-            ImGui::SetDragDropPayload("entity", &id, sizeof id);
-            ImGui::TextUnformatted(entity.name.c_str());
-            ImGui::EndDragDropSource();
-        }
-        if (ImGui::BeginDragDropTarget()) {
-            if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("entity")) {
-                const Id moved = *static_cast<const Id*>(p->Data);
-                pending = [&e, moved, id] {
-                    if (!e.doc.reparent(moved, id)) e.log("Cannot parent an entity under itself.");
-                };
-            }
-            ImGui::EndDragDropTarget();
-        }
-        if (ImGui::BeginPopupContextItem("context")) {
-            if (ImGui::BeginMenu("Add child")) {
-                addMenu(e, id);
-                ImGui::EndMenu();
-            }
-            if (ImGui::MenuItem("Duplicate")) pending = [&e] { duplicateSelected(e); };
-            if (ImGui::MenuItem("Delete")) pending = [&e] { deleteSelected(e); };
-            ImGui::Separator();
-            if (ImGui::MenuItem("Save as prefab...")) {
-                prefabSource = id;
-                prefabName = entity.name;
-                askPrefab = true;
-            }
-            if (!entity.prefab.empty()) {
-                if (ImGui::MenuItem("Apply to the prefab and its instances"))
-                    pending = [&e, id] {
-                        attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.applyToPrefab(id)) + " instance(s)."); });
-                    };
-                if (ImGui::MenuItem("Reload instances from the prefab"))
-                    pending = [&e, path = entity.prefab] {
-                        attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.updateFromPrefab(path)) + " instance(s)."); });
-                    };
-            }
-            if (ImGui::MenuItem("Make a pool of 8")) pending = [&e, id] { attempt(e, [&] { e.doc.makePool(id, 7); }); };
-            ImGui::EndPopup();
-        }
-        ImGui::PopID();
-        ImGui::PopID();
-        return isOpen;
-    };
-
-    const std::vector<Entity> entities = e.doc.scene.entities; // stable while drawing
-    std::function<void(Id, int)> tree = [&](Id parent, int depth) {
-        for (const auto& entity : entities) {
-            if (entity.parent != parent || depth > 64) continue;
-            const bool leaf = std::none_of(entities.begin(), entities.end(), [&](const Entity& c) { return c.parent == entity.id; });
-            const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_OpenOnArrow |
-                                             ImGuiTreeNodeFlags_SpanAvailWidth | (leaf ? ImGuiTreeNodeFlags_Leaf : 0);
-            ImGui::PushID(static_cast<int>(entity.id));
-            if (row(entity, flags)) {
-                tree(entity.id, depth + 1);
-                ImGui::TreePop();
-            }
-            ImGui::PopID();
-        }
-    };
-    if (filter.empty()) {
-        tree(0, 0);
-    } else {
-        for (const auto& entity : entities)
-            if (matches(entity.name, filter) &&
-                row(entity, ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen | ImGuiTreeNodeFlags_SpanAvailWidth)) {
-            }
-    }
-    // Dropping on empty space makes the entity a root.
-    ImGui::Dummy(ImVec2(-1, ImGui::GetFrameHeight() * 2));
-    if (ImGui::BeginDragDropTarget()) {
-        if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("entity")) {
-            const Id moved = *static_cast<const Id*>(p->Data);
-            pending = [&e, moved] { e.doc.reparent(moved, 0); };
-        }
-        ImGui::EndDragDropTarget();
-    }
-    if (pending) pending();
-    if (askPrefab) ImGui::OpenPopup("Save prefab");
-    if (ImGui::BeginPopupModal("Save prefab", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::InputText("Name", &prefabName);
-        ImGui::BeginDisabled(prefabName.empty());
-        if (ImGui::Button("Save")) {
-            attempt(e, [&] { e.doc.makePrefab(prefabSource, prefabName); });
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::EndDisabled();
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-    }
-    ImGui::End();
-}
-
-void assets(Editor& e)
-{
-    ImGui::Begin("Assets", &e.ui.show[kAssets]);
-    static std::string filter;
-    if (ImGui::Button("Import...")) showDialog(e, DialogKind::ImportAsset);
-    ImGui::SameLine();
-    if (ImGui::Button("Reimport all")) e.reimport();
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##filter", "Search (or drop files on the window)", &filter);
-    if (ImGui::BeginTable("assets", 2, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY)) {
-        ImGui::TableSetupColumn("Name");
-        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, ImGui::GetFontSize() * 6);
-        ImGui::TableHeadersRow();
-        for (const auto& a : e.doc.project.assets) {
-            if (!matches(a.name, filter)) continue;
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            ImGui::PushID(static_cast<int>(a.id));
-            const bool clicked = ImGui::Selectable(a.name.c_str(), e.selectedAsset == a.id,
-                                                   ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowDoubleClick);
-            if (clicked) e.selectedAsset = a.id;
-            if (e.scrollToAsset && e.selectedAsset == a.id) {
-                ImGui::SetScrollHereY();
-                e.scrollToAsset = false;
-            }
-            const bool formatted = !a.path.empty() && (a.type == AssetType::Texture || (a.type == AssetType::Mesh && e.hasSeveralTextures(a.id)));
-            if (formatted && ImGui::BeginPopupContextItem("format")) {
-                if (a.type == AssetType::Mesh) ImGui::TextDisabled("Format of its texture atlas");
-                static const char* const names[4] = {"RGBA32 (full colour)", "Auto (lossless)", "Indexed 8-bit", "Indexed 4-bit"};
-                for (int i = 0; i < 4; i++)
-                    if (ImGui::MenuItem(names[i], nullptr, static_cast<int>(a.format) == i)) e.setTextureFormat(a.id, static_cast<TextureFormat>(i));
-                ImGui::EndPopup();
-            }
-            if (clicked && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-                Entity* entity = e.doc.scene.find(e.selected);
-                if (entity && a.type == AssetType::Mesh && entity->mesh) e.assignMesh(*entity, a.id);
-                else if (entity && a.type == AssetType::Texture && entity->mesh) entity->mesh->texture = a.id;
-                else if (entity && a.type == AssetType::Texture && entity->sprite) entity->sprite->texture = a.id;
-                else if (entity && a.type == AssetType::Texture && entity->tilemap) entity->tilemap->tileset = a.id;
-                else if (entity && a.type == AssetType::Font && entity->text) entity->text->font = a.id;
-                else if (!entity && a.type == AssetType::Sound) e.doc.scene.music = a.id;
-                else e.log("Select an entity that can use this asset, then double-click it.");
-                e.doc.touch();
-            }
-            ImGui::PopID();
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(a.type == AssetType::Mesh ? "Mesh" : a.type == AssetType::Sound ? "Sound" : a.type == AssetType::Font ? "Font" : "Texture");
-        }
-        ImGui::EndTable();
     }
     ImGui::End();
 }
@@ -708,6 +549,9 @@ void Editor::openProject(const fs::path& file)
         stopNetworkPlaytest();
         doc.open(file);
         open = true;
+        selectedAssetFolder = "assets";
+        selectedSceneFolder = "scenes";
+        refreshBrowserCaches(true);
         cache.clear();
         skins.clear();
         clipPreview = {};
@@ -742,6 +586,9 @@ void Editor::sceneChanged()
     levelCookProblem.clear();
     if (playing) setPlaying(false);
     selected = 0;
+    selectedFolder = 0;
+    hiddenEntities.clear();
+    hiddenFolders.clear();
     preview.reset();
     budget.reset();
     elfWritten = {};
@@ -760,21 +607,57 @@ void Editor::sceneChanged()
     tool = Tool::Select;
 }
 
+bool Editor::isFolderHidden(Id id) const
+{
+    std::size_t steps = 0;
+    for (const SceneFolder* f = doc.scene.findFolder(id); f && steps++ <= doc.scene.folders.size(); f = doc.scene.findFolder(f->parent))
+        if (hiddenFolders.count(f->id)) return true;
+    return false;
+}
+
+bool Editor::isEntityHidden(Id id) const
+{
+    std::size_t steps = 0;
+    for (const Entity* cur = doc.scene.find(id); cur && steps++ <= doc.scene.entities.size(); cur = doc.scene.find(cur->parent)) {
+        if (hiddenEntities.count(cur->id)) return true;
+        if (!cur->parent && cur->folder && isFolderHidden(cur->folder)) return true;
+    }
+    return false;
+}
+
+void Editor::refreshBrowserCaches(bool force)
+{
+    if (!open) return;
+    if (!force && cachedBrowserRevision == doc.revision()) return;
+    cachedBrowserRevision = doc.revision();
+    cachedAssetFolders = doc.project.assetFolders();
+    cachedSceneFiles = doc.project.sceneFiles();
+    cachedSceneFolders = doc.project.sceneFolders();
+    if (selectedAssetFolder != "assets" &&
+        std::find(cachedAssetFolders.begin(), cachedAssetFolders.end(), selectedAssetFolder) == cachedAssetFolders.end())
+        selectedAssetFolder = "assets";
+    if (selectedSceneFolder != "scenes" &&
+        std::find(cachedSceneFolders.begin(), cachedSceneFolders.end(), selectedSceneFolder) == cachedSceneFolders.end())
+        selectedSceneFolder = "scenes";
+}
+
 void Editor::openScene(const std::string& path)
 {
     try {
         doc.openScene(path);
         sceneChanged();
+        refreshBrowserCaches(true);
     } catch (const std::exception& error) {
         log(error.what());
     }
 }
 
-void Editor::newScene(const std::string& name, bool twoD)
+void Editor::newScene(const std::string& name, bool twoD, const std::string& folder)
 {
     try {
-        doc.newScene(name, twoD);
+        doc.newSceneInFolder(folder, name, twoD);
         sceneChanged();
+        refreshBrowserCaches(true);
         view2D = twoD;
     } catch (const std::exception& error) {
         log(error.what());
@@ -839,9 +722,10 @@ void Editor::setPlaying(bool start)
     }
 }
 
-void Editor::addEntity(NewEntity kind, Id parent)
+void Editor::addEntity(NewEntity kind, Id parent, Id folder)
 {
-    selected = doc.add(kind, parent);
+    selected = doc.add(kind, parent, folder);
+    selectedFolder = 0;
     Entity* entity = doc.scene.find(selected);
     if (!entity || !entity->transform2d) return;
     view2D = true;
@@ -946,8 +830,9 @@ void Editor::importAsset(const fs::path& file)
     if (!open) return;
     if (importWithExtension(*this, file)) return;
     try {
-        doc.project.importAsset(file);
+        doc.project.importAsset(file, selectedAssetFolder);
         doc.bumpRevision();
+        refreshBrowserCaches(true);
         log("Imported " + utf8(file.filename()));
     } catch (const std::exception& error) {
         log(std::string("Import failed: ") + error.what());
@@ -1247,9 +1132,10 @@ void Editor::frame(float dt)
 
     bool shown[kPanelCount];
     std::copy(std::begin(ui.show), std::end(ui.show), shown);
-    if (ui.show[kHierarchy]) hierarchy(*this);
+    if (ui.show[kHierarchy]) hierarchyPanel(*this);
     if (ui.show[kInspector]) drawInspector(*this);
-    if (ui.show[kAssets]) assets(*this);
+    if (ui.show[kAssets]) assetsPanel(*this);
+    if (ui.show[kScenes]) scenesPanel(*this);
     if (ui.show[kConsole]) consolePanel(*this);
 
     // Saved values are indexed by record, so changed data starts them over.

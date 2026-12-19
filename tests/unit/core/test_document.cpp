@@ -66,10 +66,23 @@ void documentTests(const fs::path& dir)
     entityIds(project);
     contentModules(project);
 
-    // Document round trip is lossless.
+    // Document round trip is lossless (both without and with hierarchy folders).
     p2e::Scene scene = p2e::loadScene(project);
     CHECK(scene.entities.size() == 3);
     CHECK(p2e::sceneToJson(p2e::sceneFromJson(p2e::sceneToJson(scene))) == p2e::sceneToJson(scene));
+    CHECK(p2e::sceneToJson(scene).find("\"folders\"") == std::string::npos);
+
+    {
+        p2e::Scene withFolders = scene;
+        withFolders.folders.push_back({1000, 0, "Level"});
+        withFolders.folders.push_back({1001, 1000, "Lights"});
+        withFolders.entities[0].folder = 1001;
+        const std::string jsonText = p2e::sceneToJson(withFolders);
+        const p2e::Scene parsed = p2e::sceneFromJson(jsonText);
+        CHECK(parsed.folders.size() == 2 && parsed.folders[1].parent == 1000 && parsed.entities[0].folder == 1001);
+        CHECK(p2e::sceneToJson(parsed) == jsonText);
+        CHECK(p2e::cook(project, withFolders).blockers.empty());
+    }
 
     // Import an OBJ with a quad face and negative indices.
     p2e::writeFileAtomic(dir / "quad.obj", "v 0 0 0\nv 1 0 0\nv 1 1 0\nv 0 1 0\nvt 0 0\nf -4/1 -3/1 -2/1 -1/1\n");

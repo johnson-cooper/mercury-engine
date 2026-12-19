@@ -126,7 +126,7 @@ Id pick2D(const Editor& e, const Frame& f, ImVec2 mouse)
     int layer = INT32_MIN;
     for (const auto& entity : e.doc.scene.entities) {
         Box box;
-        if (!entity.enabled || !box2D(e, entity, box) || box.layer < layer) continue;
+        if (!entity.enabled || e.isEntityHidden(entity.id) || !box2D(e, entity, box) || box.layer < layer) continue;
         const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
         if (mouse.x < lo.x || mouse.y < lo.y || mouse.x >= hi.x || mouse.y >= hi.y) continue;
         if (entity.tilemap) {
@@ -351,7 +351,7 @@ void overlays(Editor& e, const Frame& f, ImDrawList* draw, const float camera[2]
     }
     for (const auto& entity : e.doc.scene.entities) {
         Box box;
-        if (!entity.enabled || !box2D(e, entity, box)) continue;
+        if (!entity.enabled || e.isEntityHidden(entity.id) || !box2D(e, entity, box)) continue;
         const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
         float p[2], scale[2];
         position2D(e, entity, p, scale);
@@ -829,6 +829,19 @@ void drawViewport(Editor& e, float dt)
     std::uint8_t skinOf[P2E_MAX_ENTITIES];
     const bool posing = orbiting && !e.playing && e.renderClipPreview(dt, posed, states, skinOf);
     e.renderer.animate(e.playing || posing);
+    const bool hideInSceneView = !e.gameView && !e.playing && (!e.hiddenEntities.empty() || !e.hiddenFolders.empty());
+    std::vector<std::uint8_t> savedVisible;
+    std::vector<std::uint8_t> savedPosedVisible;
+    if (hideInSceneView && world->scene_entry == 0) {
+        const auto& ids = e.preview.cooked().entities;
+        savedVisible.assign(world->visible, world->visible + ids.size());
+        if (posing) savedPosedVisible.assign(posed.visible, posed.visible + ids.size());
+        for (std::size_t i = 0; i < ids.size(); i++) {
+            if (!e.isEntityHidden(ids[i])) continue;
+            world->visible[i] = 0;
+            if (posing) posed.visible[i] = 0;
+        }
+    }
     const unsigned texture = e.renderer.render(posing ? &posed : world, w, h, orbiting ? &view : nullptr);
     world->camera[0] = camera[0];
     world->camera[1] = camera[1];
@@ -848,7 +861,8 @@ void drawViewport(Editor& e, float dt)
     bool gizmoBusy = false;
     const int index = world->scene_entry == 0 ? cookedIndex(e, e.selected) : -1;
     const Entity* selected = e.doc.scene.find(e.selected);
-    if (orbiting && !e.playing && !(e.levelProbe && world->nav) && index >= 0 && selected && selected->transform3d) {
+    if (orbiting && !e.playing && !(e.levelProbe && world->nav) && index >= 0 && selected && selected->transform3d &&
+        !e.isEntityHidden(e.selected)) {
         ImGuizmo::SetOrthographic(false);
         ImGuizmo::SetDrawlist();
         ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
@@ -882,6 +896,7 @@ void drawViewport(Editor& e, float dt)
         // A tilemap only moves once it is already selected, not on the first click.
         dragging = !orbiting && entity && entity->transform2d && (!entity->tilemap || entity == selected) ? hit : 0;
     }
+    if (!savedVisible.empty()) std::copy(savedVisible.begin(), savedVisible.end(), world->visible);
     if (dragging) drag2D(e, dragging, frame.zoom);
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) dragging = 0;
     draw->PopClipRect();

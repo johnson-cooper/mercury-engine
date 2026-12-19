@@ -63,14 +63,14 @@ static void layouts(const fs::path& dir)
     for (const char* bad : {"", " x", "x ", "../up", "a/b", "a\\b", "c:", "dot.name"}) CHECK(!validLayoutName(bad));
     CHECK(!validLayoutName(std::string(41, 'a')));
 
-    bool show[kPanelCount] = {true, true, true, true, true, true};
+    bool show[kPanelCount] = {true, true, true, true, true, true, true};
     show[kConsole] = false;
     saveLayout(dir, "Mine", show);
     saveLayout(dir, "Another", show);
     const auto names = savedLayouts(dir);
     CHECK(names.size() == 2 && names[0] == "Another" && names[1] == "Mine");
 
-    bool loaded[kPanelCount] = {true, true, true, true, true, true};
+    bool loaded[kPanelCount] = {true, true, true, true, true, true, true};
     loadLayout(dir, "Mine", loaded);
     CHECK(!loaded[kConsole] && loaded[kAssets]);
 

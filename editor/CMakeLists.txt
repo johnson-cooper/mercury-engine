@@ -63,6 +63,7 @@ add_executable(mercury_editor
   app/jobs.cpp
   app/inspector.cpp
   app/layout.cpp
+  app/organizer.cpp
   app/play.cpp
   app/process.cpp
   app/scripts.cpp

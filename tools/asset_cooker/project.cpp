@@ -82,6 +82,63 @@ fs::path scenePath(const Project& project, const std::string& path)
     return project.root / relative;
 }
 
+bool validSegment(const std::string& name)
+{
+    return !name.empty() && name[0] != '.' && name.find_first_of("/\\:*?\"<>|") == std::string::npos;
+}
+
+bool hasHiddenSegment(const fs::path& rel)
+{
+    for (const auto& part : rel) {
+        const auto u = part.u8string();
+        if (!u.empty() && u.front() == '.') return true;
+    }
+    return false;
+}
+
+std::string genericUtf8(const fs::path& p)
+{
+    const auto u = p.generic_u8string();
+    return {u.begin(), u.end()};
+}
+
+fs::path fromGenericUtf8(const std::string& s) { return fs::path(std::u8string(s.begin(), s.end())); }
+
+fs::path checkedSubfolder(const Project& project, const char* rootName, const std::string& folder, std::string& normalized)
+{
+    const std::string rootPrefix = std::string(rootName) + "/";
+    if (folder != rootName && !folder.starts_with(rootPrefix))
+        fail(std::string("Folder must be inside ") + rootName + "/: " + folder);
+    normalized = rootName;
+    if (folder.size() > rootPrefix.size()) {
+        std::size_t at = rootPrefix.size();
+        while (at <= folder.size()) {
+            const std::size_t next = folder.find('/', at);
+            const std::string seg = folder.substr(at, next == std::string::npos ? std::string::npos : next - at);
+            if (!validSegment(seg)) fail("Invalid folder name: " + folder);
+            normalized += '/' + seg;
+            if (next == std::string::npos) break;
+            at = next + 1;
+        }
+    }
+    return project.root / fromGenericUtf8(normalized);
+}
+
+std::vector<std::string> listSubfolders(const fs::path& root, const char* rootName)
+{
+    std::vector<std::string> out;
+    const fs::path dir = root / rootName;
+    if (!fs::is_directory(dir)) return out;
+    for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+        if (!entry.is_directory()) continue;
+        const fs::path rel = fs::relative(entry.path(), root);
+        if (hasHiddenSegment(rel)) continue;
+        out.push_back(genericUtf8(rel));
+    }
+    std::sort(out.begin(), out.end());
+    return out;
+}
+
 // One line per row of cells, so scene files stay readable and mergeable.
 json cellsToJson(const Tilemap& map)
 {
@@ -504,6 +561,15 @@ Entity* Scene::find(Id id)
 
 const Entity* Scene::find(Id id) const { return const_cast<Scene*>(this)->find(id); }
 
+SceneFolder* Scene::findFolder(Id id)
+{
+    for (auto& f : folders)
+        if (f.id == id) return &f;
+    return nullptr;
+}
+
+const SceneFolder* Scene::findFolder(Id id) const { return const_cast<Scene*>(this)->findFolder(id); }
+
 const Asset* Project::findAssetByName(const std::string& wanted) const
 {
     for (const auto& a : assets)
@@ -515,12 +581,74 @@ std::vector<std::string> Project::sceneFiles() const
 {
     std::vector<std::string> out;
     const fs::path dir = root / "scenes";
-    if (fs::exists(dir))
-        for (const auto& entry : fs::directory_iterator(dir))
-            if (entry.is_regular_file() && entry.path().extension() == ".p2scene")
-                out.push_back("scenes/" + entry.path().filename().string());
+    if (fs::is_directory(dir))
+        for (const auto& entry : fs::recursive_directory_iterator(dir)) {
+            if (!entry.is_regular_file() || entry.path().extension() != ".p2scene") continue;
+            const fs::path rel = fs::relative(entry.path(), root);
+            if (!hasHiddenSegment(rel)) out.push_back(genericUtf8(rel));
+        }
     std::sort(out.begin(), out.end());
     return out;
+}
+
+std::vector<std::string> Project::sceneFolders() const { return listSubfolders(root, "scenes"); }
+
+std::string Project::createSceneFolder(const std::string& parentFolder, const std::string& name)
+{
+    if (!validSegment(name)) fail("Invalid folder name.");
+    std::string base;
+    const fs::path parentDir = checkedSubfolder(*this, "scenes", parentFolder.empty() ? "scenes" : parentFolder, base);
+    const fs::path target = parentDir / fromGenericUtf8(name);
+    fs::create_directories(target);
+    return base + "/" + name;
+}
+
+void Project::deleteEmptySceneFolder(const std::string& folder)
+{
+    if (folder == "scenes") fail("Cannot remove the root scenes folder.");
+    std::string normalized;
+    const fs::path dir = checkedSubfolder(*this, "scenes", folder, normalized);
+    if (!fs::is_directory(dir)) fail("No such folder: " + normalized);
+    if (!fs::is_empty(dir)) fail("Folder is not empty: " + normalized);
+    fs::remove(dir);
+}
+
+std::string Project::moveScene(const std::string& fromPath, const std::string& targetFolder)
+{
+    if (fromPath.empty() || fs::path(fromPath).extension() != ".p2scene" || !fromPath.starts_with("scenes/"))
+        fail("Invalid scene path: " + fromPath);
+    const fs::path src = scenePath(*this, fromPath);
+    if (!fs::is_regular_file(src)) fail("No such scene: " + fromPath);
+    std::string folder;
+    const fs::path dstDir = checkedSubfolder(*this, "scenes", targetFolder.empty() ? "scenes" : targetFolder, folder);
+    const std::string fileName = genericUtf8(src.filename());
+    const std::string toPath = folder + "/" + fileName;
+    if (toPath == fromPath) return fromPath;
+    const fs::path dst = dstDir / src.filename();
+    if (fs::exists(dst)) fail("A scene named \"" + fileName + "\" already exists in " + folder + ".");
+    fs::create_directories(dstDir);
+    fs::rename(src, dst);
+    const fs::path srcAuto = src.string() + ".autosave";
+    if (fs::exists(srcAuto)) {
+        const fs::path dstAuto = dst.string() + ".autosave";
+        fs::rename(srcAuto, dstAuto);
+    }
+    for (const std::string& otherPath : sceneFiles()) {
+        Scene s = loadScene(*this, otherPath);
+        bool updated = false;
+        for (Entity& e : s.entities) {
+            if (e.trigger && e.trigger->scene == fromPath) {
+                e.trigger->scene = toPath;
+                updated = true;
+            }
+            if (e.script && e.script->scene == fromPath) {
+                e.script->scene = toPath;
+                updated = true;
+            }
+        }
+        if (updated) saveScene(*this, s, otherPath);
+    }
+    return toPath;
 }
 
 const Asset* Project::findAsset(Id id) const
@@ -589,10 +717,19 @@ std::string sceneToJson(const Scene& scene)
         j["environment"] = {{"ambient", v.ambient}, {"sunDirection", v.sunDirection}, {"sunColor", v.sunColor},
                             {"fogColor", v.fogColor}, {"fogStart", v.fogStart}, {"fogEnd", v.fogEnd}};
     }
+    if (!scene.folders.empty()) {
+        j["folders"] = json::array();
+        for (const auto& f : scene.folders) {
+            json o = {{"id", idToString(f.id)}, {"name", f.name}};
+            if (f.parent) o["parent"] = idToString(f.parent);
+            j["folders"].push_back(std::move(o));
+        }
+    }
     j["entities"] = json::array();
     for (const auto& e : scene.entities) {
         json o = {{"id", idToString(e.id)}, {"name", e.name}};
         if (e.parent) o["parent"] = idToString(e.parent);
+        if (!e.parent && e.folder) o["folder"] = idToString(e.folder);
         if (!e.enabled) o["enabled"] = false;
         if (e.saved) o["saved"] = true;
         if (e.savedStateVersion) o["savedStateVersion"] = e.savedStateVersion;
@@ -656,12 +793,32 @@ Scene sceneFromJson(const std::string& text)
             x.fogStart = v.value("fogStart", x.fogStart);
             x.fogEnd = v.value("fogEnd", x.fogEnd);
         }
+        if (j.contains("folders")) {
+            const json& list = j.at("folders");
+            if (!list.is_array()) fail("Malformed scene: folders must be an array.");
+            for (const auto& o : list) {
+                SceneFolder f;
+                f.id = idFromString(o.at("id").get<std::string>());
+                if (f.id == 0 || scene.findFolder(f.id)) fail("Duplicate or zero folder ID.");
+                f.name = o.value("name", "Folder");
+                if (o.contains("parent")) f.parent = idFromString(o.at("parent").get<std::string>());
+                scene.folders.push_back(std::move(f));
+            }
+            for (const auto& f : scene.folders) {
+                if (f.parent && !scene.findFolder(f.parent)) fail("Malformed scene: missing parent folder.");
+                std::size_t steps = 0;
+                for (const SceneFolder* cur = &f; cur && cur->parent; cur = scene.findFolder(cur->parent))
+                    if (++steps > scene.folders.size()) fail("Malformed scene: folder cycle.");
+            }
+        }
         for (const auto& o : j.at("entities")) {
             Entity e;
             e.id = idFromString(o.at("id").get<std::string>());
             if (e.id == 0 || scene.find(e.id)) fail("Duplicate or zero entity ID.");
             e.name = o.value("name", "Entity");
             if (o.contains("parent")) e.parent = idFromString(o.at("parent").get<std::string>());
+            if (o.contains("folder")) e.folder = idFromString(o.at("folder").get<std::string>());
+            if (e.parent || (e.folder && !scene.findFolder(e.folder))) e.folder = 0;
             e.enabled = o.value("enabled", true);
             e.saved = o.value("saved", false);
             e.savedStateVersion = o.value("savedStateVersion", 0u);
@@ -894,11 +1051,12 @@ void Project::setSoundLoops(Id id, bool loops)
     fail("No such asset.");
 }
 
-Id Project::importAsset(const fs::path& source)
+Id Project::importAsset(const fs::path& source, const std::string& targetFolder)
 {
     if (!typeOf(source)) fail("Unsupported asset type: " + source.extension().string());
     if (!fs::is_regular_file(source)) fail("No such file: " + source.string());
-    fs::path dir = root / "assets";
+    std::string normalized;
+    fs::path dir = checkedSubfolder(*this, "assets", targetFolder.empty() ? "assets" : targetFolder, normalized);
     // The images of a model with several textures stay files of their own.
     std::vector<fs::path> images;
     if (isGltf(source) && gltfImageCount(source) >= 2) {
@@ -949,6 +1107,50 @@ Id Project::importAsset(const fs::path& source)
     const Id id = identify(target);
     scanAssets();
     return id;
+}
+
+std::vector<std::string> Project::assetFolders() const { return listSubfolders(root, "assets"); }
+
+std::string Project::createAssetFolder(const std::string& parentFolder, const std::string& name)
+{
+    if (!validSegment(name)) fail("Invalid folder name.");
+    std::string base;
+    const fs::path parentDir = checkedSubfolder(*this, "assets", parentFolder.empty() ? "assets" : parentFolder, base);
+    const fs::path target = parentDir / fromGenericUtf8(name);
+    fs::create_directories(target);
+    return base + "/" + name;
+}
+
+void Project::moveAsset(Id id, const std::string& targetFolder)
+{
+    const Asset* a = findAsset(id);
+    if (!a || a->path.empty()) fail("Built-in assets cannot be moved.");
+    std::string folder;
+    const fs::path dstDir = checkedSubfolder(*this, "assets", targetFolder.empty() ? "assets" : targetFolder, folder);
+    const fs::path src = root / a->path;
+    if (!fs::is_regular_file(src)) fail("Asset file is missing on disk.");
+    if (isGltf(src) && (!gltfBuffers(src).empty() || !gltfImageFiles(src).empty()))
+        fail("Multi-file glTF models keep relative paths to their textures and buffers; use a self-contained .glb to move individually.");
+    const fs::path dst = dstDir / src.filename();
+    if (src == dst) return;
+    if (fs::exists(dst) || fs::exists(dst.string() + ".meta"))
+        fail("An asset with that name already exists in " + folder + ".");
+    fs::create_directories(dstDir);
+    fs::rename(src, dst);
+    const fs::path srcMeta = src.string() + ".meta";
+    const fs::path dstMeta = dst.string() + ".meta";
+    if (fs::exists(srcMeta)) fs::rename(srcMeta, dstMeta);
+    scanAssets();
+}
+
+void Project::deleteEmptyAssetFolder(const std::string& folder)
+{
+    if (folder == "assets") fail("Cannot remove the root assets folder.");
+    std::string normalized;
+    const fs::path dir = checkedSubfolder(*this, "assets", folder, normalized);
+    if (!fs::is_directory(dir)) fail("No such folder: " + normalized);
+    if (!fs::is_empty(dir)) fail("Folder is not empty: " + normalized);
+    fs::remove(dir);
 }
 
 Project loadProject(const fs::path& projectFile)

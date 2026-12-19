@@ -54,6 +54,7 @@ SAME(KeyframeAnimation, a, b, c)
 SAME(Environment, a, b, c, d, e, f)
 SAME(BudgetProfile, a, b, c, d, e, f, g, h, i, j, k)
 SAME(Asset, a, b, c, d, e, f)
+SAME(SceneFolder, a, b, c)
 
 // `cells` may be shorter than the map, so it is compared cell by cell.
 static bool operator==(const Tilemap& left, const Tilemap& right)
@@ -77,11 +78,12 @@ using json = nlohmann::ordered_json;
 // CHECK per field, so a failure names the one that was lost.
 void compare(const p2e::Entity& was, const p2e::Entity& now)
 {
-    const auto& [id, parent, name, enabled, saved, savedStateVersion, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
+    const auto& [id, parent, folder, name, enabled, saved, savedStateVersion, transform3d, transform2d, camera, mesh, sprite, spin, tilemap, animation,
                  player, trigger, mover, text, cameraFollow, light, fpsPlayer, collider, script, keyframes, skin, sector,
                  particles, vehicle, trackPoint, chaseCamera, joint, tag, prefab, prefabPart] = was;
     CHECK(id == now.id);
     CHECK(parent == now.parent);
+    CHECK(folder == now.folder);
     CHECK(name == now.name);
     CHECK(enabled == now.enabled);
     CHECK(saved == now.saved);
@@ -118,13 +120,14 @@ void compare(const p2e::Entity& was, const p2e::Entity& now)
 
 void compare(const p2e::Scene& was, const p2e::Scene& now)
 {
-    const auto& [environment, name, clearColor, music, entities, fade, navigation,
+    const auto& [environment, name, clearColor, music, folders, entities, fade, navigation,
                  residentSectors, sky, laps] = was;
     CHECK(sky.texture == now.sky.texture && sky.tint == now.sky.tint);
     CHECK(environment == now.environment);
     CHECK(name == now.name);
     CHECK(clearColor == now.clearColor);
     CHECK(music == now.music);
+    CHECK(folders == now.folders);
     CHECK(fade == now.fade);
     CHECK(navigation == now.navigation);
     CHECK(residentSectors == now.residentSectors);
@@ -147,9 +150,11 @@ p2e::Scene full()
     s.laps = 5;
     s.sky = {0x1001, {5, 6, 7, 8}};
     s.environment = {{10, 11, 12, 13}, {0.5f, 0.25f, -1}, {20, 21, 22, 23}, {30, 31, 32, 33}, 2.5f, 80};
+    s.folders = {{0x4001, 0, "Level"}, {0x4002, 0x4001, "Props"}};
 
     p2e::Entity a; // 3D
     a.id = 0x2001;
+    a.folder = 0x4002;
     a.name = "Three";
     a.enabled = false;
     a.tag = "tag";

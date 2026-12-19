@@ -225,6 +225,7 @@ struct KeyframeAnimation {
 struct Entity {
     Id id = 0;
     Id parent = 0; // 0 = root
+    Id folder = 0; // 0 = root; editor-only Hierarchy folder when parent == 0
     std::string name;
     bool enabled = true;
     bool saved = false;
@@ -278,11 +279,18 @@ struct Sky {
     Color tint{255, 255, 255, 255}; // alpha is not used
 };
 
+struct SceneFolder {
+    Id id = 0;
+    Id parent = 0; // 0 = root
+    std::string name = "Folder";
+};
+
 struct Scene {
     Environment environment;
     std::string name = "Main";
     Color clearColor{24, 28, 48, 255};
     Id music = 0;
+    std::vector<SceneFolder> folders;
     std::vector<Entity> entities;
     float fade = 0; // seconds to fade in from and out to black
     // Cook a navigation grid from the static collision (first-person scenes).
@@ -294,6 +302,8 @@ struct Scene {
 
     Entity* find(Id id);
     const Entity* find(Id id) const;
+    SceneFolder* findFolder(Id id);
+    const SceneFolder* findFolder(Id id) const;
 };
 
 enum class AssetType { Mesh, Texture, Sound, Font };
@@ -392,14 +402,23 @@ struct Project {
     const Asset* findAsset(Id id) const;
     const Asset* findAssetByName(const std::string& name) const;
     void scanAssets();
-    // Copies a source file into assets/ and gives it an ID. Throws on failure.
-    Id importAsset(const std::filesystem::path& source);
+    // Copies a source file into assets/ (or a subfolder of it) and gives it an ID. Throws on failure.
+    Id importAsset(const std::filesystem::path& source, const std::string& targetFolder = "assets");
+    // Asset folder paths relative to the root (`assets/...`), with forward slashes, sorted.
+    std::vector<std::string> assetFolders() const;
+    std::string createAssetFolder(const std::string& parentFolder, const std::string& name);
+    void moveAsset(Id id, const std::string& targetFolder);
+    void deleteEmptyAssetFolder(const std::string& folder);
     // Changes how an imported texture is cooked. Throws for built-ins and other types.
     void setTextureFormat(Id id, TextureFormat format);
     // Whether an imported sound repeats when a script loops it. Throws likewise.
     void setSoundLoops(Id id, bool loops);
-    // Scene paths relative to the root, with forward slashes, sorted.
+    // Scene paths and folders relative to the root, with forward slashes, sorted.
     std::vector<std::string> sceneFiles() const;
+    std::vector<std::string> sceneFolders() const;
+    std::string createSceneFolder(const std::string& parentFolder, const std::string& name);
+    std::string moveScene(const std::string& fromPath, const std::string& targetFolder);
+    void deleteEmptySceneFolder(const std::string& folder);
 };
 
 Id newId();
