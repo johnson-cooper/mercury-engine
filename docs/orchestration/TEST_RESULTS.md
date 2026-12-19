@@ -1120,8 +1120,7 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
   a console.
 
 ### R-087 Persistent global HUD and batch asset import (M-066), 2026-12-19
-- `8652150` (Windows, MSVC Release, version `0.6.1`): Release build 0 warnings; full CTest 54/54
-  passed (211.26 s), including `globalHudAndBatchImport` in `document` (verifying recursive folder
+- `8652150` + `c89f49e` (`#include <cstring>` for GCC/libstdc++; Windows, MSVC Release, version `0.6.1`): Release build 0 warnings; full CTest 54/54 passed (211.26 s on `8652150`, plus `document` rebuilt & passed 7.67 s on `c89f49e`), including `globalHudAndBatchImport` in `document` (verifying recursive folder
   import into `assets/` without duplicating glTF companion textures, global HUD merge across scenes
   without duplicating entities in `.p2scene` files, `P2E_SCREEN_SPACE` promotion, `showHud` opt-out
   with undo/redo, and `hudScene` update on `moveScene`) and `hudScene`/`showHud` in `core.roundtrip`;
