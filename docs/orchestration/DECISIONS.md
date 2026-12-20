@@ -460,3 +460,25 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   `Snap selected now`). Holding `Ctrl` mid-drag temporarily toggles snapping, and 3D gizmo snaps
   both pass the step to `ImGuizmo::Manipulate` and quantize the decomposed local transform to avoid
   floating-point drift.
+
+## D-047 M-069 Runtime UI capacity expansion, O(1) hash table, and lifecycle APIs (2026-12-20)
+
+- **Expanded transient capacities (`p2e/runtime.h`, `#ifndef`-overridable):** `P2E_UI_BINDINGS`
+  expanded `64 -> 256`, `P2E_UI_BARS` expanded `16 -> 32`, `P2E_UI_FOCUS_SLOTS` expanded `8 -> 16`,
+  `P2E_UI_TEXT_BYTES` kept at `64`. `P2E_VARS = 256` and `P2E_SCRIPT_STATE_BYTES = 64` are strictly
+  unchanged; `sizeof(P2eGame)` (`8,912` B), `sizeof(P2eWorld)` (`1,744` B), `p2e_script_abi()`, PAK
+  14, and Save Schema 4 remain unchanged.
+- **O(1) open-addressing hash index with backward-shift deletion (`runtime/common/src/ui.c`):**
+  linear scanning 256 bindings (`20+ KiB`, >2.5x the PS2 EE 8 KiB L1 D-cache) on every update or
+  text token draw would risk EE cache thrashing. Using a fixed 512-bucket `uint16_t` index table
+  (`1,024` B, `<= 50%` load factor) with backward-shift deletion (zero tombstones across unbounded
+  create/remove cycles) and a 256-entry `uint16_t` free-slot stack (`512` B) keeps lookup and update
+  flat O(1) (`2.6 ns/op` at 64 vs `2.6 ns/op` at 256 bindings) with zero heap allocation. Total
+  `p2e_ui_memory()` is `23,968` B (`23.41 KiB`, `+18,384` B over v0.6.2, `3.51%` of the `512 KiB`
+  scene arena).
+- **Lifecycle management (`p2e/game.h`, C28):** added `p2e_ui_remove_binding`, `p2e_ui_set_group`,
+  `p2e_ui_clear_group`, `p2e_ui_has_binding`, `p2e_ui_binding_count`, `p2e_ui_unbind_bar`, and
+  `p2e_ui_clear_focus` (plus `*_id` variants). String-keyed setters compute the key hash and any
+  leading dot-prefix group hash in a single pass so dotted keys (`"shop.price"`) auto-group while
+  `p2e_ui_set_group` covers arbitrary or `*_id` keys. Compact bar and focus arrays avoid scanning
+  unused slots and guard entity indices against scene-transition staleness.

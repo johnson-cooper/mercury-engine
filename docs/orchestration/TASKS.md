@@ -722,3 +722,19 @@ Kept as recorded at the time; not read by the check.
   Scale snapping via toolbar toggle + settings popup (`Ctrl` temporary toggle, `Snap selected`
   action); unit tests, Release build, CTest, website check, and PS2Build pass; `v0.6.2` pushed and
   published on GitHub.
+
+### M-069 Runtime UI capacity expansion, O(1) hash lookup, and lifecycle management (release 0.6.3)
+- Status: done
+- Evidence: R-090. Windows MSVC Release (0 warnings), CTest 56/56 (including expanded `core.ui` and `core.skills_hud`), `website_check.py` (70 pages, 857 search entries, 169 API IDs), PS2Build MIPS EE ELF (0 warnings, default + `samples/skills_hud`); releasing `v0.6.3` on user authorization. Physical PS2 console remains pending.
+- Priority: 4
+- Agent: Antigravity
+- Depends on: M-067
+- Acceptance: expand `P2E_UI_BINDINGS` to 256, `P2E_UI_BARS` to 32, and `P2E_UI_FOCUS_SLOTS` to 16
+  (compile-time overridable) while keeping `P2E_VARS = 256` and `P2E_SCRIPT_STATE_BYTES = 64`
+  unchanged; replace linear binding lookup with fixed-capacity O(1) open-addressing hash table with
+  backward-shift deletion (zero heap, zero tombstones); add binding lifecycle APIs
+  (`p2e_ui_remove_binding`, `p2e_ui_set_group`, `p2e_ui_clear_group`, `p2e_ui_has_binding`,
+  `p2e_ui_binding_count`, `p2e_ui_unbind_bar`, `p2e_ui_clear_focus` and `*_id` variants); add
+  comprehensive unit tests, boundary/collision tests, and 64/128/256 benchmarks; verify
+  `samples/skills_hud`, Windows Release, CTest, website check, and PS2Build; update docs and publish
+  release `v0.6.3` on user authorization.

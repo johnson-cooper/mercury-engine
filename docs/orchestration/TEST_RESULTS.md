@@ -1167,3 +1167,28 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
   shows `Snap` and `Grid...`.
 - Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), physical PS2 console
   (pending).
+
+### R-090 Runtime UI capacity expansion, O(1) hash table, and lifecycle APIs (M-069, release 0.6.3), 2026-12-20
+- `5d4a434` (Windows, MSVC Release, version `0.6.3`): Release build 0 warnings; full CTest 56/56
+  passed (182.02 s), including expanded `core.ui` (256 distinct bindings, index 255 / 257th overflow,
+  first/middle/last/missing/invalid removal, freed slot reuse, 500x32 create/remove cycles, forced
+  bucket-511/0 wrap-around hash-collision backward-shift deletion, automatic dot-prefix and explicit
+  group clearing, 32 simultaneous bars + rebind + unbind + removed-key re-sync + hidden-bar draw
+  skip, 16 independent focus groups + hide/reopen restore + disabled fallback + clear + scene
+  transition Global HUD isolation, and unchanged `P2E_VARS = 256` / `P2E_SCRIPT_STATE_BYTES = 64`)
+  and `core.skills_hud` (unmodified 14-skill RPG Global HUD sample passed in 0.09 s; `p2cook budget`
+  reports `Scene arena 30 KiB of 512 KiB`).
+- Microbenchmarks (`ctest -R "^core\.ui$" -V`):
+  - `64` bindings: lookup `2.6 ns/op`, unchanged `2.7 ns/op`, changed `8.4 ns/op`
+  - `128` bindings: lookup `2.0 ns/op`, unchanged `2.7 ns/op`, changed `8.4 ns/op`
+  - `256` bindings: lookup `2.6 ns/op`, unchanged `3.0 ns/op`, changed `9.0 ns/op`
+  - `32` bars x 1,000 updates: `1,149 us` (~`35.9 ns`/bar update); `16` focus groups x 1,000 updates:
+    `4,286 us` (~`268 ns`/focus update)
+  - Memory: `p2e_ui_memory()` = `23,968` B (was `5,584` B, `+18,384` B), `sizeof(P2eGame)` = `8,912` B
+    (unchanged), `sizeof(P2eWorld)` = `1,744` B (unchanged).
+- `tests/website_check.py`: passed (70 pages, 857 search entries, 169 API identifiers).
+- PS2Build (`ps2build build`, MIPS EE GCC `-Wall -Wextra -std=c99`): `runtime/ps2/build/bin/game.elf`
+  (32/32) and staged `samples/skills_hud` (53/53) both compiled and linked with 0 warnings.
+- Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), PCSX2 runtime run for
+  this patch (no GS/save/PAK format changes; existing PS2 EE binary built clean), physical PS2
+  console (pending).

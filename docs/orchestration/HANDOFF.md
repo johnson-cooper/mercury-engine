@@ -336,6 +336,22 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
     built-in bitmap and TrueType fonts).
   - Viewport snapping (`Snap` toggle + `Grid...` popover for 3D position, rotation, scale, and 2D
     position with quick presets, `Ctrl` mid-drag temporary toggle, and `Snap selected now`).
-- **Authorized release `v0.6.2`:** pushing `mercury/integration:main`, waiting for CI, tagging
-  `v0.6.2`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.2`. Any further push or
+- **Published `v0.6.2`:** All 7 tag CI jobs passed (`50569165474`), published as Latest with 4
+  assets (`M-067` + `M-068`, `C27`, `D-045`, `D-046`, `R-088`, `R-089`, `HEAD f49ea01`).
+
+## Release 0.6.3 (2026-12-20)
+
+- **Scope (`M-069` `5d4a434`, `C28`, `D-047`, `R-090`):**
+  - Expanded transient runtime UI capacities (`P2E_UI_BINDINGS = 256`, `P2E_UI_BARS = 32`,
+    `P2E_UI_FOCUS_SLOTS = 16`, `#ifndef`-overridable; `P2E_VARS = 256` and
+    `P2E_SCRIPT_STATE_BYTES = 64` strictly unchanged).
+  - Replaced linear binding lookup with a fixed 512-bucket open-addressing hash index table
+    (`<= 50%` load factor) using backward-shift deletion (zero tombstones) and an O(1) free-slot
+    stack (`23,968` B total in scene arena; flat O(1) lookup at 64/128/256 bindings).
+  - Added binding lifecycle APIs (`p2e_ui_remove_binding`, `p2e_ui_set_group`, `p2e_ui_clear_group`,
+    `p2e_ui_has_binding`, `p2e_ui_binding_count`, `p2e_ui_unbind_bar`, `p2e_ui_clear_focus`, plus
+    `*_id` variants) with automatic dot-prefix grouping, compact bar/focus arrays, and stale-entity
+    guards.
+- **Authorized release `v0.6.3`:** pushing `mercury/integration:main`, waiting for CI, tagging
+  `v0.6.3`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.3`. Any further push or
   release afterwards requires new user authorization. Physical PS2 hardware remains pending.
