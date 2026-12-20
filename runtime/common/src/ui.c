@@ -1,8 +1,33 @@
 /* Runtime UI bindings, progress bar sprites, non-destructive panel visibility,
- * and per-tag menu focus restoration. C99, fixed capacity, zero heap. */
+ * and per-tag menu focus restoration. C99, fixed capacity, zero heap.
+ *
+ * Uses a fixed-capacity power-of-two open-addressing hash index table (<= 50%
+ * load factor) with backward-shift deletion (zero tombstones) and an O(1) free
+ * slot stack so lookups, updates, removals, and slot reuse remain O(1) even
+ * when all P2E_UI_BINDINGS slots are active on PlayStation 2 EE hardware. */
 #include <math.h>
 #include <string.h>
 #include "internal.h"
+
+#if P2E_UI_BINDINGS <= 64u
+#define UI_HASH_SIZE 128u
+#elif P2E_UI_BINDINGS <= 128u
+#define UI_HASH_SIZE 256u
+#elif P2E_UI_BINDINGS <= 256u
+#define UI_HASH_SIZE 512u
+#elif P2E_UI_BINDINGS <= 512u
+#define UI_HASH_SIZE 1024u
+#else
+#define UI_HASH_SIZE 2048u
+#endif
+
+#define UI_HASH_MASK (UI_HASH_SIZE - 1u)
+#define UI_SLOT_EMPTY 0xFFFFu
+
+/* Compile-time sanity checks for custom P2E_UI_BINDINGS overrides. */
+typedef char p2e_ui_hash_pow2_ok[((UI_HASH_SIZE & UI_HASH_MASK) == 0u) ? 1 : -1];
+typedef char p2e_ui_hash_load_ok[(UI_HASH_SIZE >= 2u * P2E_UI_BINDINGS) ? 1 : -1];
+typedef char p2e_ui_bindings_cap_ok[(P2E_UI_BINDINGS > 0u && P2E_UI_BINDINGS < UI_SLOT_EMPTY) ? 1 : -1];
 
 enum {
     UI_NONE = 0,
@@ -13,7 +38,8 @@ enum {
 };
 
 typedef struct P2eUiBinding {
-    uint32_t key; /* 0: unused slot */
+    uint32_t key;   /* 0: unused slot */
+    uint32_t group; /* 0: ungrouped, or p2e_hash(group) */
     uint8_t type;
     uint8_t decimals;
     uint8_t pad[2];
@@ -38,10 +64,70 @@ typedef struct P2eUiFocusSlot {
 
 struct P2eUi {
     uint32_t version;
+    uint32_t active_group;
+    uint16_t binding_count;
+    uint16_t alloc_hwm;
+    uint16_t free_count;
+    uint16_t bar_count;
+    uint16_t focus_count;
+    uint16_t pad;
+    uint16_t hash_table[UI_HASH_SIZE];
+    uint16_t free_stack[P2E_UI_BINDINGS];
     P2eUiBinding bindings[P2E_UI_BINDINGS];
     P2eUiBar bars[P2E_UI_BARS];
     P2eUiFocusSlot focus[P2E_UI_FOCUS_SLOTS];
 };
+
+static uint32_t hash_bucket(uint32_t key)
+{
+    uint32_t h = key;
+    h ^= h >> 16;
+    h *= 0x7feb352du;
+    h ^= h >> 15;
+    return h & UI_HASH_MASK;
+}
+
+/* Computes p2e_hash(s) and, in the same single pass, the hash of any non-empty
+ * prefix before the first '.' character (for automatic dot-prefix grouping). */
+static uint32_t hash_key_and_prefix(const char *s, uint32_t *prefix_group)
+{
+    uint32_t h = 2166136261u;
+    uint32_t grp = 0u;
+    int saw_dot = 0;
+    const char *start = s;
+    for (; *s; s++) {
+        if (!saw_dot && *s == '.') {
+            if (s > start) grp = h ? h : 1u;
+            saw_dot = 1;
+        }
+        h ^= (uint8_t)*s;
+        h *= 16777619u;
+    }
+    if (prefix_group) *prefix_group = grp;
+    return h ? h : 1u;
+}
+
+static void ui_reset(struct P2eUi *ui)
+{
+    uint32_t i;
+    ui->version = 0u;
+    ui->active_group = 0u;
+    ui->binding_count = 0u;
+    ui->alloc_hwm = 0u;
+    ui->free_count = 0u;
+    ui->bar_count = 0u;
+    ui->focus_count = 0u;
+    ui->pad = 0u;
+    memset(ui->hash_table, 0xFF, sizeof ui->hash_table);
+    for (i = 0; i < P2E_UI_BARS; i++) {
+        ui->bars[i].entity = P2E_NONE;
+        ui->bars[i].key = 0u;
+    }
+    for (i = 0; i < P2E_UI_FOCUS_SLOTS; i++) {
+        ui->focus[i].tag = 0u;
+        ui->focus[i].entity = P2E_NONE;
+    }
+}
 
 size_t p2e_ui_memory(void)
 {
@@ -50,36 +136,106 @@ size_t p2e_ui_memory(void)
 
 void p2e_ui_init(P2eWorld *w, uint8_t *arena)
 {
-    uint32_t i;
     struct P2eUi *ui = (struct P2eUi *)arena;
     memset(ui, 0, sizeof *ui);
-    for (i = 0; i < P2E_UI_BARS; i++) ui->bars[i].entity = P2E_NONE;
-    for (i = 0; i < P2E_UI_FOCUS_SLOTS; i++) ui->focus[i].entity = P2E_NONE;
+    ui_reset(ui);
     w->ui = ui;
 }
 
-static P2eUiBinding *find_binding(struct P2eUi *ui, uint32_t key, int create)
+/* Finds an existing binding in O(1) expected time, or allocates one when
+ * `create` is nonzero. `group_hint` is assigned only on fresh creation when
+ * `ui->active_group` is 0; otherwise `ui->active_group` wins. */
+static P2eUiBinding *find_binding(struct P2eUi *ui, uint32_t key, int create, uint32_t group_hint)
 {
-    uint32_t i;
-    P2eUiBinding *free_slot = NULL;
+    uint32_t pos;
+    uint16_t slot;
+    P2eUiBinding *b;
     if (!ui || !key) return NULL;
-    for (i = 0; i < P2E_UI_BINDINGS; i++) {
-        if (ui->bindings[i].key == key) return &ui->bindings[i];
-        if (!free_slot && ui->bindings[i].key == 0) free_slot = &ui->bindings[i];
+    pos = hash_bucket(key);
+    for (;;) {
+        slot = ui->hash_table[pos];
+        if (slot == UI_SLOT_EMPTY) break;
+        if (ui->bindings[slot].key == key) return &ui->bindings[slot];
+        pos = (pos + 1u) & UI_HASH_MASK;
     }
-    if (!create || !free_slot) return NULL;
-    memset(free_slot, 0, sizeof *free_slot);
-    free_slot->key = key;
-    return free_slot;
+    if (!create) return NULL;
+    if (ui->free_count > 0u) {
+        slot = ui->free_stack[--ui->free_count];
+    } else if (ui->alloc_hwm < P2E_UI_BINDINGS) {
+        slot = ui->alloc_hwm++;
+    } else {
+        return NULL;
+    }
+    b = &ui->bindings[slot];
+    memset(b, 0, sizeof *b);
+    b->key = key;
+    b->group = ui->active_group ? ui->active_group : group_hint;
+    ui->hash_table[pos] = slot;
+    ui->binding_count++;
+    return b;
 }
 
 static const P2eUiBinding *find_binding_const(const struct P2eUi *ui, uint32_t key)
 {
-    uint32_t i;
-    if (!ui || !key) return NULL;
-    for (i = 0; i < P2E_UI_BINDINGS; i++)
-        if (ui->bindings[i].key == key) return &ui->bindings[i];
-    return NULL;
+    uint32_t pos;
+    if (!ui || !key || ui->binding_count == 0u) return NULL;
+    pos = hash_bucket(key);
+    for (;;) {
+        const uint16_t slot = ui->hash_table[pos];
+        if (slot == UI_SLOT_EMPTY) return NULL;
+        if (ui->bindings[slot].key == key) return &ui->bindings[slot];
+        pos = (pos + 1u) & UI_HASH_MASK;
+    }
+}
+
+static int remove_binding_id(P2eWorld *w, uint32_t key)
+{
+    struct P2eUi *ui;
+    uint32_t pos, hole, cur, i;
+    uint16_t slot = UI_SLOT_EMPTY;
+    if (!w || !w->ui || !key) return 0;
+    ui = w->ui;
+    if (ui->binding_count == 0u) return 0;
+    pos = hash_bucket(key);
+    for (;;) {
+        const uint16_t s = ui->hash_table[pos];
+        if (s == UI_SLOT_EMPTY) return 0;
+        if (ui->bindings[s].key == key) {
+            slot = s;
+            break;
+        }
+        pos = (pos + 1u) & UI_HASH_MASK;
+    }
+    /* Backward-shift deletion keeps probe chains intact with zero tombstones. */
+    hole = pos;
+    cur = (pos + 1u) & UI_HASH_MASK;
+    ui->hash_table[hole] = UI_SLOT_EMPTY;
+    while (ui->hash_table[cur] != UI_SLOT_EMPTY) {
+        const uint16_t s = ui->hash_table[cur];
+        const uint32_t home = hash_bucket(ui->bindings[s].key);
+        if (((hole - home) & UI_HASH_MASK) < ((cur - home) & UI_HASH_MASK)) {
+            ui->hash_table[hole] = s;
+            ui->hash_table[cur] = UI_SLOT_EMPTY;
+            hole = cur;
+        }
+        cur = (cur + 1u) & UI_HASH_MASK;
+    }
+    ui->bindings[slot].key = 0u;
+    ui->bindings[slot].group = 0u;
+    ui->bindings[slot].type = UI_NONE;
+    ui->bindings[slot].text[0] = '\0';
+    ui->free_stack[ui->free_count++] = slot;
+    ui->binding_count--;
+    if (ui->binding_count == 0u) {
+        ui->alloc_hwm = 0u;
+        ui->free_count = 0u;
+    }
+    ui->version++;
+    /* Reset cached progress on any bar linked to this key so re-adding it re-syncs. */
+    for (i = 0u; i < ui->bar_count; i++) {
+        if (ui->bars[i].key == key) ui->bars[i].last_progress = -1.0f;
+    }
+    return 1;
 }
 
 static int format_uint(char *out, uint32_t value)
@@ -177,11 +333,12 @@ static void apply_bar_geometry(P2eWorld *w, uint32_t entity, float base_x, float
 
 static void sync_bars_for_key(P2eWorld *w, uint32_t key, float progress)
 {
-    uint32_t i;
-    if (!w || !w->ui) return;
-    for (i = 0; i < P2E_UI_BARS; i++) {
+    uint32_t i, entity_count;
+    if (!w || !w->ui || w->ui->bar_count == 0u) return;
+    entity_count = p2e_entity_count(w);
+    for (i = 0u; i < w->ui->bar_count; i++) {
         P2eUiBar *bar = &w->ui->bars[i];
-        if (bar->entity == P2E_NONE || bar->key != key) continue;
+        if (bar->entity >= entity_count || bar->key != key) continue;
         if (bar->last_progress == progress) continue;
         bar->last_progress = progress;
         apply_bar_geometry(w, bar->entity, bar->base_x, bar->base_scale_x, bar->base_size_x, progress);
@@ -194,11 +351,11 @@ const char *p2e_ui_lookup_text(const P2eWorld *w, uint32_t key)
     return b && b->type != UI_NONE ? b->text : "";
 }
 
-int p2e_ui_set_int_id(P2eWorld *w, uint32_t key, int32_t value)
+static int ui_set_int_impl(P2eWorld *w, uint32_t key, uint32_t group_hint, int32_t value)
 {
     P2eUiBinding *b;
     if (!w || !w->ui || !key) return 0;
-    b = find_binding(w->ui, key, 1);
+    b = find_binding(w->ui, key, 1, group_hint);
     if (!b) return 0;
     if (b->type == UI_INT && b->i == value) return 1;
     b->type = UI_INT;
@@ -209,13 +366,20 @@ int p2e_ui_set_int_id(P2eWorld *w, uint32_t key, int32_t value)
     return 1;
 }
 
-int p2e_ui_set_int(P2eWorld *w, const char *key, int32_t value)
+int p2e_ui_set_int_id(P2eWorld *w, uint32_t key, int32_t value)
 {
-    if (!key || !*key) return 0;
-    return p2e_ui_set_int_id(w, p2e_hash(key), value);
+    return ui_set_int_impl(w, key, 0u, value);
 }
 
-int p2e_ui_set_float_id(P2eWorld *w, uint32_t key, float value, int decimals)
+int p2e_ui_set_int(P2eWorld *w, const char *key, int32_t value)
+{
+    uint32_t group_hint = 0u, id;
+    if (!key || !*key) return 0;
+    id = hash_key_and_prefix(key, &group_hint);
+    return ui_set_int_impl(w, id, group_hint, value);
+}
+
+static int ui_set_float_impl(P2eWorld *w, uint32_t key, uint32_t group_hint, float value, int decimals)
 {
     P2eUiBinding *b;
     uint8_t dec;
@@ -223,7 +387,7 @@ int p2e_ui_set_float_id(P2eWorld *w, uint32_t key, float value, int decimals)
     if (decimals < 0) decimals = 0;
     if (decimals > 4) decimals = 4;
     dec = (uint8_t)decimals;
-    b = find_binding(w->ui, key, 1);
+    b = find_binding(w->ui, key, 1, group_hint);
     if (!b) return 0;
     if (b->type == UI_FLOAT && b->f == value && b->decimals == dec) return 1;
     b->type = UI_FLOAT;
@@ -235,13 +399,20 @@ int p2e_ui_set_float_id(P2eWorld *w, uint32_t key, float value, int decimals)
     return 1;
 }
 
-int p2e_ui_set_float(P2eWorld *w, const char *key, float value, int decimals)
+int p2e_ui_set_float_id(P2eWorld *w, uint32_t key, float value, int decimals)
 {
-    if (!key || !*key) return 0;
-    return p2e_ui_set_float_id(w, p2e_hash(key), value, decimals);
+    return ui_set_float_impl(w, key, 0u, value, decimals);
 }
 
-int p2e_ui_set_text_id(P2eWorld *w, uint32_t key, const char *text)
+int p2e_ui_set_float(P2eWorld *w, const char *key, float value, int decimals)
+{
+    uint32_t group_hint = 0u, id;
+    if (!key || !*key) return 0;
+    id = hash_key_and_prefix(key, &group_hint);
+    return ui_set_float_impl(w, id, group_hint, value, decimals);
+}
+
+static int ui_set_text_impl(P2eWorld *w, uint32_t key, uint32_t group_hint, const char *text)
 {
     P2eUiBinding *b;
     char buf[P2E_UI_TEXT_BYTES];
@@ -256,7 +427,7 @@ int p2e_ui_set_text_id(P2eWorld *w, uint32_t key, const char *text)
     }
     memcpy(buf, text, len);
     buf[len] = '\0';
-    b = find_binding(w->ui, key, 1);
+    b = find_binding(w->ui, key, 1, group_hint);
     if (!b) return 0;
     if (b->type == UI_TEXT && strcmp(b->text, buf) == 0) return 1;
     b->type = UI_TEXT;
@@ -267,18 +438,25 @@ int p2e_ui_set_text_id(P2eWorld *w, uint32_t key, const char *text)
     return 1;
 }
 
-int p2e_ui_set_text(P2eWorld *w, const char *key, const char *text)
+int p2e_ui_set_text_id(P2eWorld *w, uint32_t key, const char *text)
 {
-    if (!key || !*key) return 0;
-    return p2e_ui_set_text_id(w, p2e_hash(key), text);
+    return ui_set_text_impl(w, key, 0u, text);
 }
 
-int p2e_ui_set_progress_id(P2eWorld *w, uint32_t key, float value)
+int p2e_ui_set_text(P2eWorld *w, const char *key, const char *text)
+{
+    uint32_t group_hint = 0u, id;
+    if (!key || !*key) return 0;
+    id = hash_key_and_prefix(key, &group_hint);
+    return ui_set_text_impl(w, id, group_hint, text);
+}
+
+static int ui_set_progress_impl(P2eWorld *w, uint32_t key, uint32_t group_hint, float value)
 {
     P2eUiBinding *b;
     const float clamped = clamp_progress(value);
     if (!w || !w->ui || !key) return 0;
-    b = find_binding(w->ui, key, 1);
+    b = find_binding(w->ui, key, 1, group_hint);
     if (!b) return 0;
     if (b->type == UI_PROGRESS && b->f == clamped) return 1;
     b->type = UI_PROGRESS;
@@ -290,10 +468,17 @@ int p2e_ui_set_progress_id(P2eWorld *w, uint32_t key, float value)
     return 1;
 }
 
+int p2e_ui_set_progress_id(P2eWorld *w, uint32_t key, float value)
+{
+    return ui_set_progress_impl(w, key, 0u, value);
+}
+
 int p2e_ui_set_progress(P2eWorld *w, const char *key, float value)
 {
+    uint32_t group_hint = 0u, id;
     if (!key || !*key) return 0;
-    return p2e_ui_set_progress_id(w, p2e_hash(key), value);
+    id = hash_key_and_prefix(key, &group_hint);
+    return ui_set_progress_impl(w, id, group_hint, value);
 }
 
 int p2e_ui_get_int(const P2eWorld *w, const char *key, int32_t *out)
@@ -325,6 +510,65 @@ const char *p2e_ui_get_text(const P2eWorld *w, const char *key)
     return p2e_ui_lookup_text(w, p2e_hash(key));
 }
 
+int p2e_ui_has_binding_id(const P2eWorld *w, uint32_t key)
+{
+    const P2eUiBinding *b = w ? find_binding_const(w->ui, key) : NULL;
+    return b && b->type != UI_NONE ? 1 : 0;
+}
+
+int p2e_ui_has_binding(const P2eWorld *w, const char *key)
+{
+    if (!w || !key || !*key) return 0;
+    return p2e_ui_has_binding_id(w, p2e_hash(key));
+}
+
+uint32_t p2e_ui_binding_count(const P2eWorld *w)
+{
+    return (w && w->ui) ? (uint32_t)w->ui->binding_count : 0u;
+}
+
+int p2e_ui_remove_binding_id(P2eWorld *w, uint32_t key)
+{
+    return remove_binding_id(w, key);
+}
+
+int p2e_ui_remove_binding(P2eWorld *w, const char *key)
+{
+    if (!key || !*key) return 0;
+    return remove_binding_id(w, p2e_hash(key));
+}
+
+void p2e_ui_set_group_id(P2eWorld *w, uint32_t group)
+{
+    if (w && w->ui) w->ui->active_group = group;
+}
+
+void p2e_ui_set_group(P2eWorld *w, const char *group)
+{
+    if (!w || !w->ui) return;
+    w->ui->active_group = (group && *group) ? p2e_hash(group) : 0u;
+}
+
+int p2e_ui_clear_group_id(P2eWorld *w, uint32_t group)
+{
+    uint32_t i, limit;
+    int removed = 0;
+    if (!w || !w->ui || !group || w->ui->binding_count == 0u) return 0;
+    limit = w->ui->alloc_hwm;
+    for (i = 0u; i < limit && w->ui->binding_count > 0u; i++) {
+        if (w->ui->bindings[i].key != 0u && w->ui->bindings[i].group == group) {
+            if (remove_binding_id(w, w->ui->bindings[i].key)) removed++;
+        }
+    }
+    return removed;
+}
+
+int p2e_ui_clear_group(P2eWorld *w, const char *group)
+{
+    if (!group || !*group) return 0;
+    return p2e_ui_clear_group_id(w, p2e_hash(group));
+}
+
 int p2e_ui_bind_bar_id(P2eWorld *w, uint32_t entity, uint32_t key)
 {
     const P2eEntity *orig;
@@ -335,15 +579,15 @@ int p2e_ui_bind_bar_id(P2eWorld *w, uint32_t entity, uint32_t key)
     if (!w || !w->ui || !key || entity >= p2e_entity_count(w)) return 0;
     sp = sprite_of(w, entity);
     if (!sp) return 0;
-    for (i = 0; i < P2E_UI_BARS; i++) {
+    for (i = 0u; i < w->ui->bar_count; i++) {
         if (w->ui->bars[i].entity == entity) {
             slot = &w->ui->bars[i];
             break;
         }
-        if (!slot && w->ui->bars[i].entity == P2E_NONE) slot = &w->ui->bars[i];
     }
-    if (!slot) return 0;
-    if (slot->entity == P2E_NONE) {
+    if (!slot) {
+        if (w->ui->bar_count >= P2E_UI_BARS) return 0;
+        slot = &w->ui->bars[w->ui->bar_count++];
         orig = (const P2eEntity *)p2e_section(w->scene, P2E_SEC_ENTITY) + entity;
         slot->entity = entity;
         slot->base_x = orig->position[0];
@@ -366,6 +610,23 @@ int p2e_ui_bind_bar(P2eWorld *w, uint32_t entity, const char *key)
     return p2e_ui_bind_bar_id(w, entity, p2e_hash(key));
 }
 
+int p2e_ui_unbind_bar(P2eWorld *w, uint32_t entity)
+{
+    uint32_t i;
+    if (!w || !w->ui || entity == P2E_NONE) return 0;
+    for (i = 0u; i < w->ui->bar_count; i++) {
+        if (w->ui->bars[i].entity == entity) {
+            const uint32_t last = (uint32_t)w->ui->bar_count - 1u;
+            if (i != last) w->ui->bars[i] = w->ui->bars[last];
+            w->ui->bars[last].entity = P2E_NONE;
+            w->ui->bars[last].key = 0u;
+            w->ui->bar_count--;
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int p2e_ui_set_bar(P2eWorld *w, uint32_t entity, float progress)
 {
     const P2eEntity *orig;
@@ -379,13 +640,34 @@ int p2e_ui_set_bar(P2eWorld *w, uint32_t entity, float progress)
     return 1;
 }
 
-void p2e_ui_clear(P2eWorld *w)
+void p2e_ui_clear_focus(P2eWorld *w, uint32_t tag)
 {
     uint32_t i;
     if (!w || !w->ui) return;
-    memset(w->ui, 0, sizeof *w->ui);
-    for (i = 0; i < P2E_UI_BARS; i++) w->ui->bars[i].entity = P2E_NONE;
-    for (i = 0; i < P2E_UI_FOCUS_SLOTS; i++) w->ui->focus[i].entity = P2E_NONE;
+    if (tag == 0u) {
+        for (i = 0u; i < w->ui->focus_count; i++) {
+            w->ui->focus[i].tag = 0u;
+            w->ui->focus[i].entity = P2E_NONE;
+        }
+        w->ui->focus_count = 0u;
+        return;
+    }
+    for (i = 0u; i < w->ui->focus_count; i++) {
+        if (w->ui->focus[i].tag == tag) {
+            const uint32_t last = (uint32_t)w->ui->focus_count - 1u;
+            if (i != last) w->ui->focus[i] = w->ui->focus[last];
+            w->ui->focus[last].tag = 0u;
+            w->ui->focus[last].entity = P2E_NONE;
+            w->ui->focus_count--;
+            return;
+        }
+    }
+}
+
+void p2e_ui_clear(P2eWorld *w)
+{
+    if (!w || !w->ui) return;
+    ui_reset(w->ui);
 }
 
 /* --- Non-destructive panel visibility ------------------------------------- */
@@ -441,31 +723,34 @@ int p2e_ui_panel_visible(const P2eWorld *w, const char *panel_tag)
 static P2eUiFocusSlot *focus_slot(struct P2eUi *ui, uint32_t tag, int create)
 {
     uint32_t i;
-    P2eUiFocusSlot *free_slot = NULL;
     if (!ui || !tag) return NULL;
-    for (i = 0; i < P2E_UI_FOCUS_SLOTS; i++) {
+    for (i = 0u; i < ui->focus_count; i++) {
         if (ui->focus[i].tag == tag) return &ui->focus[i];
-        if (!free_slot && ui->focus[i].tag == 0) free_slot = &ui->focus[i];
     }
-    if (!create || !free_slot) return NULL;
-    free_slot->tag = tag;
-    free_slot->entity = P2E_NONE;
-    return free_slot;
+    if (!create || ui->focus_count >= P2E_UI_FOCUS_SLOTS) return NULL;
+    i = ui->focus_count++;
+    ui->focus[i].tag = tag;
+    ui->focus[i].entity = P2E_NONE;
+    return &ui->focus[i];
 }
 
 static uint32_t ui_menu_update_impl(P2eWorld *w, uint32_t slot, uint32_t tag, const uint8_t highlight[4])
 {
     P2eUiFocusSlot *saved;
-    uint32_t activated;
+    uint32_t activated, count;
     if (!w || !tag) return P2E_NONE;
+    count = p2e_entity_count(w);
     saved = focus_slot(w->ui, tag, 1);
-    if (saved && saved->entity != P2E_NONE &&
-        (!p2e_enabled(w, w->menu_focus) || !p2e_has_tag(w, w->menu_focus, tag)) &&
-        p2e_enabled(w, saved->entity) && p2e_has_tag(w, saved->entity, tag)) {
-        w->menu_focus = saved->entity;
+    if (saved && saved->entity != P2E_NONE) {
+        if (saved->entity >= count || !p2e_has_tag(w, saved->entity, tag)) {
+            saved->entity = P2E_NONE;
+        } else if ((!p2e_enabled(w, w->menu_focus) || !p2e_has_tag(w, w->menu_focus, tag)) &&
+                   p2e_enabled(w, saved->entity)) {
+            w->menu_focus = saved->entity;
+        }
     }
     activated = p2e_actor_menu_update(w, slot, tag, highlight);
-    if (saved && p2e_enabled(w, w->menu_focus) && p2e_has_tag(w, w->menu_focus, tag)) {
+    if (saved && w->menu_focus < count && p2e_enabled(w, w->menu_focus) && p2e_has_tag(w, w->menu_focus, tag)) {
         saved->entity = w->menu_focus;
     }
     return activated;

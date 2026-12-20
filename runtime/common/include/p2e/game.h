@@ -169,8 +169,33 @@ const char *p2e_ui_get_text_id(const P2eWorld *w, uint32_t key);
  * its authored left edge whenever that key changes. */
 int p2e_ui_bind_bar(P2eWorld *w, uint32_t entity, const char *key);
 int p2e_ui_bind_bar_id(P2eWorld *w, uint32_t entity, uint32_t key);
+/* Unbinds a Sprite entity previously linked with p2e_ui_bind_bar, reclaiming
+ * its bar slot. Returns 1 if unbound, 0 if not bound. */
+int p2e_ui_unbind_bar(P2eWorld *w, uint32_t entity);
 /* Directly sets a Sprite entity's left-anchored horizontal fill [0, 1]. */
 int p2e_ui_set_bar(P2eWorld *w, uint32_t entity, float progress);
+/* Removes a single runtime UI binding and reclaims its slot. Text tokens for
+ * the removed key render empty; bound bars stay linked and re-sync if the key
+ * is created again. Returns 1 if removed, 0 if missing or invalid. */
+int p2e_ui_remove_binding(P2eWorld *w, const char *key);
+int p2e_ui_remove_binding_id(P2eWorld *w, uint32_t key);
+/* Sets the active binding group applied to newly created bindings until reset
+ * with NULL or "". When no group is active, string-keyed setters automatically
+ * tag dotted keys ("group.field") with p2e_hash("group"). */
+void p2e_ui_set_group(P2eWorld *w, const char *group);
+void p2e_ui_set_group_id(P2eWorld *w, uint32_t group);
+/* Removes every binding belonging to `group` and reclaims their slots without
+ * affecting other bindings or persistent variables. Returns the count removed. */
+int p2e_ui_clear_group(P2eWorld *w, const char *group);
+int p2e_ui_clear_group_id(P2eWorld *w, uint32_t group);
+/* Returns 1 if a runtime UI binding currently exists for `key`, 0 otherwise. */
+int p2e_ui_has_binding(const P2eWorld *w, const char *key);
+int p2e_ui_has_binding_id(const P2eWorld *w, uint32_t key);
+/* Returns the number of currently active runtime UI bindings (0..P2E_UI_BINDINGS). */
+uint32_t p2e_ui_binding_count(const P2eWorld *w);
+/* Clears remembered menu focus for `tag` (or all remembered focus slots when
+ * `tag` is 0), reclaiming the focus slot. */
+void p2e_ui_clear_focus(P2eWorld *w, uint32_t tag);
 /* Clears all runtime UI bindings, bar links and remembered panel focus. */
 void p2e_ui_clear(P2eWorld *w);
 

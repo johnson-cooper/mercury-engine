@@ -1241,3 +1241,23 @@ after the last fixture edit. Not run on a console. See R-085.
   only `v0..v63` keep 292-byte bare saves (1 cluster). Schema 1, 2 and 3 saves load and zero-extend
   `var[64..255]`; older schema-3 runtimes refuse to overwrite schema-4 saves (C6). Network wire
   replication subsets (`P2E_NET_WORLD_VARS = 48`, `P2E_NET_PARTY_VARS = 32`) are unchanged.
+
+## Runtime UI capacity expansion and lifecycle management (C28, implemented, M-069)
+
+- **Expanded transient capacities (`p2e/runtime.h`, compile-time `#ifndef` overridable):**
+  `P2E_UI_BINDINGS = 256` (was 64), `P2E_UI_BARS = 32` (was 16), `P2E_UI_FOCUS_SLOTS = 16` (was 8),
+  `P2E_UI_TEXT_BYTES = 64` (unchanged). `P2E_VARS = 256` and `P2E_SCRIPT_STATE_BYTES = 64` are
+  strictly unchanged, and `sizeof(P2eGame)`, `sizeof(P2eWorld)`, `p2e_script_abi()`, PAK 14, and
+  Save Schema 4 are unchanged.
+- **Memory footprint and O(1) lookup (`runtime/common/src/ui.c`):** `p2e_ui_memory()` is `23,968`
+  bytes (`23.41 KiB`, `+18,384` bytes / `+17.95 KiB` over v0.6.2's `5,584` bytes; `3.51%` of the
+  `512 KiB` scene arena, zero heap allocation). Bindings use a fixed 512-slot power-of-two
+  open-addressing hash index table (`<= 50%` load factor) with backward-shift deletion (zero
+  tombstones) and an O(1) free-slot stack; progress bars and focus slots stay densely packed for
+  minimal iteration cost.
+- **Lifecycle APIs (`p2e/game.h`):** `p2e_ui_remove_binding` / `p2e_ui_remove_binding_id`,
+  `p2e_ui_set_group` / `p2e_ui_set_group_id`, `p2e_ui_clear_group` / `p2e_ui_clear_group_id`,
+  `p2e_ui_has_binding` / `p2e_ui_has_binding_id`, `p2e_ui_binding_count`, `p2e_ui_unbind_bar`, and
+  `p2e_ui_clear_focus`. String-keyed setters automatically derive a dot-prefix group hash when no
+  explicit active group is set. Scene loads reset `P2eUi` cleanly via `p2e_world_init` while
+  preserving `P2eGame::var`.

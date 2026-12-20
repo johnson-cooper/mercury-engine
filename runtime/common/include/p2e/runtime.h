@@ -179,10 +179,18 @@ typedef struct P2eGame {
 
 #define P2E_MAX_EVENTS 32u
 #define P2E_MAX_TIMERS 32u
-#define P2E_UI_BINDINGS 64u
+#ifndef P2E_UI_BINDINGS
+#define P2E_UI_BINDINGS 256u
+#endif
+#ifndef P2E_UI_TEXT_BYTES
 #define P2E_UI_TEXT_BYTES 64u
-#define P2E_UI_BARS 16u
-#define P2E_UI_FOCUS_SLOTS 8u
+#endif
+#ifndef P2E_UI_BARS
+#define P2E_UI_BARS 32u
+#endif
+#ifndef P2E_UI_FOCUS_SLOTS
+#define P2E_UI_FOCUS_SLOTS 16u
+#endif
 
 /* Sent with p2e_send or by a timer; delivered at the end of a step. */
 typedef struct P2eEvent {

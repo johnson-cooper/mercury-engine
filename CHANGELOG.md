@@ -1,5 +1,22 @@
 # Changelog
 
+## 0.6.3 (2026-12-20)
+
+- Expanded runtime UI capacities (transient, zero heap, compile-time `#ifndef` overridable):
+  increased `P2E_UI_BINDINGS` from 64 to 256, `P2E_UI_BARS` from 16 to 32, and
+  `P2E_UI_FOCUS_SLOTS` from 8 to 16 (`23,968` bytes / `23.41 KiB` in the scene arena; `P2E_VARS = 256`,
+  `P2E_SCRIPT_STATE_BYTES = 64`, `P2eGame`, `P2eWorld`, PAK 14, and Save Schema 4 unchanged).
+- O(1) hash lookup for PS2 EE performance: replaced linear binding scans with a fixed 512-bucket
+  open-addressing hash index table (`<= 50%` load factor) using backward-shift deletion (zero
+  tombstones) and an O(1) free-slot stack, keeping lookup and update cost flat from 64 to 256
+  bindings, plus dense compaction for progress bars and focus slots.
+- Runtime UI binding lifecycle management: added `p2e_ui_remove_binding` /
+  `p2e_ui_remove_binding_id`, `p2e_ui_set_group` / `p2e_ui_set_group_id`, `p2e_ui_clear_group` /
+  `p2e_ui_clear_group_id` (with automatic dot-prefix grouping on string-keyed setters),
+  `p2e_ui_has_binding` / `p2e_ui_has_binding_id`, `p2e_ui_binding_count`, `p2e_ui_unbind_bar`, and
+  `p2e_ui_clear_focus`, with stale-entity bounds guards and automatic re-sync when removed progress
+  keys are re-created.
+
 ## 0.6.2 (2026-12-20)
 
 - Paragraph (multi-line) text: added `Paragraph (multi-line)` mode on `Text` components (`multiline`

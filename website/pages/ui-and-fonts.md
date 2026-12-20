@@ -25,9 +25,14 @@ as the exported game. A malformed font can still crash the cooker or editor.
 
 ## Menus and runtime UI
 
-Tag the entries and call `p2e_menu_update` (or `p2e_ui_menu_update` to restore focus when reopening a panel) each step.
+Tag the entries and call `p2e_menu_update` (or `p2e_ui_menu_update` to restore focus across up to 16 remembered menu tags) each step.
 Use `p2e_ui_set_int`, `p2e_ui_set_text`, `p2e_ui_set_progress`, `p2e_ui_bind_bar`, `p2e_ui_set_panel_visible`, and
 `p2e_set_player_control` to drive HUDs and menus without spending persistent variables; see [Build a menu and HUD](menu-hud.html).
+
+- **Capacities (per world arena, transient, zero heap):** up to **256** runtime UI bindings (`P2E_UI_BINDINGS`, 63-byte strings, O(1) hash lookup), **32** bound progress-bar sprites (`P2E_UI_BARS`), and **16** remembered menu focus tags (`P2E_UI_FOCUS_SLOTS`), occupying `23.4 KiB` of the `512 KiB` scene arena (`P2E_VARS = 256` persistent variables and `64`-byte script state remain separate).
+- **Reclaiming slots:** remove individual bindings with `p2e_ui_remove_binding`, clear a panel's bindings together with `p2e_ui_clear_group` (dotted keys like `"shop.price"` auto-group under `"shop"`, or scope any keys with `p2e_ui_set_group`), unlink bars with `p2e_ui_unbind_bar`, and reset remembered focus with `p2e_ui_clear_focus`.
+- **Scene transitions and Global HUDs:** transient bindings, bars, and focus memory clear automatically on scene transitions so stale entities cannot leak across scenes; Global HUD scripts repopulate them from persistent variables in `start`.
+- **Large RPG tip:** reuse shared `detail.*` keys for the active selection rather than allocating per-entry detail bindings, and pre-hash hot keys with `p2e_hash` and `*_id` setters.
 
 ## Localisation
 

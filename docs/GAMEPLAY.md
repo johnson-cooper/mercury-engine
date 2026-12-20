@@ -309,25 +309,42 @@ returns that entity. A d-pad move takes precedence over CROSS in the same
 step, and a step without activation returns `P2E_NONE`. Read the current item
 with `p2e_focused(w)`, or set it directly with `p2e_set_focus(w, entity)`.
 `p2e_ui_menu_update(w, tag, highlight)` wraps `p2e_menu_update` and remembers
-the last focused item per tag (up to 8 tags) so reopening a hidden menu or
-switching panels restores focus. In multi-column layouts, wrapping off an edge
-stays in the closest column or row. The highlight RGBA tints both focused Text
-entities and focused Sprite entities.
+the last focused item per tag (up to `P2E_UI_FOCUS_SLOTS = 16` tags) so
+reopening a hidden menu or switching panels restores focus. Call
+`p2e_ui_clear_focus(w, tag)` to release one remembered focus slot (or `0` to
+clear all). In multi-column layouts, wrapping off an edge stays in the closest
+column or row. The highlight RGBA tints both focused Text entities and focused
+Sprite entities.
 
 ## Runtime UI bindings and panels
 
 Keep transient HUD and menu presentation data out of persistent save variables by
-using the bounded `P2eUi` table in each world (never saved, zero heap allocation):
+using the bounded `P2eUi` table in each world (never saved, zero heap allocation,
+`23,968` bytes / `23.41 KiB` out of the `512 KiB` scene arena):
 
-- **Bindings (`P2E_UI_BINDINGS = 64`, 63-byte text strings):** `p2e_ui_set_int`,
+- **Bindings (`P2E_UI_BINDINGS = 256`, 63-byte text strings):** `p2e_ui_set_int`,
   `p2e_ui_set_float`, `p2e_ui_set_text`, and `p2e_ui_set_progress` (plus pre-hashed
-  `*_id` variants using `p2e_hash`). Unchanged writes are no-ops; values are formatted
-  once on change and rendered by `{ui:<key>}` tokens in any Text entity. For TrueType
-  fonts, the cooker automatically includes printable ASCII (`32..126`) whenever a text
+  `*_id` variants using `p2e_hash`). Backed by a fixed 512-bucket open-addressing
+  hash index table (<= 50% load factor, backward-shift deletion with zero
+  tombstones) so lookups, updates, and removals stay O(1) even when all 256 slots
+  are active. Unchanged writes are no-ops; values are formatted once on change and
+  rendered by `{ui:<key>}` tokens in any Text entity. For TrueType fonts, the
+  cooker automatically includes printable ASCII (`32..126`) whenever a text
   contains `{ui:...}`.
-- **Progress bars (`P2E_UI_BARS = 16`):** `p2e_ui_bind_bar(w, sprite, "key")` binds a
+- **Binding lifecycle and groups:** reclaim unused slots with
+  `p2e_ui_remove_binding(w, "key")` / `p2e_ui_remove_binding_id(w, id)` or clear a
+  whole menu's bindings at once with `p2e_ui_clear_group(w, "group")` /
+  `p2e_ui_clear_group_id(w, id)`. String-keyed setters automatically tag dotted
+  keys (`"group.field"`) with `p2e_hash("group")`; for undotted or `*_id` keys,
+  bracket creation with `p2e_ui_set_group(w, "group")` and `p2e_ui_set_group(w, NULL)`.
+  Inspect occupancy with `p2e_ui_has_binding` / `p2e_ui_binding_count`. Removed
+  keys render as empty strings (`""`), leave persistent `p2e_var` slots untouched,
+  and automatically re-sync linked progress bars if the key is created again.
+- **Progress bars (`P2E_UI_BARS = 32`):** `p2e_ui_bind_bar(w, sprite, "key")` binds a
   2D `SpriteRenderer` entity to a progress key (`[0, 1]`), scaling it horizontally from
   its authored left edge whenever that key changes (`p2e_ui_set_bar` updates directly).
+  Rebinding an already-bound sprite updates it in place without duplicating slots;
+  `p2e_ui_unbind_bar(w, sprite)` reclaims the slot. Hidden bars emit zero draw calls.
 - **Non-destructive panel visibility:** `p2e_set_visible(w, entity, visible)` and
   `p2e_ui_set_panel_visible(w, "tag", visible)` show or hide a panel and all its visual
   children without resetting transforms, child visibility flags, or script `self->state`,
@@ -337,6 +354,19 @@ using the bounded `P2eUi` table in each world (never saved, zero heap allocation
   active behind an open HUD menu (`p2e_set_player_control(w, 1)` resumes immediately).
   In desktop Play mode on FPS scenes, Arrow/WASD keys automatically act as D-pad menu
   inputs while player control is paused.
+- **Scene transitions and Global HUDs:** `P2eUi` lives in `P2eWorld`'s arena and is
+  cleanly reset on every scene load (`p2e_world_init`), so stale entity indices from a
+  previous scene can never leak into bars or focus slots. Persistent state stays in
+  `p2e_var` (`0..255`), and Global HUD controller scripts repopulate transient HUD
+  bindings and bar links in their `start` callback when the new scene enters.
+- **Compile-time overrides and large-RPG best practices:** `P2E_UI_BINDINGS`,
+  `P2E_UI_TEXT_BYTES`, `P2E_UI_BARS`, and `P2E_UI_FOCUS_SLOTS` in `p2e/runtime.h` are
+  wrapped in `#ifndef` so custom builds can tune memory usage (`~86` bytes per binding
+  plus `2` bytes per hash bucket in the scene arena; `P2E_VARS = 256` and
+  `P2E_SCRIPT_STATE_BYTES = 64` remain fixed). For large RPG menus, reuse a small set
+  of `detail.*` keys for the currently selected item instead of allocating per-entry
+  detail bindings, pre-hash hot keys with `p2e_hash(...)` + `*_id` setters, and call
+  `p2e_ui_clear_group` when closing temporary submenus.
 
 See [`samples/skills_hud/`](../samples/skills_hud/README.md) for a 14-skill RPG Global HUD
 example that uses only 14 persistent XP variables (`v0`–`v13`).

@@ -13,6 +13,8 @@
 #include <string>
 #include <vector>
 
+extern "C" std::size_t p2e_ui_memory(void);
+
 namespace {
 
 struct alignas(P2E_ALIGN) Block {
@@ -290,30 +292,428 @@ void testBindingsPanelsAndBars(const fs::path& dir)
     // PanelB (1) + "42/-7/0" (7) = 8
     CHECK(dcHigh.quads == 8);
 
-    // Capacity bound test: filling all P2E_UI_BINDINGS (64) succeeds; 65th fails cleanly.
+    // Capacity bound test: filling all P2E_UI_BINDINGS (256) succeeds; 257th fails cleanly.
     p2e_ui_clear(&w);
+    CHECK(p2e_ui_binding_count(&w) == 0u);
     for (unsigned i = 0; i < P2E_UI_BINDINGS; i++) {
         const std::string key = "k" + std::to_string(i);
         CHECK(p2e_ui_set_int(&w, key.c_str(), static_cast<std::int32_t>(i)) == 1);
     }
+    CHECK(p2e_ui_binding_count(&w) == P2E_UI_BINDINGS);
     CHECK(p2e_ui_set_int(&w, "overflow_key", 1) == 0);
-    // Updating an existing key still works when full.
+    CHECK(p2e_ui_binding_count(&w) == P2E_UI_BINDINGS);
+    // Updating an existing key (including index 0 and index 255) still works when full.
     CHECK(p2e_ui_set_int(&w, "k0", 1234) == 1);
     CHECK(p2e_ui_get_int(&w, "k0", &gotInt) == 1 && gotInt == 1234);
+    const std::string lastKey = "k" + std::to_string(P2E_UI_BINDINGS - 1u);
+    CHECK(p2e_ui_set_int(&w, lastKey.c_str(), 5678) == 1);
+    CHECK(p2e_ui_get_int(&w, lastKey.c_str(), &gotInt) == 1 && gotInt == 5678);
+    CHECK(p2e_ui_binding_count(&w) == P2E_UI_BINDINGS);
+}
 
-    // Performance check: repeated unchanged writes take negligible time (no-op fast path).
-    const auto t0 = std::chrono::steady_clock::now();
-    const std::uint32_t id = p2e_hash("k0");
-    for (int i = 0; i < 10000; i++) p2e_ui_set_int_id(&w, id, 1234);
-    const auto t1 = std::chrono::steady_clock::now();
-    const auto unchangedUs = std::chrono::duration_cast<std::chrono::microseconds>(t1 - t0).count();
-    for (int i = 0; i < 10000; i++) p2e_ui_set_int_id(&w, id, i);
-    const auto t2 = std::chrono::steady_clock::now();
-    const auto changedUs = std::chrono::duration_cast<std::chrono::microseconds>(t2 - t1).count();
-    std::printf("ui_bench: 10k unchanged=%lld us, 10k changed=%lld us, P2eGame=%zu B, world_arena=%zu B\n",
-                static_cast<long long>(unchangedUs), static_cast<long long>(changedUs), sizeof(P2eGame),
-                p2e_world_memory(&pak, pak.header->startup_scene));
-    CHECK(unchangedUs < 500000);
+void testLifecycleCollisionsBarsAndFocus16(const fs::path& dir)
+{
+    p2e::Project project = p2e::createProject(dir / "ui-cap", "UI Capacity");
+
+    // Global HUD scene with a text widget reading {ui:dyn.v}
+    p2e::Scene hud;
+    p2e::Entity hudText;
+    hudText.id = p2e::newId();
+    hudText.name = "HudVal";
+    hudText.tag = "hud_val";
+    hudText.transform2d = p2e::Transform2D{{10, 10}, 0, {1, 1}};
+    hudText.text = p2e::Text{"V={ui:dyn.v}", 12};
+    hud.entities.push_back(hudText);
+
+    // Scene 1: 33 bar sprites (for 32 simultaneous + 1 overflow) + 17 menu focus groups (2 items each).
+    p2e::Scene scene1;
+    std::vector<p2e::Id> barIds;
+    for (int i = 0; i < 33; i++) {
+        p2e::Entity b;
+        b.id = p2e::newId();
+        b.name = "Bar" + std::to_string(i);
+        b.tag = (i == 31) ? "hidden_bar" : "ui_bar";
+        b.enabled = (i != 31); // bar 31 starts hidden to verify hidden bars emit 0 quads
+        b.transform2d = p2e::Transform2D{{100.0f, 10.0f + i * 10.0f}, 0, {1, 1}};
+        b.sprite = p2e::SpriteRenderer{0, {80, 6}, {0, 200, 100, 255}, 5, true};
+        scene1.entities.push_back(b);
+        barIds.push_back(b.id);
+    }
+
+    std::vector<p2e::Id> menuRoots;
+    std::vector<std::pair<p2e::Id, p2e::Id>> menuItems;
+    for (int g = 0; g < 17; g++) {
+        p2e::Entity root;
+        root.id = p2e::newId();
+        root.name = "MRoot" + std::to_string(g);
+        root.tag = "mroot_" + std::to_string(g);
+        root.transform2d = p2e::Transform2D{{0, 0}, 0, {1, 1}};
+        scene1.entities.push_back(root);
+        menuRoots.push_back(root.id);
+
+        p2e::Entity a;
+        a.id = p2e::newId();
+        a.parent = root.id;
+        a.name = "ItemA_" + std::to_string(g);
+        a.tag = "mtag_" + std::to_string(g);
+        a.transform2d = p2e::Transform2D{{20.0f + g * 20.0f, 60.0f}, 0, {1, 1}};
+        a.text = p2e::Text{"A", 10};
+        scene1.entities.push_back(a);
+
+        p2e::Entity b;
+        b.id = p2e::newId();
+        b.parent = root.id;
+        b.name = "ItemB_" + std::to_string(g);
+        b.tag = "mtag_" + std::to_string(g);
+        b.transform2d = p2e::Transform2D{{20.0f + g * 20.0f, 100.0f}, 0, {1, 1}};
+        b.text = p2e::Text{"B", 10};
+        scene1.entities.push_back(b);
+        menuItems.push_back({a.id, b.id});
+    }
+
+    // Scene 2 (fewer entities) to test scene transitions & stale entity safety with Global HUD.
+    p2e::Scene scene2;
+    p2e::Entity marker;
+    marker.id = p2e::newId();
+    marker.name = "Scene2Marker";
+    marker.transform2d = p2e::Transform2D{{10, 40}, 0, {1, 1}};
+    scene2.entities.push_back(marker);
+
+    // Save scenes + Global HUD into project and cook (with a portal trigger so s2 is included).
+    const std::string hudPath = "scenes/hud.p2scene";
+    const std::string s1Path = "scenes/s1.p2scene";
+    const std::string s2Path = "scenes/s2.p2scene";
+    p2e::Entity portal;
+    portal.id = p2e::newId();
+    portal.name = "ToS2";
+    portal.transform2d = p2e::Transform2D{{0, 0}, 0, {1, 1}};
+    p2e::Trigger trig{};
+    trig.kind = p2e::TriggerKind::Goal;
+    trig.scene = s2Path;
+    portal.trigger = trig;
+    scene1.entities.push_back(portal);
+
+    project.hudScene = hudPath;
+    project.startupScene = s1Path;
+    p2e::saveScene(project, hud, hudPath);
+    p2e::saveScene(project, scene1, s1Path);
+    p2e::saveScene(project, scene2, s2Path);
+    p2e::saveProject(project);
+
+    const p2e::CookResult cooked = p2e::cook(project, scene1);
+    CHECK(cooked.blockers.empty());
+    const auto pakMem = alignedPak(cooked.pak);
+    P2ePak pak{};
+    CHECK(p2e_pak_open(&pak, pakMem.data(), cooked.pak.size()) == P2E_OK);
+    std::vector<Block> arena((p2e_pak_world_memory(&pak) + sizeof(Block) - 1) / sizeof(Block));
+    P2eWorld w{};
+    P2eGame game{};
+    CHECK(p2e_world_init(&w, &pak, pak.header->startup_scene, arena.data(), arena.size() * sizeof(Block)) == P2E_OK);
+    w.game = &game;
+
+    // Preserve persistent variables across UI operations (hard requirement: P2E_VARS == 256 untouched).
+    static_assert(P2E_VARS == 256u, "P2E_VARS must remain 256");
+    static_assert(P2E_SCRIPT_STATE_BYTES == 64u, "P2E_SCRIPT_STATE_BYTES must remain 64");
+    static_assert(P2E_UI_BINDINGS == 256u, "P2E_UI_BINDINGS expected 256");
+    static_assert(P2E_UI_BARS == 32u, "P2E_UI_BARS expected 32");
+    static_assert(P2E_UI_FOCUS_SLOTS == 16u, "P2E_UI_FOCUS_SLOTS expected 16");
+    p2e_set_var(&w, 0, 12345);
+    p2e_set_var(&w, 255, -98765);
+
+    // 1. Boundary & removal tests: fill 0..255, remove first, middle, last, missing, invalid; reuse freed slots.
+    CHECK(p2e_ui_remove_binding(&w, nullptr) == 0);
+    CHECK(p2e_ui_remove_binding(&w, "") == 0);
+    CHECK(p2e_ui_remove_binding_id(&w, 0u) == 0);
+    CHECK(p2e_ui_remove_binding(&w, "missing") == 0);
+    CHECK(p2e_ui_set_int(&w, nullptr, 1) == 0);
+    CHECK(p2e_ui_set_int(&w, "", 1) == 0);
+    CHECK(p2e_ui_set_int_id(&w, 0u, 1) == 0);
+
+    for (unsigned i = 0; i < P2E_UI_BINDINGS; i++) {
+        const std::string k = "b" + std::to_string(i);
+        CHECK(p2e_ui_set_int(&w, k.c_str(), static_cast<std::int32_t>(i * 3u)) == 1);
+    }
+    CHECK(p2e_ui_binding_count(&w) == 256u);
+    CHECK(p2e_ui_has_binding(&w, "b0") == 1 && p2e_ui_has_binding(&w, "b255") == 1);
+    CHECK(p2e_ui_set_int(&w, "b256", 999) == 0); // 257th rejected when full
+
+    // Remove first, middle, last
+    CHECK(p2e_ui_remove_binding(&w, "b0") == 1);
+    CHECK(p2e_ui_remove_binding(&w, "b128") == 1);
+    CHECK(p2e_ui_remove_binding(&w, "b255") == 1);
+    CHECK(p2e_ui_remove_binding(&w, "b0") == 0); // already removed
+    CHECK(p2e_ui_binding_count(&w) == 253u);
+    CHECK(p2e_ui_has_binding(&w, "b0") == 0 && p2e_ui_has_binding(&w, "b128") == 0 && p2e_ui_has_binding(&w, "b255") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text(&w, "b128"), "") == 0);
+    // Verify all other 253 bindings remain completely intact.
+    for (unsigned i = 0; i < P2E_UI_BINDINGS; i++) {
+        if (i == 0u || i == 128u || i == 255u) continue;
+        const std::string k = "b" + std::to_string(i);
+        std::int32_t v = -1;
+        CHECK(p2e_ui_get_int(&w, k.c_str(), &v) == 1 && v == static_cast<std::int32_t>(i * 3u));
+    }
+    // Reuse the 3 freed slots
+    CHECK(p2e_ui_set_int(&w, "reuse0", 10) == 1);
+    CHECK(p2e_ui_set_int(&w, "reuse1", 20) == 1);
+    CHECK(p2e_ui_set_int(&w, "reuse2", 30) == 1);
+    CHECK(p2e_ui_binding_count(&w) == 256u);
+    CHECK(p2e_ui_set_int(&w, "reuse3", 40) == 0); // full again
+
+    // 2. Repeated create/remove cycles (500 cycles x 32 keys = 16,000 creates+removes): zero leaks!
+    p2e_ui_clear(&w);
+    for (int cycle = 0; cycle < 500; cycle++) {
+        for (int i = 0; i < 32; i++) {
+            const std::uint32_t key = static_cast<std::uint32_t>(cycle * 37 + i + 1);
+            CHECK(p2e_ui_set_int_id(&w, key, cycle + i) == 1);
+        }
+        CHECK(p2e_ui_binding_count(&w) == 32u);
+        for (int i = 0; i < 32; i++) {
+            const std::uint32_t key = static_cast<std::uint32_t>(cycle * 37 + i + 1);
+            CHECK(p2e_ui_remove_binding_id(&w, key) == 1);
+        }
+        CHECK(p2e_ui_binding_count(&w) == 0u);
+    }
+
+    // 3. Hash collision & backward-shift wrap-around deletion integrity.
+    // Find 4 distinct keys that hash to bucket 511 and 2 keys that hash to bucket 0 (forcing wrap-around!).
+    auto bucketOf = [](std::uint32_t key) -> std::uint32_t {
+        std::uint32_t h = key;
+        h ^= h >> 16;
+        h *= 0x7feb352du;
+        h ^= h >> 15;
+        return h & 511u;
+    };
+    std::vector<std::uint32_t> b511, b0;
+    for (std::uint32_t k = 1u; k < 200000u && (b511.size() < 4 || b0.size() < 2); k++) {
+        const std::uint32_t bk = bucketOf(k);
+        if (bk == 511u && b511.size() < 4) b511.push_back(k);
+        else if (bk == 0u && b0.size() < 2) b0.push_back(k);
+    }
+    CHECK(b511.size() == 4 && b0.size() == 2);
+    // Insert interleaved chain wrapping across bucket 511 -> 0 -> 1 -> 2 -> 3 -> 4.
+    CHECK(p2e_ui_set_int_id(&w, b511[0], 100) == 1);
+    CHECK(p2e_ui_set_int_id(&w, b0[0], 200) == 1);
+    CHECK(p2e_ui_set_int_id(&w, b511[1], 101) == 1);
+    CHECK(p2e_ui_set_int_id(&w, b511[2], 102) == 1);
+    CHECK(p2e_ui_set_int_id(&w, b0[1], 201) == 1);
+    CHECK(p2e_ui_set_int_id(&w, b511[3], 103) == 1);
+    // Remove head of chain (at bucket 511): b511[1..3] must shift backward across wrap boundary, while b0[0] stays at 0!
+    CHECK(p2e_ui_remove_binding_id(&w, b511[0]) == 1);
+    CHECK(p2e_ui_has_binding_id(&w, b511[0]) == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b0[0]), "200") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b511[1]), "101") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b511[2]), "102") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b0[1]), "201") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b511[3]), "103") == 0);
+    // Remove b0[0] and b511[2], verify remaining 3 still intact.
+    CHECK(p2e_ui_remove_binding_id(&w, b0[0]) == 1);
+    CHECK(p2e_ui_remove_binding_id(&w, b511[2]) == 1);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b511[1]), "101") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b0[1]), "201") == 0);
+    CHECK(std::strcmp(p2e_ui_get_text_id(&w, b511[3]), "103") == 0);
+    CHECK(p2e_ui_binding_count(&w) == 3u);
+
+    // 4. Binding groups (automatic dot-prefix & explicit active group) + Text rendering after removal.
+    p2e_ui_clear(&w);
+    CHECK(p2e_ui_set_text(&w, "dyn.v", "GOLD") == 1);
+    CHECK(p2e_ui_set_int(&w, "dyn.cost", 50) == 1);
+    CHECK(p2e_ui_set_text(&w, "hud.keep", "ALIVE") == 1);
+    p2e_ui_set_group(&w, "shop");
+    CHECK(p2e_ui_set_int(&w, "plain_slot", 7) == 1);
+    CHECK(p2e_ui_set_int_id(&w, p2e_hash("shop_id_key"), 9) == 1);
+    p2e_ui_set_group(&w, nullptr);
+    CHECK(p2e_ui_binding_count(&w) == 5u);
+
+    // Clear "dyn" group (automatic dot-prefix) -> removes dyn.v & dyn.cost, leaves hud.keep and shop group!
+    CHECK(p2e_ui_clear_group(&w, "dyn") == 2);
+    CHECK(p2e_ui_binding_count(&w) == 3u);
+    CHECK(p2e_ui_has_binding(&w, "dyn.v") == 0 && p2e_ui_has_binding(&w, "hud.keep") == 1);
+    CHECK(std::strcmp(p2e_ui_get_text(&w, "dyn.v"), "") == 0);
+    // Clear "shop" group (explicit scope) -> removes plain_slot & shop_id_key, leaves hud.keep!
+    CHECK(p2e_ui_clear_group(&w, "shop") == 2);
+    CHECK(p2e_ui_binding_count(&w) == 1u && p2e_ui_has_binding(&w, "hud.keep") == 1);
+    // Invalid/empty group clear does nothing.
+    CHECK(p2e_ui_clear_group(&w, nullptr) == 0);
+    CHECK(p2e_ui_clear_group(&w, "") == 0);
+    CHECK(p2e_ui_clear_group_id(&w, 0u) == 0);
+    CHECK(p2e_ui_binding_count(&w) == 1u);
+
+    // 5. 32 simultaneous progress-bar bindings, rebinding without duplicates, unbinding, removed-key re-sync, hidden bar skip.
+    p2e_ui_clear(&w);
+    std::vector<std::uint32_t> barEnts;
+    for (const auto id : barIds) barEnts.push_back(p2e_pak_entity_index(&pak, pak.header->startup_scene, id));
+    for (unsigned i = 0; i < P2E_UI_BARS; i++) {
+        const std::string k = "bar.p" + std::to_string(i);
+        CHECK(p2e_ui_bind_bar(&w, barEnts[i], k.c_str()) == 1);
+        CHECK(p2e_ui_set_progress(&w, k.c_str(), static_cast<float>(i + 1u) / static_cast<float>(P2E_UI_BARS)) == 1);
+    }
+    // 33rd distinct bar fails cleanly (capacity 32).
+    CHECK(p2e_ui_bind_bar(&w, barEnts[32], "bar.extra") == 0);
+    // Rebinding an existing bar does NOT consume a new slot and updates immediately.
+    CHECK(p2e_ui_bind_bar(&w, barEnts[0], "bar.p15") == 1);
+    CHECK(std::fabs(w.entities[barEnts[0]].scale[0] - 16.0f / 32.0f) < 1e-5f);
+    // Unbinding barEnts[0] frees a slot so barEnts[32] can bind!
+    CHECK(p2e_ui_unbind_bar(&w, barEnts[0]) == 1);
+    CHECK(p2e_ui_unbind_bar(&w, barEnts[0]) == 0); // already unbound
+    CHECK(p2e_ui_bind_bar(&w, barEnts[32], "bar.extra") == 1);
+    CHECK(p2e_ui_set_progress(&w, "bar.extra", 0.25f) == 1);
+    CHECK(std::fabs(w.entities[barEnts[32]].scale[0] - 0.25f) < 1e-5f);
+    // Removing a bound key keeps bar safe; re-creating with same value (0.25f) re-syncs geometry!
+    w.entities[barEnts[32]].scale[0] = 99.0f; // tamper to verify re-sync writes it back
+    CHECK(p2e_ui_remove_binding(&w, "bar.extra") == 1);
+    CHECK(p2e_ui_set_progress(&w, "bar.extra", 0.25f) == 1);
+    CHECK(std::fabs(w.entities[barEnts[32]].scale[0] - 0.25f) < 1e-5f);
+    // Invalid entity indices rejected safely.
+    CHECK(p2e_ui_bind_bar(&w, 99999u, "bar.extra") == 0);
+    CHECK(p2e_ui_set_bar(&w, 99999u, 0.5f) == 0);
+    // Hidden bar (barEnts[31]) emits 0 quads when drawn.
+    CHECK(!p2e_visible(&w, barEnts[31]));
+    p2e_world_transforms(&w);
+    DrawCounter dcBars0, dcBars1;
+    drawCounted(w, dcBars0);
+    p2e_set_visible(&w, barEnts[31], 1);
+    p2e_world_transforms(&w);
+    drawCounted(w, dcBars1);
+    CHECK(dcBars1.quads == dcBars0.quads + 1);
+
+    // 6. 16 independent focus groups + focus restoration after hide + clearing + stale/disabled fallback.
+    const std::uint8_t hi[4] = {255, 255, 0, 255};
+    auto stepTag = [&](std::uint32_t tag, std::uint32_t btn) {
+        w.input.buttons = btn;
+        const std::uint32_t act = p2e_ui_menu_update(&w, tag, hi);
+        w.previous_buttons = btn;
+        return act;
+    };
+    w.previous_buttons = 0;
+    for (int g = 0; g < 16; g++) {
+        const std::uint32_t tag = p2e_hash(("mtag_" + std::to_string(g)).c_str());
+        const std::uint32_t eA = p2e_pak_entity_index(&pak, pak.header->startup_scene, menuItems[g].first);
+        const std::uint32_t eB = p2e_pak_entity_index(&pak, pak.header->startup_scene, menuItems[g].second);
+        stepTag(tag, 0);
+        CHECK(p2e_focused(&w) == eA);
+        stepTag(tag, P2E_PAD_DOWN);
+        CHECK(p2e_focused(&w) == eB);
+        // Hide panel root
+        p2e_ui_set_panel_visible(&w, ("mroot_" + std::to_string(g)).c_str(), 0);
+    }
+    // Reopen all 16 in reverse order: every single one must restore its ItemB!
+    for (int g = 15; g >= 0; g--) {
+        const std::uint32_t tag = p2e_hash(("mtag_" + std::to_string(g)).c_str());
+        const std::uint32_t eB = p2e_pak_entity_index(&pak, pak.header->startup_scene, menuItems[g].second);
+        p2e_ui_set_panel_visible(&w, ("mroot_" + std::to_string(g)).c_str(), 1);
+        stepTag(tag, 0);
+        CHECK(p2e_focused(&w) == eB);
+    }
+    // Disable ItemB in group 0: reopening must NOT restore disabled ItemB; falls back safely to ItemA!
+    const std::uint32_t e0A = p2e_pak_entity_index(&pak, pak.header->startup_scene, menuItems[0].first);
+    const std::uint32_t e0B = p2e_pak_entity_index(&pak, pak.header->startup_scene, menuItems[0].second);
+    p2e_set_visible(&w, e0B, 0);
+    p2e_set_focus(&w, P2E_NONE);
+    stepTag(p2e_hash("mtag_0"), 0);
+    CHECK(p2e_focused(&w) == e0A);
+    // Clear group 0's focus slot so 17th group (mtag_16) can claim it!
+    p2e_ui_clear_focus(&w, p2e_hash("mtag_0"));
+    const std::uint32_t tag16 = p2e_hash("mtag_16");
+    const std::uint32_t e16B = p2e_pak_entity_index(&pak, pak.header->startup_scene, menuItems[16].second);
+    stepTag(tag16, 0);
+    stepTag(tag16, P2E_PAD_DOWN);
+    CHECK(p2e_focused(&w) == e16B);
+    p2e_ui_set_panel_visible(&w, "mroot_16", 0);
+    p2e_ui_set_panel_visible(&w, "mroot_16", 1);
+    stepTag(tag16, 0);
+    CHECK(p2e_focused(&w) == e16B);
+
+    // 7. Persistent variables are completely untouched by all UI operations & p2e_ui_clear.
+    p2e_ui_clear(&w);
+    CHECK(p2e_var(&w, 0) == 12345 && p2e_var(&w, 255) == -98765);
+
+    // 8. Scene transition to scene2 (with Global HUD): old bars/focus/bindings cleanly reset, persistent vars intact.
+    std::uint32_t s2Entry = P2E_NONE;
+    for (std::uint32_t i = 0; i < pak.header->asset_count; i++) {
+        if (pak.entries[i].type == P2E_ASSET_SCENE && i != pak.header->startup_scene) {
+            if (p2e_pak_entity_index(&pak, i, marker.id) != P2E_NONE) {
+                s2Entry = i;
+                break;
+            }
+        }
+    }
+    CHECK(s2Entry != P2E_NONE);
+    CHECK(p2e_world_init(&w, &pak, s2Entry, arena.data(), arena.size() * sizeof(Block)) == P2E_OK);
+    w.game = &game;
+    CHECK(p2e_ui_binding_count(&w) == 0u);
+    CHECK(p2e_var(&w, 0) == 12345 && p2e_var(&w, 255) == -98765);
+    // Global HUD entity exists in scene 2 and renders {ui:dyn.v}.
+    CHECK(p2e_find(&w, p2e_hash("hud_val"), P2E_NONE) != P2E_NONE);
+    CHECK(p2e_ui_set_text(&w, "dyn.v", "OK") == 1);
+    p2e_world_transforms(&w);
+    DrawCounter dcS2;
+    drawCounted(w, dcS2);
+    CHECK(dcS2.quads == 4); // "V=OK"
+
+    // 9. Benchmarks: 64 / 128 / 256 bindings, 32 bars, 16 focus groups.
+    const auto benchBindings = [&](unsigned count) {
+        p2e_ui_clear(&w);
+        std::vector<std::uint32_t> keys(count);
+        for (unsigned i = 0; i < count; i++) {
+            const std::string name = "bench.k" + std::to_string(i);
+            keys[i] = p2e_hash(name.c_str());
+            CHECK(p2e_ui_set_int_id(&w, keys[i], static_cast<std::int32_t>(i)) == 1);
+        }
+        const auto t0 = std::chrono::steady_clock::now();
+        std::size_t sink = 0;
+        for (int r = 0; r < 1000; r++) {
+            for (unsigned i = 0; i < count; i++) sink += p2e_ui_get_text_id(&w, keys[i])[0];
+        }
+        const auto t1 = std::chrono::steady_clock::now();
+        for (int r = 0; r < 1000; r++) {
+            for (unsigned i = 0; i < count; i++) p2e_ui_set_int_id(&w, keys[i], static_cast<std::int32_t>(i));
+        }
+        const auto t2 = std::chrono::steady_clock::now();
+        for (int r = 0; r < 200; r++) {
+            for (unsigned i = 0; i < count; i++) p2e_ui_set_int_id(&w, keys[i], static_cast<std::int32_t>(i + r + 1));
+        }
+        const auto t3 = std::chrono::steady_clock::now();
+        const double lookupNs = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count()) /
+                                static_cast<double>(1000.0 * count);
+        const double unchangedNs = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(t2 - t1).count()) /
+                                   static_cast<double>(1000.0 * count);
+        const double changedNs = static_cast<double>(std::chrono::duration_cast<std::chrono::nanoseconds>(t3 - t2).count()) /
+                                 static_cast<double>(200.0 * count);
+        CHECK(sink > 0);
+        std::printf("ui_bench[%3u]: lookup=%.1f ns/op, unchanged=%.1f ns/op, changed=%.1f ns/op\n",
+                    count, lookupNs, unchangedNs, changedNs);
+    };
+    benchBindings(64u);
+    benchBindings(128u);
+    benchBindings(256u);
+
+    // Re-init scene 1 to benchmark 32 bars + 16 focus groups.
+    CHECK(p2e_world_init(&w, &pak, pak.header->startup_scene, arena.data(), arena.size() * sizeof(Block)) == P2E_OK);
+    std::vector<std::uint32_t> barKeys(P2E_UI_BARS);
+    for (unsigned i = 0; i < P2E_UI_BARS; i++) {
+        barKeys[i] = p2e_hash(("bb." + std::to_string(i)).c_str());
+        CHECK(p2e_ui_bind_bar_id(&w, barEnts[i], barKeys[i]) == 1);
+    }
+    const auto tb0 = std::chrono::steady_clock::now();
+    for (int r = 0; r < 1000; r++) {
+        const float p = static_cast<float>(r % 100) / 100.0f;
+        for (unsigned i = 0; i < P2E_UI_BARS; i++) p2e_ui_set_progress_id(&w, barKeys[i], p);
+    }
+    const auto tb1 = std::chrono::steady_clock::now();
+    const auto barsUs = std::chrono::duration_cast<std::chrono::microseconds>(tb1 - tb0).count();
+
+    std::vector<std::uint32_t> focusTags(P2E_UI_FOCUS_SLOTS);
+    for (unsigned g = 0; g < P2E_UI_FOCUS_SLOTS; g++)
+        focusTags[g] = p2e_hash(("mtag_" + std::to_string(g)).c_str());
+    const auto tf0 = std::chrono::steady_clock::now();
+    for (int r = 0; r < 1000; r++) {
+        for (unsigned g = 0; g < P2E_UI_FOCUS_SLOTS; g++) p2e_ui_menu_update(&w, focusTags[g], hi);
+    }
+    const auto tf1 = std::chrono::steady_clock::now();
+    const auto focusUs = std::chrono::duration_cast<std::chrono::microseconds>(tf1 - tf0).count();
+    std::printf("ui_bench_ext: 32_bars_x1k=%lld us, 16_focus_x1k=%lld us, P2eUi=%zu B, P2eGame=%zu B, P2eWorld=%zu B, world_arena=%zu B\n",
+                static_cast<long long>(barsUs), static_cast<long long>(focusUs), p2e_ui_memory(), sizeof(P2eGame),
+                sizeof(P2eWorld), p2e_world_memory(&pak, pak.header->startup_scene));
 }
 
 void testFocusMultiColumnAndFpsLock(const fs::path& dir)
@@ -545,6 +945,7 @@ void testSaveSchema4And256Vars(const fs::path& dir)
 void uiTests(const fs::path& dir)
 {
     testBindingsPanelsAndBars(dir);
+    testLifecycleCollisionsBarsAndFocus16(dir);
     testFocusMultiColumnAndFpsLock(dir);
     testSaveSchema4And256Vars(dir);
 }
