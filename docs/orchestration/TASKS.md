@@ -691,3 +691,20 @@ Kept as recorded at the time; not read by the check.
   Scenes/Inspector/Viewport; editor supports multi-file and folder batch asset import preserving
   subfolders; unit tests, Release build, CTest, and screenshot checks pass; release `v0.6.1`
   published after `v0.6.0`.
+
+### M-067 Runtime UI bindings, panel visibility, interactive menu focus, and 256-variable expansion
+- Status: done
+- Evidence: R-088. Windows Release (0 warnings), CTest 56/56, website_check.py (70 pages, 158 API IDs), PS2Build MIPS EE ELF (0 warnings, default + samples/skills_hud), private PCSX2 saves.mjs (legacy/recovery + cold snapshot restore), headless Play/editor screenshots of samples/skills_hud. Linux/macOS CI and physical PS2 console remain pending until authorized push/console test.
+- Priority: 4
+- Agent: Antigravity (primary engineering agent)
+- Depends on: M-066
+- Acceptance: bounded C99 runtime UI binding system (`P2eUi` in world arena: int/float/text/progress
+  bindings, `{ui:<key>}` text tokens, dirty-only formatting, left-anchored progress bar sprites),
+  non-destructive panel visibility (`p2e_set_visible`, `p2e_ui_set_panel_visible`), player input
+  suppression (`p2e_set_player_control` + desktop FPS keyboard D-pad routing), menu focus
+  enhancements (`p2e_set_focus`, `p2e_ui_menu_update` per-tag focus memory, multi-column wrap,
+  sprite highlight), safe persistent variable expansion (`P2E_VARS = 256`, Save Schema 4 with
+  trimmed-tail variable encoding and Schema 1/2/3 backward compatibility, 1..4-digit `{vN}` text
+  tokens), 14-skill RPG Global HUD example (`samples/skills_hud/`), comprehensive unit/regression
+  tests, performance measurements, PCSX2 verification, and updated documentation (no unapproved push
+  or release).

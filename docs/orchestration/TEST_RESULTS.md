@@ -1133,3 +1133,22 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
 - Not run: ASan on this machine (covered by CI `sanitizers` job), Linux/macOS builds (covered by CI
   `desktop` matrix), PCSX2 (no PS2 runtime or PAK format changes; merged HUD uses existing runtime
   scene/sprite/text tables), interactive native file-dialog multi-select/drop click-through, a console.
+
+### R-088 Runtime UI bindings, panel visibility, menu focus memory, and 256-var Save Schema 4 (M-067), 2026-12-20
+- `e978468` (Windows, MSVC Release): Release build 0 warnings; full CTest 56/56 passed (210.29 s),
+  including new `core.ui` (0.67 s; microbenchmark: 10k unchanged UI updates = 16 us, 10k changed
+  updates = 67 us, `sizeof(P2eGame)` = 8,912 B, `world_arena` = 6,928 B) and `core.skills_hud`
+  (0.07 s; end-to-end 14-skill RPG Global HUD sample using only `v0..v13`); `tests/website_check.py`
+  passed (70 pages, 844 search entries, 158 API identifiers).
+- Headless editor screenshots (`mercury-engine.exe --game --play --frames 15` and `--scene
+  scenes/hud.p2scene --frames 5`, exit 0) inspected on `samples/skills_hud/project.p2proj`: live
+  Play mode renders `SELECT:SKILLS  START:SAVE` and `MIN L2 XP 240` over the 3D dungeon room with
+  `PAK 40 KiB`, `GS textures 16 / 1296 KiB`, `Worst-case save: 1060 / 10368 bytes per copy`.
+- PS2Build (`ps2build build`, MIPS EE GCC `-Wall -Wextra -std=c99`): `runtime/ps2/build/bin/game.elf`
+  built with 0 warnings (`2,728,264` bytes unstripped); staged `samples/skills_hud` built with 0
+  warnings (`2,168,928` bytes unstripped).
+- Private PCSX2 (slot 1, stopped afterwards):
+  - `node tests/emulator/saves.mjs build/Release/p2cook.exe` -> `PASS saves, reload, recovery, browser files and card errors` (Schema 4 fresh save, cold reload, v1 288-byte migration, damaged copy recovery, card errors).
+  - `node tests/emulator/saves.mjs build/Release/p2cook.exe snapshot` -> `PASS cold snapshot restore, 492 bytes, peak save/load service window 539661 us`.
+- Not run: Linux/macOS builds and CI ASan (no push authorized yet), full PCSX2 `suite.ps1`, physical
+  PlayStation 2 console (pending).

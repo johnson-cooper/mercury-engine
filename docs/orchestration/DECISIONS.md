@@ -424,3 +424,26 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   `Project::importAssetFolder(...)` (preserving subfolders under `assets/` and skipping companion
   glTF `.bin`/image files already referenced by a glTF in the same batch), and folder drag-and-drop
   handling in the editor window.
+
+## D-045 M-067 Runtime UI bindings (`P2eUi`) and 256-variable Save Schema 4 (2026-12-20)
+
+- **Transient UI separate from saved state:** `P2eUi` is allocated inside `P2eWorld`'s arena
+  (`P2E_UI_BINDINGS = 64`, `P2E_UI_TEXT_BYTES = 64`, `P2E_UI_BARS = 16`, `P2E_UI_FOCUS_SLOTS = 8`,
+  ~6 KiB per world), keeping transient HUD values out of `P2eGame` and save files, avoiding BSS
+  multiplication across networked `3 × P2eGame` structs, and requiring zero heap allocation or PAK
+  format change (`P2E_FORMAT_VERSION` stays `14`). Values format once on change and short-circuit on
+  unchanged writes; `{ui:<key>}` expands directly from pre-formatted buffers.
+- **Non-destructive visibility & player lock:** `p2e_set_visible` / `p2e_ui_set_panel_visible` toggle
+  `P2E_ENTITY_ENABLED` without resetting child flags, transforms, or script state (preserving
+  `p2e_activate`/`p2e_despawn` semantics unchanged). `p2e_set_player_control(w, 0)` pauses 2D/FPS
+  player movement and triggers while keeping the camera alive behind open HUD menus; desktop Play
+  automatically routes Arrow/WASD keys to D-pad edges in FPS scenes while `player_control == 0`.
+- **256 persistent variables (`P2E_VARS = 256`) with Schema 4 trimmed-tail encoding:** 256 variables
+  (1 KiB raw array) was selected over 128 (tight for large RPGs) and 512/1024 (larger EE stack
+  frames in `p2e_save_slot` and larger MC caps) as the balanced default (+3.0 KiB total offline EE
+  BSS+stack). Schema 4 (`P2E_SAVE_MAX_BYTES = 10368`, 11 MC clusters max) trims trailing zero
+  variables above 64 so small games still write 292-byte (1-cluster) bare saves; Schema 1 (288 B,
+  pinned via `P2E_SAVE_V1_VARS = 64`), Schema 2 (<= 2,048 B), and Schema 3 (<= 9,600 B) all load and
+  zero-extend `v64..v255`, while older Schema-3 runtimes refuse to overwrite Schema-4 saves (C6).
+  Network wire replication subsets (48 Arena / 32 Party) stay unchanged to fit within the 1,200-byte
+  datagram budget.

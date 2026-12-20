@@ -319,11 +319,22 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
 
 ## Release 0.6.1 (2026-12-19)
 
-- **User request:** persistent global HUD scene system (`Project::hudScene`, `Scene::showHud`,
-  cook-time merge, editor UI across `Scenes`/`Scene`/`Inspector`/`Viewport`) plus batch asset import
-  (multi-file dialog, recursive `Import folder...`, folder drag-and-drop) (`M-066`, `D-044`,
-  `R-087`, commit `8652150`), and authorized pushing + publishing `v0.6.1`.
-- **Checks:** Windows Release 0 warnings, CTest 54/54, `website_check.py` passed, and headless
-  editor screenshots (`--show scenes` and `--game`) verified. Next: push `main`, wait for CI, tag
-  `v0.6.1`, wait for tag CI, and publish release `v0.6.1`. Another push/release afterwards requires
-  new user authorization.
+- **Published `v0.6.1`:** All 7 CI jobs passed (`50467391477`), published as Latest with 4 assets
+  (`M-066`, `D-044`, `R-087`, commits `8652150` + `c89f49e`). Website run `50465819393` passed.
+
+## M-067 Runtime UI Bindings & 256-Variable Expansion (2026-12-20, uncommitted push)
+
+- **Done locally on `mercury/integration` (`e978468`, `C27`, `D-045`, `R-088`):** implemented
+  transient runtime UI bindings (`P2eUi`, `p2e_ui_*`, `{ui:<key>}`, left-anchored progress bar
+  sprites), non-destructive panel visibility (`p2e_set_visible`, `p2e_ui_set_panel_visible`), player
+  input suppression (`p2e_set_player_control` + desktop FPS keyboard D-pad routing), menu focus
+  enhancements (`p2e_set_focus`, `p2e_ui_menu_update`, multi-column wrap, sprite highlight),
+  `P2E_VARS = 256` with Save Schema 4 trimmed-tail encoding (Schema 1/2/3 backward compatible),
+  14-skill RPG Global HUD sample (`samples/skills_hud/`), and unit/integration tests (`core.ui`,
+  `core.skills_hud`).
+- **Checks passed:** MSVC Release 0 warnings, CTest 56/56, `tests/website_check.py` (70 pages, 844
+  search entries, 158 API IDs), headless Play/editor screenshots of `samples/skills_hud`, PS2Build
+  MIPS EE ELF 0 warnings (default + staged `samples/skills_hud`), and private PCSX2 `saves.mjs`
+  (legacy/recovery + cold snapshot restore).
+- **Not pushed / not released:** awaiting explicit user approval before pushing to `main` or
+  publishing a release. Linux/macOS/ASan CI will run on push; physical PS2 hardware remains pending.
