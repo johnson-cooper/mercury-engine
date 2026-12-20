@@ -708,3 +708,17 @@ Kept as recorded at the time; not read by the check.
   tokens), 14-skill RPG Global HUD example (`samples/skills_hud/`), comprehensive unit/regression
   tests, performance measurements, PCSX2 verification, and updated documentation (no unapproved push
   or release).
+
+### M-068 Paragraph (multi-line) text and viewport snapping (release 0.6.2)
+- Status: done
+- Evidence: R-089. Windows MSVC Release (0 warnings), CTest 56/56, website_check.py (70 pages, 845 search entries, 158 API IDs), PS2Build MIPS EE ELF (0 warnings), headless editor screenshot verified; releasing v0.6.2 on user authorization. Physical PS2 console remains pending.
+- Priority: 4
+- Agent: Antigravity
+- Depends on: M-067
+- Acceptance: `Text` component supports optional Paragraph (multi-line) mode for both built-in
+  bitmap and TrueType fonts (`P2E_TEXT_MULTILINE` flag in PAK 14, `multiline` field in `.p2scene`,
+  word wrap, alignment, explicit `\n`, up to 127 bytes, plus `Add -> Paragraph` preset and
+  multi-line Inspector text box); Viewport supports optional Position (3D & 2D), Rotation, and
+  Scale snapping via toolbar toggle + settings popup (`Ctrl` temporary toggle, `Snap selected`
+  action); unit tests, Release build, CTest, website check, and PS2Build pass; `v0.6.2` pushed and
+  published on GitHub.

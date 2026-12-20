@@ -322,19 +322,20 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
 - **Published `v0.6.1`:** All 7 CI jobs passed (`50467391477`), published as Latest with 4 assets
   (`M-066`, `D-044`, `R-087`, commits `8652150` + `c89f49e`). Website run `50465819393` passed.
 
-## M-067 Runtime UI Bindings & 256-Variable Expansion (2026-12-20, uncommitted push)
+## Release 0.6.2 (2026-12-20)
 
-- **Done locally on `mercury/integration` (`e978468`, `C27`, `D-045`, `R-088`):** implemented
-  transient runtime UI bindings (`P2eUi`, `p2e_ui_*`, `{ui:<key>}`, left-anchored progress bar
-  sprites), non-destructive panel visibility (`p2e_set_visible`, `p2e_ui_set_panel_visible`), player
-  input suppression (`p2e_set_player_control` + desktop FPS keyboard D-pad routing), menu focus
-  enhancements (`p2e_set_focus`, `p2e_ui_menu_update`, multi-column wrap, sprite highlight),
-  `P2E_VARS = 256` with Save Schema 4 trimmed-tail encoding (Schema 1/2/3 backward compatible),
-  14-skill RPG Global HUD sample (`samples/skills_hud/`), and unit/integration tests (`core.ui`,
-  `core.skills_hud`).
-- **Checks passed:** MSVC Release 0 warnings, CTest 56/56, `tests/website_check.py` (70 pages, 844
-  search entries, 158 API IDs), headless Play/editor screenshots of `samples/skills_hud`, PS2Build
-  MIPS EE ELF 0 warnings (default + staged `samples/skills_hud`), and private PCSX2 `saves.mjs`
-  (legacy/recovery + cold snapshot restore).
-- **Not pushed / not released:** awaiting explicit user approval before pushing to `main` or
-  publishing a release. Linux/macOS/ASan CI will run on push; physical PS2 hardware remains pending.
+- **Scope (`M-067` `e978468` + `M-068` `d1f33b8`, `C27`, `D-045`, `D-046`, `R-088`, `R-089`):**
+  - Transient runtime UI bindings (`P2eUi`, `p2e_ui_*`, `{ui:<key>}`, left-anchored progress bars),
+    non-destructive panel visibility (`p2e_set_visible`, `p2e_ui_set_panel_visible`), player input
+    suppression (`p2e_set_player_control` + desktop FPS keyboard D-pad routing), menu focus
+    restoration (`p2e_set_focus`, `p2e_ui_menu_update`, multi-column wrap, sprite highlight),
+    256 persistent variables (`P2E_VARS = 256`) with Save Schema 4 trimmed-tail encoding (Schema
+    1/2/3 backward compatible), and 14-skill RPG Global HUD sample (`samples/skills_hud/`).
+  - Paragraph (multi-line) mode on `Text` components (`P2E_TEXT_MULTILINE` in PAK 14, `Add ->
+    Paragraph`, multi-line Inspector text box, word wrap, alignment, up to 127 bytes on both
+    built-in bitmap and TrueType fonts).
+  - Viewport snapping (`Snap` toggle + `Grid...` popover for 3D position, rotation, scale, and 2D
+    position with quick presets, `Ctrl` mid-drag temporary toggle, and `Snap selected now`).
+- **Authorized release `v0.6.2`:** pushing `mercury/integration:main`, waiting for CI, tagging
+  `v0.6.2`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.2`. Any further push or
+  release afterwards requires new user authorization. Physical PS2 hardware remains pending.

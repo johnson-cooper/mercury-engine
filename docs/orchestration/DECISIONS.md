@@ -447,3 +447,16 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   zero-extend `v64..v255`, while older Schema-3 runtimes refuse to overwrite Schema-4 saves (C6).
   Network wire replication subsets (48 Arena / 32 Party) stay unchanged to fit within the 1,200-byte
   datagram budget.
+
+## D-046 M-068 Paragraph multi-line text flag and viewport snapping (2026-12-20)
+
+- Paragraph mode adds `bool multiline = false` to `p2e::Text` (serialized only when true) and
+  `P2E_TEXT_MULTILINE` (`4u`) to `P2eText::flags` in PAK 14 (no PAK version bump), keeping legacy
+  single-line bitmap text behavior (`31` byte cap and warning) 100% unchanged while enabling
+  multi-line `\n`, space word wrap, `Left`/`Center`/`Right` alignment, 1.25x bitmap line spacing,
+  and up to `127` bytes on the built-in bitmap font as well as TrueType fonts.
+- Viewport snapping adds `snapEnabled`, `snapMove3D`, `snapRotate`, `snapScale`, and `snapMove2D`
+  to `Editor`, exposed in the Scene toolbar (`Snap` + `Grid...` popover with presets and
+  `Snap selected now`). Holding `Ctrl` mid-drag temporarily toggles snapping, and 3D gizmo snaps
+  both pass the step to `ImGuizmo::Manipulate` and quantize the decomposed local transform to avoid
+  floating-point drift.

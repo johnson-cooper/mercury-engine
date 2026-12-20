@@ -1,15 +1,15 @@
 # Status
 
-As of 2026-12-20. Synced with code at: `e978468`
+As of 2026-12-20. Synced with code at: `d1f33b8`
 
 | | |
 |---|---|
 | Phase | P4 of the general-purpose engine; P3 closed with R-075 on desktop and PCSX2 ([roadmap](ROADMAP.md)) |
-| Active milestone | P4: M-067 done locally (`e978468`, awaiting user approval to push/release); M-013 awaits console Ethernet validation |
+| Active milestone | P4: M-067 and M-068 done; releasing `0.6.2` on user authorization; M-013 awaits console Ethernet validation |
 | Branch | `mercury/integration` |
-| Providers | Antigravity primary for M-067; Codex weekly limit until 2026-12-22T00:38Z (B-006) |
+| Providers | Antigravity primary for M-067/M-068; Codex weekly limit until 2026-12-22T00:38Z (B-006) |
 | Workers running | none |
-| Published | Release 0.6.1 (tag `v0.6.1`); M-067 committed locally only |
+| Published | Release 0.6.1 (tag `v0.6.1`); releasing `0.6.2` |
 | Hardware | Nothing has run on a console |
 
 ## Done this phase

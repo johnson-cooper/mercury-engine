@@ -1152,3 +1152,18 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
   - `node tests/emulator/saves.mjs build/Release/p2cook.exe snapshot` -> `PASS cold snapshot restore, 492 bytes, peak save/load service window 539661 us`.
 - Not run: Linux/macOS builds and CI ASan (no push authorized yet), full PCSX2 `suite.ps1`, physical
   PlayStation 2 console (pending).
+
+### R-089 Paragraph multi-line text and viewport snapping (M-068, release 0.6.2), 2026-12-20
+- `d1f33b8` (Windows, MSVC Release, version `0.6.2`): Release build 0 warnings; full CTest 56/56
+  passed (212.84 s), including multi-line bitmap paragraph rendering/wrapping/alignment/ink-bounds
+  in `core.text`, `Text::multiline` round-trip in `core.roundtrip`, and `NewEntity::Paragraph` in
+  `document`; `tests/website_check.py` passed (70 pages, 845 search entries, 158 API identifiers).
+- PS2Build (`ps2build build`, MIPS EE GCC `-Wall -Wextra -std=c99`): `runtime/ps2/build/bin/game.elf`
+  built with 0 warnings.
+- Headless editor screenshot (`mercury-engine.exe --select StoryBox --screenshot ... --frames 5`,
+  exit 0) inspected on a temporary `platformer` project with a multi-line centered `StoryBox`
+  paragraph entity: renders 4 wrapped lines inside its ink bounding box, Inspector shows
+  `Paragraph (multi-line)`, multiline text box, `Wrap width`, and `Alignment`, and Viewport toolbar
+  shows `Snap` and `Grid...`.
+- Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), physical PS2 console
+  (pending).
