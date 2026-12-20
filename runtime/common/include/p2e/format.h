@@ -657,6 +657,7 @@ typedef struct P2eNavGrid {
 #define P2E_MAX_GLYPHS 512u
 #define P2E_MAX_ATLAS_SIDE 256u
 #define P2E_TEXT_FONT 2u
+#define P2E_TEXT_MULTILINE 4u
 
 typedef struct P2eFontHeader {
     uint32_t magic, glyph_count, atlas;

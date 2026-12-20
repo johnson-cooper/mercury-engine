@@ -655,6 +655,34 @@ void textTests(const fs::path& dir)
         for (unsigned side = 0; side < 4; ++side) CHECK(tokens.bounds[side] == literal.bounds[side]);
     }
 
+    {
+        // Multi-line paragraph mode on the built-in bitmap font: >31 bytes,
+        // explicit newlines, word wrap, alignment and ink bounds.
+        p2e::Scene paraScene;
+        p2e::Entity p;
+        p.id = 1;
+        p.name = "Para";
+        p.transform2d = p2e::Transform2D{{100, 50}, 0, {1, 1}};
+        p.text = p2e::Text{"FIRST LINE\nSECOND LINE WRAPS CLEANLY OVER FORTY CHARACTERS {v1}", 10,
+                           {255, 255, 255, 255}, 10, false, 0, 120.0f, 1, true};
+        paraScene.entities.push_back(p);
+        const auto pCooked = p2e::cook(project, paraScene);
+        CHECK(pCooked.blockers.empty() && pCooked.warnings.empty());
+        auto pData = aligned(pCooked.pak);
+        P2ePak pPak{};
+        CHECK(p2e_pak_open(&pPak, pData.data(), pCooked.pak.size()) == P2E_OK);
+        const auto* pt = sceneText(pPak, pPak.header->startup_scene);
+        CHECK((pt->flags & P2E_TEXT_MULTILINE) != 0 && std::strlen(pt->text) > 31);
+        const auto drawnPara = drawText(pPak);
+        CHECK(drawnPara.hasBounds && drawnPara.bounds[3] >= 30.0f); // at least 3 wrapped lines at 10px each
+        CHECK(drawnPara.quads.size() > 40);
+        // Centered first line ("FIRST LINE", 10 chars = 100px in 120px box) starts at 100 + 10 = 110.
+        CHECK(std::fabs(drawnPara.quads.front().x0 - 110.0f) < 0.01f);
+        CHECK(std::fabs(drawnPara.quads.front().y0 - 50.0f) < 0.01f);
+        // Last glyph sits on a lower wrapped line than the first line.
+        CHECK(drawnPara.quads.back().y0 >= 70.0f);
+    }
+
     // Everything in these ranges is drawn by this pinned Roboto. Together the
     // distinct glyphs exceed one atlas when rasterized at 32 pixels per line.
     authored.text.clear();

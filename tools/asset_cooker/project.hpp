@@ -131,6 +131,7 @@ struct Text {
     Id font = 0;
     float wrapWidth = 0;
     int alignment = 0;
+    bool multiline = false; // paragraph mode: multi-line, word wrap and alignment
 };
 struct CameraFollow {};
 

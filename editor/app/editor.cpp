@@ -94,7 +94,7 @@ void addMenu(Editor& e, Id parent, Id folder)
         {"Empty", NewEntity::Empty},       {"Cube", NewEntity::Cube},          {"Camera", NewEntity::Camera},
         {"Sprite", NewEntity::Sprite},     {"Tilemap", NewEntity::Tilemap},    {"Player", NewEntity::Player},
         {"Collectible", NewEntity::Collectible}, {"Hazard", NewEntity::Hazard}, {"Level exit", NewEntity::Goal},
-        {"Text", NewEntity::Text},
+        {"Text", NewEntity::Text},         {"Paragraph", NewEntity::Paragraph},
     };
     for (const auto& item : items) {
         if (item.kind == NewEntity::Sprite) ImGui::SeparatorText("2D");

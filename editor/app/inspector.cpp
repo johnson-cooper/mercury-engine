@@ -580,12 +580,18 @@ bool entityComponents(Editor& e, Entity& entity)
     if (component(e, "Text", entity.text)) {
         Text& t = *entity.text;
         changed |= assetCombo(e, "Font", AssetType::Font, t.font);
-        if (t.font) {
-            changed |= ImGui::InputTextMultiline("Text##value", &t.text, ImVec2(0, 3 * ImGui::GetTextLineHeight()));
+        if (ImGui::Checkbox("Paragraph (multi-line)", &t.multiline)) {
+            if (t.multiline && t.wrapWidth <= 0.0f) t.wrapWidth = 320.0f;
+            changed = true;
+        }
+        ImGui::SetItemTooltip("Allows multiple lines (Enter), word wrap and alignment up to 127 bytes");
+        if (t.font || t.multiline) {
+            changed |= ImGui::InputTextMultiline("Text##value", &t.text, ImVec2(0, 5 * ImGui::GetTextLineHeight()));
             if (t.text.size() >= P2E_TEXT_CAPACITY)
                 ImGui::TextWrapped("%zu bytes. Text can use up to %u UTF-8 bytes.", t.text.size(), P2E_TEXT_CAPACITY - 1);
             changed |= ImGui::DragFloat("Wrap width", &t.wrapWidth, 1.0f, 0.0f, 65536.0f, "%.0f",
                                         ImGuiSliderFlags_AlwaysClamp);
+            ImGui::SetItemTooltip("Max line width in canvas pixels (0 wraps only on manual line breaks)");
             changed |= ImGui::Combo("Alignment", &t.alignment, "Left\0Center\0Right\0");
         } else {
             char bitmap[P2E_BITMAP_TEXT_CAPACITY]{};
@@ -596,7 +602,7 @@ bool entityComponents(Editor& e, Entity& entity)
             }
         }
         ImGui::TextDisabled("{c} collected, {t} total, {v0}..{v255} vars, {ui:key} runtime UI");
-        changed |= ImGui::DragFloat(t.font ? "Line height" : "Glyph size", &t.size, 0.5f, 1.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+        changed |= ImGui::DragFloat((t.font || t.multiline) ? "Line height" : "Glyph size", &t.size, 0.5f, 1.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
         changed |= colorEdit("Color##text", t.color);
         changed |= ImGui::DragInt("Layer##text", &t.layer);
         changed |= ImGui::Checkbox("Moves with the world", &t.world);

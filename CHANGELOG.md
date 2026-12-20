@@ -1,7 +1,14 @@
 # Changelog
 
-## Unreleased
+## 0.6.2 (2026-12-20)
 
+- Paragraph (multi-line) text: added `Paragraph (multi-line)` mode on `Text` components (`multiline`
+  in `.p2scene`, `P2E_TEXT_MULTILINE` flag in PAK 14) and an `Add -> Paragraph` preset, enabling
+  multi-line text editing (`Enter` for newlines), word wrap (`Wrap width`), alignment (`Left`,
+  `Center`, `Right`), and up to 127 bytes on both the built-in bitmap font and TrueType fonts.
+- Viewport snapping: added optional `Snap` toggle and `Grid...` settings popover in the Scene view
+  toolbar for 3D position (m), rotation (deg), scale step, and 2D position (px) with quick presets,
+  mid-drag `Ctrl` temporary toggle, and a `Snap selected now` action.
 - Runtime UI bindings and progress bars (`P2eUi`, transient, zero heap): added `p2e_ui_set_int`,
   `p2e_ui_set_float`, `p2e_ui_set_text`, `p2e_ui_set_progress` (and `*_id` variants), `{ui:<key>}`
   text tokens (with automatic ASCII `32..126` glyph harvesting for TrueType fonts), and

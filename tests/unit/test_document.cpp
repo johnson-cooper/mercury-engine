@@ -789,6 +789,12 @@ static void globalHudAndBatchImport(const fs::path& dir)
     const std::string movedHud = d.moveScene(hudPath, uiFolder);
     CHECK(movedHud == "scenes/ui/hud.p2scene" && d.project.hudScene == movedHud);
 
+    // Paragraph entity preset creates a multi-line wrapped Text entity.
+    const p2e::Id paraId = d.add(p2e::NewEntity::Paragraph, 0);
+    const p2e::Entity* para = d.scene.find(paraId);
+    CHECK(para && para->text && para->text->multiline && para->text->wrapWidth == 320.0f &&
+          para->text->text.find('\n') != std::string::npos);
+
     // Disallowed component (Camera) in HUD scene is cleanly refused.
     d.openScene(movedHud);
     d.add(p2e::NewEntity::Camera, 0);

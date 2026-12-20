@@ -4,7 +4,7 @@ Menus, HUDs and dialogue boxes are built from **Text** and sprite entities. Ther
 
 ## Text components
 
-1. Add a **Text** entity. Type the string (at most 127 UTF-8 bytes).
+1. Add a **Text** entity (or **Add > Paragraph** for a multi-line wrapped text box). Tick **Paragraph (multi-line)** in the Inspector to enter multiple lines (`Enter`), enable word wrap, and use up to 127 UTF-8 bytes even with the built-in bitmap font.
 2. **Fixed on screen (HUD)** pins it to the screen. Otherwise it is a world entity.
 3. Tokens: `{vN}` shows persistent game variable N (0 to 255), `{ui:key}` shows a transient runtime UI binding (`p2e_ui_*`), `{c}` collectibles collected, `{t}` the total. Dialogue and inventory tokens are
    `{ds}`, `{dt}`, `{d1}`..`{d4}`, `{j1}`..`{j4}`, `{n1}`..`{n8}`.
@@ -15,7 +15,7 @@ Menus, HUDs and dialogue boxes are built from **Text** and sprite entities. Ther
 
 | Choice | Behaviour |
 |---|---|
-| Built-in bitmap | Square uppercase glyphs; shows the first 31 bytes; no accented letters |
+| Built-in bitmap | Square uppercase glyphs; 31 bytes single-line, or up to 127 bytes with **Paragraph (multi-line)**, word wrap and alignment; no accented letters |
 | TrueType | Import a `.ttf` you trust in **Assets**, select it in the Font picker |
 
 A font used by a scene has one indexed atlas up to 256 by 256 pixels and 512 glyphs. The cooker packs the characters the scene

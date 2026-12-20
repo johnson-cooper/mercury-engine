@@ -832,7 +832,7 @@ static P2eResult check_scene(const P2ePak *pak, const uint8_t *blob, uint32_t si
     for (i = 0; i < n[P2E_SEC_TEXT]; i++) {
         const P2eText *t = (const P2eText *)at[P2E_SEC_TEXT] + i;
         const int cooked = (t->flags & P2E_TEXT_FONT) != 0;
-        if (t->entity >= entities || (t->flags & ~(P2E_SCREEN_SPACE | P2E_TEXT_FONT)) ||
+        if (t->entity >= entities || (t->flags & ~(P2E_SCREEN_SPACE | P2E_TEXT_FONT | P2E_TEXT_MULTILINE)) ||
             (cooked ? !scene_asset(pak, s, t->texture, P2E_ASSET_FONT)
                     : !owned_asset(pak, s, t->texture, P2E_ASSET_TEXTURE, sector_of[t->entity])) ||
             !in_range(t->glyph_size, 1.0f, 128.0f) || !finite_floats(&t->wrap_width, 1) || t->wrap_width < 0 ||

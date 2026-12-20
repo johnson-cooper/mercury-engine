@@ -43,7 +43,7 @@ SAME(SpriteAnimation, a, b, c, d)
 SAME(Player, a, b, c, d, e, f, g, h)
 SAME(Trigger, a, b, c, d, e, f, g, h)
 SAME(Mover, a, b, c)
-SAME(Text, a, b, c, d, e, f, g, h)
+SAME(Text, a, b, c, d, e, f, g, h, i)
 SAME(Vehicle, a, b, c, d, e, f, g, h, i, j, k, l, m)
 SAME(TrackPoint, a, b, c)
 SAME(ChaseCamera, a, b, c, d)
@@ -216,7 +216,7 @@ p2e::Scene full()
     b.player = p2e::Player{{7, 9}, 150, 400, 900, 500, true, 0x4003, 0x4004};
     b.trigger = p2e::Trigger{p2e::TriggerKind::Goal, {5, 6}, "scenes/next.p2scene", 0x4005};
     b.mover = p2e::Mover{{8, 9, 0}, 5, false};
-    b.text = p2e::Text{"Score {v0}", 24, {4, 4, 4, 4}, 9, true};
+    b.text = p2e::Text{"Score {v0}\nLine 2", 24, {4, 4, 4, 4}, 9, true, 0, 240.0f, 1, true};
     b.cameraFollow = p2e::CameraFollow{};
     b.particles = p2e::ParticleEmitter{0, 16, 0, 16, 3, 0, 120, 30, 180, 400, 12, 2, {1, 2, 3, 4}, {4, 3, 2, 1}, true, false};
 

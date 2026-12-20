@@ -153,6 +153,11 @@ struct Editor {
     bool playing = false;
     float accumulator = 0;
     int gizmo = 0; // 0 move, 1 rotate, 2 scale
+    bool snapEnabled = false;
+    float snapMove3D = 0.5f;   // metres
+    float snapRotate = 15.0f;  // degrees
+    float snapScale = 0.25f;   // scale step
+    float snapMove2D = 16.0f;  // canvas pixels
 
     Tool tool = Tool::Select;
     std::uint16_t brush = 1; // tile painted by Paint and Rect

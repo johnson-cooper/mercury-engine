@@ -372,6 +372,14 @@ Id Document::add(NewEntity kind, Id parent, Id folder)
                               : kind == NewEntity::Hazard    ? TriggerKind::Hazard
                                                              : TriggerKind::Goal;
             break;
+        case NewEntity::Paragraph:
+            e.name = "Paragraph";
+            e.text.emplace();
+            e.text->text = "Line 1\nLine 2";
+            e.text->size = 14;
+            e.text->wrapWidth = 320;
+            e.text->multiline = true;
+            break;
         default:
             e.name = "Text";
             e.text.emplace();

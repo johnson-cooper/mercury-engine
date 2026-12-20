@@ -9,7 +9,7 @@
 
 namespace p2e {
 
-enum class NewEntity { Empty, Cube, Sprite, Camera, Tilemap, Player, Collectible, Hazard, Goal, Text };
+enum class NewEntity { Empty, Cube, Sprite, Camera, Tilemap, Player, Collectible, Hazard, Goal, Text, Paragraph };
 
 class GameDataDocument {
 public:

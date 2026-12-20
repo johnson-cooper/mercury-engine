@@ -86,7 +86,7 @@ bool box2D(const Editor& e, const Entity& entity, Box& box)
     if (entity.text) {
         const Text& t = *entity.text;
         const P2eWorld* world = e.preview.world();
-        const int index = t.font && world && world->scene_entry == 0 ? cookedIndex(e, entity.id) : -1;
+        const int index = (t.font || t.multiline) && world && world->scene_entry == 0 ? cookedIndex(e, entity.id) : -1;
         if (index >= 0) {
             const P2eSection section = world->scene->section[P2E_SEC_TEXT];
             const auto* labels = reinterpret_cast<const P2eText*>(reinterpret_cast<const std::uint8_t*>(world->scene) + section.offset);
@@ -187,8 +187,39 @@ Id pickMesh(const Editor& e, ImVec2 ndc)
     return best;
 }
 
+float snapValue(float value, float step)
+{
+    return step > 0.0f ? std::round(value / step) * step : value;
+}
+
+void snapSelected(Editor& e)
+{
+    Entity* entity = e.doc.scene.find(e.selected);
+    if (!entity) return;
+    bool changed = false;
+    if (auto& t3 = entity->transform3d) {
+        for (int i = 0; i < 3; i++) {
+            t3->position[i] = snapValue(t3->position[i], e.snapMove3D);
+            t3->rotation[i] = snapValue(t3->rotation[i], e.snapRotate);
+            if (e.snapScale > 0.0f) t3->scale[i] = std::max(std::max(0.01f, e.snapScale), snapValue(t3->scale[i], e.snapScale));
+        }
+        changed = true;
+    } else if (auto& t2 = entity->transform2d) {
+        for (int i = 0; i < 2; i++) {
+            t2->position[i] = snapValue(t2->position[i], e.snapMove2D);
+            if (e.snapScale > 0.0f) t2->scale[i] = std::max(std::max(0.01f, e.snapScale), snapValue(t2->scale[i], e.snapScale));
+        }
+        t2->rotation = snapValue(t2->rotation, e.snapRotate);
+        changed = true;
+    }
+    if (changed) {
+        e.doc.touch();
+        e.doc.commit();
+    }
+}
+
 // Writes a gizmo result back into the document's local Transform3D.
-void applyGizmo(Editor& e, const P2eMat4& world, int index)
+void applyGizmo(Editor& e, const P2eMat4& world, int index, bool snap)
 {
     Entity* entity = e.doc.scene.find(e.selected);
     if (!entity) return;
@@ -215,14 +246,17 @@ void applyGizmo(Editor& e, const P2eMat4& world, int index)
     if (scale[0] < 1e-6f || scale[1] < 1e-6f || scale[2] < 1e-6f) return;
     // Update only what the active tool changes, so Euler angles do not drift.
     if (e.gizmo == 0) {
-        for (int i = 0; i < 3; i++) t.position[i] = local.m[12 + i];
+        for (int i = 0; i < 3; i++) t.position[i] = snap ? snapValue(local.m[12 + i], e.snapMove3D) : local.m[12 + i];
     } else if (e.gizmo == 1) {
         const float r20 = local.m[2] / scale[0];
         t.rotation[0] = std::atan2(local.m[6] / scale[1], local.m[10] / scale[2]) * 180.0f / kPi;
         t.rotation[1] = std::asin(std::clamp(-r20, -1.0f, 1.0f)) * 180.0f / kPi;
         t.rotation[2] = std::atan2(local.m[1] / scale[0], local.m[0] / scale[0]) * 180.0f / kPi;
+        if (snap)
+            for (int i = 0; i < 3; i++) t.rotation[i] = snapValue(t.rotation[i], e.snapRotate);
     } else {
-        for (int i = 0; i < 3; i++) t.scale[i] = scale[i];
+        for (int i = 0; i < 3; i++)
+            t.scale[i] = snap ? std::max(std::max(0.01f, e.snapScale), snapValue(scale[i], e.snapScale)) : scale[i];
     }
     entity->transform3d = t;
     e.doc.touch();
@@ -406,7 +440,8 @@ void drag2D(Editor& e, Id dragging, float zoom)
     const ImVec2 delta = ImGui::GetIO().MouseDelta;
     free[0] += delta.x / zoom;
     free[1] += delta.y / zoom;
-    const float snap = ImGui::GetIO().KeyCtrl ? 16.0f : 1.0f;
+    const bool activeSnap = e.snapEnabled != ImGui::GetIO().KeyCtrl;
+    const float snap = (activeSnap && e.snapMove2D > 0.0f) ? e.snapMove2D : 1.0f;
     entity->transform2d->position[0] = std::round(free[0] / snap) * snap;
     entity->transform2d->position[1] = std::round(free[1] / snap) * snap;
     e.doc.touch();
@@ -500,6 +535,62 @@ void toolbar(Editor& e)
             ImGui::SameLine();
             if (ImGui::RadioButton(tools[i], e.gizmo == i)) e.gizmo = i;
         }
+    }
+    ImGui::SameLine();
+    ImGui::Checkbox("Snap", &e.snapEnabled);
+    ImGui::SetItemTooltip("Snap placement, rotation and scale evenly (hold Ctrl while dragging to toggle temporarily)");
+    ImGui::SameLine();
+    if (ImGui::SmallButton("Grid...")) ImGui::OpenPopup("snap_settings");
+    if (ImGui::BeginPopup("snap_settings")) {
+        ImGui::SeparatorText("Viewport Snapping");
+        ImGui::SetNextItemWidth(110 * e.scale);
+        ImGui::DragFloat("3D Move (m)", &e.snapMove3D, 0.05f, 0.05f, 100.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("0.25##m3")) e.snapMove3D = 0.25f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("0.5##m3")) e.snapMove3D = 0.5f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("1##m3")) e.snapMove3D = 1.0f;
+
+        ImGui::SetNextItemWidth(110 * e.scale);
+        ImGui::DragFloat("Rotate (deg)", &e.snapRotate, 1.0f, 1.0f, 180.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("5##rot")) e.snapRotate = 5.0f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("15##rot")) e.snapRotate = 15.0f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("45##rot")) e.snapRotate = 45.0f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("90##rot")) e.snapRotate = 90.0f;
+
+        ImGui::SetNextItemWidth(110 * e.scale);
+        ImGui::DragFloat("Scale step", &e.snapScale, 0.05f, 0.05f, 10.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("0.1##sc")) e.snapScale = 0.1f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("0.25##sc")) e.snapScale = 0.25f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("0.5##sc")) e.snapScale = 0.5f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("1##sc")) e.snapScale = 1.0f;
+
+        ImGui::SetNextItemWidth(110 * e.scale);
+        ImGui::DragFloat("2D Move (px)", &e.snapMove2D, 1.0f, 1.0f, 256.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("4##m2")) e.snapMove2D = 4.0f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("8##m2")) e.snapMove2D = 8.0f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("16##m2")) e.snapMove2D = 16.0f;
+        ImGui::SameLine();
+        if (ImGui::SmallButton("32##m2")) e.snapMove2D = 32.0f;
+
+        ImGui::Separator();
+        const Entity* sel = e.doc.scene.find(e.selected);
+        ImGui::BeginDisabled(!sel || (!sel->transform3d && !sel->transform2d));
+        if (ImGui::Button("Snap selected now")) snapSelected(e);
+        ImGui::EndDisabled();
+        ImGui::EndPopup();
     }
 }
 
@@ -879,7 +970,12 @@ void drawViewport(Editor& e, float dt)
         ImGuizmo::SetRect(origin.x, origin.y, size.x, size.y);
         P2eMat4 model = world->matrices[index];
         const ImGuizmo::OPERATION op = e.gizmo == 0 ? ImGuizmo::TRANSLATE : e.gizmo == 1 ? ImGuizmo::ROTATE : ImGuizmo::SCALE;
-        if (ImGuizmo::Manipulate(view.view.m, view.projection.m, op, ImGuizmo::LOCAL, model.m)) applyGizmo(e, model, index);
+        const bool activeSnap = e.snapEnabled != ImGui::GetIO().KeyCtrl;
+        const float step = e.gizmo == 0 ? e.snapMove3D : e.gizmo == 1 ? e.snapRotate : e.snapScale;
+        const float snap3[3] = {step, step, step};
+        if (ImGuizmo::Manipulate(view.view.m, view.projection.m, op, ImGuizmo::LOCAL, model.m, nullptr,
+                                 (activeSnap && step > 0.0f) ? snap3 : nullptr))
+            applyGizmo(e, model, index, activeSnap && step > 0.0f);
         gizmoBusy = ImGuizmo::IsUsing() || ImGuizmo::IsOver();
     }
     if (flat && !e.playing) overlays(e, frame, draw, camera);

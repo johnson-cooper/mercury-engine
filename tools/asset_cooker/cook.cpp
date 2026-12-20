@@ -1596,6 +1596,7 @@ struct Cooker {
                     t.texture = it->second;
                     t.flags |= P2E_TEXT_FONT;
                 } else t.texture = asset(kBuiltinFont, AssetType::Texture, name);
+                if (v->multiline) t.flags |= P2E_TEXT_MULTILINE;
                 if (!std::isfinite(v->wrapWidth) || v->wrapWidth < 0) fail(name + ": invalid text wrap width.");
                 if (v->alignment < 0 || v->alignment > 2) fail(name + ": invalid text alignment.");
                 t.wrap_width = v->wrapWidth;
@@ -1603,9 +1604,11 @@ struct Cooker {
                 range(v->size, 1, 128, name + " text size");
                 t.glyph_size = v->size;
                 std::copy(v->color.begin(), v->color.end(), t.color);
-                const auto capacity = v->font ? P2E_TEXT_CAPACITY : P2E_BITMAP_TEXT_CAPACITY;
-                if (!v->font && v->text.size() >= capacity)
+                const auto capacity = (v->font || v->multiline) ? P2E_TEXT_CAPACITY : P2E_BITMAP_TEXT_CAPACITY;
+                if (!v->font && !v->multiline && v->text.size() >= capacity)
                     result.warnings.push_back(name + ": bitmap text cut to 31 bytes.");
+                else if (v->multiline && !v->font && v->text.size() >= capacity)
+                    result.warnings.push_back(name + ": paragraph text cut to 127 bytes.");
                 v->text.copy(t.text, capacity - 1);
                 draw.emplace_back(v->layer, P2E_DRAW_ITEM(P2E_DRAW_TEXT, texts.size()));
                 texts.push_back(t);

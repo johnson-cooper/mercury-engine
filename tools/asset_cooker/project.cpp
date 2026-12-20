@@ -218,6 +218,7 @@ void componentsToJson(const Entity& e, json& c)
         if (v->font) c["text"]["font"] = idToString(v->font);
         if (v->wrapWidth) c["text"]["wrapWidth"] = v->wrapWidth;
         if (v->alignment) c["text"]["alignment"] = v->alignment;
+        if (v->multiline) c["text"]["multiline"] = true;
     }
     if (e.cameraFollow) c["cameraFollow"] = json::object();
     if (const auto& v = e.script) {
@@ -355,6 +356,7 @@ void componentsFromJson(const json& c, Entity& e)
         if (v.contains("font")) x.font = idFromString(v.at("font").get<std::string>());
         x.wrapWidth = v.value("wrapWidth", x.wrapWidth);
         x.alignment = v.value("alignment", x.alignment);
+        x.multiline = v.value("multiline", x.multiline);
         x.size = v.value("size", x.size);
         x.color = v.value("color", x.color);
         x.layer = v.value("layer", x.layer);

@@ -29,6 +29,7 @@ constexpr Shortcut kShortcuts[] = {
     {"Ctrl+D / Del", "Duplicate / delete the selection"},
     {"W / E / R", "3D: move, rotate, scale"},
     {"V / B / E / R", "2D: select, paint, erase, fill"},
+    {"Hold Ctrl (drag)", "Viewport: temporarily toggle grid snap"},
     {"Right drag / wheel", "Viewport: turn or pan / zoom"},
 };
 

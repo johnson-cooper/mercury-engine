@@ -176,8 +176,8 @@ static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
     int n = 0;
     const char *p = t->text;
     const char *end = p + strlen(p);
-    /* Preserve the original bitmap field's visible byte limit. */
-    if (!(t->flags & P2E_TEXT_FONT) && (size_t)(end - p) >= P2E_BITMAP_TEXT_CAPACITY)
+    /* Preserve the original single-line bitmap field's visible byte limit. */
+    if (!(t->flags & (P2E_TEXT_FONT | P2E_TEXT_MULTILINE)) && (size_t)(end - p) >= P2E_BITMAP_TEXT_CAPACITY)
         end = p + P2E_BITMAP_TEXT_CAPACITY - 1;
     while (p != end && n < (int)(EXPANDED_TEXT_BYTES - 16u)) {
         unsigned var;
@@ -318,15 +318,92 @@ static void layout_cooked_text(const P2eWorld *w, Batch *b, const P2eText *t, fl
     }
 }
 
+static const char *measure_bitmap_line(const P2eText *t, const char **cursor, const char *end, float *width)
+{
+    const char *start = *cursor, *p = start, *space = NULL;
+    float space_width = 0.0f;
+    *width = 0.0f;
+    while (p != end) {
+        const char *before = p;
+        const unsigned char ch = (unsigned char)*p++;
+        if (ch == '\r') {
+            if (p != end && *p == '\n') ++p;
+            *cursor = p;
+            return before;
+        }
+        if (ch == '\n') {
+            *cursor = p;
+            return before;
+        }
+        if (ch == ' ' && before != start && before[-1] != ' ') {
+            space = before;
+            space_width = *width;
+        }
+        if (t->wrap_width > 0.0f && *width + t->glyph_size > t->wrap_width && before != start) {
+            if (space) {
+                *width = space_width;
+                p = space;
+                while (p != end && *p == ' ') ++p;
+                if (p != end && *p == '\r') ++p;
+                if (p != end && *p == '\n') ++p;
+                *cursor = p;
+                return space;
+            }
+            *cursor = before;
+            return before;
+        }
+        *width += t->glyph_size;
+    }
+    *cursor = end;
+    return end;
+}
+
+static void layout_bitmap_text(const P2eWorld *w, Batch *b, const P2eText *t, float x, float y,
+                               const char *line, const char *end, const uint8_t color[4], float bounds[4])
+{
+    const P2eTextureHeader *font = b ? (const P2eTextureHeader *)p2e_pak_blob(w->pak, t->texture) : NULL;
+    const float inset_u = font ? 0.5f / (float)font->width : 0.0f;
+    const float inset_v = font ? 0.5f / (float)font->height : 0.0f;
+    if (b) begin(b, t->texture, color);
+    while (line != end) {
+        const char *p = line;
+        float width, pen;
+        const char *last = measure_bitmap_line(t, &line, end, &width);
+        pen = x + (t->wrap_width - width) * ((float)t->alignment * 0.5f);
+        while (p != last) {
+            int c = (unsigned char)*p++;
+            if (c >= 'a' && c <= 'z') c -= 32;
+            if (c != ' ') {
+                if (c < 32 || c > 95) c = '?';
+                if (b) {
+                    const float u = (float)((c - 32) % 16) / 16.0f;
+                    const float v = (float)((c - 32) / 16) / 4.0f;
+                    quad(b, pen, y, pen + t->glyph_size, y + t->glyph_size, u + inset_u, v + inset_v,
+                         u + 1.0f / 16.0f - inset_u, v + 0.25f - inset_v);
+                } else if (bounds[0] > bounds[2]) {
+                    bounds[0] = pen; bounds[1] = y;
+                    bounds[2] = pen + t->glyph_size; bounds[3] = y + t->glyph_size;
+                } else {
+                    bounds[0] = fminf(bounds[0], pen); bounds[1] = fminf(bounds[1], y);
+                    bounds[2] = fmaxf(bounds[2], pen + t->glyph_size); bounds[3] = fmaxf(bounds[3], y + t->glyph_size);
+                }
+            }
+            pen += t->glyph_size;
+        }
+        y += floorf(t->glyph_size * 1.25f + 0.5f);
+    }
+}
+
 int p2e_text_ink_bounds(const P2eWorld *w, const P2eText *t, float bounds[4])
 {
     char line[EXPANDED_TEXT_BYTES];
     int n;
-    if (!(t->flags & P2E_TEXT_FONT)) return 0;
+    if (!(t->flags & (P2E_TEXT_FONT | P2E_TEXT_MULTILINE))) return 0;
     n = expand_text(w, t, line);
     bounds[0] = 1.0f;
     bounds[2] = 0.0f;
-    layout_cooked_text(w, NULL, t, 0.0f, 0.0f, line, line + n, NULL, bounds);
+    if (t->flags & P2E_TEXT_FONT) layout_cooked_text(w, NULL, t, 0.0f, 0.0f, line, line + n, NULL, bounds);
+    else layout_bitmap_text(w, NULL, t, 0.0f, 0.0f, line, line + n, NULL, bounds);
     return bounds[0] <= bounds[2];
 }
 
@@ -350,6 +427,10 @@ static void draw_text_item(const P2eWorld *w, Batch *b, const P2eText *t)
     y = floorf(y + 0.5f);
     if (t->flags & P2E_TEXT_FONT) {
         layout_cooked_text(w, b, t, x, y, line, line + n, color, NULL);
+        return;
+    }
+    if (t->flags & P2E_TEXT_MULTILINE) {
+        layout_bitmap_text(w, b, t, x, y, line, line + n, color, NULL);
         return;
     }
     font = (const P2eTextureHeader *)p2e_pak_blob(w->pak, t->texture);
