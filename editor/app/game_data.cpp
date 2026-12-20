@@ -212,7 +212,8 @@ void showOperation(View& v, const Json& entry, const std::string& path, bool con
     const Json target = entry.value("target", Json(0));
     const Json value = entry.value("value", Json(0));
     if (operand == Operand::Variable) {
-        v.number("Variable (0..63)", path + "/target", target);
+        const std::string label = "Variable (0.." + std::to_string(P2E_VARS - 1) + ")";
+        v.number(label.c_str(), path + "/target", target);
         v.number("Value", path + "/value", value);
         return;
     }

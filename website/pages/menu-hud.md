@@ -60,7 +60,7 @@ script to act on it.
 
 1. Open the garden scene. In **Hierarchy** use **Add** to add a **Text** entity.
 2. In its **Text** component tick **Fixed on screen (HUD)**. A fixed entity does not scroll with the world.
-3. Set its text to `Lit: {v0}`. Variable 0 is the number of lanterns lit; `{v0}` to `{v63}` show a variable.
+3. Set its text to `Lit: {v0}`. Variable 0 is the number of lanterns lit; `{v0}` to `{v255}` show a persistent variable, and `{ui:key}` shows a transient runtime UI binding set with `p2e_ui_set_int` / `p2e_ui_set_text` / `p2e_ui_set_progress`.
 4. Place it in a corner with the Scene view **W** tool. Canvas pixels have +y down.
 5. Play. Light a lantern and the number rises. Walk and the text stays where it is.
 

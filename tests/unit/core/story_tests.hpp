@@ -233,7 +233,7 @@ static void storySaveRecords(const p2e::Project& project, const p2e::Scene& scen
     legacy.version = P2E_SAVE_VERSION;
     legacy.game_id = run.pak.header->game_id;
     legacy.sequence = 1;
-    legacy.var_count = P2E_VARS;
+    legacy.var_count = P2E_SAVE_V1_VARS;
     legacy.var[4] = 45;
     legacy.checksum = p2e_save_checksum(&legacy);
     auto& old = store.files["slot1a.sav"];

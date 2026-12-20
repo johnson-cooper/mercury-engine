@@ -7,7 +7,7 @@
 
 enum {
     HEADER_BYTES = 32, CRC_OFFSET = 28, RECORD_BYTES = 4,
-    VARIABLES = 1, VARIABLE_BYTES = 4 * P2E_VARS,
+    VARIABLES = 1, V1_VARIABLE_BYTES = 4 * P2E_SAVE_V1_VARS, VARIABLE_BYTES = 4 * P2E_VARS,
     ITEMS = 2, ITEM_BYTES = 10, QUESTS = 3, QUEST_BYTES = 9,
     ENTITIES = 4, SCRIPTS = 5, SPAWNS = 6,
     BASE_BYTES = HEADER_BYTES + RECORD_BYTES + VARIABLE_BYTES,
@@ -61,7 +61,7 @@ uint32_t p2e_save_checksum(const P2eSaveFile *file)
 int p2e_save_valid(const P2eSaveFile *file, int size, uint32_t game_id)
 {
     return size == (int)sizeof *file && file->magic == P2E_SAVE_MAGIC && file->version == P2E_SAVE_VERSION &&
-           file->game_id == game_id && file->var_count == P2E_VARS && file->checksum == p2e_save_checksum(file);
+           file->game_id == game_id && file->var_count == P2E_SAVE_V1_VARS && file->checksum == p2e_save_checksum(file);
 }
 
 static uint64_t get64(const uint8_t *p)
@@ -189,15 +189,25 @@ static int encode(uint8_t data[SAVE_BYTES], const P2eWorld *w, uint32_t sequence
 {
     const P2eData *defs = &w->pak->game_data;
     const P2eGame *game = w->game;
-    unsigned i, end = BASE_BYTES;
+    unsigned var_count = P2E_SAVE_V1_VARS;
+    unsigned i, end;
+    if (game) {
+        for (i = P2E_VARS; i > P2E_SAVE_V1_VARS; --i) {
+            if (game->var[i - 1u] != 0) {
+                var_count = i;
+                break;
+            }
+        }
+    }
+    end = HEADER_BYTES + RECORD_BYTES + 4u * var_count;
     put32(data, P2E_SAVE_MAGIC);
     put32(data + 4, P2E_SAVE_SCHEMA_VERSION);
     put32(data + 8, w->pak->header->game_id);
     put32(data + 12, sequence);
     put64(data + 16, w->pak->entries[w->scene_entry].asset_id);
     put16(data + HEADER_BYTES, VARIABLES);
-    put16(data + HEADER_BYTES + 2, VARIABLE_BYTES);
-    for (i = 0; i < P2E_VARS; ++i)
+    put16(data + HEADER_BYTES + 2, 4u * var_count);
+    for (i = 0; i < var_count; ++i)
         put32(data + HEADER_BYTES + RECORD_BYTES + 4 * i, game ? (uint32_t)game->var[i] : 0);
     if (game && defs->header) {
         unsigned first = end;
@@ -231,7 +241,7 @@ static int encode(uint8_t data[SAVE_BYTES], const P2eWorld *w, uint32_t sequence
 
 typedef struct Records {
     const uint8_t *vars, *items, *quests;
-    uint32_t item_bytes, quest_bytes;
+    uint32_t var_bytes, item_bytes, quest_bytes;
     const uint8_t *snapshots[3];
     uint32_t snapshot_bytes[3];
 } Records;
@@ -281,19 +291,26 @@ static int valid_snapshots(const uint8_t *data, uint32_t bytes, uint32_t type)
     return 1;
 }
 
-/* Schema 2 allowed skippable records. Schema 3 validates the entire snapshot. */
+/* Schema 2 allowed skippable records. Schemas 3 and 4 validate the entire
+ * snapshot. Schema 4 trims trailing zero variables above 64 to keep small saves
+ * to a single memory-card cluster while supporting up to P2E_VARS. */
 static int read_records(const uint8_t *data, int size, uint32_t game_id, Records *out)
 {
     uint32_t offset = HEADER_BYTES;
+    uint32_t version, cap;
     memset(out, 0, sizeof *out);
-    if (size < HEADER_BYTES || size > (get32(data + 4) <= 2u ? 2048 : P2E_SAVE_MAX_BYTES) || get32(data) != P2E_SAVE_MAGIC ||
+    if (size < HEADER_BYTES) return 0;
+    version = get32(data + 4);
+    cap = version <= 2u ? 2048u : version == 3u ? 9600u : (uint32_t)P2E_SAVE_MAX_BYTES;
+    if ((uint32_t)size > cap || get32(data) != P2E_SAVE_MAGIC ||
         get32(data + 8) != game_id || get32(data + CRC_OFFSET) != checksum(data, size)) return 0;
-    if (get32(data + 4) == P2E_SAVE_VERSION) {
-        if (size != HEADER_BYTES + VARIABLE_BYTES || get32(data + 24) != P2E_VARS) return 0;
+    if (version == P2E_SAVE_VERSION) {
+        if (size != HEADER_BYTES + V1_VARIABLE_BYTES || get32(data + 24) != P2E_SAVE_V1_VARS) return 0;
         out->vars = data + HEADER_BYTES;
+        out->var_bytes = V1_VARIABLE_BYTES;
         return 1;
     }
-    if ((get32(data + 4) != 2u && get32(data + 4) != P2E_SAVE_SCHEMA_VERSION) ||
+    if ((version != 2u && version != 3u && version != P2E_SAVE_SCHEMA_VERSION) ||
         get32(data + 24) != (uint32_t)size - HEADER_BYTES)
         return 0;
     while (offset < (uint32_t)size) {
@@ -304,8 +321,11 @@ static int read_records(const uint8_t *data, int size, uint32_t game_id, Records
         offset += RECORD_BYTES;
         if (bytes > (uint32_t)size - offset) return 0;
         if (type == VARIABLES) {
-            if (out->vars || bytes != VARIABLE_BYTES) return 0;
+            const int ok = version >= 4u ? (bytes >= V1_VARIABLE_BYTES && bytes <= VARIABLE_BYTES && (bytes % 4u) == 0u)
+                                         : (bytes == V1_VARIABLE_BYTES);
+            if (out->vars || !ok) return 0;
             out->vars = data + offset;
+            out->var_bytes = bytes;
         } else if (type == ITEMS) {
             if (out->items || !valid_state_record(data + offset, bytes, ITEM_BYTES, P2E_DATA_ITEMS)) return 0;
             out->items = data + offset;
@@ -314,7 +334,7 @@ static int read_records(const uint8_t *data, int size, uint32_t game_id, Records
             if (out->quests || !valid_state_record(data + offset, bytes, QUEST_BYTES, P2E_DATA_QUESTS)) return 0;
             out->quests = data + offset;
             out->quest_bytes = bytes;
-        } else if (get32(data + 4) == P2E_SAVE_SCHEMA_VERSION) {
+        } else if (version >= 3u) {
             uint32_t index = type - ENTITIES;
             if (type < ENTITIES || type > SPAWNS || out->snapshots[index] ||
                 !valid_snapshots(data + offset, bytes, type)) return 0;
@@ -328,8 +348,9 @@ static int read_records(const uint8_t *data, int size, uint32_t game_id, Records
 
 static void restore(P2eGame *game, const P2eData *defs, const Records *records)
 {
-    unsigned i, j;
-    for (i = 0; i < P2E_VARS; ++i) {
+    unsigned i, j, var_count = records->var_bytes / 4u;
+    memset(game->var, 0, sizeof game->var);
+    for (i = 0; i < var_count && i < P2E_VARS; ++i) {
         uint32_t bits = get32(records->vars + 4 * i);
         memcpy(game->var + i, &bits, sizeof bits);
     }

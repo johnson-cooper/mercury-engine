@@ -595,7 +595,7 @@ bool entityComponents(Editor& e, Entity& entity)
                 changed = true;
             }
         }
-        ImGui::TextDisabled("{c} collected, {t} total, {v0} variable 0");
+        ImGui::TextDisabled("{c} collected, {t} total, {v0}..{v255} vars, {ui:key} runtime UI");
         changed |= ImGui::DragFloat(t.font ? "Line height" : "Glyph size", &t.size, 0.5f, 1.0f, 128.0f, "%.0f", ImGuiSliderFlags_AlwaysClamp);
         changed |= colorEdit("Color##text", t.color);
         changed |= ImGui::DragInt("Layer##text", &t.layer);

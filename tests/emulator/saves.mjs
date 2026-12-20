@@ -85,7 +85,7 @@ legacy.writeInt32LE(-9, 284);
 function expectedSave(sequence, size = 292) {
   const bytes = Buffer.alloc(size);
   legacy.copy(bytes, 0, 0, 24);
-  bytes.writeUInt32LE(size > 292 ? 2 : 3, 4);
+  bytes.writeUInt32LE(size > 292 ? 2 : 4, 4);
   bytes.writeUInt32LE(sequence, 12);
   bytes.writeUInt32LE(size - 32, 24);
   bytes.writeUInt16LE(1, 32);
@@ -144,7 +144,7 @@ async function checkSnapshots() {
   const fresh = await run('snapshot-save', EMPTY, 0, OK);
   assert.match(fresh, /Snapshot position=320 state=17 pool=0 health=0/);
   const saved = readFileSync(first);
-  assert.equal(saved.readUInt32LE(4), 3);
+  assert.equal(saved.readUInt32LE(4), 4);
   assert.equal(saved.length, 492);
   snapshotFixture(false);
   cookGame();

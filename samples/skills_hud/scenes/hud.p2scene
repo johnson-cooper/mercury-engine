@@ -1,0 +1,918 @@
+{
+  "format": "p2scene",
+  "version": 1,
+  "name": "Global HUD",
+  "clearColor": [
+    0,
+    0,
+    0,
+    255
+  ],
+  "music": "0000000000000000",
+  "entities": [
+    {
+      "id": "0000000000003001",
+      "name": "HudController",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "script": {
+          "behaviour": "skills_hud"
+        }
+      }
+    },
+    {
+      "id": "0000000000003002",
+      "name": "HudTopBar",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            320,
+            18
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000000",
+          "size": [
+            620,
+            26
+          ],
+          "color": [
+            16,
+            18,
+            26,
+            190
+          ],
+          "layer": 10,
+          "screen": true
+        }
+      }
+    },
+    {
+      "id": "0000000000003003",
+      "name": "HudHint",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            20,
+            12
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "{ui:hud.hint}",
+          "size": 11,
+          "color": [
+            235,
+            235,
+            240,
+            255
+          ],
+          "layer": 12,
+          "world": false
+        }
+      }
+    },
+    {
+      "id": "0000000000003004",
+      "name": "HudMining",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            410,
+            12
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "MIN L{ui:m.lvl} XP {ui:m.xp}",
+          "size": 11,
+          "color": [
+            255,
+            210,
+            110,
+            255
+          ],
+          "layer": 12,
+          "world": false
+        }
+      }
+    },
+    {
+      "id": "0000000000003100",
+      "name": "SkillsMenu",
+      "tag": "skills_menu",
+      "enabled": false,
+      "components": {
+        "transform2d": {
+          "position": [
+            0,
+            0
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        }
+      }
+    },
+    {
+      "id": "0000000000003101",
+      "name": "MenuBg",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            320,
+            236
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000000",
+          "size": [
+            588,
+            360
+          ],
+          "color": [
+            14,
+            16,
+            24,
+            235
+          ],
+          "layer": 20,
+          "screen": true
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003102",
+      "name": "DetailsBg",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            484,
+            244
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000000",
+          "size": [
+            228,
+            286
+          ],
+          "color": [
+            26,
+            28,
+            42,
+            245
+          ],
+          "layer": 21,
+          "screen": true
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003103",
+      "name": "MenuTitle",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            72
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "SKILLS  TOTAL {ui:total.lvl}",
+          "size": 14,
+          "color": [
+            255,
+            215,
+            110,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003200",
+      "name": "Skill_Attack",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            114
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "ATK LV {ui:sk0.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003201",
+      "name": "Skill_Hitpoints",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            152
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "HP  LV {ui:sk1.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003202",
+      "name": "Skill_Mining",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            190
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "MIN LV {ui:sk2.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003203",
+      "name": "Skill_Strength",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            228
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "STR LV {ui:sk3.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003204",
+      "name": "Skill_Agility",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            266
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "AGI LV {ui:sk4.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003205",
+      "name": "Skill_Defence",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            304
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "DEF LV {ui:sk5.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003206",
+      "name": "Skill_Fishing",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            44,
+            342
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "FSH LV {ui:sk6.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003207",
+      "name": "Skill_Archery",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            114
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "ARC LV {ui:sk7.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003208",
+      "name": "Skill_Cooking",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            152
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "COK LV {ui:sk8.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003209",
+      "name": "Skill_Prayer",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            190
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "PRY LV {ui:sk9.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "000000000000320a",
+      "name": "Skill_Crafting",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            228
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "CRF LV {ui:sk10.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "000000000000320b",
+      "name": "Skill_Pyromancy",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            266
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "PYR LV {ui:sk11.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "000000000000320c",
+      "name": "Skill_Magic",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            304
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "MAG LV {ui:sk12.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "000000000000320d",
+      "name": "Skill_Woodcutting",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            202,
+            342
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "WDC LV {ui:sk13.lvl}",
+          "size": 13,
+          "color": [
+            225,
+            228,
+            238,
+            255
+          ],
+          "layer": 25,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "skill_item"
+    },
+    {
+      "id": "0000000000003300",
+      "name": "DetailName",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            384,
+            118
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "{ui:detail.name}",
+          "size": 15,
+          "color": [
+            255,
+            220,
+            80,
+            255
+          ],
+          "layer": 26,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003301",
+      "name": "DetailLevel",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            384,
+            158
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "LEVEL {ui:detail.lvl}",
+          "size": 13,
+          "color": [
+            235,
+            235,
+            245,
+            255
+          ],
+          "layer": 26,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003302",
+      "name": "DetailXp",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            384,
+            192
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "XP    {ui:detail.xp}",
+          "size": 12,
+          "color": [
+            215,
+            220,
+            235,
+            255
+          ],
+          "layer": 26,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003303",
+      "name": "DetailNext",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            384,
+            226
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "NEXT  {ui:detail.next}",
+          "size": 12,
+          "color": [
+            215,
+            220,
+            235,
+            255
+          ],
+          "layer": 26,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003304",
+      "name": "DetailPct",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            384,
+            260
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "text": {
+          "text": "PROG  {ui:detail.pct}",
+          "size": 12,
+          "color": [
+            175,
+            235,
+            180,
+            255
+          ],
+          "layer": 26,
+          "world": false
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003305",
+      "name": "DetailBarTrack",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            484,
+            304
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000000",
+          "size": [
+            200,
+            16
+          ],
+          "color": [
+            48,
+            52,
+            70,
+            255
+          ],
+          "layer": 24,
+          "screen": true
+        }
+      },
+      "parent": "0000000000003100"
+    },
+    {
+      "id": "0000000000003306",
+      "name": "DetailBarFill",
+      "enabled": true,
+      "components": {
+        "transform2d": {
+          "position": [
+            484,
+            304
+          ],
+          "rotation": 0,
+          "scale": [
+            1,
+            1
+          ]
+        },
+        "spriteRenderer": {
+          "texture": "0000000000000000",
+          "size": [
+            200,
+            16
+          ],
+          "color": [
+            90,
+            215,
+            130,
+            255
+          ],
+          "layer": 26,
+          "screen": true
+        }
+      },
+      "parent": "0000000000003100",
+      "tag": "detail_bar"
+    }
+  ]
+}

@@ -6,7 +6,7 @@ Menus, HUDs and dialogue boxes are built from **Text** and sprite entities. Ther
 
 1. Add a **Text** entity. Type the string (at most 127 UTF-8 bytes).
 2. **Fixed on screen (HUD)** pins it to the screen. Otherwise it is a world entity.
-3. Tokens: `{vN}` shows game variable N (0 to 63), `{c}` collectibles collected, `{t}` the total. Dialogue and inventory tokens are
+3. Tokens: `{vN}` shows persistent game variable N (0 to 255), `{ui:key}` shows a transient runtime UI binding (`p2e_ui_*`), `{c}` collectibles collected, `{t}` the total. Dialogue and inventory tokens are
    `{ds}`, `{dt}`, `{d1}`..`{d4}`, `{j1}`..`{j4}`, `{n1}`..`{n8}`.
 4. Alignment: left, centre or right. With a wrap width set, centre and right use the box; with 0 only explicit breaks count.
 5. Line height is in canvas pixels.
@@ -23,9 +23,11 @@ uses, including digits and minus where variables expand; a text with dialogue or
 Layout is left to right without kerning or shaping. Invalid characters show a question mark. The Game view uses the same layout
 as the exported game. A malformed font can still crash the cooker or editor.
 
-## Menus
+## Menus and runtime UI
 
-Tag the entries and call `p2e_menu_update` each step; see [Build a menu and HUD](menu-hud.html).
+Tag the entries and call `p2e_menu_update` (or `p2e_ui_menu_update` to restore focus when reopening a panel) each step.
+Use `p2e_ui_set_int`, `p2e_ui_set_text`, `p2e_ui_set_progress`, `p2e_ui_bind_bar`, `p2e_ui_set_panel_visible`, and
+`p2e_set_player_control` to drive HUDs and menus without spending persistent variables; see [Build a menu and HUD](menu-hud.html).
 
 ## Localisation
 

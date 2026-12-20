@@ -217,7 +217,7 @@ static void match_start(P2eWorld *w, P2eScript *self)
     const int people = humans(w);
     const int32_t mode = p2e_var(w, MODE); /* what a hosting server set before play */
     (void)self;
-    for (i = 0; i < 64; i++) p2e_set_var(w, i, 0);
+    for (i = 0; i < P2E_VARS; i++) p2e_set_var(w, i, 0);
     p2e_set_var(w, MODE, mode);
     for (i = 0; i < (uint32_t)people; i++) p2e_set_var(w, human_var[i][AMMO], AMMO_MAX);
     p2e_set_var(w, MATCH, people - 1);

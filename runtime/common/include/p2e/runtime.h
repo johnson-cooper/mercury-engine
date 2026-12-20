@@ -153,7 +153,7 @@ typedef struct P2ePlayerState {
 } P2ePlayerState;
 
 /* State that outlives a scene. The platform owns one, zeroed at boot. */
-#define P2E_VARS 64u
+#define P2E_VARS 256u
 #define P2E_SAVE_ENTITIES 64u
 #define P2E_SAVE_SCRIPTS 32u
 #define P2E_SAVE_SPAWNS 32u
@@ -179,6 +179,10 @@ typedef struct P2eGame {
 
 #define P2E_MAX_EVENTS 32u
 #define P2E_MAX_TIMERS 32u
+#define P2E_UI_BINDINGS 64u
+#define P2E_UI_TEXT_BYTES 64u
+#define P2E_UI_BARS 16u
+#define P2E_UI_FOCUS_SLOTS 8u
 
 /* Sent with p2e_send or by a timer; delivered at the end of a step. */
 typedef struct P2eEvent {
@@ -227,6 +231,7 @@ struct P2eActorSet;
 struct P2eView;
 struct P2eBehaviour;
 struct P2eScript;
+struct P2eUi;
 struct P2eWorld;
 struct P2eShot;
 /* Judges a person's shot for p2e_actor_hitscan; returns a P2eQueryResult. */
@@ -290,6 +295,8 @@ typedef struct P2eWorld {
     uint32_t follow;
     uint8_t script_roles;   /* P2E_SCRIPTS_* */
     uint8_t view_slot;      /* whose eyes the views draw for */
+    uint8_t player_control; /* 1: player reads pad/triggers; 0: suspended for menus */
+    struct P2eUi *ui;       /* runtime UI bindings, bar links, focus memory; not saved */
     /* How p2e_actor_hitscan judges a person's shot, or NULL. */
     P2eShotJudge shot_judge;
     void *shot_context;

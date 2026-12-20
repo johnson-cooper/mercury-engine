@@ -16,8 +16,9 @@ extern "C" {
 #define P2E_SAVE_SLOTS 3u
 #define P2E_SAVE_MAGIC P2E_FOURCC('P', '2', 'S', 'V')
 #define P2E_SAVE_VERSION 1u /* legacy P2eSaveFile and its helpers */
-#define P2E_SAVE_SCHEMA_VERSION 3u /* written by p2e_save_slot */
-#define P2E_SAVE_MAX_BYTES 9600
+#define P2E_SAVE_V1_VARS 64u /* fixed variable count of schema 1..3 saves */
+#define P2E_SAVE_SCHEMA_VERSION 4u /* written by p2e_save_slot */
+#define P2E_SAVE_MAX_BYTES 10368
 #define P2E_SAVE_READ_BYTES (P2E_SAVE_MAX_BYTES + 1) /* detect trailing data */
 
 enum { P2E_REQUEST_NONE, P2E_REQUEST_SAVE, P2E_REQUEST_LOAD };
@@ -39,9 +40,9 @@ typedef struct P2eSaveFile {
     uint32_t magic, version, game_id, sequence;
     uint64_t scene_id; /* asset_id of the scene to resume */
     uint32_t var_count, checksum; /* CRC-32 of the file with this field zero */
-    int32_t var[P2E_VARS];
+    int32_t var[P2E_SAVE_V1_VARS];
 } P2eSaveFile;
-P2E_STATIC_ASSERT(save_file, sizeof(P2eSaveFile) == 32 + 4 * P2E_VARS);
+P2E_STATIC_ASSERT(save_file, sizeof(P2eSaveFile) == 32 + 4 * P2E_SAVE_V1_VARS);
 
 /* File names are short ASCII ("slot0a.sav"), relative to the game's own save
  * directory, which the platform names from the PAK header's game_id. */

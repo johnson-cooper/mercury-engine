@@ -174,6 +174,11 @@ void p2e_fps_update(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s, float
                     uint32_t pressed);
 void p2e_fps_respawn(P2eWorld *w, const P2eFpsPlayer *p, P2ePlayerState *s);
 
+/* Runtime UI (ui.c). */
+size_t p2e_ui_memory(void);
+void p2e_ui_init(P2eWorld *w, uint8_t *arena);
+const char *p2e_ui_lookup_text(const P2eWorld *w, uint32_t key);
+
 const char *p2e_data_token_string(const P2eWorld *w, char kind, char key, unsigned *count);
 
 #endif

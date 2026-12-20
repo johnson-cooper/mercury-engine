@@ -123,6 +123,56 @@ uint32_t p2e_actor_menu_update(P2eWorld *w, uint32_t slot, uint32_t tag, const u
  * fires triggers for the primary player only; a script uses this for another. */
 int p2e_actor_inside(const P2eWorld *w, uint32_t slot, uint32_t entity);
 uint32_t p2e_focused(const P2eWorld *w);
+/* Explicitly sets menu focus to an enabled entity, or P2E_NONE to clear it. */
+void p2e_set_focus(P2eWorld *w, uint32_t entity);
+/* As p2e_menu_update / p2e_actor_menu_update, remembering the last focused item
+ * per tag so reopening a hidden menu or switching panels restores focus. */
+uint32_t p2e_ui_menu_update(P2eWorld *w, uint32_t tag, const uint8_t highlight[4]);
+uint32_t p2e_ui_actor_menu_update(P2eWorld *w, uint32_t slot, uint32_t tag, const uint8_t highlight[4]);
+
+/* --- Runtime UI bindings and panels (transient; never saved) --------------- */
+/* Enables or disables player movement and trigger handling without hiding the
+ * player entity or its camera, so a HUD menu can take controller input over a
+ * live 2D or 3D scene. Defaults to 1 at scene start. */
+void p2e_set_player_control(P2eWorld *w, int enabled);
+int p2e_player_control(const P2eWorld *w);
+/* Non-destructive visibility toggle: shows or hides `entity` (and its visual
+ * children, rendering, scripts and menu focus) without resetting transforms,
+ * child flags, or script state, and without calling destroy. */
+void p2e_set_visible(P2eWorld *w, uint32_t entity, int visible);
+int p2e_visible(const P2eWorld *w, uint32_t entity);
+/* Shows or hides every entity carrying `panel_tag` (and its subtree). Returns
+ * the number of matching root entities updated. */
+int p2e_ui_set_panel_visible(P2eWorld *w, const char *panel_tag, int visible);
+int p2e_ui_set_panel_visible_id(P2eWorld *w, uint32_t panel_tag, int visible);
+int p2e_ui_panel_visible(const P2eWorld *w, const char *panel_tag);
+int p2e_ui_panel_visible_id(const P2eWorld *w, uint32_t panel_tag);
+/* Runtime value bindings rendered by `{ui:<key>}` tokens in Text widgets and
+ * bound progress bar sprites. Unchanged writes are no-ops; values are formatted
+ * once on change rather than every frame. Returns 1 on success, 0 if invalid or
+ * the fixed binding table (P2E_UI_BINDINGS) is full. */
+int p2e_ui_set_int(P2eWorld *w, const char *key, int32_t value);
+int p2e_ui_set_int_id(P2eWorld *w, uint32_t key, int32_t value);
+int p2e_ui_set_float(P2eWorld *w, const char *key, float value, int decimals);
+int p2e_ui_set_float_id(P2eWorld *w, uint32_t key, float value, int decimals);
+int p2e_ui_set_text(P2eWorld *w, const char *key, const char *text);
+int p2e_ui_set_text_id(P2eWorld *w, uint32_t key, const char *text);
+/* Clamps progress to [0, 1] (non-finite becomes 0), formats as "0%".."100%",
+ * and updates any sprite bound to `key` via p2e_ui_bind_bar. */
+int p2e_ui_set_progress(P2eWorld *w, const char *key, float value);
+int p2e_ui_set_progress_id(P2eWorld *w, uint32_t key, float value);
+int p2e_ui_get_int(const P2eWorld *w, const char *key, int32_t *out);
+float p2e_ui_get_progress(const P2eWorld *w, const char *key);
+const char *p2e_ui_get_text(const P2eWorld *w, const char *key);
+const char *p2e_ui_get_text_id(const P2eWorld *w, uint32_t key);
+/* Binds a Sprite entity to a progress key so its horizontal fill scales from
+ * its authored left edge whenever that key changes. */
+int p2e_ui_bind_bar(P2eWorld *w, uint32_t entity, const char *key);
+int p2e_ui_bind_bar_id(P2eWorld *w, uint32_t entity, uint32_t key);
+/* Directly sets a Sprite entity's left-anchored horizontal fill [0, 1]. */
+int p2e_ui_set_bar(P2eWorld *w, uint32_t entity, float progress);
+/* Clears all runtime UI bindings, bar links and remembered panel focus. */
+void p2e_ui_clear(P2eWorld *w);
 
 /* --- Entities. Calls with an out-of-range entity do nothing. --------------- */
 uint32_t p2e_entity_count(const P2eWorld *w);

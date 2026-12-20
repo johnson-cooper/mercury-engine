@@ -41,8 +41,9 @@ P2E_REGISTER({.name = "coin", .contact = coin_contact});
 
 ## 3. Show the score
 
-**Add > Text** and set it to `COINS {v0}`. `{v0}` shows variable 0; there are 64 of them, they
-survive scene changes and are included in saves. The Inspector also lets you opt entities and
+**Add > Text** and set it to `COINS {v0}`. `{v0}` shows variable 0; there are 256 of them, they
+survive scene changes and are included in saves (use `{ui:key}` and `p2e_ui_*` for temporary HUD
+or menu display values that do not need saving). The Inspector also lets you opt entities and
 script state into saves. Tick **Fixed on screen (HUD)** so
 it does not scroll.
 

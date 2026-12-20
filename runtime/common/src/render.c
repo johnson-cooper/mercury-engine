@@ -95,22 +95,26 @@ static void draw_sprite_item(const P2eWorld *w, Batch *b, const P2eSprite *s)
     }
     width = s->size[0] * sqrtf(m[0] * m[0] + m[1] * m[1]);
     height = s->size[1] * sqrtf(m[4] * m[4] + m[5] * m[5]);
+    if (width <= 0.0f || height <= 0.0f) return;
     rotation = atan2f(ay, ax);
-    if (fabsf(rotation) < 0.001f) {
-        begin(b, s->texture, s->color);
-        quad(b, cx - width * 0.5f, cy - height * 0.5f, cx + width * 0.5f, cy + height * 0.5f, uv[0], uv[1], uv[2], uv[3]);
-    } else {
-        P2eSpriteDraw d;
-        flush(b);
-        d.texture = s->texture;
-        d.center[0] = cx;
-        d.center[1] = cy;
-        d.size[0] = width;
-        d.size[1] = height;
-        d.rotation = rotation;
-        memcpy(d.uv, uv, sizeof uv);
-        memcpy(d.color, s->color, 4);
-        b->renderer->draw_sprite(b->renderer->ctx, &d);
+    {
+        const uint8_t *color = (s->entity == w->menu_focus && w->menu_highlight[3]) ? w->menu_highlight : s->color;
+        if (fabsf(rotation) < 0.001f) {
+            begin(b, s->texture, color);
+            quad(b, cx - width * 0.5f, cy - height * 0.5f, cx + width * 0.5f, cy + height * 0.5f, uv[0], uv[1], uv[2], uv[3]);
+        } else {
+            P2eSpriteDraw d;
+            flush(b);
+            d.texture = s->texture;
+            d.center[0] = cx;
+            d.center[1] = cy;
+            d.size[0] = width;
+            d.size[1] = height;
+            d.rotation = rotation;
+            memcpy(d.uv, uv, sizeof uv);
+            memcpy(d.color, color, 4);
+            b->renderer->draw_sprite(b->renderer->ctx, &d);
+        }
     }
 }
 
@@ -175,19 +179,31 @@ static int expand_text(const P2eWorld *w, const P2eText *t, char *line)
     /* Preserve the original bitmap field's visible byte limit. */
     if (!(t->flags & P2E_TEXT_FONT) && (size_t)(end - p) >= P2E_BITMAP_TEXT_CAPACITY)
         end = p + P2E_BITMAP_TEXT_CAPACITY - 1;
-    while (p != end) {
+    while (p != end && n < (int)(EXPANDED_TEXT_BYTES - 16u)) {
         unsigned var;
+        uint32_t ui_key = 0;
         unsigned length = p2e_data_token(p);
         if (length && length <= (unsigned)(end - p)) {
             unsigned count;
             const char *value = p2e_data_token_string(w, p[1], p[2], &count);
             size_t bytes = strlen(value);
+            if ((size_t)(EXPANDED_TEXT_BYTES - 16 - n) < bytes) bytes = (size_t)(EXPANDED_TEXT_BYTES - 16 - n);
             memcpy(line + n, value, bytes);
             n += (int)bytes;
             if (count) {
                 if (bytes) line[n++] = ' ';
                 n += number(line + n, count);
             }
+            p += length;
+            continue;
+        }
+        length = p2e_ui_token(p, &ui_key);
+        if (length && length <= (unsigned)(end - p)) {
+            const char *value = p2e_ui_lookup_text(w, ui_key);
+            size_t bytes = strlen(value);
+            if ((size_t)(EXPANDED_TEXT_BYTES - 16 - n) < bytes) bytes = (size_t)(EXPANDED_TEXT_BYTES - 16 - n);
+            memcpy(line + n, value, bytes);
+            n += (int)bytes;
             p += length;
             continue;
         }

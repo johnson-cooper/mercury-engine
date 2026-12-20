@@ -234,10 +234,13 @@ void collectGlyphs(const std::string& text, std::set<std::uint32_t>& codes)
     const char* end = p + text.size();
     while (p != end) {
         unsigned var = 0;
-        if (const unsigned length = p2e_text_token(p, &var)) {
+        if (const unsigned uiLength = p2e_ui_token(p, nullptr)) {
+            for (std::uint32_t ch = 32u; ch <= 126u; ++ch) codes.insert(ch);
+            p += uiLength;
+        } else if (const unsigned varLength = p2e_text_token(p, &var)) {
             for (std::uint32_t digit = '0'; digit <= '9'; ++digit) codes.insert(digit);
-            if (length != 3) codes.insert('-');
-            p += length;
+            if (varLength != 3) codes.insert('-');
+            p += varLength;
         } else {
             const auto code = p2e_utf8_next(&p, end);
             if (code != '\n' && code != P2E_UTF8_INVALID) codes.insert(code);

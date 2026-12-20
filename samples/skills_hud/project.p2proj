@@ -1,0 +1,9 @@
+{
+  "format": "p2proj",
+  "version": 3,
+  "name": "Skills HUD Sample",
+  "id": "skills-hud-sample",
+  "startupScene": "scenes/dungeon.p2scene",
+  "hudScene": "scenes/hud.p2scene",
+  "features": ["2d", "3d", "save"]
+}

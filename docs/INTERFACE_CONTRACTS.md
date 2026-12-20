@@ -1217,3 +1217,27 @@ flag bits (no PAK version bump); a project that sets none writes the same record
 Checked in the host tests (54/54, ASan on the core tests) and one targeted PCSX2 cold-restart run
 (492-byte copy, entities restored, first write 468.8 ms in the emulator); that run was not repeated
 after the last fixture edit. Not run on a console. See R-085.
+
+## Runtime UI bindings, panel visibility, input control and Save schema 4 (C27, implemented, M-067)
+
+- **Runtime UI (`P2eUi`, world arena, transient, zero heap):** fixed capacity `P2E_UI_BINDINGS = 64`
+  (`P2E_UI_TEXT_BYTES = 64` bytes including NUL), `P2E_UI_BARS = 16`, `P2E_UI_FOCUS_SLOTS = 8`.
+  Setters (`p2e_ui_set_int`, `_float`, `_text`, `_progress` and `*_id` variants) short-circuit on
+  unchanged values and format once on write; `{ui:<key>}` tokens expand in `render.c` without
+  per-frame formatting, and `cook.cpp` harvests ASCII `32..126` for TrueType texts using `{ui:...}`.
+  `p2e_ui_bind_bar` / `p2e_ui_set_bar` scale a sprite horizontally from its authored left edge and
+  skip zero-area draws. No PAK format version change (`P2E_FORMAT_VERSION` stays `14`).
+- **Non-destructive visibility & player control:** `p2e_set_visible` / `p2e_ui_set_panel_visible`
+  toggle `P2E_ENTITY_ENABLED` without resetting child flags, transforms, or script state and without
+  calling `destroy`. `p2e_set_player_control(w, 0)` pauses 2D/FPS player update and triggers while
+  keeping the player entity and camera rendering live; desktop Play routes Arrow/WASD to D-pad edges
+  in FPS scenes when `player_control == 0`. `p2e_set_focus` and `p2e_ui_menu_update` add explicit
+  and per-tag focus restoration, focused sprites tint with `menu_highlight`, and multi-column menu
+  wraps preserve the closest column/row.
+- **Persistent variables (`P2E_VARS = 256`) and Save schema 4:** expands `P2eGame::var` from 64 to
+  256 `int32_t` slots (`{v0}`..`{v255}` in `text_token.h`). Legacy `P2eSaveFile` stays pinned at
+  `P2E_SAVE_V1_VARS = 64` (288 bytes). Schema 4 (`P2E_SAVE_MAX_BYTES = 10368`, 11 clusters max)
+  trims trailing zero variables above 64 (`256..1024` bytes for record type 1) so projects using
+  only `v0..v63` keep 292-byte bare saves (1 cluster). Schema 1, 2 and 3 saves load and zero-extend
+  `var[64..255]`; older schema-3 runtimes refuse to overwrite schema-4 saves (C6). Network wire
+  replication subsets (`P2E_NET_WORLD_VARS = 48`, `P2E_NET_PARTY_VARS = 32`) are unchanged.

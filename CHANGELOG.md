@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- Runtime UI bindings and progress bars (`P2eUi`, transient, zero heap): added `p2e_ui_set_int`,
+  `p2e_ui_set_float`, `p2e_ui_set_text`, `p2e_ui_set_progress` (and `*_id` variants), `{ui:<key>}`
+  text tokens (with automatic ASCII `32..126` glyph harvesting for TrueType fonts), and
+  left-anchored sprite progress bar binding (`p2e_ui_bind_bar`, `p2e_ui_set_bar`).
+- Non-destructive panel visibility and menu control: added `p2e_set_visible`,
+  `p2e_ui_set_panel_visible`, `p2e_set_player_control` (with automatic desktop FPS keyboard D-pad
+  routing while menus hold control), `p2e_set_focus`, `p2e_ui_menu_update` (per-tag focus memory),
+  multi-column wrap preservation, and focused sprite highlighting.
+- Persistent variable expansion and Save Schema 4: increased `P2E_VARS` from 64 to 256 (`{v0}` to
+  `{v255}`) with trimmed-tail variable encoding in Schema 4 (`P2E_SAVE_MAX_BYTES = 10368`), keeping
+  292-byte bare saves for projects using `v0`–`v63` and preserving full loading of Schema 1, 2, and
+  3 saves.
+- Added 14-skill RPG Global HUD sample (`samples/skills_hud/`), using only 14 persistent XP
+  variables (`v0`–`v13`) with dynamic runtime UI bindings and zero persistent UI variables.
+
 ## 0.6.1 (2026-12-19)
 
 - Persistent global HUD scene: added `Project::hudScene` (with `New -> Global HUD scene` /

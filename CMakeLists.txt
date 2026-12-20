@@ -53,6 +53,7 @@ add_library(p2e_runtime STATIC
   runtime/common/src/save.c
   runtime/common/src/sector.c runtime/common/src/particles.c
   runtime/common/src/skin.c
+  runtime/common/src/ui.c
   runtime/common/src/vehicle.c
   runtime/common/src/world.c)
 target_include_directories(p2e_runtime PUBLIC runtime/common/include)
@@ -138,7 +139,7 @@ add_executable(p2e_tests
   tests/unit/core/test_sample.cpp
   tests/unit/core/test_scale.cpp
   tests/unit/core/test_skin.cpp
-  tests/unit/core/test_sectors.cpp tests/unit/core/test_particles.cpp tests/unit/core/test_sky.cpp tests/unit/core/test_decals.cpp tests/unit/core/test_vehicles.cpp
+  tests/unit/core/test_sectors.cpp tests/unit/core/test_particles.cpp tests/unit/core/test_sky.cpp tests/unit/core/test_decals.cpp tests/unit/core/test_ui.cpp tests/unit/core/test_vehicles.cpp
   tests/unit/core/test_text.cpp
   samples/gameplay/scripts/lantern.c)
 target_link_libraries(p2e_tests PRIVATE p2e_cooker nlohmann_json::nlohmann_json)
@@ -147,7 +148,7 @@ file(TO_CMAKE_PATH "${PROJECT_SOURCE_DIR}/tests/fixtures" P2E_FIXTURE_PATH)
 target_compile_definitions(p2e_tests PRIVATE P2E_FIXTURE_DIR="${P2E_FIXTURE_PATH}")
 # One test per area of tests/unit/core/main.cpp.
 foreach(area document audio platformer firstperson gltf textures gameplay sample prefabs budgets telemetry scale
-    streaming golden replay roundtrip collision actors text skinning animation atlas sectors particles sky decals vehicles)
+    streaming golden replay roundtrip collision actors text skinning animation atlas sectors particles sky decals ui vehicles)
   add_test(NAME core.${area} COMMAND p2e_tests ${area})
 endforeach()
 
@@ -166,6 +167,10 @@ add_test(NAME core.arena COMMAND p2e_arena_tests "${CMAKE_CURRENT_BINARY_DIR}/ar
 add_executable(p2e_rpg_tests tests/unit/rpg/play.cpp samples/rpg/scripts/rpg.c)
 target_link_libraries(p2e_rpg_tests PRIVATE p2e_cooker)
 add_test(NAME core.rpg COMMAND p2e_rpg_tests "${CMAKE_CURRENT_BINARY_DIR}/rpg-host" "${CMAKE_CURRENT_SOURCE_DIR}/tests/unit/rpg/expected.txt")
+
+add_executable(p2e_skills_hud_tests tests/unit/skills_hud/play.cpp samples/skills_hud/scripts/skills_hud.c)
+target_link_libraries(p2e_skills_hud_tests PRIVATE p2e_cooker)
+add_test(NAME core.skills_hud COMMAND p2e_skills_hud_tests "${CMAKE_CURRENT_SOURCE_DIR}/samples/skills_hud/project.p2proj")
 
 add_executable(p2e_racing_tests tests/unit/racing/play.cpp samples/racing/scripts/racing.c)
 target_link_libraries(p2e_racing_tests PRIVATE p2e_cooker)

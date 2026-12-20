@@ -499,11 +499,27 @@ uint32_t p2e_focused(const P2eWorld *w)
     return p2e_enabled(w, w->menu_focus) ? w->menu_focus : P2E_NONE;
 }
 
+void p2e_set_focus(P2eWorld *w, uint32_t entity)
+{
+    if (!w) return;
+    if (entity == P2E_NONE || p2e_enabled(w, entity)) w->menu_focus = entity;
+}
+
+void p2e_set_player_control(P2eWorld *w, int enabled)
+{
+    if (w) w->player_control = (uint8_t)(enabled ? 1u : 0u);
+}
+
+int p2e_player_control(const P2eWorld *w)
+{
+    return w ? (int)w->player_control : 0;
+}
+
 static uint32_t menu_neighbor(const P2eWorld *w, const uint32_t *items, uint32_t count, uint32_t pressed)
 {
     const float *from = w->matrices[w->menu_focus].m + 12;
     uint32_t i, nearest = P2E_NONE, wrap = P2E_NONE;
-    float best = 0.0f, farthest = 0.0f, sign;
+    float best = 0.0f, farthest = 0.0f, wrap_cross = 0.0f, sign;
     int axis;
 
     /* Resolve simultaneous edges in a fixed order. */
@@ -516,15 +532,18 @@ static uint32_t menu_neighbor(const P2eWorld *w, const uint32_t *items, uint32_t
     for (i = 0; i < count; ++i) {
         const float *to = w->matrices[items[i]].m + 12;
         const float along = (to[axis] - from[axis]) * sign;
+        const float cross = fabsf(to[1 - axis] - from[1 - axis]);
         if (along > 0.0f) {
-            const float distance = along + 2.0f * fabsf(to[1 - axis] - from[1 - axis]);
+            const float distance = along + 2.0f * cross;
             if (nearest == P2E_NONE || distance < best) {
                 nearest = items[i];
                 best = distance;
             }
-        } else if (along < farthest) {
+        } else if (along < farthest - 0.5f ||
+                   (wrap != P2E_NONE && fabsf(along - farthest) <= 0.5f && cross < wrap_cross)) {
             wrap = items[i];
             farthest = along;
+            wrap_cross = cross;
         }
     }
     return nearest != P2E_NONE ? nearest : wrap;

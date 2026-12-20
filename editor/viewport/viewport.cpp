@@ -433,7 +433,7 @@ void step(Editor& e, float dt)
     e.accumulator = std::min(e.accumulator + dt, kStep * 4);
     const P2eWorld* playing = e.preview.world();
     const P2eInput input = e.play.input(!ImGui::GetIO().WantTextInput,
-                                        playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count,
+                                        playing && playing->scene->section[P2E_SEC_FPS_PLAYER].count && playing->player_control,
                                         padDriven(playing));
     const FileStorage saves(e.doc.project.root / ".build" / "saves");
     while (e.accumulator >= kStep) {

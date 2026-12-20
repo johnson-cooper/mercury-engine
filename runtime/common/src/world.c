@@ -39,7 +39,7 @@ size_t p2e_world_memory(const P2ePak *pak, uint32_t scene_entry)
     const size_t n = s->section[P2E_SEC_ENTITY].count;
     size_t total = P2E_ROUND_UP(n * sizeof(P2eEntity)) + P2E_ROUND_UP(n * sizeof(P2eMat4)) +
                    P2E_ROUND_UP(n * sizeof(float)) + P2E_ROUND_UP(n) + cache_memory(s) + skin_memory(s) +
-                   p2e_gameplay_memory(s);
+                   p2e_gameplay_memory(s) + p2e_ui_memory();
 #if P2E_FEATURE_SECTORS
     total += p2e_sectors_memory(s);
 #endif
@@ -298,6 +298,7 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     w->next_scene = P2E_NONE;
     w->menu_focus = P2E_NONE;
     w->view_camera = P2E_NONE;
+    w->player_control = 1u;
     w->previous_buttons = ~0u; /* a button held through a scene change is not a new press */
     w->entities = (P2eEntity *)at;
     at += P2E_ROUND_UP(n * sizeof(P2eEntity));
@@ -322,12 +323,13 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
     w->cluster_boxes = (float *)at;
     at += P2E_ROUND_UP(p2e_count(s, P2E_SEC_CLUSTER) * 6u * sizeof(float));
     p2e_gameplay_init(w, at + skin_memory(s));
+    p2e_ui_init(w, at + skin_memory(s) + p2e_gameplay_memory(s));
     memset(w->posed, 0xFF, n * sizeof(P2eEntity)); /* everything is computed once */
 #if P2E_FEATURE_SECTORS
-    p2e_sectors_init(w, at + skin_memory(s) + p2e_gameplay_memory(s)); /* all unloaded */
+    p2e_sectors_init(w, at + skin_memory(s) + p2e_gameplay_memory(s) + p2e_ui_memory()); /* all unloaded */
 #endif
 #if P2E_FEATURE_PARTICLES
-    p2e_particles_init(w, at + skin_memory(s) + p2e_gameplay_memory(s)
+    p2e_particles_init(w, at + skin_memory(s) + p2e_gameplay_memory(s) + p2e_ui_memory()
 #if P2E_FEATURE_SECTORS
                               + p2e_sectors_memory(s)
 #endif
@@ -335,7 +337,7 @@ P2eResult p2e_world_init(P2eWorld *w, const P2ePak *pak, uint32_t scene_entry, v
 #endif
 #if P2E_FEATURE_VEHICLES
     { /* last in the arena; filled once the transforms are known */
-        uint8_t *end = at + skin_memory(s) + p2e_gameplay_memory(s);
+        uint8_t *end = at + skin_memory(s) + p2e_gameplay_memory(s) + p2e_ui_memory();
 #if P2E_FEATURE_SECTORS
         end += p2e_sectors_memory(s);
 #endif
@@ -544,7 +546,7 @@ static void update_world(P2eWorld *w, float dt, const P2eInput *input, P2eActorS
 #endif
     p2e_update_transforms(w); /* tile, collider and trigger tests read world positions */
     p2e_scripts_start(w);
-    active = (player && w->visible[player->entity]) || (fps && w->visible[fps->entity]);
+    active = w->player_control && ((player && w->visible[player->entity]) || (fps && w->visible[fps->entity]));
     if (active) {
         if (player) p2e_player2d_update(w, player, &w->player, dt, input, pressed);
         else p2e_fps_update(w, fps, &w->player, dt, input, pressed);

@@ -35,7 +35,8 @@ P2E_REGISTER({.name = "coin", .contact = coin_contact});
 reference: an entity, a scene or a sound (`ref`). For `contact`, also add a **Trigger** of kind
 **Script only** (the other trigger kinds call `contact` too, besides doing their own job).
 
-Show a variable in any Text component with `{v0}` to `{v63}`.
+Show a variable in any Text component with `{v0}` to `{v255}`, or show transient runtime UI data
+with `{ui:<key>}` without spending persistent variables.
 
 ## Lifecycle
 
@@ -54,8 +55,10 @@ script without calling `destroy`.
 ## What scripts can do
 
 - **State**: `self->state` is 64 bytes per scripted entity, zero at scene start and after a
-  spawn. `p2e_var`/`p2e_set_var` are 64 integers that survive scene changes and are saved, as do
-  [items, equipment and quest stages](#items-quests-and-dialogue).
+  spawn. `p2e_var`/`p2e_set_var` are 256 integers that survive scene changes and are saved, as do
+  [items, equipment and quest stages](#items-quests-and-dialogue). Transient HUD and menu display
+  values belong in [runtime UI bindings](#runtime-ui-bindings-and-panels) (`p2e_ui_*`) instead of
+  persistent variables.
   Do not keep state in C globals or `static` variables: the editor does not reset them when
   Play starts again, and a save does not include them.
 - **Input**: `p2e_input` (held buttons and sticks), `p2e_pressed` (went down this step).
@@ -304,10 +307,39 @@ Down, Left, Right priority.
 CROSS queues `P2E_EVENT_ACTIVATE` with value 0 for the focused entity and
 returns that entity. A d-pad move takes precedence over CROSS in the same
 step, and a step without activation returns `P2E_NONE`. Read the current item
-with `p2e_focused(w)`. The highlight RGBA replaces the item's authored text
-color for bitmap and cooked fonts. The world holds one focus, which clears on
-a scene change or restart and lives outside the save data. Navigation uses
-button edges, so holding a direction produces one move.
+with `p2e_focused(w)`, or set it directly with `p2e_set_focus(w, entity)`.
+`p2e_ui_menu_update(w, tag, highlight)` wraps `p2e_menu_update` and remembers
+the last focused item per tag (up to 8 tags) so reopening a hidden menu or
+switching panels restores focus. In multi-column layouts, wrapping off an edge
+stays in the closest column or row. The highlight RGBA tints both focused Text
+entities and focused Sprite entities.
+
+## Runtime UI bindings and panels
+
+Keep transient HUD and menu presentation data out of persistent save variables by
+using the bounded `P2eUi` table in each world (never saved, zero heap allocation):
+
+- **Bindings (`P2E_UI_BINDINGS = 64`, 63-byte text strings):** `p2e_ui_set_int`,
+  `p2e_ui_set_float`, `p2e_ui_set_text`, and `p2e_ui_set_progress` (plus pre-hashed
+  `*_id` variants using `p2e_hash`). Unchanged writes are no-ops; values are formatted
+  once on change and rendered by `{ui:<key>}` tokens in any Text entity. For TrueType
+  fonts, the cooker automatically includes printable ASCII (`32..126`) whenever a text
+  contains `{ui:...}`.
+- **Progress bars (`P2E_UI_BARS = 16`):** `p2e_ui_bind_bar(w, sprite, "key")` binds a
+  2D `SpriteRenderer` entity to a progress key (`[0, 1]`), scaling it horizontally from
+  its authored left edge whenever that key changes (`p2e_ui_set_bar` updates directly).
+- **Non-destructive panel visibility:** `p2e_set_visible(w, entity, visible)` and
+  `p2e_ui_set_panel_visible(w, "tag", visible)` show or hide a panel and all its visual
+  children without resetting transforms, child visibility flags, or script `self->state`,
+  and without calling `destroy`. Hidden panels skip rendering and menu focus.
+- **Player input suppression:** `p2e_set_player_control(w, 0)` pauses 2D/FPS player
+  movement, jumping, and triggers while keeping the player entity and its 3D camera
+  active behind an open HUD menu (`p2e_set_player_control(w, 1)` resumes immediately).
+  In desktop Play mode on FPS scenes, Arrow/WASD keys automatically act as D-pad menu
+  inputs while player control is paused.
+
+See [`samples/skills_hud/`](../samples/skills_hud/README.md) for a 14-skill RPG Global HUD
+example that uses only 14 persistent XP variables (`v0`–`v13`).
 
 ## Items, quests and dialogue
 
@@ -331,10 +363,10 @@ end. A condition or effect has a `kind`, a `target` and a `value`:
 |---|---|---|
 | Condition `item_at_least` | item ID | count |
 | Conditions `stage_equal`, `stage_at_least` | quest ID | stage |
-| Conditions `var_equal`, `var_at_least` | variable 0..63 | number |
+| Conditions `var_equal`, `var_at_least` | variable 0..255 | number |
 | Effects `give`, `take` | item ID | count |
 | Effect `set_stage` | quest ID | stage |
-| Effects `set_var`, `add_var` | variable 0..63 | number |
+| Effects `set_var`, `add_var` | variable 0..255 | number |
 
 A quest stage is 0 (not started), 1 to its number of stages, or 255 (done).
 
@@ -382,7 +414,8 @@ until it is fixed.
 | Script state | 64 bytes each | Fixed |
 | Events waiting | 32 | Counted in `dropped_events`; the event is lost |
 | Timers | 32 a scene | Counted in `dropped_events`; a due timer waits for room, it is not lost |
-| Variables | 64 `int32_t` | Out-of-range calls do nothing |
+| Variables | 256 `int32_t` | Out-of-range calls do nothing |
+| Runtime UI bindings, bars, focus memory | 64, 16, 8 per world | Setters return 0 when full |
 | Items, quests, dialogues | 128, 32, 64 | The cook fails |
 | Dialogue nodes | 64 each, 512 in all | The cook fails |
 | Game data strings | 127 bytes each, 32 KiB in all | The cook fails |
@@ -445,10 +478,11 @@ authored IDs. Missing or incompatible targets in that scene cause the load to fa
 items and quests are dropped, item counts are capped at the current maximum, and a quest
 saved at a stage that no longer exists starts over.
 
-Schema 1 and 2 saves still load. Schema 3 is capped at 9,600 bytes per copy, which takes up to
-ten 1 KiB card data clusters or twenty for both copies in a slot, plus directory entries and
-icons. The first-save card preflight uses the size of the actual copy plus five clusters for
-the new directory and its icons.
+Schema 1, 2 and 3 saves still load (zero-extending `v64`–`v255`). Schema 4 trims trailing zero
+variables above 64 so projects using only `v0`–`v63` keep a 292-byte bare save (1 cluster), and
+caps full saves at 10,368 bytes per copy (up to eleven 1 KiB card data clusters per copy). The
+first-save card preflight uses the size of the actual copy plus five clusters for the new directory
+and its icons.
 
 ## Keyframes
 
