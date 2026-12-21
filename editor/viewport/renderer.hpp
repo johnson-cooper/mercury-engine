@@ -17,8 +17,9 @@ public:
     void shutdown();
     void clearCache(); // after assets change
 
-    // Uploads anything new or changed in the PAK.
-    void prepare(const P2ePak& pak);
+    // Uploads anything new or changed in the PAK. When `revision` is nonzero and
+    // matches the last prepared revision, returns immediately without re-hashing.
+    void prepare(const P2ePak& pak, std::uint64_t revision = 0);
 
     // Renders into an internal target and returns its GL texture name.
     // `viewOverride` non-null replaces the scene camera, turns fog off and draws
@@ -67,6 +68,7 @@ private:
 
     std::unordered_map<std::uint64_t, Mesh> meshes_;
     TextureSlots textures_;
+    std::uint64_t preparedRevision_ = 0;
     const P2ePak* pak_ = nullptr;
     std::vector<float> vertices_; // 2D triangles being built, x,y,z,u,v
     std::vector<float> skinned_;  // one skinned mesh's positions, then its normals

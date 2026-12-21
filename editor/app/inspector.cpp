@@ -392,20 +392,20 @@ int nextTrackNumber(const Scene& scene, Id without)
     return next;
 }
 
-bool entityComponents(Editor& e, Entity& entity)
+bool entityComponents(Editor& e, Entity& entity, bool& transformChanged)
 {
     bool changed = false;
     if (component(e, "Transform3D", entity.transform3d)) {
         Transform3D& t = *entity.transform3d;
-        changed |= ImGui::DragFloat3("Position", t.position.data(), 0.05f);
-        changed |= ImGui::DragFloat3("Rotation", t.rotation.data(), 1.0f);
-        changed |= ImGui::DragFloat3("Scale", t.scale.data(), 0.02f);
+        transformChanged |= ImGui::DragFloat3("Position", t.position.data(), 0.05f);
+        transformChanged |= ImGui::DragFloat3("Rotation", t.rotation.data(), 1.0f);
+        transformChanged |= ImGui::DragFloat3("Scale", t.scale.data(), 0.02f);
     }
     if (component(e, "Transform2D", entity.transform2d)) {
         Transform2D& t = *entity.transform2d;
-        changed |= ImGui::DragFloat2("Position##2d", t.position.data(), 1.0f);
-        changed |= ImGui::DragFloat("Rotation##2d", &t.rotation, 1.0f);
-        changed |= ImGui::DragFloat2("Scale##2d", t.scale.data(), 0.02f);
+        transformChanged |= ImGui::DragFloat2("Position##2d", t.position.data(), 1.0f);
+        transformChanged |= ImGui::DragFloat("Rotation##2d", &t.rotation, 1.0f);
+        transformChanged |= ImGui::DragFloat2("Scale##2d", t.scale.data(), 0.02f);
     }
     if (component(e, "Camera", entity.camera)) {
         Camera& c = *entity.camera;
@@ -699,6 +699,7 @@ void drawInspector(Editor& e)
     const bool multi = selectedIds.size() > 1;
     Entity* entity = multi ? nullptr : e.doc.scene.find(e.selected);
     bool changed = false;
+    bool transformChanged = false;
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7);
     // The import setting of the sound selected in Assets, above what is selected in the scene.
     if (const Asset* a = e.doc.project.findAsset(e.selectedAsset); a && a->type == AssetType::Sound && !a->path.empty()) {
@@ -908,7 +909,7 @@ void drawInspector(Editor& e)
         changed |= socket(e, *entity);
         if (!entity->prefab.empty()) ImGui::TextDisabled("Instance of %s", entity->prefab.c_str());
         if (entity->prefabPart) ImGui::TextDisabled("Part of a prefab instance");
-        changed |= entityComponents(e, *entity);
+        changed |= entityComponents(e, *entity, transformChanged);
 
         ImGui::Separator();
         if (ImGui::Button("Add component")) ImGui::OpenPopup("component");
@@ -971,6 +972,7 @@ void drawInspector(Editor& e)
     }
     ImGui::PopItemWidth();
     if (changed) e.doc.touch();
+    else if (transformChanged && entity) e.touchTransform(entity->id);
     ImGui::End();
 }
 

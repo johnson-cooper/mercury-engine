@@ -203,6 +203,7 @@ void GlRenderer::clearCache()
     for (auto& slot : textures_.slots) if (slot.handle) glDeleteTextures(1, &slot.handle);
     meshes_.clear();
     textures_.slots.clear();
+    preparedRevision_ = 0;
 }
 
 void GlRenderer::shutdown()
@@ -225,8 +226,9 @@ void GlRenderer::shutdown()
     program_ = 0;
 }
 
-void GlRenderer::prepare(const P2ePak& pak)
+void GlRenderer::prepare(const P2ePak& pak, std::uint64_t revision)
 {
+    if (revision != 0 && revision == preparedRevision_) return;
     auto& slots = textures_.slots;
     for (std::size_t i = pak.header->asset_count; i < slots.size(); ++i)
         if (slots[i].handle) glDeleteTextures(1, &slots[i].handle);
@@ -288,6 +290,7 @@ void GlRenderer::prepare(const P2ePak& pak)
             meshes_[e.asset_id] = m;
         }
     }
+    preparedRevision_ = revision;
 }
 
 P2eMat4 GlRenderer::perspective(float fovY, float aspect, float nearZ, float farZ)

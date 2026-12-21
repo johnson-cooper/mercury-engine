@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <functional>
 
@@ -79,6 +80,41 @@ void duplicateSelected(Editor& e)
 void clearActiveWidget()
 {
     if (ImGui::GetCurrentContext()) ImGui::ClearActiveID();
+}
+
+// Matches tools/asset_cooker/cook.cpp (q = qz * qy * qx, X applied first).
+void eulerToQuat(const std::array<float, 3>& degrees, float q[4])
+{
+    constexpr float kRadians = 3.14159265358979323846f / 180.0f;
+    const float x = degrees[0] * kRadians * 0.5f;
+    const float y = degrees[1] * kRadians * 0.5f;
+    const float z = degrees[2] * kRadians * 0.5f;
+    const float cx = std::cos(x), sx = std::sin(x);
+    const float cy = std::cos(y), sy = std::sin(y);
+    const float cz = std::cos(z), sz = std::sin(z);
+    q[0] = sx * cy * cz - cx * sy * sz;
+    q[1] = cx * sy * cz + sx * cy * sz;
+    q[2] = cx * cy * sz - sx * sy * cz;
+    q[3] = cx * cy * cz + sx * sy * sz;
+}
+
+void applyEntityTransform(P2eEntity& dst, const Entity& src)
+{
+    if (src.is2D()) {
+        const Transform2D t = src.transform2d.value_or(Transform2D{});
+        dst.position[0] = t.position[0];
+        dst.position[1] = t.position[1];
+        dst.position[2] = 0.0f;
+        dst.scale[0] = t.scale[0];
+        dst.scale[1] = t.scale[1];
+        dst.scale[2] = 1.0f;
+        eulerToQuat({0.0f, 0.0f, t.rotation}, dst.rotation);
+    } else {
+        const Transform3D t = src.transform3d.value_or(Transform3D{});
+        std::copy(t.position.begin(), t.position.end(), dst.position);
+        std::copy(t.scale.begin(), t.scale.end(), dst.scale);
+        eulerToQuat(t.rotation, dst.rotation);
+    }
 }
 
 } // namespace
@@ -719,6 +755,10 @@ std::string Preview::rebuild(const Document& doc, CookCache& cache)
         r = p2e_world_init(&world, &pak, pak.header->startup_scene, arena.data(), arena.size() * 16);
         if (r != P2E_OK) return std::string("Runtime could not load the scene: ") + p2e_result_string(r);
         cooked_ = std::move(cooked);
+        entityIndex_.clear();
+        entityIndex_.reserve(cooked_.entities.size());
+        for (std::size_t i = 0; i < cooked_.entities.size(); ++i)
+            entityIndex_[cooked_.entities[i]] = static_cast<std::uint32_t>(i);
         data_ = std::move(data); // moving keeps the heap blocks that pak and world point into
         arena_ = std::move(arena);
         pak_ = pak;
@@ -726,10 +766,40 @@ std::string Preview::rebuild(const Document& doc, CookCache& cache)
         world_.pak = &pak_;
         p2e_world_bind(&world_, behaviours_, behaviourCount_, &game_);
         valid_ = true;
+        ++pakRevision_;
         return {};
     } catch (const std::exception& error) {
         return error.what();
     }
+}
+
+bool Preview::syncTransform(const Scene& scene, Id id)
+{
+    if (!valid_ || !world_.scene || world_.scene_entry != 0) return false;
+    const std::uint32_t entityCount = world_.scene->section[P2E_SEC_ENTITY].count;
+    const auto it = entityIndex_.find(id);
+    if (it == entityIndex_.end() || it->second >= entityCount) return false;
+    const Entity* entity = scene.find(id);
+    if (!entity) return false;
+    applyEntityTransform(world_.entities[it->second], *entity);
+    p2e_world_transforms(&world_);
+    return true;
+}
+
+bool Preview::syncTransforms(const Scene& scene, const std::vector<Id>& ids)
+{
+    if (!valid_ || !world_.scene || world_.scene_entry != 0) return false;
+    if (ids.empty()) return true;
+    const std::uint32_t entityCount = world_.scene->section[P2E_SEC_ENTITY].count;
+    for (const Id id : ids) {
+        const auto it = entityIndex_.find(id);
+        if (it == entityIndex_.end() || it->second >= entityCount) return false;
+        const Entity* entity = scene.find(id);
+        if (!entity) return false;
+        applyEntityTransform(world_.entities[it->second], *entity);
+    }
+    p2e_world_transforms(&world_);
+    return true;
 }
 
 bool Preview::load(std::uint32_t entry)
@@ -851,6 +921,8 @@ void Editor::sceneChanged()
     elf.reset();
     pollCountdown = 0;
     cookedRevision = 0;
+    pendingRecook = false;
+    pendingBudget = false;
     askRecover = doc.hasAutosave();
     // Choose the view that suits the content.
     bool has2D = false, solid = false;
@@ -937,6 +1009,28 @@ void Editor::newProject(const fs::path& folder, const std::string& name, Project
     }
 }
 
+void Editor::touchTransform(Id id)
+{
+    const bool browserWasCurrent = cachedBrowserRevision == doc.revision();
+    doc.touch();
+    if (browserWasCurrent) cachedBrowserRevision = doc.revision();
+    if (!playing && preview.syncTransform(doc.scene, id)) {
+        cookedRevision = doc.revision();
+        pendingRecook = true;
+    }
+}
+
+void Editor::touchTransforms(const std::vector<Id>& ids)
+{
+    const bool browserWasCurrent = cachedBrowserRevision == doc.revision();
+    doc.touch();
+    if (browserWasCurrent) cachedBrowserRevision = doc.revision();
+    if (!playing && preview.syncTransforms(doc.scene, ids)) {
+        cookedRevision = doc.revision();
+        pendingRecook = true;
+    }
+}
+
 void Editor::setPlaying(bool start)
 {
     ImGuiIO& io = ImGui::GetIO();
@@ -962,6 +1056,8 @@ void Editor::setPlaying(bool start)
             log(error);
             return;
         }
+        pendingRecook = false;
+        pendingBudget = false;
         for (const auto& name : preview.cooked().behaviours)
             if (!scripts.has(name)) log("warning: no script registers the behaviour \"" + name + "\".");
         playing = true;
@@ -1421,9 +1517,18 @@ void Editor::frame(float dt)
         doc.bumpRevision();
     }
 
+    // Interactive viewport/inspector drags update world transforms in place; once
+    // the user releases the mouse/widget, perform one full recook + budget pass.
+    const bool interacting = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsAnyItemActive();
+    if (!interacting && pendingRecook) {
+        pendingRecook = false;
+        cookedRevision = 0;
+    }
+
     // Recook before drawing, so the viewport and budget reflect this frame's edits.
     if (cookedRevision != doc.revision()) {
         cookedRevision = doc.revision();
+        pendingRecook = false;
         static std::string lastError;
         const std::string error = preview.rebuild(doc, cache);
         // Editing views do not step the world, so a scene's fade-in would stay black.
@@ -1442,8 +1547,14 @@ void Editor::frame(float dt)
         levelPath = {};
         levelInspection = {};
         updateModelWarnings();
-        budget.reset();
-        if (error.empty()) {
+        if (!error.empty()) {
+            budget.reset();
+            pendingBudget = false;
+        } else if (interacting) {
+            pendingBudget = true;
+        } else {
+            pendingBudget = false;
+            budget.reset();
             try {
                 budget = analyzeBudget(doc.project, preview.cooked());
             } catch (const std::exception& problem) {
@@ -1459,6 +1570,14 @@ void Editor::frame(float dt)
             for (const auto& b : preview.cooked().blockers) logOnce("error: " + b);
         }
         lastError = error;
+    } else if (!interacting && pendingBudget && preview.world() && levelCookProblem.empty()) {
+        pendingBudget = false;
+        budget.reset();
+        try {
+            budget = analyzeBudget(doc.project, preview.cooked());
+        } catch (const std::exception& problem) {
+            log(problem.what());
+        }
     }
     if (ui.show[kViewport]) drawViewport(*this, dt);
     else if (playing) setPlaying(false); // the game is stepped by the viewport

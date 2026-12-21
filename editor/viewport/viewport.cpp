@@ -319,7 +319,7 @@ void applyGizmo(Editor& e, const P2eMat4& world, int index, bool snap)
             t.scale[i] = snap ? std::max(std::max(0.01f, e.snapScale), snapValue(scale[i], e.snapScale)) : scale[i];
     }
     entity->transform3d = t;
-    e.doc.touch();
+    e.touchTransform(entity->id);
 }
 
 struct MultiGizmoItem {
@@ -532,13 +532,22 @@ void drag2D(Editor& e, Id dragging, float zoom, bool reset)
     const float leadY = std::round((items[0].start[1] + deltaAccum[1]) / snap) * snap;
     const float offX = leadX - items[0].start[0];
     const float offY = leadY - items[0].start[1];
+    bool anyMoved = false;
+    std::vector<Id> movedIds;
+    movedIds.reserve(items.size());
     for (const auto& item : items) {
         if (Entity* ent = e.doc.scene.find(item.id); ent && ent->transform2d) {
-            ent->transform2d->position[0] = item.start[0] + offX;
-            ent->transform2d->position[1] = item.start[1] + offY;
+            const float nx = item.start[0] + offX;
+            const float ny = item.start[1] + offY;
+            if (ent->transform2d->position[0] != nx || ent->transform2d->position[1] != ny) {
+                ent->transform2d->position[0] = nx;
+                ent->transform2d->position[1] = ny;
+                anyMoved = true;
+            }
+            movedIds.push_back(item.id);
         }
     }
-    e.doc.touch();
+    if (anyMoved) e.touchTransforms(movedIds);
 }
 
 // Whether the pad drives a vehicle of this scene, so the keys drive too.
@@ -1110,7 +1119,7 @@ void drawViewport(Editor& e, float dt)
         world->screen_origin[0] = frame.hud[0] - frame.view[0];
         world->screen_origin[1] = frame.hud[1] - frame.view[1];
     }
-    e.renderer.prepare(*e.preview.pak());
+    e.renderer.prepare(*e.preview.pak(), e.preview.pakRevision());
     P2eWorld posed{};
     P2eSkinState states[P2E_MAX_SKINNED]{};
     std::uint8_t skinOf[P2E_MAX_ENTITIES];
@@ -1269,6 +1278,8 @@ void drawViewport(Editor& e, float dt)
                 p2e_mat4_mul(&tmp, &piv, &toOrigin);
                 p2e_mat4_mul(&groupTransform, &fromOrigin, &tmp);
             }
+            std::vector<Id> movedIds;
+            movedIds.reserve(multiGizmo.items.size());
             for (const auto& item : multiGizmo.items) {
                 Entity* ent = e.doc.scene.find(item.id);
                 if (!ent || !ent->transform3d) continue;
@@ -1276,8 +1287,9 @@ void drawViewport(Editor& e, float dt)
                 p2e_mat4_mul(&newWorld, &groupTransform, &item.startWorld);
                 p2e_mat4_mul(&newLocal, &item.worldToLocal, &newWorld);
                 writeLocalFromMatrix(*ent, newLocal, e.gizmo, false, e);
+                movedIds.push_back(item.id);
             }
-            e.doc.touch();
+            e.touchTransforms(movedIds);
         }
         if (!usingNow) multiGizmo.active = false;
         gizmoBusy = usingNow || ImGuizmo::IsOver();

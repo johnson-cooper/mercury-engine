@@ -1,5 +1,27 @@
 # Changelog
 
+## 0.6.6 (2026-12-21)
+
+- **Viewport movement & transform editing performance fix:** eliminated four stacked per-frame
+  bottlenecks that made dragging entities in the Viewport (and dragging Transform sliders in the
+  Inspector) slow:
+  1. `GlRenderer::prepare` now caches by PAK revision instead of byte-hashing every texture and
+     mesh in `GAME.PAK` on every 60 Hz frame.
+  2. Live 2D dragging, 3D single/multi-entity gizmo transforms, and Inspector `Transform2D` /
+     `Transform3D` drags now update `P2eWorld` entity transforms and bounds in place via
+     `Preview::syncTransform(s)` + `p2e_world_transforms` (microseconds per frame) instead of
+     running a full scene cook, nav-grid/BVH rebuild, and `GAME.PAK` repack on every mouse-move
+     frame; a single clean full recook runs automatically when the drag ends.
+  3. PS2 Budget analysis (`analyzeBudget`, which decodes RGBA32 textures pixel-by-pixel for color
+     counts and simulates scene draws) is deferred until interactive drags finish instead of
+     running on every frame while dragging.
+  4. Live transform drags no longer invalidate the Assets/Scenes filesystem browser cache on every
+     mouse-move frame.
+- **Single-run release CI:** added a lightweight `gate` job in `.github/workflows/ci.yml` so atomic
+  release pushes (`main` + `v*` tag on the same commit) skip the duplicate branch CI run while the
+  tag run executes the full Windows/Linux/macOS, sanitizer, PS2Build, website, and draft release
+  pipeline once. Regular pushes to `main` and pull requests remain unchanged.
+
 ## 0.6.5 (2026-12-21)
 
 - Viewport click-through cycling for overlapping objects (2D & 3D): repeated clicks at the same

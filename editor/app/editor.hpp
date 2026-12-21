@@ -9,6 +9,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 #include <SDL3/SDL.h>
@@ -37,9 +38,13 @@ class Preview {
 public:
     // Recooks from the document. Keeps the previous state and returns the error text on failure.
     std::string rebuild(const Document& doc, CookCache& cache);
+    // Fast in-place transform sync for live viewport/inspector dragging (no recook).
+    bool syncTransform(const Scene& scene, Id id);
+    bool syncTransforms(const Scene& scene, const std::vector<Id>& ids);
     // Restarts from another scene of the cooked PAK.
     bool load(std::uint32_t entry);
     void reset() { valid_ = false; }
+    std::uint64_t pakRevision() const { return pakRevision_; }
     const P2eWorld* world() const { return valid_ ? &world_ : nullptr; }
     P2eWorld* mutableWorld() { return valid_ ? &world_ : nullptr; }
     const P2ePak* pak() const { return valid_ ? &pak_ : nullptr; }
@@ -51,10 +56,12 @@ public:
 private:
     struct alignas(16) Block { unsigned char bytes[16]; };
     CookResult cooked_;
+    std::unordered_map<Id, std::uint32_t> entityIndex_;
     std::vector<Block> data_, arena_;
     P2ePak pak_{};
     P2eWorld world_{};
     bool valid_ = false;
+    std::uint64_t pakRevision_ = 0;
     const P2eBehaviour* behaviours_ = nullptr;
     std::uint32_t behaviourCount_ = 0;
     P2eGame game_{};
@@ -170,6 +177,11 @@ struct Editor {
     // Sets the entity's mesh, adding or removing its Skin component to match.
     void assignMesh(Entity& entity, Id mesh);
     std::uint64_t cookedRevision = 0;
+    bool pendingRecook = false;
+    bool pendingBudget = false;
+    // Fast-path transform update during live dragging; falls back to full recook on release.
+    void touchTransform(Id id);
+    void touchTransforms(const std::vector<Id>& ids);
     OrbitCamera camera;
     FlatCamera flat;
     bool view2D = false;

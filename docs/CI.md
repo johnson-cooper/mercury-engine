@@ -4,12 +4,19 @@
 
 | Job | Runners | Does |
 |---|---|---|
+| `gate` | Ubuntu | Skips duplicate branch runs when a `v*` tag already points to the exact same commit |
+| `website` | Ubuntu | Builds and checks the documentation website (`tests/website_check.py`) |
 | `desktop` | Windows, Ubuntu, macOS | Configure, build, `ctest`, `cpack`, upload the editor archive |
 | `sanitizers` | Ubuntu | AddressSanitizer, UBSan and LeakSanitizer: tests, then a long editor session |
-| `ps2` | Windows | Install PS2Build v2026.11.11, build `runtime/ps2` |
+| `ps2` | Windows | Install PS2Build v2026.11.11, build and strip `runtime/ps2` |
 | `release` | Ubuntu, on `v*` tags | Attach the archives and TinyCC's source to a **draft** GitHub release |
 
 Notes:
+
+- For releases, push the branch and version tag atomically (`git push --atomic origin <branch>:main vX.Y.Z`):
+  `gate` skips the redundant branch CI run on that commit so the full 3-OS + sanitizer + PS2 + website
+  suite runs **once** on the tag before cutting the draft release. Regular pushes to `main` (without a
+  `v*` tag on the same commit) and pull requests still run the full suite.
 
 - macOS is compiled here and nowhere else.
 - The `compiler` test compiles the sample scripts and C extensions with the compiler the editor
