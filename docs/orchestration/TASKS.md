@@ -779,3 +779,19 @@ Kept as recorded at the time; not read by the check.
   undo-redo) so editing a Text or other input field on one entity and switching to another never
   copies text into the newly selected entity; add regression tests, verify headless screenshot, and
   publish release `v0.6.5` on user authorization.
+
+### M-073 Viewport transform drag performance fix and single-run release CI (release 0.6.6)
+- Status: done
+- Evidence: R-093. Windows MSVC Release (0 warnings), CTest 56/56 passed, `website_check.py` (70 pages, 860 search entries, 169 API identifiers), headless 2D and 3D editor drag smoke tests (`edit2d.png`, `edit3d.png`, exit 0); releasing `v0.6.6` via single-run atomic push on user authorization. Physical PS2 console remains pending.
+- Priority: 4
+- Agent: Antigravity
+- Depends on: M-072
+- Acceptance: fix viewport drag slowness by (1) skipping redundant per-frame full-PAK byte hashing
+  in `GlRenderer::prepare` via monotonic `Preview::pakRevision()`, (2) updating live entity
+  transforms directly in `P2eWorld` (`Preview::syncTransform` + `p2e_world_transforms`) during
+  viewport gizmo / 2D drags and Inspector transform drags, deferring full `cook()` +
+  `analyzeBudget()` until drag release, (3) deferring `analyzeBudget()` during active slider
+  drags, and (4) avoiding redundant Assets/Scenes filesystem scans during live transform drags;
+  deduplicate release CI in `.github/workflows/ci.yml` so atomic `main` + `v*` release pushes run
+  the full CI suite once safely; run full CTest, website check, and editor drag smoke tests, and
+  publish release `v0.6.6` on user authorization.

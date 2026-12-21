@@ -526,3 +526,27 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   scene properties to `scenePath`, sound asset properties to asset ID, budget targets to project
   root), called `ImGui::ClearActiveID()` on selection switches, list removals, and undo/redo, and
   cleared Game Data drafts + pushed stable record IDs on array reorder/delete/undo/redo.
+
+## D-050 M-073 Viewport drag fast path and single-run release CI (2026-12-21)
+
+- **Four stacked viewport performance bottlenecks fixed (`renderer.cpp`, `editor.cpp`,
+  `viewport.cpp`, `inspector.cpp`):**
+  1. `GlRenderer::prepare(const P2ePak&, std::uint64_t revision)` tracks `preparedRevision_` so
+     unchanged `GAME.PAK` revisions return in O(1) instead of byte-hashing every texture and mesh
+     in `GAME.PAK` at 60 Hz.
+  2. `Preview::syncTransform(s)` updates `P2eWorld::entities[idx]` (matching `cook.cpp`'s ZYX
+     Euler-to-quaternion order) and calls `p2e_world_transforms(&world_)` in place during 2D
+     drags, 3D single/multi-gizmo transforms, and Inspector `Transform2D`/`Transform3D` drags,
+     deferring full `cook()` + nav/BVH/PAK rebuild to a single pass on mouse/widget release.
+  3. `Editor::frame()` defers `analyzeBudget()` (pixel-by-pixel RGBA32 `countColors` + software
+     draw simulation) while `ImGui::IsMouseDown(Left) || ImGui::IsAnyItemActive()`, running it
+     once on release without flickering the Budget panel.
+  4. `Editor::touchTransform(s)` preserves `cachedBrowserRevision` when already current so live
+     transform drags do not trigger 3 recursive `assets/` + `scenes/` filesystem scans per frame.
+- **Single-run release CI (`.github/workflows/ci.yml`, `docs/CI.md`):** Added a lightweight `gate`
+  job that checks `git ls-remote --tags` for `refs/tags/v*` pointing at `${{ github.sha }}`
+  (matching both lightweight and annotated `^{}` tags). When a release pushes `main` and `v*`
+  atomically (`git push --atomic origin mercury/integration:main vX.Y.Z`), the redundant branch
+  CI run skips cleanly while the tag run executes the full 3-OS desktop + sanitizers + PS2Build +
+  website + draft release pipeline once. Normal non-release pushes to `main` and pull requests
+  continue running full CI unchanged.

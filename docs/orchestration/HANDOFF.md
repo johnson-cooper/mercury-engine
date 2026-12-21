@@ -384,6 +384,27 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
   - Fixed Inspector Text-box cross-entity copy bug and related ImGui widget ID/draft leaks across
     Inspector (`PushID` per 64-bit entity ID, scene path, sound asset ID), Game Data (stable record
     IDs + draft clearing on add/move/remove/undo/redo), Budget targets, and undo/redo.
-- **Authorized release `v0.6.5`:** pushing `mercury/integration:main`, waiting for CI, tagging
-  `v0.6.5`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.5`. Any further push or
-  release afterwards requires new user authorization. Physical PS2 hardware remains pending.
+- **Published `v0.6.5`:** All 7 tag CI jobs passed (`50750830159`), `main` CI (`50748269923`) and
+  `Website` (`50748269926`) passed; published as Latest with 4 assets (`M-072`, `D-049`, `R-092`,
+  `HEAD e5ecfe5`).
+
+## Release 0.6.6 (2026-12-21)
+
+- **Scope (`M-073`, `a4e6a28`, `D-050`, `R-093`):**
+  - Fixed four stacked per-frame Viewport drag bottlenecks:
+    1. `GlRenderer::prepare` caches by monotonic `Preview::pakRevision()` instead of byte-hashing
+       all textures/meshes in `GAME.PAK` at 60 Hz.
+    2. Live 2D dragging, 3D single/multi-entity gizmo transforms, and Inspector transform drags
+       update `P2eWorld` transforms and bounds in place via `Preview::syncTransform(s)` +
+       `p2e_world_transforms`, running one full recook on release.
+    3. `analyzeBudget` is deferred while left mouse is held or any ImGui widget is active.
+    4. `Editor::touchTransform(s)` preserves `cachedBrowserRevision` so dragging avoids recursive
+       `assets/` + `scenes/` filesystem scans every frame.
+  - Added a fast `gate` job to `.github/workflows/ci.yml` so atomic release pushes (`main` + `v*`
+    tag on the same commit) skip the duplicate branch CI run while the tag run executes the full
+    3-OS desktop + sanitizers + PS2Build + website + draft release pipeline once.
+- **Authorized release `v0.6.6`:** pushing `mercury/integration:main` and tag `v0.6.6` atomically
+  (`git push --atomic origin mercury/integration:main v0.6.6`), verifying the `main` CI `gate`
+  skips cleanly, waiting for the single `v0.6.6` tag CI run (`assets == 4`) and `Website` deploy,
+  and publishing release `v0.6.6`. Any further push or release afterwards requires new user
+  authorization. Physical PS2 hardware remains pending.

@@ -1229,3 +1229,15 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
   renders the entity's scoped Text widget cleanly.
 - Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), PS2 runtime unchanged
   (still built by CI `ps2` job), physical PS2 console (pending).
+
+### R-093 Viewport drag performance fix and single-run release CI (M-073, release 0.6.6), 2026-12-21
+- `a4e6a28` (Windows, MSVC Release, version `0.6.6`): Release build 0 warnings; full CTest 56/56
+  passed (221.43 s); `tests/website_check.py` passed (70 pages, 860 search entries, 169 API
+  identifiers).
+- Headless editor 2D and 3D drag smoke checks (`mercury-engine.exe` on fresh `gameplay` 2D and
+  `firstperson` 3D projects with `--drag`, `--undo`, `--save`, `--screenshot`): both exited 0 and
+  produced `edit2d.png` (`472,689` bytes) and `edit3d.png` (`554,874` bytes).
+- Verified `git ls-remote --tags origin 'refs/tags/v*'` matches annotated tag dereference
+  (`refs/tags/v0.6.5^{}`) against commit SHA for the `.github/workflows/ci.yml` `gate` job.
+- Not run: Linux/macOS builds and ASan locally (covered by single-run CI on atomic push/tag), PS2
+  runtime unchanged (still built by CI `ps2` job), physical PS2 console (pending).
