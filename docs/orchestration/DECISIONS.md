@@ -505,3 +505,24 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   Level 1 8.3 name, sorted ascending in the directory table) inside exported ISO images. `p2cook
   export` accepts optional `--unstripped <debug.elf>`, and CI's `ps2` job strips and uploads both
   `game.elf` and `game.stripped.elf`.
+
+## D-049 M-072 Viewport click-through cycling, selection lock, and Inspector widget ID isolation (2026-12-21)
+
+- **Click-through cycling + drag-under-overlap (`viewport.cpp`):** `pickAll2D` (ordered by layer
+  descending, then reverse scene order) and `pickAll3D` (ordered by ray hit distance ascending)
+  return all overlapping entities under the cursor. When an already-selected entity is in the hit
+  stack, mouse-down keeps it active for immediate dragging (so overlapping sprites never steal a
+  drag), and a clean mouse-release within `MouseDragThreshold` cycles to the next hit in the stack.
+- **Selection Lock & Dropdown (`viewport.cpp`, `editor.hpp`):** Viewport toolbar adds a `Lock`
+  toggle (`Editor::selectionLocked`) and a `Pick...` / `Sel: <Name>` dropdown listing overlapping
+  hits under the last click (`Editor::lastViewportHits`) plus a searchable entity list. While
+  locked, Viewport clicks and marquee drags never switch away and 2D drags move the locked entity
+  even under overlapping sprites.
+- **ImGui widget ID & draft isolation (`inspector.cpp`, `game_data.cpp`, `budget_panel.cpp`,
+  `editor.cpp`):** Dear ImGui caches active `InputTextState` buffers by widget ID; because
+  single-entity Inspector fields previously shared identical IDs across entities (`Text##value`,
+  `Text##bitmap`, `Name`, `Tag`, etc.), switching entities mid-edit copied the previous entity's
+  buffer into the newly selected entity. Scoped all entity widgets to the entity's 64-bit ID (and
+  scene properties to `scenePath`, sound asset properties to asset ID, budget targets to project
+  root), called `ImGui::ClearActiveID()` on selection switches, list removals, and undo/redo, and
+  cleared Game Data drafts + pushed stable record IDs on array reorder/delete/undo/redo.

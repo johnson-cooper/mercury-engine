@@ -1215,3 +1215,17 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
     bytes).
 - Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), interactive mouse
   marquee/gizmo drag click-through, physical PS2 console (pending).
+
+### R-092 Viewport click-through cycling, selection lock, and Inspector ID isolation (M-072, release 0.6.5), 2026-12-21
+- `718e545` (Windows, MSVC Release, version `0.6.5`): Release build 0 warnings; full CTest 56/56
+  passed (55/56 in initial run before fixing 1-frame mouse-activation setup in the new `ui` test,
+  then `ui` rebuilt & passed 1/1 in 0.72 s), including `inspectorIdIsolation` in `tests/unit/test_ui.cpp`
+  verifying that typing into Entity A's `InputTextMultiline` and switching directly to Entity B or C
+  never overwrites the newly selected entity's text (both with and without `ClearActiveID`);
+  `tests/website_check.py` passed (70 pages, 859 search entries, 169 API identifiers).
+- Headless editor screenshots (`mercury-engine.exe samples/skills_hud/project.p2proj --scene
+  scenes/hud.p2scene --select HudMining --frames 5 --screenshot ...`, exit 0) visually verified:
+  Viewport toolbar displays `Lock` and `Sel: HudMining` cleanly beside `Grid...`, and Inspector
+  renders the entity's scoped Text widget cleanly.
+- Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), PS2 runtime unchanged
+  (still built by CI `ps2` job), physical PS2 console (pending).

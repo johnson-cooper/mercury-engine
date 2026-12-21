@@ -764,3 +764,18 @@ Kept as recorded at the time; not read by the check.
   `GAME_DBG.ELF` inside ISO 9660 images) when games are exported with PS2Build, support optional
   `--unstripped` in `p2cook export`, verify with unit tests and real `ps2build` ELF strip check,
   and publish release `v0.6.4` on user authorization.
+
+### M-072 Viewport click-through cycling, selection lock dropdown, and Inspector ImGui ID leak fix (release 0.6.5)
+- Status: done
+- Evidence: R-092. Windows MSVC Release (0 warnings), CTest 56/56 (including `inspectorIdIsolation` ImGui text-box switching regression test in `ui`), `website_check.py` (70 pages, 859 search entries, 169 API IDs), headless 2D HUD screenshot verified (`Lock` + `Sel: HudMining` toolbar controls); releasing `v0.6.5` on user authorization. Physical PS2 console remains pending.
+- Priority: 4
+- Agent: Antigravity
+- Depends on: M-070
+- Acceptance: clicking overlapping entities in the Viewport (2D and 3D) cycles through all hits
+  under the cursor on repeated clicks while dragging an already-selected underlying entity moves it
+  without the overlapping item stealing selection; add Viewport toolbar Lock toggle and Selection
+  dropdown (showing overlapping hits under last click, searchable entity list, and Lock option);
+  fix the Inspector ImGui widget ID collision bug (and similar leaks in Game Data / Budget /
+  undo-redo) so editing a Text or other input field on one entity and switching to another never
+  copies text into the newly selected entity; add regression tests, verify headless screenshot, and
+  publish release `v0.6.5` on user authorization.

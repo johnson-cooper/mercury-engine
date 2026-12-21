@@ -369,6 +369,21 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
     `.p2e_pak` preserved) with dual stripped + unstripped ELF export (`GAME.ELF` +
     `GAME_UNSTRIPPED.ELF` in exported folders, `GAME.ELF` + `GAME_DBG.ELF` in ISO 9660 images,
     optional `--unstripped` in `p2cook export`, and both ELFs in CI `runtime-elf`).
-- **Authorized release `v0.6.4`:** pushing `mercury/integration:main`, waiting for CI, tagging
-  `v0.6.4`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.4`. Any further push or
+- **Published `v0.6.4`:** All 7 tag CI jobs passed (`50730805138`), `main` CI (`50727578940`) and
+  `Website` (`50727578929`) passed; published as Latest with 4 assets (`M-070` + `M-071`, `D-048`,
+  `R-091`, `HEAD 0e544f5`).
+
+## Release 0.6.5 (2026-12-21)
+
+- **Scope (`M-072`, `718e545`, `D-049`, `R-092`):**
+  - Viewport click-through cycling across overlapping sprites, text, and 3D meshes (`pickAll2D` /
+    `pickAll3D`), preserving drag on already-selected underlying entities so overlapping items never
+    steal selection.
+  - Viewport toolbar **Lock** toggle (`Editor::selectionLocked`) and **Pick... / Sel** dropdown
+    showing overlapping items under the last click plus a searchable entity list.
+  - Fixed Inspector Text-box cross-entity copy bug and related ImGui widget ID/draft leaks across
+    Inspector (`PushID` per 64-bit entity ID, scene path, sound asset ID), Game Data (stable record
+    IDs + draft clearing on add/move/remove/undo/redo), Budget targets, and undo/redo.
+- **Authorized release `v0.6.5`:** pushing `mercury/integration:main`, waiting for CI, tagging
+  `v0.6.5`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.5`. Any further push or
   release afterwards requires new user authorization. Physical PS2 hardware remains pending.
