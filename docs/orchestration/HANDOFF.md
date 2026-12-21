@@ -352,6 +352,23 @@ streaming refinement, then P5; write each as a TASKS entry with a brief first.
     `p2e_ui_has_binding`, `p2e_ui_binding_count`, `p2e_ui_unbind_bar`, `p2e_ui_clear_focus`, plus
     `*_id` variants) with automatic dot-prefix grouping, compact bar/focus arrays, and stale-entity
     guards.
-- **Authorized release `v0.6.3`:** pushing `mercury/integration:main`, waiting for CI, tagging
-  `v0.6.3`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.3`. Any further push or
+- **Published `v0.6.3`:** All 7 tag CI jobs passed (`50575161163`), `main` CI (`50573718712`) and
+  `Website` (`50573718748`) passed; published as Latest with 4 assets (`M-069`, `C28`, `D-047`,
+  `R-090`, `HEAD d33a9bd`).
+
+## Release 0.6.4 (2026-12-20)
+
+- **Scope (`M-070` + `M-071`, `af9428e`, `D-048`, `R-091`):**
+  - Editor multi-selection across Hierarchy (`Ctrl+Click`, `Shift+Click`, `Ctrl+A`, bulk drag-drop
+    reparent/folder moves, bulk context menus, atomic undo/redo), Viewport (3D & 2D `Ctrl+Click`,
+    `Shift+Click`, marquee box drag selection, 3D centroid group gizmo for Move/Rotate/Scale, 2D
+    spacing-preserving multi-drag, multi-entity `Snap selected now`), Inspector (multi-selection
+    batch panel with 3D/2D offset nudge, Enable/Disable, Hide/Show, batch Tag, Group, Duplicate,
+    Delete), Assets, and Scenes panels.
+  - PS2Build automatic EE ELF stripping (`mips64r5900el-ps2-elf-strip --strip-all`, ~76% smaller,
+    `.p2e_pak` preserved) with dual stripped + unstripped ELF export (`GAME.ELF` +
+    `GAME_UNSTRIPPED.ELF` in exported folders, `GAME.ELF` + `GAME_DBG.ELF` in ISO 9660 images,
+    optional `--unstripped` in `p2cook export`, and both ELFs in CI `runtime-elf`).
+- **Authorized release `v0.6.4`:** pushing `mercury/integration:main`, waiting for CI, tagging
+  `v0.6.4`, waiting for tag CI (`assets == 4`), and publishing release `v0.6.4`. Any further push or
   release afterwards requires new user authorization. Physical PS2 hardware remains pending.

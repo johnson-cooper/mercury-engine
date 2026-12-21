@@ -738,3 +738,29 @@ Kept as recorded at the time; not read by the check.
   comprehensive unit tests, boundary/collision tests, and 64/128/256 benchmarks; verify
   `samples/skills_hud`, Windows Release, CTest, website check, and PS2Build; update docs and publish
   release `v0.6.3` on user authorization.
+
+### M-070 Editor multi-selection and bulk transform/organization (release 0.6.4)
+- Status: done
+- Evidence: R-091. Windows MSVC Release (0 warnings), CTest 56/56 (including `multiSelectionBatchOps` in `document`), headless editor multi-selection screenshot verified (`--select Player,Pedestal` showing Hierarchy highlights, 3D centroid group gizmo, bounds highlights, and multi-select Inspector); releasing `v0.6.4` on user authorization.
+- Priority: 4
+- Agent: Antigravity
+- Depends on: M-068
+- Acceptance: multi-select entities in Hierarchy (`Ctrl+Click`, `Shift+Click`, `Ctrl+A`, bulk
+  drag-and-drop reparent/folder move, bulk context menu, atomic undo/redo), multi-select in
+  Viewport (3D & 2D `Ctrl+Click`/`Shift+Click`, marquee/box drag selection, moving/rotating/scaling
+  multiple entities at once via 3D group gizmo and 2D multi-drag, multi-entity snap, multi-selection
+  Inspector panel), and multi-select in Assets and Scenes panels (bulk drag/move to folders and bulk
+  actions), with unit tests and headless verification.
+
+### M-071 PS2Build ELF stripping and dual stripped/unstripped export (release 0.6.4)
+- Status: done
+- Evidence: R-091. Windows MSVC Release (0 warnings), CTest 56/56 (including dual-ELF folder/ISO export and `findEeStrip` checks in `document`), verified real `mips64r5900el-ps2-elf-strip --strip-all` (`2,748,856 -> 661,360` bytes, 76% smaller, `.p2e_pak` preserved) and `p2cook export --elf ... --unstripped ...` folder + ISO output; CI `ps2` job updated to build and upload both `game.elf` and `game.stripped.elf`. Physical PS2 console remains pending.
+- Priority: 4
+- Agent: Antigravity
+- Depends on: M-069
+- Acceptance: during the PS2Build process (`BuildManager` and CI `ps2` job), strip the built MIPS EE
+  ELF via PS2Build's `mips64r5900el-ps2-elf-strip --strip-all` while preserving `.p2e_pak`, keep
+  both stripped (`GAME.ELF`) and unstripped (`GAME_UNSTRIPPED.ELF` in exported folders /
+  `GAME_DBG.ELF` inside ISO 9660 images) when games are exported with PS2Build, support optional
+  `--unstripped` in `p2cook export`, verify with unit tests and real `ps2build` ELF strip check,
+  and publish release `v0.6.4` on user authorization.

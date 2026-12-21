@@ -1192,3 +1192,26 @@ Codex worker (gpt-6.2-sol, medium) `d1dae08..5195c0d` from `b66d7c8`; coordinato
 - Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), PCSX2 runtime run for
   this patch (no GS/save/PAK format changes; existing PS2 EE binary built clean), physical PS2
   console (pending).
+
+### R-091 Editor multi-selection and PS2Build stripped + unstripped ELF export (M-070, M-071, release 0.6.4), 2026-12-20
+- `af9428e` (Windows, MSVC Release, version `0.6.4`): Release build 0 warnings; full CTest 56/56
+  passed (193.73 s), plus rebuilt `mercury_editor` + `headless`/`document`/`ui` (3/3 passed after
+  wrapping Inspector helper text), including new `multiSelectionBatchOps` (`duplicateMany`,
+  `moveEntitiesToFolder`, `groupManyInEmpty`, `reparentMany`, `removeMany`, atomic undo/redo) and
+  dual-ELF folder/ISO export + `findEeStrip` checks in `document`; `tests/website_check.py` passed
+  (70 pages, 858 search entries, 169 API identifiers).
+- Headless editor screenshot (`mercury-engine.exe ... --select Player,Pedestal --frames 5
+  --screenshot ...`, exit 0) visually inspected on a fresh `firstperson` project: Hierarchy
+  highlights both selected entities, Viewport draws the 3D group move gizmo at their centroid with
+  bounds highlights on both entities, and Inspector displays `2 entities selected (2 top-level)`
+  with 3D offset nudge and batch controls.
+- Real PS2Build strip & `p2cook export` check:
+  - `mips64r5900el-ps2-elf-strip.exe --strip-all` reduced `runtime/ps2/build/bin/game.elf` from
+    `2,748,856` bytes to `661,360` bytes (76% smaller) while preserving `.p2e_pak` (`SHT_PROGBITS`,
+    12 bytes) and `.shstrtab`.
+  - `p2cook export ... --elf game.stripped.elf --unstripped game.elf` verified both ELFs with
+    `verifyExportElf` and produced both `GAME.ELF` (`661,360` B) + `GAME_UNSTRIPPED.ELF`
+    (`2,748,856` B) in folder export and `GAME.ELF;1` + `GAME_DBG.ELF;1` in ISO export (`4,659,200`
+    bytes).
+- Not run: Linux/macOS builds and ASan locally (covered by CI on push/tag), interactive mouse
+  marquee/gizmo drag click-through, physical PS2 console (pending).

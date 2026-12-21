@@ -482,3 +482,26 @@ whether networking uses lwIP on the EE (M-013 will tell); CPU or VU1 skinning
   leading dot-prefix group hash in a single pass so dotted keys (`"shop.price"`) auto-group while
   `p2e_ui_set_group` covers arbitrary or `*_id` keys. Compact bar and focus arrays avoid scanning
   unused slots and guard entity indices against scene-transition staleness.
+
+## D-048 M-070/M-071 Editor multi-selection and PS2Build stripped + unstripped ELF export (2026-12-20)
+
+- **Multi-selection model (`Editor` + `Document`):** `Editor::selected` remains the primary focus
+  entity alongside `std::set<Id> selectedEntities` (with `selectedAssets` and `selectedScenes` for
+  Assets and Scenes panels), preserving full compatibility with single-entity tools and CLI
+  `--select` (now supporting comma-separated names). `Editor::topLevelSelection()` filters out
+  selected descendants of already-selected ancestors so multi-entity transforms, duplicates,
+  deletes, reparents, and folder moves never double-apply. Batch operations (`removeMany`,
+  `duplicateMany`, `reparentMany`, `moveEntitiesToFolder`, `groupManyInEmpty`) commit as one atomic
+  undo step. 3D multi-gizmo transforms snapshot initial world matrices at drag start around the
+  group centroid to avoid Euler/parent drift; 2D multi-drag snaps the lead item and applies the
+  exact same offset to all selected items to preserve relative spacing.
+- **PS2Build ELF stripping and dual export (`BuildManager` + `package.cpp`):** `BuildManager`
+  automatically runs PS2Build's `mips64r5900el-ps2-elf-strip --strip-all` (located cross-platform
+  via `findEeStrip`) as a non-blocking post-build phase, preserving `.p2e_pak` and reducing
+  `game.elf` by ~76% (`2,748,856 -> 661,360` bytes) while keeping the unstripped debug ELF as
+  `game.unstripped.elf`. `GamePackage::unstrippedElf` (optional, default empty for backward
+  compatibility) ships both ELFs on export: `GAME.ELF` (stripped, booted by `SYSTEM.CNF` /
+  launchers) plus `GAME_UNSTRIPPED.ELF` in exported folders and `GAME_DBG.ELF` (strict ISO 9660
+  Level 1 8.3 name, sorted ascending in the directory table) inside exported ISO images. `p2cook
+  export` accepts optional `--unstripped <debug.elf>`, and CI's `ps2` job strips and uploads both
+  `game.elf` and `game.stripped.elf`.
