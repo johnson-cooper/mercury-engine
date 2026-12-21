@@ -12,11 +12,15 @@ to see the game camera.
 
 In 3D, W chooses move, E rotates and R scales. Drag an axis on the selected entity's gizmo.
 In 2D, V selects, B paints a selected tile, E erases and R fills a rectangle. Select a Tilemap
-and pick a tile in the Inspector before painting. Ctrl+Click toggles entities in a multi-selection,
-Shift+Click adds them, and dragging on empty space draws a marquee box; with multiple entities
-selected, the 3D gizmo transforms them together around their group centroid and 2D drag moves all
-selected entities together while preserving spacing. Toggle **Snap** (or hold **Ctrl** while
-dragging) to align evenly to the **Grid...** step. Ctrl+Z undoes the edit in a single step.
+and pick a tile in the Inspector before painting. When sprites or meshes overlap, click repeatedly
+in the same spot to cycle through every item underneath; once an underlying item is selected, drag
+it directly without the overlapping item stealing focus, or use the toolbar **Lock** toggle and
+**Pick... / Sel** dropdown to choose and lock selection. Ctrl+Click toggles entities in a
+multi-selection, Shift+Click adds them, and dragging on empty space draws a marquee box; with
+multiple entities selected, the 3D gizmo transforms them together around their group centroid and
+2D drag moves all selected entities together while preserving spacing. Toggle **Snap** (or hold
+**Ctrl** while dragging) to align evenly to the **Grid...** step. Ctrl+Z undoes the edit in a
+single step.
 
 ## 3. Verify collision and navigation
 

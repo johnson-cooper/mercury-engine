@@ -10,6 +10,8 @@
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>
+#include <imgui_stdlib.h>
 
 #include "jobs.hpp"
 #include "layout.hpp"
@@ -193,6 +195,67 @@ static void jobs(const fs::path& dir)
     CHECK(!queue.busy() && results == "echo+false-none-");
 }
 
+static void inspectorIdIsolation()
+{
+    ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(1280, 800);
+    io.DeltaTime = 1.0f / 60.0f;
+
+    const std::uint64_t idA = 0x1111222233334444ull;
+    const std::uint64_t idB = 0x5555666677778888ull;
+    std::string textA = "Alpha";
+    std::string textB = "Beta";
+
+    ImVec2 boxCenter{};
+    const auto drawEntityText = [&](std::uint64_t id, std::string& value) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(20, 20), ImGuiCond_Always);
+        ImGui::SetNextWindowSize(ImVec2(400, 200), ImGuiCond_Always);
+        ImGui::Begin("InspectorTest");
+        ImGui::PushID("entity_props");
+        ImGui::PushID(static_cast<int>(id));
+        ImGui::PushID(static_cast<int>(id >> 32));
+        ImGui::InputTextMultiline("Text##value", &value, ImVec2(200, 80));
+        const ImVec2 mn = ImGui::GetItemRectMin(), mx = ImGui::GetItemRectMax();
+        boxCenter = ImVec2((mn.x + mx.x) * 0.5f, (mn.y + mx.y) * 0.5f);
+        ImGui::PopID();
+        ImGui::PopID();
+        ImGui::PopID();
+        ImGui::End();
+        ImGui::Render();
+    };
+
+    // Frame 1: lay out Entity A's text box; Frame 2-3: click inside it to activate; Frame 4: type '!'.
+    drawEntityText(idA, textA);
+    io.AddMousePosEvent(boxCenter.x, boxCenter.y);
+    io.AddMouseButtonEvent(0, true);
+    drawEntityText(idA, textA);
+    io.AddMouseButtonEvent(0, false);
+    drawEntityText(idA, textA);
+    io.AddInputCharacter('!');
+    drawEntityText(idA, textA);
+    CHECK(textA.find('!') != std::string::npos);
+
+    // Switch directly to Entity B while Entity A's widget was active (both with and without ClearActiveID).
+    ImGui::ClearActiveID();
+    drawEntityText(idB, textB);
+    CHECK(textB == "Beta");
+
+    // Now switch back to Entity A, click inside it, type '?', and switch directly to Entity C WITHOUT ClearActiveID:
+    // distinct 64-bit entity IDs still prevent Entity A's edit buffer from overwriting Entity C.
+    std::string textC = "Gamma";
+    drawEntityText(idA, textA);
+    io.AddMouseButtonEvent(0, true);
+    drawEntityText(idA, textA);
+    io.AddMouseButtonEvent(0, false);
+    drawEntityText(idA, textA);
+    io.AddInputCharacter('?');
+    drawEntityText(idA, textA);
+    CHECK(textA.find('?') != std::string::npos);
+    drawEntityText(0x9999aaaabbbbccccull, textC);
+    CHECK(textC == "Gamma");
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / "p2e_ui_tests";
@@ -204,6 +267,7 @@ int main()
     layouts(dir);
     themes();
     docking(dir);
+    inspectorIdIsolation();
     jobs(dir);
     ImGui::DestroyContext();
     fs::remove_all(dir);

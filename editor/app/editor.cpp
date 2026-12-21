@@ -76,17 +76,26 @@ void duplicateSelected(Editor& e)
     for (const Id c : copies) e.addSelect(c);
 }
 
+void clearActiveWidget()
+{
+    if (ImGui::GetCurrentContext()) ImGui::ClearActiveID();
+}
+
 } // namespace
 
 void Editor::selectSingle(Id id)
 {
+    const bool changed = selected != id || selectedEntities.size() != (id ? 1u : 0u);
     selectedEntities.clear();
     selected = id;
     selectionAnchor = id;
     if (id) {
         selectedEntities.insert(id);
         selectedFolder = 0;
+    } else {
+        selectionLocked = false;
     }
+    if (changed) clearActiveWidget();
 }
 
 void Editor::toggleSelect(Id id)
@@ -102,6 +111,8 @@ void Editor::toggleSelect(Id id)
         selected = id;
         selectionAnchor = id;
     }
+    if (selectedEntities.empty()) selectionLocked = false;
+    clearActiveWidget();
 }
 
 void Editor::addSelect(Id id)
@@ -112,6 +123,7 @@ void Editor::addSelect(Id id)
     selectedEntities.insert(id);
     selected = id;
     if (!selectionAnchor) selectionAnchor = id;
+    clearActiveWidget();
 }
 
 void Editor::selectRange(const std::vector<Id>& visibleOrder, Id clicked)
@@ -130,13 +142,17 @@ void Editor::selectRange(const std::vector<Id>& visibleOrder, Id clicked)
     for (auto it = first; it <= last; ++it) selectedEntities.insert(*it);
     selected = clicked;
     selectedFolder = 0;
+    clearActiveWidget();
 }
 
 void Editor::clearEntitySelection()
 {
+    const bool had = selected != 0 || !selectedEntities.empty();
     selectedEntities.clear();
     selected = 0;
     selectionAnchor = 0;
+    selectionLocked = false;
+    if (had) clearActiveWidget();
 }
 
 bool Editor::isSelected(Id id) const
@@ -178,6 +194,8 @@ void Editor::pruneSelection()
     }
     if (selected && !selectedEntities.count(selected)) selectedEntities.insert(selected);
     if (!selected && !selectedEntities.empty()) selected = *selectedEntities.begin();
+    if (selectedEntities.empty()) selectionLocked = false;
+    std::erase_if(lastViewportHits, [&](Id id) { return !doc.scene.find(id); });
 }
 
 void Editor::selectSingleAsset(Id id)
@@ -317,15 +335,27 @@ void shortcuts(Editor& e)
     const bool undo = pressed(ImGuiMod_Ctrl | ImGuiKey_Z);
     const bool redo = pressed(ImGuiMod_Ctrl | ImGuiKey_Y) || pressed(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_Z);
     if (e.gameDataFocused) { // the scene's other keys stay out of the way
-        if (undo) e.doc.gameData.undo();
-        if (redo) e.doc.gameData.redo();
+        if (undo) {
+            e.gameDataDraftPath.clear();
+            e.gameDataDraft.clear();
+            clearActiveWidget();
+            e.doc.gameData.undo();
+        }
+        if (redo) {
+            e.gameDataDraftPath.clear();
+            e.gameDataDraft.clear();
+            clearActiveWidget();
+            e.doc.gameData.redo();
+        }
         return;
     }
     if (undo) {
+        clearActiveWidget();
         e.doc.undo();
         e.pruneSelection();
     }
     if (redo) {
+        clearActiveWidget();
         e.doc.redo();
         e.pruneSelection();
     }
@@ -441,10 +471,12 @@ void menuBar(Editor& e)
     }
     if (ImGui::BeginMenu("Edit", e.open)) {
         if (ImGui::MenuItem("Undo", "Ctrl+Z", false, e.doc.canUndo())) {
+            clearActiveWidget();
             e.doc.undo();
             e.pruneSelection();
         }
         if (ImGui::MenuItem("Redo", "Ctrl+Y", false, e.doc.canRedo())) {
+            clearActiveWidget();
             e.doc.redo();
             e.pruneSelection();
         }
@@ -807,6 +839,7 @@ void Editor::sceneChanged()
     levelCookProblem.clear();
     if (playing) setPlaying(false);
     clearEntitySelection();
+    lastViewportHits.clear();
     selectedFolder = 0;
     selectedScenes.clear();
     sceneSelectionAnchor.clear();

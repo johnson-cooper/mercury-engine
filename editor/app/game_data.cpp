@@ -4,6 +4,7 @@
 #include <algorithm>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 #include <nlohmann/json.hpp>
 
@@ -51,13 +52,23 @@ struct View {
         edit([&] { doc.replace(path, value.dump()); });
     }
 
+    void clearDraft()
+    {
+        draftPath.clear();
+        draft.clear();
+        if (ImGui::GetCurrentContext()) ImGui::ClearActiveID();
+    }
+
     // A text field that reports a finished edit.
     bool field(const std::string& label, const std::string& path, std::string& value)
     {
         const std::string before = value;
         if (draftPath == path) value = draft;
+        ImGui::PushID(path.c_str());
         ImGui::InputText(label.c_str(), &value);
-        if (ImGui::IsItemActive()) {
+        const bool active = ImGui::IsItemActive();
+        ImGui::PopID();
+        if (active) {
             draftPath = path;
             draft = value;
             return false;
@@ -280,8 +291,10 @@ void showArray(View& v, const Json& entries, const std::string& path, const std:
 {
     ImGui::PushID(path.c_str());
     const std::string one = field == "choices" ? "choice" : field.substr(0, field.size() - 1);
-    if (ImGui::SmallButton(("Add " + one).c_str()))
+    if (ImGui::SmallButton(("Add " + one).c_str())) {
+        v.clearDraft();
         v.edit([&] { v.doc.append(path, newRecord(field).dump()); });
+    }
     for (std::size_t i = 0; i < entries.size(); ++i) {
         // An edit above has replaced the document; draw the rest next frame.
         const auto& entry = entries[i];
@@ -298,19 +311,29 @@ void showArray(View& v, const Json& entries, const std::string& path, const std:
         }
         const std::string title = heading(v.root, entry, field, i) + "###record" + index;
         if (problem) ImGui::SetNextItemOpen(true, ImGuiCond_Appearing);
-        ImGui::PushID(index.c_str());
+        const std::string stableId = entry.is_object() && entry.contains("id") ? entry["id"].dump() : index;
+        ImGui::PushID(stableId.c_str());
         const bool opened = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_SpanLabelWidth |
                                              (i == 0 ? ImGuiTreeNodeFlags_DefaultOpen : 0));
         if (opened) {
             ImGui::BeginDisabled(i == 0);
-            if (ImGui::SmallButton("Move up")) v.edit([&] { v.doc.move(path, i, i - 1); });
+            if (ImGui::SmallButton("Move up")) {
+                v.clearDraft();
+                v.edit([&] { v.doc.move(path, i, i - 1); });
+            }
             ImGui::EndDisabled();
             ImGui::SameLine();
             ImGui::BeginDisabled(i + 1 == entries.size());
-            if (ImGui::SmallButton("Move down")) v.edit([&] { v.doc.move(path, i, i + 1); });
+            if (ImGui::SmallButton("Move down")) {
+                v.clearDraft();
+                v.edit([&] { v.doc.move(path, i, i + 1); });
+            }
             ImGui::EndDisabled();
             ImGui::SameLine();
-            if (ImGui::SmallButton("Remove")) v.edit([&] { v.doc.remove(path, i); });
+            if (ImGui::SmallButton("Remove")) {
+                v.clearDraft();
+                v.edit([&] { v.doc.remove(path, i); });
+            }
             if (problem && !deeper) ImGui::TextWrapped("%s", v.doc.diagnostic().c_str());
             showRecord(v, entry, path + "/" + index, here + ": ", field);
             ImGui::TreePop();
@@ -389,11 +412,21 @@ void gameDataWindow(Editor& editor)
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(!doc.canUndo());
-        if (ImGui::Button("Undo")) doc.undo();
+        if (ImGui::Button("Undo")) {
+            editor.gameDataDraftPath.clear();
+            editor.gameDataDraft.clear();
+            if (ImGui::GetCurrentContext()) ImGui::ClearActiveID();
+            doc.undo();
+        }
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::BeginDisabled(!doc.canRedo());
-        if (ImGui::Button("Redo")) doc.redo();
+        if (ImGui::Button("Redo")) {
+            editor.gameDataDraftPath.clear();
+            editor.gameDataDraft.clear();
+            if (ImGui::GetCurrentContext()) ImGui::ClearActiveID();
+            doc.redo();
+        }
         ImGui::EndDisabled();
         if (!doc.diagnostic().empty()) ImGui::TextWrapped("%s", doc.diagnostic().c_str());
         if (!error.empty()) ImGui::TextWrapped("%s", error.c_str());

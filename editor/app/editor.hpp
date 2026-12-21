@@ -97,6 +97,8 @@ struct Editor {
     Id selected = 0;
     std::set<Id> selectedEntities;
     Id selectionAnchor = 0;
+    bool selectionLocked = false;
+    std::vector<Id> lastViewportHits;
     Id selectedFolder = 0;
     std::set<Id> hiddenEntities;
     std::set<Id> hiddenFolders;

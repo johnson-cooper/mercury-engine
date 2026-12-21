@@ -1,9 +1,11 @@
 // Scene view (editor camera, gizmos, picking, tile painting) and Game view (what
 // the console shows).
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 
 #include <imgui.h>
+#include <imgui_stdlib.h>
 
 #include <ImGuizmo.h>
 
@@ -119,14 +121,20 @@ bool box2D(const Editor& e, const Entity& entity, Box& box)
     return true;
 }
 
-// Topmost 2D entity under the mouse; tilemaps only where a tile is painted.
-Id pick2D(const Editor& e, const Frame& f, ImVec2 mouse)
+// All 2D entities under the mouse, ordered topmost first (highest layer, then
+// later scene order); tilemaps only where a tile is painted.
+std::vector<Id> pickAll2D(const Editor& e, const Frame& f, ImVec2 mouse)
 {
-    Id best = 0;
-    int layer = INT32_MIN;
-    for (const auto& entity : e.doc.scene.entities) {
+    struct Hit {
+        Id id;
+        int layer;
+        std::size_t order;
+    };
+    std::vector<Hit> hits;
+    for (std::size_t idx = 0; idx < e.doc.scene.entities.size(); ++idx) {
+        const auto& entity = e.doc.scene.entities[idx];
         Box box;
-        if (!entity.enabled || e.isEntityHidden(entity.id) || !box2D(e, entity, box) || box.layer < layer) continue;
+        if (!entity.enabled || e.isEntityHidden(entity.id) || !box2D(e, entity, box)) continue;
         const ImVec2 lo = f.toScreen(box.lo[0], box.lo[1], box.screen), hi = f.toScreen(box.hi[0], box.hi[1], box.screen);
         if (mouse.x < lo.x || mouse.y < lo.y || mouse.x >= hi.x || mouse.y >= hi.y) continue;
         if (entity.tilemap) {
@@ -135,10 +143,15 @@ Id pick2D(const Editor& e, const Frame& f, ImVec2 mouse)
             const int y = static_cast<int>(std::floor((w.y - box.lo[1]) / static_cast<float>(entity.tilemap->tileSize[1])));
             if (x < 0 || y < 0 || x >= entity.tilemap->width || y >= entity.tilemap->height || !entity.tilemap->cell(x, y)) continue;
         }
-        best = entity.id;
-        layer = box.layer;
+        hits.push_back({entity.id, box.layer, idx});
     }
-    return best;
+    std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) {
+        return a.layer != b.layer ? a.layer > b.layer : a.order > b.order;
+    });
+    std::vector<Id> out;
+    out.reserve(hits.size());
+    for (const auto& h : hits) out.push_back(h.id);
+    return out;
 }
 
 void cameraRay(const Editor& e, ImVec2 ndc, float origin[3], float direction[3])
@@ -152,15 +165,19 @@ void cameraRay(const Editor& e, ImVec2 ndc, float origin[3], float direction[3])
     }
 }
 
-Id pickMesh(const Editor& e, ImVec2 ndc)
+// All visible 3D mesh entities hit by the camera ray, ordered nearest first.
+std::vector<Id> pickAllMeshes(const Editor& e, ImVec2 ndc)
 {
     const P2eWorld* w = e.preview.world();
     const auto& ids = e.preview.cooked().entities;
-    if (w->scene_entry != 0) return 0;
+    if (!w || w->scene_entry != 0) return {};
     float origin[3], direction[3];
     cameraRay(e, ndc, origin, direction);
-    Id best = 0;
-    float nearest = INFINITY;
+    struct Hit {
+        Id id;
+        float t;
+    };
+    std::vector<Hit> hits;
     const auto* meshes = sceneArray<P2eMeshInstance>(w, P2E_SEC_MESH);
     for (std::uint32_t i = 0; i < w->scene->section[P2E_SEC_MESH].count; i++) {
         const std::uint32_t entity = meshes[i].entity;
@@ -179,12 +196,21 @@ Id pickMesh(const Editor& e, ImVec2 ndc)
         const float disc = b * b - a * c;
         if (a <= 0 || disc < 0) continue;
         const float t = (-b - std::sqrt(disc)) / a;
-        if (t > 0 && t < nearest) {
-            nearest = t;
-            best = ids[entity];
-        }
+        if (t > 0) hits.push_back({ids[entity], t});
     }
-    return best;
+    std::sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.t < b.t; });
+    std::vector<Id> out;
+    out.reserve(hits.size());
+    for (const auto& h : hits)
+        if (std::find(out.begin(), out.end(), h.id) == out.end()) out.push_back(h.id);
+    return out;
+}
+
+bool containsIgnoreCase(const std::string& text, const std::string& filter)
+{
+    if (filter.empty()) return true;
+    return std::search(text.begin(), text.end(), filter.begin(), filter.end(),
+                       [](unsigned char a, unsigned char b) { return std::tolower(a) == std::tolower(b); }) != text.end();
 }
 
 float snapValue(float value, float step)
@@ -662,6 +688,74 @@ void toolbar(Editor& e)
         ImGui::BeginDisabled(!anyTransform);
         if (ImGui::Button("Snap selected now")) snapSelected(e);
         ImGui::EndDisabled();
+        ImGui::EndPopup();
+    }
+
+    // Selection lock toggle + dropdown picker (for overlapping objects).
+    const auto curSel = e.selectionList();
+    ImGui::SameLine();
+    if (e.selectionLocked) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0.75f, 0.50f, 0.12f, 1.0f));
+    ImGui::BeginDisabled(curSel.empty() && !e.selectionLocked);
+    if (ImGui::SmallButton(e.selectionLocked ? "Locked" : "Lock")) e.selectionLocked = !e.selectionLocked;
+    ImGui::EndDisabled();
+    if (e.selectionLocked) ImGui::PopStyleColor();
+    ImGui::SetItemTooltip("Lock Viewport selection so clicking overlapping items will not switch away.\n"
+                          "In 2D view, dragging moves the locked entity even underneath overlapping sprites.");
+
+    ImGui::SameLine();
+    std::string pickLabel = "Pick...";
+    if (curSel.size() > 1) {
+        pickLabel = "Sel (" + std::to_string(curSel.size()) + ")";
+    } else if (curSel.size() == 1) {
+        if (const Entity* sel = e.doc.scene.find(curSel[0])) {
+            pickLabel = "Sel: " + (sel->name.size() > 12 ? sel->name.substr(0, 11) + "..." : sel->name);
+        }
+    }
+    if (ImGui::SmallButton((pickLabel + "##sel_pick").c_str())) ImGui::OpenPopup("selection_picker");
+    ImGui::SetItemTooltip("Choose an entity (including overlapping items under the last click) and optionally lock selection.\n"
+                          "Tip: click repeatedly on overlapping items in the Viewport to cycle through them.");
+    if (ImGui::BeginPopup("selection_picker")) {
+        ImGui::BeginDisabled(curSel.empty() && !e.selectionLocked);
+        ImGui::Checkbox("Lock selection in Viewport", &e.selectionLocked);
+        ImGui::EndDisabled();
+        if (e.lastViewportHits.size() > 1) {
+            ImGui::SeparatorText("Overlapping under last click");
+            for (std::size_t i = 0; i < e.lastViewportHits.size(); ++i) {
+                const Id hid = e.lastViewportHits[i];
+                const Entity* ent = e.doc.scene.find(hid);
+                if (!ent) continue;
+                ImGui::PushID(static_cast<int>(hid));
+                ImGui::PushID(static_cast<int>(hid >> 32));
+                const std::string row = std::to_string(i + 1) + ". " + ent->name;
+                if (ImGui::Selectable(row.c_str(), e.isSelected(hid))) {
+                    e.selectSingle(hid);
+                }
+                ImGui::PopID();
+                ImGui::PopID();
+            }
+        }
+        ImGui::SeparatorText("Scene entities");
+        static std::string pickFilter;
+        ImGui::SetNextItemWidth(200 * e.scale);
+        ImGui::InputTextWithHint("##pick_filter", "Filter entities", &pickFilter);
+        ImGui::BeginChild("pick_list", ImVec2(220 * e.scale, 160 * e.scale), ImGuiChildFlags_Borders);
+        for (const Entity& ent : e.doc.scene.entities) {
+            if (e.isEntityHidden(ent.id) || !containsIgnoreCase(ent.name, pickFilter)) continue;
+            ImGui::PushID(static_cast<int>(ent.id));
+            ImGui::PushID(static_cast<int>(ent.id >> 32));
+            std::string row = ent.name;
+            if (!ent.enabled) row += " (off)";
+            if (ImGui::Selectable(row.c_str(), e.isSelected(ent.id))) {
+                e.selectSingle(ent.id);
+            }
+            ImGui::PopID();
+            ImGui::PopID();
+        }
+        ImGui::EndChild();
+        if (!curSel.empty()) {
+            ImGui::Separator();
+            if (ImGui::SmallButton("Unlock & clear")) e.clearEntitySelection();
+        }
         ImGui::EndPopup();
     }
 }
@@ -1197,6 +1291,8 @@ void drawViewport(Editor& e, float dt)
     const bool painting = flat && !e.playing && e.tool != Tool::Select && selected && selected->tilemap && e.selectedEntities.size() <= 1;
     static Id dragging = 0;
     static Id pendingNarrow = 0;
+    static Id pendingCycle = 0;
+    static ImVec2 clickDownPos{};
     static bool marquee = false;
     static ImVec2 marqueeStart{};
     if (painting) {
@@ -1204,38 +1300,100 @@ void drawViewport(Editor& e, float dt)
         dragging = 0;
         marquee = false;
         pendingNarrow = 0;
+        pendingCycle = 0;
     } else if (hovered && !gizmoBusy && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && !e.playing) {
         const ImVec2 mouse = ImGui::GetMousePos();
         const ImGuiIO& io = ImGui::GetIO();
-        Id hit = orbiting ? 0 : pick2D(e, frame, mouse);
+        std::vector<Id> hits;
+        bool handledProbe = false;
         if (orbiting) {
             const ImVec2 ndc((mouse.x - origin.x) / size.x * 2 - 1, 1 - (mouse.y - origin.y) / size.y * 2);
             if (e.levelProbe && world->nav) {
                 float rayOrigin[3], direction[3];
                 cameraRay(e, ndc, rayOrigin, direction);
                 e.pickLevelPoint(rayOrigin, direction);
-                hit = e.selected;
-            } else hit = pickMesh(e, ndc);
+                handledProbe = true;
+            } else {
+                hits = pickAllMeshes(e, ndc);
+            }
+        } else {
+            hits = pickAll2D(e, frame, mouse);
         }
+        if (!handledProbe) e.lastViewportHits = hits;
         pendingNarrow = 0;
-        if (hit) {
-            if (io.KeyCtrl) e.toggleSelect(hit);
-            else if (io.KeyShift) e.addSelect(hit);
-            else if (e.isSelected(hit) && e.selectedEntities.size() > 1) pendingNarrow = hit;
-            else e.selectSingle(hit);
-            const Entity* entity = e.doc.scene.find(hit);
-            // A tilemap only moves once it is already selected, not on the first click.
-            dragging = !orbiting && entity && entity->transform2d && (!entity->tilemap || entity == selected) && e.isSelected(hit)
-                           ? hit
-                           : 0;
-            if (dragging) drag2D(e, dragging, frame.zoom, true);
+        pendingCycle = 0;
+        clickDownPos = mouse;
+
+        if (handledProbe) {
+            dragging = 0;
+        } else if (e.selectionLocked) {
+            // Selection is locked: Viewport clicks never switch away; in 2D, drag moves the locked entity directly.
+            dragging = 0;
+            if (!orbiting) {
+                const auto roots = e.topLevelSelection();
+                for (const Id rid : roots) {
+                    const Entity* ent = e.doc.scene.find(rid);
+                    if (ent && ent->transform2d && (!ent->tilemap || ent == selected)) {
+                        dragging = rid;
+                        break;
+                    }
+                }
+                if (dragging) drag2D(e, dragging, frame.zoom, true);
+            }
+        } else if (!hits.empty()) {
+            const auto selectedIt = std::find(hits.begin(), hits.end(), e.selected);
+            if (io.KeyCtrl) {
+                e.toggleSelect(hits.front());
+                dragging = 0;
+            } else if (io.KeyShift) {
+                // Shift+Click adds the first unselected overlapping entity, or the topmost hit.
+                Id toAdd = hits.front();
+                for (const Id hid : hits)
+                    if (!e.isSelected(hid)) {
+                        toAdd = hid;
+                        break;
+                    }
+                e.addSelect(toAdd);
+                dragging = 0;
+            } else if (selectedIt != hits.end() && e.selectedEntities.size() <= 1) {
+                // Already selected item is under cursor: keep it for dragging (so overlapping items
+                // never steal a drag), and cycle to the next overlapping item on a clean click-release!
+                if (hits.size() > 1) {
+                    const std::size_t idx = static_cast<std::size_t>(selectedIt - hits.begin());
+                    pendingCycle = hits[(idx + 1) % hits.size()];
+                }
+                const Entity* entity = e.doc.scene.find(e.selected);
+                dragging = !orbiting && entity && entity->transform2d ? e.selected : 0;
+                if (dragging) drag2D(e, dragging, frame.zoom, true);
+            } else {
+                Id alreadyMulti = 0;
+                if (e.selectedEntities.size() > 1) {
+                    for (const Id hid : hits)
+                        if (e.isSelected(hid)) {
+                            alreadyMulti = hid;
+                            break;
+                        }
+                }
+                if (alreadyMulti) {
+                    pendingNarrow = alreadyMulti;
+                    const Entity* entity = e.doc.scene.find(alreadyMulti);
+                    dragging = !orbiting && entity && entity->transform2d ? alreadyMulti : 0;
+                    if (dragging) drag2D(e, dragging, frame.zoom, true);
+                } else {
+                    const Id hit = hits.front();
+                    const Entity* prevSelected = selected;
+                    e.selectSingle(hit);
+                    const Entity* entity = e.doc.scene.find(hit);
+                    // A tilemap only moves once it is already selected, not on the first click.
+                    dragging = !orbiting && entity && entity->transform2d && (!entity->tilemap || entity == prevSelected) ? hit : 0;
+                    if (dragging) drag2D(e, dragging, frame.zoom, true);
+                }
+            }
         } else {
             dragging = 0;
-            if (!(e.levelProbe && world->nav)) {
-                marquee = true;
-                marqueeStart = mouse;
-                if (!io.KeyCtrl && !io.KeyShift) e.clearEntitySelection();
-            }
+            marquee = true;
+            marqueeStart = mouse;
+            if (!io.KeyCtrl && !io.KeyShift) e.clearEntitySelection();
         }
     }
     if (marquee) {
@@ -1248,7 +1406,7 @@ void drawViewport(Editor& e, float dt)
             draw->AddRect(rMin, rMax, IM_COL32(100, 190, 255, 220), 0.0f, 0, 1.5f);
         }
         if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-            if (dragged) {
+            if (dragged && !e.selectionLocked) {
                 const ImGuiIO& io = ImGui::GetIO();
                 std::vector<Id> hits;
                 if (flat) {
@@ -1290,9 +1448,16 @@ void drawViewport(Editor& e, float dt)
     if (!savedVisible.empty()) std::copy(savedVisible.begin(), savedVisible.end(), world->visible);
     if (dragging) drag2D(e, dragging, frame.zoom, false);
     if (!ImGui::IsMouseDown(ImGuiMouseButton_Left)) {
-        if (pendingNarrow && !ImGui::IsMouseDragging(ImGuiMouseButton_Left)) e.selectSingle(pendingNarrow);
+        const ImVec2 rel = ImGui::GetMousePos();
+        const float thresh = ImGui::GetIO().MouseDragThreshold;
+        const bool cleanClick = std::fabs(rel.x - clickDownPos.x) <= thresh && std::fabs(rel.y - clickDownPos.y) <= thresh;
+        if (cleanClick) {
+            if (pendingCycle) e.selectSingle(pendingCycle);
+            else if (pendingNarrow) e.selectSingle(pendingNarrow);
+        }
         dragging = 0;
         pendingNarrow = 0;
+        pendingCycle = 0;
     }
     draw->PopClipRect();
     if (hovered && orbiting) orbit(e);

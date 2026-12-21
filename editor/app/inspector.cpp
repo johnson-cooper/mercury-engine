@@ -2,6 +2,7 @@
 #include <algorithm>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 #include <imgui_stdlib.h>
 
 #include "editor.hpp"
@@ -236,6 +237,7 @@ bool skinEvents(Editor& e, Entity& entity)
     }
     if (remove < k.events.size()) {
         k.events.erase(k.events.begin() + static_cast<std::ptrdiff_t>(remove));
+        ImGui::ClearActiveID();
         changed = true;
     }
     ImGui::BeginDisabled(k.events.size() >= P2E_MAX_SKIN_EVENTS || info.clips.empty());
@@ -344,6 +346,7 @@ bool keyframes(KeyframeAnimation& a, bool flat)
     }
     if (remove < a.keys.size()) {
         a.keys.erase(a.keys.begin() + static_cast<std::ptrdiff_t>(remove));
+        ImGui::ClearActiveID();
         changed = true;
     }
     if (ImGui::Button("Add key")) {
@@ -699,6 +702,9 @@ void drawInspector(Editor& e)
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7);
     // The import setting of the sound selected in Assets, above what is selected in the scene.
     if (const Asset* a = e.doc.project.findAsset(e.selectedAsset); a && a->type == AssetType::Sound && !a->path.empty()) {
+        ImGui::PushID("sound_asset");
+        ImGui::PushID(static_cast<int>(a->id));
+        ImGui::PushID(static_cast<int>(a->id >> 32));
         ImGui::SeparatorText("Sound asset");
         ImGui::TextUnformatted(a->name.c_str());
         bool loops = a->loops;
@@ -706,6 +712,9 @@ void drawInspector(Editor& e)
         ImGui::SetItemTooltip("Scripts can start it as a loop (p2e_loop_sound). It then stays in sound memory,\n"
                               "at most 256 KiB cooked, and Player and Trigger sound fields will not play it.\n"
                               "Scene music repeats either way.");
+        ImGui::PopID();
+        ImGui::PopID();
+        ImGui::PopID();
     }
     const Asset* model = e.doc.project.findAsset(e.selectedAsset);
     if (model && model->type == AssetType::Mesh &&
@@ -797,6 +806,8 @@ void drawInspector(Editor& e)
         ImGui::SameLine();
         if (ImGui::Button("Delete")) deleteSelectedEntity(e);
     } else if (!entity) {
+        ImGui::PushID("scene_props");
+        ImGui::PushID(e.doc.scenePath.c_str());
         ImGui::SeparatorText("Scene");
         ImGui::TextDisabled("%s", e.doc.scenePath.c_str());
         changed |= ImGui::InputText("Name", &e.doc.scene.name);
@@ -866,7 +877,14 @@ void drawInspector(Editor& e)
                 ImGui::SetItemTooltip("Render %s over this scene across transitions", e.doc.project.hudScene.c_str());
             }
         }
+        ImGui::PopID();
+        ImGui::PopID();
     } else {
+        // Scope every entity widget ID to the 64-bit entity ID so switching entities
+        // while an InputText / DragFloat is active can never copy edit buffers across entities.
+        ImGui::PushID("entity_props");
+        ImGui::PushID(static_cast<int>(entity->id));
+        ImGui::PushID(static_cast<int>(entity->id >> 32));
         changed |= ImGui::InputText("Name", &entity->name);
         changed |= ImGui::Checkbox("Enabled", &entity->enabled);
         changed |= ImGui::Checkbox("Saved", &entity->saved);
@@ -947,6 +965,9 @@ void drawInspector(Editor& e)
             }
             ImGui::EndPopup();
         }
+        ImGui::PopID();
+        ImGui::PopID();
+        ImGui::PopID();
     }
     ImGui::PopItemWidth();
     if (changed) e.doc.touch();

@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.6.5 (2026-12-21)
+
+- Viewport click-through cycling for overlapping objects (2D & 3D): repeated clicks at the same
+  spot cycle through every overlapping sprite, text, or 3D mesh underneath the cursor, while
+  dragging an already-selected underlying entity moves it directly without an overlapping entity
+  stealing selection.
+- Viewport selection lock & dropdown picker: added a compact **Lock** toggle and **Pick... / Sel**
+  dropdown in the Viewport toolbar showing overlapping items under the last click plus a searchable
+  list of scene entities; locking selection prevents Viewport clicks from changing selection and
+  lets you drag a locked 2D sprite even underneath larger overlapping sprites.
+- Fixed Inspector text-box cross-entity copy bug and related ImGui widget ID/state leaks: scoped
+  all Inspector widgets to each entity's 64-bit ID (as well as scene paths and sound asset IDs),
+  cleared active ImGui widget state on selection switches, list removals, and undo/redo, and fixed
+  matching draft/ID reuse in the Game Data and PS2 Budget target editors.
+
 ## 0.6.4 (2026-12-20)
 
 - Editor multi-selection and bulk operations:

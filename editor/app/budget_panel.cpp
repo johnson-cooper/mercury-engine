@@ -6,6 +6,7 @@
 #include <vector>
 
 #include <imgui.h>
+#include <imgui_internal.h>
 
 #include "editor.hpp"
 
@@ -320,6 +321,8 @@ void profiler(Editor& e)
 
 void targets(Editor& e)
 {
+    ImGui::PushID("budget_targets");
+    ImGui::PushID(e.doc.project.root.generic_string().c_str());
     BudgetProfile& p = e.doc.project.budget;
     static const char* const ids[4] = {"2d", "balanced3d", "large3d", "custom"};
     static const char* const names[4] = {"2D", "Balanced 3D", "Large world 3D", "Custom"};
@@ -328,6 +331,7 @@ void targets(Editor& e)
         if (p.name == ids[i]) current = i;
     bool changed = false;
     if (ImGui::Combo("Profile", &current, names, 4)) {
+        if (ImGui::GetCurrentContext()) ImGui::ClearActiveID();
         if (current == 3) p.name = ids[3]; // keeps the values as a starting point
         else p = budgetPreset(ids[current]);
         changed = true;
@@ -358,6 +362,8 @@ void targets(Editor& e)
     field("GAME.PAK, KiB", p.pakKiB, 1, P2E_MAX_PAK_BYTES / 1024);
     field("EE memory to keep free, KiB", p.eeReserveKiB, 1, 16 * 1024);
     if (changed) e.saveTargets();
+    ImGui::PopID();
+    ImGui::PopID();
 }
 
 } // namespace
