@@ -692,7 +692,9 @@ bool assetCombo(Editor& e, const char* label, AssetType type, Id& value, bool op
 void drawInspector(Editor& e)
 {
     ImGui::Begin("Inspector", &e.ui.show[kInspector]);
-    Entity* entity = e.doc.scene.find(e.selected);
+    const auto selectedIds = e.selectionList();
+    const bool multi = selectedIds.size() > 1;
+    Entity* entity = multi ? nullptr : e.doc.scene.find(e.selected);
     bool changed = false;
     ImGui::PushItemWidth(-ImGui::GetFontSize() * 7);
     // The import setting of the sound selected in Assets, above what is selected in the scene.
@@ -710,7 +712,91 @@ void drawInspector(Editor& e)
         (!entity || !entity->mesh || entity->mesh->mesh != model->id))
         e.inspectModel(model->id, nullptr);
     if (entity && entity->mesh) e.inspectModel(entity->mesh->mesh, entity);
-    if (!entity) {
+    if (multi) {
+        const auto roots = e.topLevelSelection();
+        std::size_t count3d = 0, count2d = 0;
+        for (const Id id : roots) {
+            if (const Entity* item = e.doc.scene.find(id)) {
+                if (item->transform3d) ++count3d;
+                if (item->transform2d) ++count2d;
+            }
+        }
+        ImGui::SeparatorText("Selection");
+        ImGui::Text("%zu entities selected (%zu top-level)", selectedIds.size(), roots.size());
+        ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_TextDisabled));
+        ImGui::TextWrapped("Use the Viewport gizmo or drag to move them together, or nudge below.");
+        ImGui::PopStyleColor();
+
+        if (count3d > 0) {
+            static float offset3[3] = {0, 0, 0};
+            ImGui::DragFloat3("Move 3D offset", offset3, 0.1f);
+            if (ImGui::Button("Apply 3D offset")) {
+                for (const Id id : roots) {
+                    if (Entity* item = e.doc.scene.find(id); item && item->transform3d) {
+                        for (int k = 0; k < 3; k++) item->transform3d->position[k] += offset3[k];
+                    }
+                }
+                offset3[0] = offset3[1] = offset3[2] = 0;
+                e.doc.touch();
+                e.doc.commit();
+            }
+        }
+        if (count2d > 0) {
+            static float offset2[2] = {0, 0};
+            ImGui::DragFloat2("Move 2D offset", offset2, 1.0f);
+            if (ImGui::Button("Apply 2D offset")) {
+                for (const Id id : roots) {
+                    if (Entity* item = e.doc.scene.find(id); item && item->transform2d) {
+                        item->transform2d->position[0] += offset2[0];
+                        item->transform2d->position[1] += offset2[1];
+                    }
+                }
+                offset2[0] = offset2[1] = 0;
+                e.doc.touch();
+                e.doc.commit();
+            }
+        }
+
+        ImGui::Separator();
+        if (ImGui::Button("Enable all")) {
+            for (const Id id : selectedIds)
+                if (Entity* item = e.doc.scene.find(id)) item->enabled = true;
+            e.doc.touch();
+            e.doc.commit();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Disable all")) {
+            for (const Id id : selectedIds)
+                if (Entity* item = e.doc.scene.find(id)) item->enabled = false;
+            e.doc.touch();
+            e.doc.commit();
+        }
+        if (ImGui::Button("Hide in Scene")) {
+            for (const Id id : selectedIds) e.hiddenEntities.insert(id);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Show in Scene")) {
+            for (const Id id : selectedIds) e.hiddenEntities.erase(id);
+        }
+
+        static std::string batchTag;
+        ImGui::InputText("Batch tag", &batchTag);
+        if (ImGui::Button("Apply tag to all")) {
+            for (const Id id : selectedIds)
+                if (Entity* item = e.doc.scene.find(id)) item->tag = batchTag;
+            e.doc.touch();
+            e.doc.commit();
+        }
+
+        ImGui::Separator();
+        if (ImGui::Button("Group in new Empty")) {
+            e.selectSingle(e.doc.groupManyInEmpty(roots));
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Duplicate")) duplicateSelectedEntity(e);
+        ImGui::SameLine();
+        if (ImGui::Button("Delete")) deleteSelectedEntity(e);
+    } else if (!entity) {
         ImGui::SeparatorText("Scene");
         ImGui::TextDisabled("%s", e.doc.scenePath.c_str());
         changed |= ImGui::InputText("Name", &e.doc.scene.name);

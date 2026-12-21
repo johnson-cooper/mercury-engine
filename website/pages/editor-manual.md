@@ -71,7 +71,7 @@ the editor appearance. Extension installation and commands are covered in [Exten
 | Menu | Items |
 |---|---|
 | File | Save; import asset; Game data...; Project features; Close project; Quit |
-| Edit | Undo, Redo, Duplicate, Delete |
+| Edit | Undo, Redo, Select all (Ctrl+A), Duplicate, Delete |
 | Scene | Add entities; new or open scene; make the current scene the startup scene |
 | Play | Play with 2 clients; bind interface; stop; Network playtest and replication panels |
 | Build | Build and Run (F5); cancel build; Export game folder, ISO image, cooked data (GAME.PAK), dedicated server folder; choose PCSX2; tool setup |
@@ -96,7 +96,9 @@ Click empty space in the Hierarchy: **Music** and **Fade**, light, fog, **Sky** 
 | F5 | Build and Run |
 | Esc | Stop Play |
 | Ctrl+Z, Ctrl+Y | Undo, redo |
-| Ctrl+D, Del | Duplicate, delete |
+| Ctrl+A | Select all visible entities |
+| Ctrl+Click, Shift+Click | Multi-select (toggle or range) in Hierarchy, Viewport, Assets, Scenes |
+| Ctrl+D, Del | Duplicate, delete selected entities |
 | W, E, R | 3D: move, rotate, scale |
 | V, B, E, R | 2D: select, paint, erase, fill rectangle |
 | Right drag, wheel | Turn or pan, zoom |

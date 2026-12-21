@@ -403,9 +403,19 @@ bool Document::isDescendant(Id id, Id ancestor) const
 
 void Document::remove(Id id)
 {
-    std::vector<Id> doomed{id};
-    for (const auto& e : scene.entities)
-        if (isDescendant(e.id, id)) doomed.push_back(e.id);
+    removeMany({id});
+}
+
+void Document::removeMany(const std::vector<Id>& ids)
+{
+    std::vector<Id> doomed;
+    for (const Id id : ids) {
+        if (!scene.find(id)) continue;
+        doomed.push_back(id);
+        for (const auto& e : scene.entities)
+            if (isDescendant(e.id, id)) doomed.push_back(e.id);
+    }
+    if (doomed.empty()) return;
     std::erase_if(scene.entities, [&](const Entity& e) { return std::find(doomed.begin(), doomed.end(), e.id) != doomed.end(); });
     touch();
     commit();
@@ -413,11 +423,31 @@ void Document::remove(Id id)
 
 Id Document::duplicate(Id id)
 {
-    if (!scene.find(id)) return 0;
-    const Id copy = copySubtree(id);
-    touch();
-    commit();
-    return copy;
+    const auto copies = duplicateMany({id});
+    return copies.empty() ? 0 : copies.front();
+}
+
+std::vector<Id> Document::duplicateMany(const std::vector<Id>& ids)
+{
+    std::vector<Id> roots;
+    for (const Id id : ids) {
+        if (!scene.find(id)) continue;
+        if (std::find(roots.begin(), roots.end(), id) != roots.end()) continue;
+        bool hasSelectedAncestor = false;
+        for (const Id other : ids)
+            if (other != id && isDescendant(id, other)) {
+                hasSelectedAncestor = true;
+                break;
+            }
+        if (!hasSelectedAncestor) roots.push_back(id);
+    }
+    std::vector<Id> created;
+    for (const Id id : roots) created.push_back(copySubtree(id));
+    if (!created.empty()) {
+        touch();
+        commit();
+    }
+    return created;
 }
 
 Id Document::copySubtree(Id id)
@@ -558,11 +588,54 @@ bool Document::reparentFolder(Id id, Id parentFolder)
 
 bool Document::moveEntityToFolder(Id id, Id folderId)
 {
-    Entity* e = scene.find(id);
-    if (!e || (folderId && !scene.findFolder(folderId))) return false;
-    if (e->parent != 0) e->joint.clear();
-    e->parent = 0;
-    e->folder = folderId;
+    return moveEntitiesToFolder({id}, folderId);
+}
+
+bool Document::moveEntitiesToFolder(const std::vector<Id>& ids, Id folderId)
+{
+    if (folderId && !scene.findFolder(folderId)) return false;
+    bool changed = false;
+    for (const Id id : ids) {
+        Entity* e = scene.find(id);
+        if (!e) continue;
+        bool hasSelectedAncestor = false;
+        for (const Id other : ids)
+            if (other != id && isDescendant(id, other)) {
+                hasSelectedAncestor = true;
+                break;
+            }
+        if (hasSelectedAncestor) continue;
+        if (e->parent != 0) e->joint.clear();
+        e->parent = 0;
+        e->folder = folderId;
+        changed = true;
+    }
+    if (!changed) return false;
+    touch();
+    commit();
+    return true;
+}
+
+bool Document::reparentMany(const std::vector<Id>& ids, Id parent)
+{
+    if (parent && !scene.find(parent)) return false;
+    bool changed = false;
+    for (const Id id : ids) {
+        Entity* e = scene.find(id);
+        if (!e || id == parent || (parent && isDescendant(parent, id))) continue;
+        bool hasSelectedAncestor = false;
+        for (const Id other : ids)
+            if (other != id && isDescendant(id, other)) {
+                hasSelectedAncestor = true;
+                break;
+            }
+        if (hasSelectedAncestor) continue;
+        if (e->parent != parent) e->joint.clear();
+        e->parent = parent;
+        if (parent) e->folder = 0;
+        changed = true;
+    }
+    if (!changed) return false;
     touch();
     commit();
     return true;
@@ -605,25 +678,48 @@ void Document::removeFolder(Id id, bool deleteContents)
 
 Id Document::groupInEmpty(Id id)
 {
-    const Entity* target = scene.find(id);
-    if (!target) return 0;
-    const Id parent = target->parent;
-    const Id folder = target->folder;
-    const bool twoD = target->is2D();
-    const std::string groupName = target->name + " group";
+    return groupManyInEmpty({id});
+}
+
+Id Document::groupManyInEmpty(const std::vector<Id>& ids)
+{
+    std::vector<Id> roots;
+    for (const Id id : ids) {
+        if (!scene.find(id)) continue;
+        if (std::find(roots.begin(), roots.end(), id) != roots.end()) continue;
+        bool hasSelectedAncestor = false;
+        for (const Id other : ids)
+            if (other != id && isDescendant(id, other)) {
+                hasSelectedAncestor = true;
+                break;
+            }
+        if (!hasSelectedAncestor) roots.push_back(id);
+    }
+    if (roots.empty()) return 0;
+    const Entity* first = scene.find(roots.front());
+    const Id commonParent = std::all_of(roots.begin(), roots.end(), [&](Id r) { return scene.find(r)->parent == first->parent; })
+                                ? first->parent
+                                : 0;
+    const Id commonFolder =
+        commonParent == 0 && std::all_of(roots.begin(), roots.end(), [&](Id r) { return scene.find(r)->folder == first->folder; })
+            ? first->folder
+            : 0;
+    const bool twoD = std::all_of(roots.begin(), roots.end(), [&](Id r) { return scene.find(r)->is2D(); });
     Entity group;
     group.id = newId();
-    group.parent = parent;
-    group.folder = parent ? 0 : folder;
-    group.name = groupName;
+    group.parent = commonParent;
+    group.folder = commonParent ? 0 : commonFolder;
+    group.name = roots.size() == 1 ? (first->name + " group") : "Group";
     if (twoD) group.transform2d = Transform2D{{0, 0}, 0, {1, 1}};
     else group.transform3d = Transform3D{};
     const Id groupId = group.id;
     scene.entities.push_back(std::move(group));
-    Entity* child = scene.find(id);
-    child->joint.clear();
-    child->parent = groupId;
-    child->folder = 0;
+    for (const Id r : roots) {
+        Entity* child = scene.find(r);
+        child->joint.clear();
+        child->parent = groupId;
+        child->folder = 0;
+    }
     touch();
     commit();
     return groupId;

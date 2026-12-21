@@ -83,8 +83,14 @@ IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY
 OF SUCH DAMAGE.
 )";
 
-std::string readme(const GamePackage& game)
+std::string readme(const GamePackage& game, bool iso)
 {
+    const std::string debugNote = game.unstrippedElf.empty()
+                                      ? std::string()
+                                      : (iso ? "\nGAME_DBG.ELF is the unstripped debug build with symbols (for PCSX2/GDB);\n"
+                                               "SYSTEM.CNF boots the smaller stripped GAME.ELF.\n"
+                                             : "\nGAME.ELF is stripped for smaller size and faster loading.\n"
+                                               "GAME_UNSTRIPPED.ELF is the unstripped build with debug symbols (for PCSX2/GDB).\n");
     return crlf(game.title + R"(
 
 GAME.ELF is the game and GAME.PAK its data. Keep them in the same folder.
@@ -103,7 +109,7 @@ with; an export is not by itself a test on your console.
 
 LICENSES.TXT holds the licenses of the software linked into GAME.ELF. Ship it
 with the game.
-)" + (game.network ? kNetworkReadme : ""));
+)" + debugNote + (game.network ? kNetworkReadme : ""));
 }
 
 std::string licenses(const GamePackage& game)
@@ -126,6 +132,8 @@ void check(const GamePackage& game)
 {
     for (const auto* file : {&game.elf, &game.pak})
         if (!fs::is_regular_file(*file)) throw std::runtime_error("Missing " + show(*file));
+    if (!game.unstrippedElf.empty() && !fs::is_regular_file(game.unstrippedElf))
+        throw std::runtime_error("Missing " + show(game.unstrippedElf));
     if (game.network && !game.networkFile.empty() && !fs::is_regular_file(game.networkFile))
         throw std::runtime_error("Missing " + show(game.networkFile));
 }
@@ -301,6 +309,43 @@ std::vector<std::pair<std::string, fs::path>> findSdkNotices()
     return {};
 }
 
+fs::path findEeStrip(const fs::path& ps2buildTool)
+{
+    std::vector<fs::path> roots;
+    if (!ps2buildTool.empty() && ps2buildTool.has_parent_path()) roots.push_back(ps2buildTool.parent_path());
+    if (const char* tool = std::getenv("P2E_PS2BUILD")) roots.push_back(fs::path(tool).parent_path());
+    if (const char* folder = std::getenv("PS2BUILD_INSTALL_DIR")) roots.push_back(fs::path(folder));
+#ifdef _WIN32
+    constexpr char separator = ';';
+    constexpr const char* ext = ".exe";
+    if (const char* local = std::getenv("LOCALAPPDATA")) roots.push_back(fs::path(local) / "ps2build");
+#else
+    constexpr char separator = ':';
+    constexpr const char* ext = "";
+    if (const char* home = std::getenv("HOME")) roots.push_back(fs::path(home) / ".local" / "share" / "ps2build");
+#endif
+    if (const char* search = std::getenv("PATH")) {
+        std::stringstream list(search);
+        for (std::string folder; std::getline(list, folder, separator);)
+            if (!folder.empty()) roots.emplace_back(folder);
+    }
+    const std::string eeStrip = std::string("mips64r5900el-ps2-elf-strip") + ext;
+    const std::string plainStrip = std::string("strip") + ext;
+    const std::string llvmStrip = std::string("llvm-strip") + ext;
+    for (const fs::path& root : roots) {
+        std::error_code ec;
+        const fs::path candidates[] = {
+            root / "toolchain" / "ee" / "bin" / eeStrip,
+            root / "toolchain" / "ee" / "mips64r5900el-ps2-elf" / "bin" / plainStrip,
+            root / "llvm-toolchain" / "llvm" / "bin" / llvmStrip,
+            root / eeStrip,
+        };
+        for (const fs::path& c : candidates)
+            if (fs::is_regular_file(c, ec)) return c;
+    }
+    return {};
+}
+
 std::string networkTemplate()
 {
     return crlf(R"(# Network settings. The game reads this file, beside GAME.PAK, when it starts.
@@ -331,8 +376,9 @@ void exportFolder(const GamePackage& game, const fs::path& out)
         if (!file) throw std::runtime_error("Cannot write " + show(out / name));
     };
     copy(game.elf, "GAME.ELF");
+    if (!game.unstrippedElf.empty()) copy(game.unstrippedElf, "GAME_UNSTRIPPED.ELF");
     copy(game.pak, "GAME.PAK");
-    write("README.TXT", readme(game));
+    write("README.TXT", readme(game, false));
     write("LICENSES.TXT", licenses(game));
     if (!game.network) return;
     if (!game.networkFile.empty()) copy(game.networkFile, "NETWORK.CFG");
@@ -342,17 +388,18 @@ void exportFolder(const GamePackage& game, const fs::path& out)
 void exportIso(const GamePackage& game, const fs::path& iso)
 {
     check(game);
-    // In the order ISO 9660 wants them: by name.
+    // In the order ISO 9660 wants them: sorted ascending by name.
     std::vector<Entry> files{
         {"GAME.ELF;1", {}, game.elf},
         {"GAME.PAK;1", {}, game.pak},
         {"LICENSES.TXT;1", licenses(game), {}},
-        {"README.TXT;1", readme(game), {}},
+        {"README.TXT;1", readme(game, true), {}},
         {"SYSTEM.CNF;1", "BOOT2 = cdrom0:\\GAME.ELF;1\r\nVER = 1.00\r\nVMODE = NTSC\r\n", {}},
     };
+    if (!game.unstrippedElf.empty()) files.push_back({"GAME_DBG.ELF;1", {}, game.unstrippedElf});
     if (game.network)
-        files.insert(files.begin() + 3, {"NETWORK.CFG;1", game.networkFile.empty() ? networkTemplate() : std::string(),
-                                         game.networkFile});
+        files.push_back({"NETWORK.CFG;1", game.networkFile.empty() ? networkTemplate() : std::string(), game.networkFile});
+    std::sort(files.begin(), files.end(), [](const Entry& a, const Entry& b) { return a.name < b.name; });
     // Sectors 0-15 empty, then the volume descriptor, its terminator, the two
     // path tables and the root directory.
     constexpr std::uint32_t kDescriptor = 16, kPathLittle = 18, kPathBig = 19, kRoot = 20;

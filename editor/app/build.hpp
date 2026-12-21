@@ -50,12 +50,14 @@ public:
 private:
     void launch(const Log& log);
     bool package(const Log& log);
+    void finishBuild(const Log& log);
 
     Process build_;
     Process emulator_; // only ever a process this object started
-    std::filesystem::path stage_, out_, pcsx2_;
+    std::filesystem::path stage_, out_, pcsx2_, ps2buildTool_;
     std::filesystem::path networkFile_; // the project's network.cfg, if it has one
     bool network_ = false;              // of the build under way
+    bool stripping_ = false;            // post-build ee-strip pass
     std::string pending_, title_;
     Export export_;
     std::filesystem::path exported_;

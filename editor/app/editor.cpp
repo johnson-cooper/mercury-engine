@@ -61,17 +61,205 @@ void showDialog(Editor& e, DialogKind kind)
 
 void deleteSelected(Editor& e)
 {
-    if (!e.selected) return;
-    e.doc.remove(e.selected);
-    e.selected = 0;
+    const auto ids = e.topLevelSelection();
+    if (ids.empty()) return;
+    e.doc.removeMany(ids);
+    e.clearEntitySelection();
 }
 
 void duplicateSelected(Editor& e)
 {
-    if (e.selected) e.selected = e.doc.duplicate(e.selected);
+    const auto ids = e.topLevelSelection();
+    if (ids.empty()) return;
+    const auto copies = e.doc.duplicateMany(ids);
+    e.clearEntitySelection();
+    for (const Id c : copies) e.addSelect(c);
 }
 
 } // namespace
+
+void Editor::selectSingle(Id id)
+{
+    selectedEntities.clear();
+    selected = id;
+    selectionAnchor = id;
+    if (id) {
+        selectedEntities.insert(id);
+        selectedFolder = 0;
+    }
+}
+
+void Editor::toggleSelect(Id id)
+{
+    if (!id) return;
+    if (selected && selectedEntities.empty()) selectedEntities.insert(selected);
+    selectedFolder = 0;
+    if (selectedEntities.count(id)) {
+        selectedEntities.erase(id);
+        if (selected == id) selected = selectedEntities.empty() ? 0 : *selectedEntities.begin();
+    } else {
+        selectedEntities.insert(id);
+        selected = id;
+        selectionAnchor = id;
+    }
+}
+
+void Editor::addSelect(Id id)
+{
+    if (!id) return;
+    if (selected && selectedEntities.empty()) selectedEntities.insert(selected);
+    selectedFolder = 0;
+    selectedEntities.insert(id);
+    selected = id;
+    if (!selectionAnchor) selectionAnchor = id;
+}
+
+void Editor::selectRange(const std::vector<Id>& visibleOrder, Id clicked)
+{
+    if (!clicked) return;
+    const Id anchor = selectionAnchor ? selectionAnchor : selected;
+    const auto itA = std::find(visibleOrder.begin(), visibleOrder.end(), anchor);
+    const auto itB = std::find(visibleOrder.begin(), visibleOrder.end(), clicked);
+    if (itA == visibleOrder.end() || itB == visibleOrder.end()) {
+        selectSingle(clicked);
+        return;
+    }
+    const auto first = std::min(itA, itB);
+    const auto last = std::max(itA, itB);
+    selectedEntities.clear();
+    for (auto it = first; it <= last; ++it) selectedEntities.insert(*it);
+    selected = clicked;
+    selectedFolder = 0;
+}
+
+void Editor::clearEntitySelection()
+{
+    selectedEntities.clear();
+    selected = 0;
+    selectionAnchor = 0;
+}
+
+bool Editor::isSelected(Id id) const
+{
+    return id != 0 && (selected == id || selectedEntities.count(id) > 0);
+}
+
+std::vector<Id> Editor::selectionList() const
+{
+    std::vector<Id> out;
+    for (const Entity& ent : doc.scene.entities)
+        if (isSelected(ent.id)) out.push_back(ent.id);
+    return out;
+}
+
+std::vector<Id> Editor::topLevelSelection() const
+{
+    const auto all = selectionList();
+    std::vector<Id> roots;
+    for (const Id id : all) {
+        bool hasSelectedAncestor = false;
+        for (const Id other : all)
+            if (other != id && doc.isDescendant(id, other)) {
+                hasSelectedAncestor = true;
+                break;
+            }
+        if (!hasSelectedAncestor) roots.push_back(id);
+    }
+    return roots;
+}
+
+void Editor::pruneSelection()
+{
+    if (selected && !doc.scene.find(selected)) selected = 0;
+    if (selectionAnchor && !doc.scene.find(selectionAnchor)) selectionAnchor = 0;
+    for (auto it = selectedEntities.begin(); it != selectedEntities.end();) {
+        if (!doc.scene.find(*it)) it = selectedEntities.erase(it);
+        else ++it;
+    }
+    if (selected && !selectedEntities.count(selected)) selectedEntities.insert(selected);
+    if (!selected && !selectedEntities.empty()) selected = *selectedEntities.begin();
+}
+
+void Editor::selectSingleAsset(Id id)
+{
+    selectedAssets.clear();
+    selectedAsset = id;
+    assetSelectionAnchor = id;
+    if (id) selectedAssets.insert(id);
+}
+
+void Editor::toggleSelectAsset(Id id)
+{
+    if (!id) return;
+    if (selectedAsset && selectedAssets.empty()) selectedAssets.insert(selectedAsset);
+    if (selectedAssets.count(id)) {
+        selectedAssets.erase(id);
+        if (selectedAsset == id) selectedAsset = selectedAssets.empty() ? 0 : *selectedAssets.begin();
+    } else {
+        selectedAssets.insert(id);
+        selectedAsset = id;
+        assetSelectionAnchor = id;
+    }
+}
+
+void Editor::selectAssetRange(const std::vector<Id>& visibleOrder, Id clicked)
+{
+    if (!clicked) return;
+    const Id anchor = assetSelectionAnchor ? assetSelectionAnchor : selectedAsset;
+    const auto itA = std::find(visibleOrder.begin(), visibleOrder.end(), anchor);
+    const auto itB = std::find(visibleOrder.begin(), visibleOrder.end(), clicked);
+    if (itA == visibleOrder.end() || itB == visibleOrder.end()) {
+        selectSingleAsset(clicked);
+        return;
+    }
+    const auto first = std::min(itA, itB);
+    const auto last = std::max(itA, itB);
+    selectedAssets.clear();
+    for (auto it = first; it <= last; ++it) selectedAssets.insert(*it);
+    selectedAsset = clicked;
+}
+
+bool Editor::isAssetSelected(Id id) const
+{
+    return id != 0 && (selectedAsset == id || selectedAssets.count(id) > 0);
+}
+
+void Editor::selectSingleScene(const std::string& path)
+{
+    selectedScenes.clear();
+    sceneSelectionAnchor = path;
+    if (!path.empty()) selectedScenes.insert(path);
+}
+
+void Editor::toggleSelectScene(const std::string& path)
+{
+    if (path.empty()) return;
+    if (selectedScenes.count(path)) selectedScenes.erase(path);
+    else {
+        selectedScenes.insert(path);
+        sceneSelectionAnchor = path;
+    }
+}
+
+void Editor::selectSceneRange(const std::vector<std::string>& visibleOrder, const std::string& clicked)
+{
+    if (clicked.empty()) return;
+    const auto itA = std::find(visibleOrder.begin(), visibleOrder.end(), sceneSelectionAnchor);
+    const auto itB = std::find(visibleOrder.begin(), visibleOrder.end(), clicked);
+    if (itA == visibleOrder.end() || itB == visibleOrder.end()) {
+        selectSingleScene(clicked);
+        return;
+    }
+    const auto first = std::min(itA, itB);
+    const auto last = std::max(itA, itB);
+    selectedScenes.clear();
+    for (auto it = first; it <= last; ++it) selectedScenes.insert(*it);
+}
+
+bool Editor::isSceneSelected(const std::string& path) const
+{
+    return !path.empty() && selectedScenes.count(path) > 0;
+}
 
 void attempt(Editor& e, const std::function<void()>& action)
 {
@@ -107,7 +295,7 @@ void addMenu(Editor& e, Id parent, Id folder)
         for (const auto& path : files)
             if (ImGui::MenuItem(path.c_str()))
                 attempt(e, [&] {
-                    e.selected = e.doc.addPrefab(path, parent);
+                    e.selectSingle(e.doc.addPrefab(path, parent));
                     if (!parent && folder) e.doc.moveEntityToFolder(e.selected, folder);
                 });
         ImGui::EndMenu();
@@ -133,8 +321,19 @@ void shortcuts(Editor& e)
         if (redo) e.doc.gameData.redo();
         return;
     }
-    if (undo) e.doc.undo();
-    if (redo) e.doc.redo();
+    if (undo) {
+        e.doc.undo();
+        e.pruneSelection();
+    }
+    if (redo) {
+        e.doc.redo();
+        e.pruneSelection();
+    }
+    if (pressed(ImGuiMod_Ctrl | ImGuiKey_A)) {
+        e.clearEntitySelection();
+        for (const Entity& ent : e.doc.scene.entities)
+            if (!e.isEntityHidden(ent.id)) e.addSelect(ent.id);
+    }
     if (pressed(ImGuiMod_Ctrl | ImGuiKey_D)) duplicateSelected(e);
     if (pressed(ImGuiKey_Delete)) deleteSelected(e);
     if (e.view2D) {
@@ -241,10 +440,21 @@ void menuBar(Editor& e)
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Edit", e.open)) {
-        if (ImGui::MenuItem("Undo", "Ctrl+Z", false, e.doc.canUndo())) e.doc.undo();
-        if (ImGui::MenuItem("Redo", "Ctrl+Y", false, e.doc.canRedo())) e.doc.redo();
-        if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, e.selected != 0)) duplicateSelected(e);
-        if (ImGui::MenuItem("Delete", "Del", false, e.selected != 0)) deleteSelected(e);
+        if (ImGui::MenuItem("Undo", "Ctrl+Z", false, e.doc.canUndo())) {
+            e.doc.undo();
+            e.pruneSelection();
+        }
+        if (ImGui::MenuItem("Redo", "Ctrl+Y", false, e.doc.canRedo())) {
+            e.doc.redo();
+            e.pruneSelection();
+        }
+        if (ImGui::MenuItem("Select all", "Ctrl+A", false, !e.doc.scene.entities.empty())) {
+            e.clearEntitySelection();
+            for (const Entity& ent : e.doc.scene.entities)
+                if (!e.isEntityHidden(ent.id)) e.addSelect(ent.id);
+        }
+        if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, !e.selectionList().empty())) duplicateSelected(e);
+        if (ImGui::MenuItem("Delete", "Del", false, !e.selectionList().empty())) deleteSelected(e);
         ImGui::EndMenu();
     }
     bool askName = false;
@@ -596,8 +806,10 @@ void Editor::sceneChanged()
     levelInspection = {};
     levelCookProblem.clear();
     if (playing) setPlaying(false);
-    selected = 0;
+    clearEntitySelection();
     selectedFolder = 0;
+    selectedScenes.clear();
+    sceneSelectionAnchor.clear();
     hiddenEntities.clear();
     hiddenFolders.clear();
     preview.reset();
@@ -735,8 +947,7 @@ void Editor::setPlaying(bool start)
 
 void Editor::addEntity(NewEntity kind, Id parent, Id folder)
 {
-    selected = doc.add(kind, parent, folder);
-    selectedFolder = 0;
+    selectSingle(doc.add(kind, parent, folder));
     Entity* entity = doc.scene.find(selected);
     if (!entity || !entity->transform2d) return;
     view2D = true;
@@ -900,9 +1111,9 @@ fs::path Editor::pcsx2Setting() const
 void Editor::reveal(const std::string& scene, Id entity, Id asset)
 {
     const auto show = [this, entity, asset] {
-        if (entity && doc.scene.find(entity)) selected = entity;
+        if (entity && doc.scene.find(entity)) selectSingle(entity);
         if (asset) {
-            selectedAsset = asset;
+            selectSingleAsset(asset);
             scrollToAsset = true;
             ImGui::SetWindowFocus("Assets");
         }
@@ -1163,6 +1374,7 @@ void Editor::frame(float dt)
 
     bool shown[kPanelCount];
     std::copy(std::begin(ui.show), std::end(ui.show), shown);
+    pruneSelection();
     if (ui.show[kHierarchy]) hierarchyPanel(*this);
     if (ui.show[kInspector]) drawInspector(*this);
     if (ui.show[kAssets]) assetsPanel(*this);

@@ -122,11 +122,23 @@ void BuildManager::start(const Project& project, const Scene& scene, const std::
     }
 
     // By its full path: an install made since the editor started is not on its PATH.
-    const fs::path tool = findProgram(Machine::current(), Dependency::Ps2Build);
+    ps2buildTool_ = findProgram(Machine::current(), Dependency::Ps2Build);
+    stripping_ = false;
     std::string error;
-    if (!build_.start({tool.empty() ? std::string("ps2build") : utf8(tool), "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true, error))
+    if (!build_.start({ps2buildTool_.empty() ? std::string("ps2build") : utf8(ps2buildTool_), "build", "--toolchain", "gcc", "-o", "build/gcc"}, stage_, true, error))
         throw std::runtime_error("Cannot run PS2Build (is it on PATH?): " + error);
     log("Building with PS2Build in " + utf8(stage_));
+}
+
+void BuildManager::finishBuild(const Log& log)
+{
+    if (export_.destination.empty()) {
+        succeeded_ = true;
+        launch(log);
+    } else {
+        succeeded_ = package(log);
+        if (succeeded_) exported_ = export_.destination;
+    }
 }
 
 void BuildManager::poll(const Log& log)
@@ -140,38 +152,80 @@ void BuildManager::poll(const Log& log)
     if (!pending_.empty()) log(pending_);
     pending_.clear();
 
-    const fs::path elf = stage_ / "build" / "gcc" / "bin" / "game.elf";
-    if (code != 0 || !fs::exists(elf)) {
+    const fs::path unstripped = stage_ / "build" / "gcc" / "bin" / "game.elf";
+    const fs::path stripped = stage_ / "build" / "gcc" / "bin" / "game.stripped.elf";
+
+    if (stripping_) {
+        stripping_ = false;
+        std::error_code ec;
+        if (code == 0 && fs::exists(stripped, ec)) {
+            fs::copy_file(stripped, out_ / "game.elf", fs::copy_options::overwrite_existing, ec);
+            if (!ec) {
+                const auto rawSize = fs::file_size(unstripped, ec);
+                const auto stripSize = fs::file_size(stripped, ec);
+                const unsigned pct = rawSize > 0 && stripSize < rawSize
+                                         ? static_cast<unsigned>((rawSize - stripSize) * 100u / rawSize)
+                                         : 0u;
+                log("Stripped game.elf: " + std::to_string(rawSize) + " -> " + std::to_string(stripSize) + " bytes (" +
+                    std::to_string(pct) + "% smaller); unstripped kept as game.unstripped.elf.");
+                finishBuild(log);
+                return;
+            }
+        }
+        log("warning: ELF strip failed (exit " + std::to_string(code) + "); falling back to unstripped game.elf.");
+        fs::copy_file(unstripped, out_ / "game.elf", fs::copy_options::overwrite_existing, ec);
+        if (ec) {
+            log("Build FAILED: cannot copy the ELF: " + ec.message());
+            return;
+        }
+        finishBuild(log);
+        return;
+    }
+
+    if (code != 0 || !fs::exists(unstripped)) {
         log("Build FAILED (PS2Build exit code " + std::to_string(code) + ").");
         return;
     }
     std::error_code ec;
-    fs::copy_file(elf, out_ / "game.elf", fs::copy_options::overwrite_existing, ec);
+    fs::copy_file(unstripped, out_ / "game.unstripped.elf", fs::copy_options::overwrite_existing, ec);
+    if (ec) {
+        log("Build FAILED: cannot copy the unstripped ELF: " + ec.message());
+        return;
+    }
+    const fs::path stripTool = findEeStrip(ps2buildTool_);
+    if (!stripTool.empty()) {
+        std::string error;
+        if (build_.start({utf8(stripTool), "--strip-all", "-o", utf8(stripped), utf8(unstripped)}, stage_, true, error)) {
+            stripping_ = true;
+            return;
+        }
+        log("warning: cannot run " + utf8(stripTool) + " (" + error + "); using unstripped game.elf.");
+    } else {
+        log("warning: PS2Build EE strip tool not found; exporting unstripped game.elf.");
+    }
+    fs::copy_file(unstripped, out_ / "game.elf", fs::copy_options::overwrite_existing, ec);
     if (ec) {
         log("Build FAILED: cannot copy the ELF: " + ec.message());
         return;
     }
     log("Built " + utf8(out_ / "game.elf") + " and GAME.PAK.");
-    if (export_.destination.empty()) {
-        succeeded_ = true;
-        launch(log);
-    } else {
-        succeeded_ = package(log);
-        if (succeeded_) exported_ = export_.destination;
-    }
+    finishBuild(log);
 }
 
 bool BuildManager::package(const Log& log)
 {
     try {
         GamePackage game{out_ / "game.elf", out_ / "GAME.PAK", title_, findSdkNotices()};
+        std::error_code ec;
+        if (fs::is_regular_file(out_ / "game.unstripped.elf", ec)) game.unstrippedElf = out_ / "game.unstripped.elf";
         game.network = network_;
         game.networkFile = networkFile_;
         if (game.notices.empty())
             log("warning: PS2Build's license files were not found; add the PS2SDK notices yourself before sharing the game.");
         if (export_.iso) exportIso(game, export_.destination);
         else exportFolder(game, export_.destination);
-        log("Exported " + utf8(export_.destination));
+        log("Exported " + utf8(export_.destination) +
+            (game.unstrippedElf.empty() ? std::string() : " (includes both stripped and unstripped ELFs)"));
         return true;
     } catch (const std::exception& error) {
         log(std::string("Export FAILED: ") + error.what());
@@ -207,6 +261,7 @@ void BuildManager::cancel(const Log& log)
 {
     if (!build_.running()) return;
     build_.kill();
+    stripping_ = false;
     log("Build cancelled.");
 }
 

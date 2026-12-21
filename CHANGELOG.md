@@ -1,5 +1,30 @@
 # Changelog
 
+## 0.6.4 (2026-12-20)
+
+- Editor multi-selection and bulk operations:
+  - **Hierarchy:** `Ctrl+Click` toggle, `Shift+Click` range select, `Ctrl+A` select all visible
+    entities, multi-entity drag-and-drop reparenting and folder moves, and bulk context menu
+    actions (`Duplicate`, `Delete`, `Group in new Empty`, `Move to new folder / root`, `Hide /
+    Show`, `Enable / Disable`), all as atomic single-undo-step operations.
+  - **Viewport (3D & 2D):** `Ctrl+Click` toggle, `Shift+Click` add, click-and-drag marquee box
+    selection on empty space, selection outlines for all selected entities, moving/rotating/scaling
+    multiple 3D entities together around their group centroid via the gizmo, moving multiple 2D
+    entities together while preserving relative spacing, and multi-entity `Snap selected now`.
+  - **Inspector:** multi-selection summary with batch 3D/2D offset nudging, Enable/Disable all,
+    Hide/Show all, batch Tag assignment, Group, Duplicate, and Delete.
+  - **Assets & Scenes:** `Ctrl+Click` / `Shift+Click` multi-select with bulk drag-and-drop moving
+    across folders, bulk context-menu folder moves, bulk texture format changes, and double-click
+    asset assignment across all compatible selected entities.
+- PS2Build ELF stripping and dual stripped/unstripped export:
+  - During the PS2Build process, the built EE ELF is automatically stripped with
+    `mips64r5900el-ps2-elf-strip --strip-all` (preserving `.p2e_pak`, reducing ELF size by ~76%).
+  - Games exported with PS2Build now include **both** the stripped and unstripped ELFs: `GAME.ELF`
+    (stripped, booted by `SYSTEM.CNF` / homebrew launchers) alongside `GAME_UNSTRIPPED.ELF` in
+    exported folders and `GAME_DBG.ELF` (ISO 9660 8.3) inside exported ISO images (plus optional
+    `--unstripped <debug.elf>` on `p2cook export` and both ELFs uploaded in the CI `runtime-elf`
+    artifact).
+
 ## 0.6.3 (2026-12-20)
 
 - Expanded runtime UI capacities (transient, zero heap, compile-time `#ifndef` overridable):

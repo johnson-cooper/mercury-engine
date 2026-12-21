@@ -4,12 +4,16 @@
 
 | Output | Command |
 |---|---|
-| Game folder (`GAME.ELF`, `GAME.PAK`, `LICENSES.TXT`, `README.TXT`) | **Build > Export game folder...** |
-| ISO | **Build > Export ISO image...** |
+| Game folder (`GAME.ELF`, `GAME_UNSTRIPPED.ELF`, `GAME.PAK`, `LICENSES.TXT`, `README.TXT`) | **Build > Export game folder...** |
+| ISO (`GAME.ELF`, `GAME_DBG.ELF`, `GAME.PAK`, `SYSTEM.CNF`, `LICENSES.TXT`, `README.TXT`) | **Build > Export ISO image...** |
 | Data only | **Build > Export cooked data (GAME.PAK)** |
 | Dedicated server | **Export... > Dedicated server folder...** |
 
-CLI: `p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>` and `p2cook export-server <project.p2proj> <folder>`.
+When building through PS2Build, the editor strips the EE ELF with `mips64r5900el-ps2-elf-strip --strip-all`
+into `GAME.ELF` (smaller, faster to load on console) and includes the unstripped debug ELF alongside it
+(`GAME_UNSTRIPPED.ELF` in folders, `GAME_DBG.ELF` inside ISO 9660 images) for PCSX2/GDB debugging.
+
+CLI: `p2cook export <project.p2proj> <folder or .iso> --elf <game.elf> [--unstripped <debug.elf>]` and `p2cook export-server <project.p2proj> <folder>`.
 The ELF must match the PAK version, enabled features and your scripts.
 
 ## Steps

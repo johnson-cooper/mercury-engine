@@ -78,7 +78,8 @@ void printBudget(const p2e::BudgetReport& r)
 
 // A game folder, or with a name ending in .iso a disc image. The ELF is built by
 // PS2Build and must contain this project's scripts; the editor does both.
-void exportGame(const std::filesystem::path& projectFile, std::filesystem::path out, const std::filesystem::path& elf)
+void exportGame(const std::filesystem::path& projectFile, std::filesystem::path out, const std::filesystem::path& elf,
+                const std::filesystem::path& unstrippedElf = {})
 {
     const p2e::Project project = p2e::loadProject(projectFile);
     const p2e::CookResult r = p2e::cook(project, p2e::loadScene(project, ""), nullptr, "");
@@ -88,6 +89,7 @@ void exportGame(const std::filesystem::path& projectFile, std::filesystem::path 
     P2ePakHeader header;
     std::memcpy(&header, r.pak.data(), sizeof header);
     p2e::verifyExportElf(elf, header.version, header.required_modules);
+    if (!unstrippedElf.empty()) p2e::verifyExportElf(unstrippedElf, header.version, header.required_modules);
     if (std::filesystem::is_directory(project.root / "scripts") && !r.behaviours.empty())
         std::printf("note: %s must have been built with the scripts of this project.\n", elf.string().c_str());
 
@@ -95,6 +97,7 @@ void exportGame(const std::filesystem::path& projectFile, std::filesystem::path 
     for (char& c : extension) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
     const bool iso = extension == ".iso";
     p2e::GamePackage game{elf, {}, project.name, p2e::findSdkNotices()};
+    game.unstrippedElf = unstrippedElf;
     game.network = (project.features & p2e::kFeatureNetwork) != 0;
     if (game.network && std::filesystem::is_regular_file(project.root / "network.cfg"))
         game.networkFile = project.root / "network.cfg";
@@ -164,15 +167,16 @@ int main(int argc, char** argv)
             std::printf("exported dedicated server to %s\n", argv[3]);
             return 0;
         }
-        if (argc == 6 && !std::strcmp(argv[1], "export") && !std::strcmp(argv[4], "--elf")) {
-            exportGame(argv[2], argv[3], argv[5]);
+        if ((argc == 6 || argc == 8) && !std::strcmp(argv[1], "export") && !std::strcmp(argv[4], "--elf") &&
+            (argc == 6 || !std::strcmp(argv[6], "--unstripped"))) {
+            exportGame(argv[2], argv[3], argv[5], argc == 8 ? std::filesystem::path(argv[7]) : std::filesystem::path());
             return 0;
         }
         std::fprintf(stderr, "usage: p2cook new <folder> <name> [platformer|firstperson|gameplay|arena|rpg|racing|benchmark]\n"
                              "       p2cook racetrack <project.p2proj>\n"
                              "       p2cook cook <project.p2proj> <GAME.PAK> [scene]\n"
                              "       p2cook budget <project.p2proj> [scene]\n"
-                             "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf>\n"
+                             "       p2cook export <project.p2proj> <folder or .iso> --elf <game.elf> [--unstripped <debug.elf>]\n"
                              "       p2cook export-server <project.p2proj> <folder>\n"
                              "       p2cook ps2yaml <project.p2proj> <staged.yaml> <ps2.yaml>\n"
                              "Export requires a prebuilt PS2 ELF with the matching PAK version, features and project scripts.\n");

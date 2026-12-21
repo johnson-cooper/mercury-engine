@@ -10,7 +10,7 @@
 namespace p2e {
 
 struct GamePackage {
-    std::filesystem::path elf; // built by PS2Build for this project's scripts
+    std::filesystem::path elf; // primary bootable ELF (stripped when built via PS2Build)
     std::filesystem::path pak; // cooked from the same project
     std::string title;
     // License texts of what the ELF links, as (name in the output, source file).
@@ -21,6 +21,9 @@ struct GamePackage {
     // The project's own settings file. Empty: the template, which the player
     // fills in; an export never replaces one already there with it.
     std::filesystem::path networkFile;
+    // Optional unstripped debug ELF (full DWARF symbols), included alongside GAME.ELF
+    // as GAME_UNSTRIPPED.ELF in exported folders and GAME_DBG.ELF in ISO 9660 images.
+    std::filesystem::path unstrippedElf;
 };
 
 // NETWORK.CFG with no server set.
@@ -29,6 +32,10 @@ std::string networkTemplate();
 // The license texts of the PS2SDK parts the runtime embeds, from the PS2Build
 // install on PATH (or P2E_PS2BUILD's). Empty when they cannot be found.
 std::vector<std::pair<std::string, std::filesystem::path>> findSdkNotices();
+
+// Locates the EE ELF strip tool (mips64r5900el-ps2-elf-strip or llvm-strip) from
+// PS2Build's install directory or PATH. Empty when not found.
+std::filesystem::path findEeStrip(const std::filesystem::path& ps2buildTool = {});
 
 // CLI preflight for a supplied PS2 ELF. Throws if its loader cannot accept
 // the cooked version and module requirements. Opens the ELF read-only.

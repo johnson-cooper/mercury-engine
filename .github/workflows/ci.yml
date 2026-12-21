@@ -101,13 +101,18 @@ jobs:
           irm https://ps2build.dev/install.ps1 | iex
           "$env:LOCALAPPDATA\ps2build" | Out-File -FilePath $env:GITHUB_PATH -Append
           "$env:LOCALAPPDATA\ps2build\bin" | Out-File -FilePath $env:GITHUB_PATH -Append
-      - name: Build the PS2 runtime
+      - name: Build and strip the PS2 runtime
         working-directory: runtime/ps2
-        run: ps2build build --toolchain gcc -o build/gcc
+        shell: pwsh
+        run: |
+          ps2build build --toolchain gcc -o build/gcc
+          & "$env:LOCALAPPDATA\ps2build\toolchain\ee\bin\mips64r5900el-ps2-elf-strip.exe" --strip-all -o build/gcc/bin/game.stripped.elf build/gcc/bin/game.elf
       - uses: actions/upload-artifact@v4
         with:
           name: runtime-elf
-          path: runtime/ps2/build/gcc/bin/game.elf
+          path: |
+            runtime/ps2/build/gcc/bin/game.elf
+            runtime/ps2/build/gcc/bin/game.stripped.elf
           if-no-files-found: error
 
   release:

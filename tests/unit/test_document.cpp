@@ -131,6 +131,48 @@ static void packaging(const fs::path& dir)
         refused = true;
     }
     CHECK(refused && !fs::exists(dir / "none.iso"));
+
+    // Dual stripped + unstripped ELF export (folder + ISO 9660 8.3).
+    const std::string debugElf(9000, 'd');
+    p2e::writeFileAtomic(dir / "built.unstripped.elf", debugElf);
+    p2e::GamePackage dual = game;
+    dual.unstrippedElf = dir / "built.unstripped.elf";
+    p2e::exportFolder(dual, dir / "dual");
+    CHECK(p2e::readFile(dir / "dual" / "GAME.ELF") == elf);
+    CHECK(p2e::readFile(dir / "dual" / "GAME_UNSTRIPPED.ELF") == debugElf);
+    CHECK(p2e::readFile(dir / "dual" / "README.TXT").find("GAME_UNSTRIPPED.ELF") != std::string::npos);
+
+    p2e::exportIso(dual, dir / "dual.iso");
+    files = readIso(p2e::readFile(dir / "dual.iso"));
+    CHECK(files.size() == 6);
+    CHECK(files["GAME.ELF;1"] == elf && files["GAME_DBG.ELF;1"] == debugElf);
+    CHECK(files["SYSTEM.CNF;1"].starts_with("BOOT2 = cdrom0:\\GAME.ELF;1\r\n"));
+    CHECK(files["README.TXT;1"].find("GAME_DBG.ELF") != std::string::npos);
+
+    // Missing unstrippedElf is rejected cleanly.
+    p2e::GamePackage badDual = game;
+    badDual.unstrippedElf = dir / "missing.unstripped.elf";
+    bool refusedDual = false;
+    try {
+        p2e::exportIso(badDual, dir / "bad-dual.iso");
+    } catch (const std::exception&) {
+        refusedDual = true;
+    }
+    CHECK(refusedDual && !fs::exists(dir / "bad-dual.iso"));
+
+    // findEeStrip locates toolchain/ee/bin/mips64r5900el-ps2-elf-strip[.exe] from a ps2build root.
+    const fs::path fakePs2 = dir / "fake-ps2build";
+#ifdef _WIN32
+    const fs::path fakeStrip = fakePs2 / "toolchain" / "ee" / "bin" / "mips64r5900el-ps2-elf-strip.exe";
+    const fs::path fakeTool = fakePs2 / "ps2build.exe";
+#else
+    const fs::path fakeStrip = fakePs2 / "toolchain" / "ee" / "bin" / "mips64r5900el-ps2-elf-strip";
+    const fs::path fakeTool = fakePs2 / "ps2build";
+#endif
+    fs::create_directories(fakeStrip.parent_path());
+    p2e::writeFileAtomic(fakeStrip, "strip");
+    p2e::writeFileAtomic(fakeTool, "ps2build");
+    CHECK(p2e::findEeStrip(fakeTool) == fakeStrip);
 }
 
 static void scenes(const fs::path& dir)
@@ -809,6 +851,53 @@ static void globalHudAndBatchImport(const fs::path& dir)
     CHECK(refusedCamera);
 }
 
+static void multiSelectionBatchOps(const fs::path& dir)
+{
+    p2e::createProject(dir, "MultiSel");
+    p2e::Document d;
+    d.open(dir / "project.p2proj");
+
+    const p2e::Id a = d.add(p2e::NewEntity::Cube, 0);
+    const p2e::Id aChild = d.add(p2e::NewEntity::Cube, a);
+    const p2e::Id b = d.add(p2e::NewEntity::Cube, 0);
+    const p2e::Id c = d.add(p2e::NewEntity::Cube, 0);
+    const std::size_t baseCount = d.scene.entities.size();
+
+    // duplicateMany skips selected descendants (aChild) and creates all copies in ONE undo step.
+    const auto copies = d.duplicateMany({a, aChild, b});
+    CHECK(copies.size() == 2 && d.scene.entities.size() == baseCount + 3);
+    d.undo();
+    CHECK(d.scene.entities.size() == baseCount);
+    d.redo();
+    CHECK(d.scene.entities.size() == baseCount + 3);
+
+    // moveEntitiesToFolder moves multiple entities in ONE undo step.
+    const p2e::Id folder = d.addFolder(0, "Batch");
+    CHECK(d.moveEntitiesToFolder({a, aChild, b}, folder));
+    CHECK(d.scene.find(a)->folder == folder && d.scene.find(b)->folder == folder && d.scene.find(aChild)->parent == a);
+    d.undo();
+    CHECK(d.scene.find(a)->folder == 0 && d.scene.find(b)->folder == 0);
+
+    // groupManyInEmpty groups multiple roots under one new Empty in ONE undo step.
+    const p2e::Id grp = d.groupManyInEmpty({a, b});
+    CHECK(grp != 0 && d.scene.find(a)->parent == grp && d.scene.find(b)->parent == grp);
+    d.undo();
+    CHECK(!d.scene.find(grp) && d.scene.find(a)->parent == 0 && d.scene.find(b)->parent == 0);
+
+    // reparentMany reparents multiple entities in ONE undo step while ignoring cycles.
+    CHECK(d.reparentMany({a, b}, c));
+    CHECK(d.scene.find(a)->parent == c && d.scene.find(b)->parent == c);
+    CHECK(!d.reparentMany({c}, aChild)); // cycle rejected
+    d.undo();
+    CHECK(d.scene.find(a)->parent == 0 && d.scene.find(b)->parent == 0);
+
+    // removeMany removes multiple entities (and descendants) in ONE undo step.
+    d.removeMany({a, b});
+    CHECK(!d.scene.find(a) && !d.scene.find(aChild) && !d.scene.find(b) && d.scene.find(c));
+    d.undo();
+    CHECK(d.scene.find(a) && d.scene.find(aChild) && d.scene.find(b));
+}
+
 int main()
 {
     const fs::path dir = fs::temp_directory_path() / ("p2e-doc-" + p2e::idToString(p2e::newId()));
@@ -869,6 +958,7 @@ int main()
     extensions(dir / "extensions-test");
     organization(dir / "organization");
     globalHudAndBatchImport(dir / "hud-batch");
+    multiSelectionBatchOps(dir / "multi-sel");
     fs::remove_all(dir);
     std::printf(failures ? "%d check(s) failed\n" : "all checks passed\n", failures);
     return failures ? 1 : 0;

@@ -71,8 +71,11 @@ public:
 
     Id add(NewEntity kind, Id parent, Id folder = 0);
     void remove(Id id);              // with descendants
+    void removeMany(const std::vector<Id>& ids); // atomic single undo step
     Id duplicate(Id id);             // with descendants
+    std::vector<Id> duplicateMany(const std::vector<Id>& ids); // atomic single undo step
     bool reparent(Id id, Id parent); // false if it would create a cycle
+    bool reparentMany(const std::vector<Id>& ids, Id parent);
     bool isDescendant(Id id, Id ancestor) const;
 
     // Editor-only Hierarchy folders (zero runtime cost) and grouping.
@@ -81,8 +84,10 @@ public:
     bool reparentFolder(Id id, Id parentFolder); // false if it would create a cycle
     bool isFolderDescendant(Id id, Id ancestor) const;
     bool moveEntityToFolder(Id id, Id folderId);
+    bool moveEntitiesToFolder(const std::vector<Id>& ids, Id folderId);
     void removeFolder(Id id, bool deleteContents = false);
     Id groupInEmpty(Id id);
+    Id groupManyInEmpty(const std::vector<Id>& ids);
 
     // Prefabs. Each throws std::runtime_error with a readable message.
     void makePrefab(Id id, const std::string& name); // the entity becomes its first instance

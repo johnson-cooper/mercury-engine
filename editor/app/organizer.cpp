@@ -145,14 +145,16 @@ void setFolderSubtreeEnabled(Editor& e, Id folderId, bool enabled)
     }
 }
 
-void drawAssetRow(Editor& e, const Asset& a, ImGuiTreeNodeFlags extraFlags, bool showSubfolderHint)
+void drawAssetRow(Editor& e, const Asset& a, ImGuiTreeNodeFlags extraFlags, bool showSubfolderHint,
+                  std::vector<Id>& visibleOrder, std::function<void()>& pending)
 {
+    visibleOrder.push_back(a.id);
     ImGui::TableNextRow();
     ImGui::TableNextColumn();
     ImGui::PushID(static_cast<int>(a.id));
     ImGui::PushID(static_cast<int>(a.id >> 32));
 
-    const bool selected = e.selectedAsset == a.id;
+    const bool selected = e.isAssetSelected(a.id);
     ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen |
                                ImGuiTreeNodeFlags_SpanAvailWidth | extraFlags;
     if (selected) flags |= ImGuiTreeNodeFlags_Selected;
@@ -164,38 +166,132 @@ void drawAssetRow(Editor& e, const Asset& a, ImGuiTreeNodeFlags extraFlags, bool
     }
 
     ImGui::TreeNodeEx("asset", flags, "%s", label.c_str());
-    const bool clicked = ImGui::IsItemClicked() || ImGui::IsItemClicked(ImGuiMouseButton_Right);
-    if (clicked) e.selectedAsset = a.id;
-    if (e.scrollToAsset && selected) {
+    const ImGuiIO& io = ImGui::GetIO();
+    if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+        if (io.KeyCtrl) e.toggleSelectAsset(a.id);
+        else if (io.KeyShift) e.selectAssetRange(visibleOrder, a.id);
+        else if (!selected || e.selectedAssets.size() <= 1) e.selectSingleAsset(a.id);
+    } else if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+        if (!selected) e.selectSingleAsset(a.id);
+    } else if (selected && e.selectedAssets.size() > 1 && ImGui::IsItemHovered() &&
+               ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
+               !io.KeyCtrl && !io.KeyShift) {
+        e.selectSingleAsset(a.id);
+    }
+    if (e.scrollToAsset && e.selectedAsset == a.id) {
         ImGui::SetScrollHereY();
         e.scrollToAsset = false;
     }
 
-    if (!a.path.empty() && ImGui::BeginDragDropSource()) {
+    std::vector<Id> movableSelected;
+    if (selected && e.selectedAssets.size() > 1) {
+        for (const auto& item : e.doc.project.assets)
+            if (!item.path.empty() && e.isAssetSelected(item.id)) movableSelected.push_back(item.id);
+    } else if (!a.path.empty()) {
+        movableSelected.push_back(a.id);
+    }
+
+    if (!movableSelected.empty() && ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload("asset", &a.id, sizeof a.id);
-        ImGui::TextUnformatted(a.name.c_str());
+        if (movableSelected.size() > 1) ImGui::Text("Move %zu assets", movableSelected.size());
+        else ImGui::TextUnformatted(a.name.c_str());
         ImGui::EndDragDropSource();
     }
     if (!a.path.empty()) ImGui::SetItemTooltip("%s", a.path.generic_string().c_str());
 
     const bool formatted = !a.path.empty() && (a.type == AssetType::Texture || (a.type == AssetType::Mesh && e.hasSeveralTextures(a.id)));
-    if (formatted && ImGui::BeginPopupContextItem("format")) {
-        if (a.type == AssetType::Mesh) ImGui::TextDisabled("Format of its texture atlas");
-        static const char* const names[4] = {"RGBA32 (full colour)", "Auto (lossless)", "Indexed 8-bit", "Indexed 4-bit"};
-        for (int i = 0; i < 4; i++)
-            if (ImGui::MenuItem(names[i], nullptr, static_cast<int>(a.format) == i)) e.setTextureFormat(a.id, static_cast<TextureFormat>(i));
+    if ((formatted || !movableSelected.empty()) && ImGui::BeginPopupContextItem("format")) {
+        if (movableSelected.size() > 1) {
+            ImGui::TextDisabled("%zu assets selected", movableSelected.size());
+            if (ImGui::BeginMenu("Move selected to folder")) {
+                for (const std::string& folder : e.cachedAssetFolders) {
+                    if (ImGui::MenuItem(folder.c_str())) {
+                        pending = [&e, movableSelected, folder] {
+                            attempt(e, [&] {
+                                for (const Id mid : movableSelected) e.doc.project.moveAsset(mid, folder);
+                                e.doc.bumpRevision();
+                                e.refreshBrowserCaches(true);
+                            });
+                        };
+                    }
+                }
+                ImGui::EndMenu();
+            }
+            bool allFormattable = true;
+            for (const Id mid : movableSelected) {
+                const Asset* item = e.doc.project.findAsset(mid);
+                if (!item || item->path.empty() ||
+                    !(item->type == AssetType::Texture || (item->type == AssetType::Mesh && e.hasSeveralTextures(item->id)))) {
+                    allFormattable = false;
+                    break;
+                }
+            }
+            if (allFormattable) {
+                ImGui::Separator();
+                static const char* const names[4] = {"RGBA32 (full colour)", "Auto (lossless)", "Indexed 8-bit", "Indexed 4-bit"};
+                for (int i = 0; i < 4; i++)
+                    if (ImGui::MenuItem(names[i])) {
+                        pending = [&e, movableSelected, i] {
+                            for (const Id mid : movableSelected) e.setTextureFormat(mid, static_cast<TextureFormat>(i));
+                        };
+                    }
+            }
+        } else {
+            if (formatted) {
+                if (a.type == AssetType::Mesh) ImGui::TextDisabled("Format of its texture atlas");
+                static const char* const names[4] = {"RGBA32 (full colour)", "Auto (lossless)", "Indexed 8-bit", "Indexed 4-bit"};
+                for (int i = 0; i < 4; i++)
+                    if (ImGui::MenuItem(names[i], nullptr, static_cast<int>(a.format) == i)) e.setTextureFormat(a.id, static_cast<TextureFormat>(i));
+            }
+            if (!a.path.empty()) {
+                if (formatted) ImGui::Separator();
+                if (ImGui::BeginMenu("Move to folder")) {
+                    for (const std::string& folder : e.cachedAssetFolders) {
+                        if (ImGui::MenuItem(folder.c_str())) {
+                            pending = [&e, aid = a.id, folder] {
+                                attempt(e, [&] {
+                                    e.doc.project.moveAsset(aid, folder);
+                                    e.doc.bumpRevision();
+                                    e.refreshBrowserCaches(true);
+                                });
+                            };
+                        }
+                    }
+                    ImGui::EndMenu();
+                }
+            }
+        }
         ImGui::EndPopup();
     }
     if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
-        Entity* entity = e.doc.scene.find(e.selected);
-        if (entity && a.type == AssetType::Mesh && entity->mesh) e.assignMesh(*entity, a.id);
-        else if (entity && a.type == AssetType::Texture && entity->mesh) entity->mesh->texture = a.id;
-        else if (entity && a.type == AssetType::Texture && entity->sprite) entity->sprite->texture = a.id;
-        else if (entity && a.type == AssetType::Texture && entity->tilemap) entity->tilemap->tileset = a.id;
-        else if (entity && a.type == AssetType::Font && entity->text) entity->text->font = a.id;
-        else if (!entity && a.type == AssetType::Sound) e.doc.scene.music = a.id;
+        const auto targets = e.selectionList();
+        bool applied = false;
+        for (const Id tid : targets) {
+            Entity* entity = e.doc.scene.find(tid);
+            if (!entity) continue;
+            if (a.type == AssetType::Mesh && entity->mesh) {
+                e.assignMesh(*entity, a.id);
+                applied = true;
+            } else if (a.type == AssetType::Texture && entity->mesh) {
+                entity->mesh->texture = a.id;
+                applied = true;
+            } else if (a.type == AssetType::Texture && entity->sprite) {
+                entity->sprite->texture = a.id;
+                applied = true;
+            } else if (a.type == AssetType::Texture && entity->tilemap) {
+                entity->tilemap->tileset = a.id;
+                applied = true;
+            } else if (a.type == AssetType::Font && entity->text) {
+                entity->text->font = a.id;
+                applied = true;
+            }
+        }
+        if (!applied && targets.empty() && a.type == AssetType::Sound) {
+            e.doc.scene.music = a.id;
+            applied = true;
+        }
+        if (applied) e.doc.touch();
         else e.log("Select an entity that can use this asset, then double-click it.");
-        e.doc.touch();
     }
     ImGui::PopID();
     ImGui::PopID();
@@ -217,7 +313,7 @@ void hierarchyPanel(Editor& e)
         if (ImGui::MenuItem("Folder")) {
             const Id added = e.doc.addFolder(e.selectedFolder, "Folder");
             e.selectedFolder = added;
-            e.selected = 0;
+            e.clearEntitySelection();
         }
         ImGui::Separator();
         addMenu(e, 0, e.selectedFolder);
@@ -227,7 +323,7 @@ void hierarchyPanel(Editor& e)
     if (ImGui::Button("+Folder")) {
         const Id added = e.doc.addFolder(e.selectedFolder, "Folder");
         e.selectedFolder = added;
-        e.selected = 0;
+        e.clearEntitySelection();
     }
     ImGui::SetItemTooltip("Create a Hierarchy folder (editor-only; uses zero PS2 memory)");
     ImGui::SameLine();
@@ -290,9 +386,12 @@ void hierarchyPanel(Editor& e)
         ImGui::PopID();
     };
 
+    std::vector<Id> visibleOrder;
     const auto drawEntityRow = [&](const Entity& entity, ImGuiTreeNodeFlags flags, const std::function<void()>& drawChildren) {
         const Id id = entity.id;
-        if (e.selected == id) flags |= ImGuiTreeNodeFlags_Selected;
+        visibleOrder.push_back(id);
+        const bool isSel = e.isSelected(id);
+        if (isSel) flags |= ImGuiTreeNodeFlags_Selected;
         const bool hiddenSelf = e.hiddenEntities.count(id) > 0;
         const bool hiddenAny = e.isEntityHidden(id);
 
@@ -312,68 +411,126 @@ void hierarchyPanel(Editor& e)
 
         const bool isOpen = ImGui::TreeNodeEx("node", flags, "%s", label.c_str());
         if (!entity.enabled || hiddenAny) ImGui::PopStyleColor();
-        if (ImGui::IsItemClicked() || ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
-            e.selected = id;
-            e.selectedFolder = 0;
+        const ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            if (io.KeyCtrl) e.toggleSelect(id);
+            else if (io.KeyShift) e.selectRange(visibleOrder, id);
+            else if (!isSel || e.selectedEntities.size() <= 1) e.selectSingle(id);
+        } else if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            if (!isSel) e.selectSingle(id);
+        } else if (isSel && e.selectedEntities.size() > 1 && ImGui::IsItemHovered() &&
+                   ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
+                   !io.KeyCtrl && !io.KeyShift) {
+            e.selectSingle(id);
         }
+        const auto multiRoots = (isSel && e.selectedEntities.size() > 1) ? e.topLevelSelection() : std::vector<Id>{id};
         if (ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload("entity", &id, sizeof id);
-            ImGui::TextUnformatted(entity.name.c_str());
+            if (multiRoots.size() > 1) ImGui::Text("Move %zu entities", multiRoots.size());
+            else ImGui::TextUnformatted(entity.name.c_str());
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("entity")) {
                 const Id moved = *static_cast<const Id*>(p->Data);
-                pending = [&e, moved, id] {
-                    if (!e.doc.reparent(moved, id)) e.log("Cannot parent an entity under itself.");
+                const std::vector<Id> batch = (e.isSelected(moved) && e.selectedEntities.size() > 1)
+                                                  ? e.topLevelSelection()
+                                                  : std::vector<Id>{moved};
+                pending = [&e, batch, id] {
+                    if (!e.doc.reparentMany(batch, id)) e.log("Cannot parent an entity under itself.");
                 };
             }
             ImGui::EndDragDropTarget();
         }
         if (ImGui::BeginPopupContextItem("context")) {
-            if (ImGui::BeginMenu("Add child")) {
-                addMenu(e, id, 0);
-                ImGui::EndMenu();
-            }
-            if (ImGui::MenuItem("Duplicate")) pending = [&e] { duplicateSelectedEntity(e); };
-            if (ImGui::MenuItem("Delete")) pending = [&e] { deleteSelectedEntity(e); };
-            ImGui::Separator();
-            if (ImGui::MenuItem("Group in new Empty"))
-                pending = [&e, id] {
-                    e.selected = e.doc.groupInEmpty(id);
-                    e.selectedFolder = 0;
-                };
-            if (ImGui::MenuItem("Move to new folder")) {
-                const Id parentFolder = entity.parent ? 0 : entity.folder;
-                pending = [&e, id, parentFolder] {
-                    const Id f = e.doc.addFolder(parentFolder, "Group");
-                    e.doc.moveEntityToFolder(id, f);
-                };
-            }
-            if (entity.parent != 0 || entity.folder != 0) {
-                if (ImGui::MenuItem("Move to root")) pending = [&e, id] { e.doc.moveEntityToFolder(id, 0); };
-            }
-            if (ImGui::MenuItem(hiddenSelf ? "Show in Scene view" : "Hide in Scene view")) {
-                if (hiddenSelf) e.hiddenEntities.erase(id);
-                else e.hiddenEntities.insert(id);
-            }
-            ImGui::Separator();
-            if (ImGui::MenuItem("Save as prefab...")) {
-                prefabSource = id;
-                prefabName = entity.name;
-                askPrefab = true;
-            }
-            if (!entity.prefab.empty()) {
-                if (ImGui::MenuItem("Apply to the prefab and its instances"))
-                    pending = [&e, id] {
-                        attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.applyToPrefab(id)) + " instance(s)."); });
+            const auto allSel = e.selectionList();
+            const bool multiCtx = allSel.size() > 1;
+            if (multiCtx) {
+                ImGui::TextDisabled("%zu entities selected", allSel.size());
+                if (ImGui::MenuItem("Duplicate selected")) pending = [&e] { duplicateSelectedEntity(e); };
+                if (ImGui::MenuItem("Delete selected")) pending = [&e] { deleteSelectedEntity(e); };
+                ImGui::Separator();
+                if (ImGui::MenuItem("Group selected in new Empty")) {
+                    const auto roots = e.topLevelSelection();
+                    pending = [&e, roots] { e.selectSingle(e.doc.groupManyInEmpty(roots)); };
+                }
+                if (ImGui::MenuItem("Move selected to new folder")) {
+                    const auto roots = e.topLevelSelection();
+                    const Id parentFolder = entity.parent ? 0 : entity.folder;
+                    pending = [&e, roots, parentFolder] {
+                        const Id f = e.doc.addFolder(parentFolder, "Group");
+                        e.doc.moveEntitiesToFolder(roots, f);
                     };
-                if (ImGui::MenuItem("Reload instances from the prefab"))
-                    pending = [&e, path = entity.prefab] {
-                        attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.updateFromPrefab(path)) + " instance(s)."); });
+                }
+                if (ImGui::MenuItem("Move selected to root")) {
+                    const auto roots = e.topLevelSelection();
+                    pending = [&e, roots] { e.doc.moveEntitiesToFolder(roots, 0); };
+                }
+                ImGui::Separator();
+                if (ImGui::MenuItem("Hide selected in Scene view"))
+                    pending = [&e, allSel] {
+                        for (const Id sid : allSel) e.hiddenEntities.insert(sid);
                     };
+                if (ImGui::MenuItem("Show selected in Scene view"))
+                    pending = [&e, allSel] {
+                        for (const Id sid : allSel) e.hiddenEntities.erase(sid);
+                    };
+                if (ImGui::MenuItem("Enable selected"))
+                    pending = [&e, allSel] {
+                        for (const Id sid : allSel)
+                            if (Entity* item = e.doc.scene.find(sid)) item->enabled = true;
+                        e.doc.touch();
+                        e.doc.commit();
+                    };
+                if (ImGui::MenuItem("Disable selected"))
+                    pending = [&e, allSel] {
+                        for (const Id sid : allSel)
+                            if (Entity* item = e.doc.scene.find(sid)) item->enabled = false;
+                        e.doc.touch();
+                        e.doc.commit();
+                    };
+            } else {
+                if (ImGui::BeginMenu("Add child")) {
+                    addMenu(e, id, 0);
+                    ImGui::EndMenu();
+                }
+                if (ImGui::MenuItem("Duplicate")) pending = [&e] { duplicateSelectedEntity(e); };
+                if (ImGui::MenuItem("Delete")) pending = [&e] { deleteSelectedEntity(e); };
+                ImGui::Separator();
+                if (ImGui::MenuItem("Group in new Empty"))
+                    pending = [&e, id] { e.selectSingle(e.doc.groupInEmpty(id)); };
+                if (ImGui::MenuItem("Move to new folder")) {
+                    const Id parentFolder = entity.parent ? 0 : entity.folder;
+                    pending = [&e, id, parentFolder] {
+                        const Id f = e.doc.addFolder(parentFolder, "Group");
+                        e.doc.moveEntityToFolder(id, f);
+                    };
+                }
+                if (entity.parent != 0 || entity.folder != 0) {
+                    if (ImGui::MenuItem("Move to root")) pending = [&e, id] { e.doc.moveEntityToFolder(id, 0); };
+                }
+                if (ImGui::MenuItem(hiddenSelf ? "Show in Scene view" : "Hide in Scene view")) {
+                    if (hiddenSelf) e.hiddenEntities.erase(id);
+                    else e.hiddenEntities.insert(id);
+                }
+                ImGui::Separator();
+                if (ImGui::MenuItem("Save as prefab...")) {
+                    prefabSource = id;
+                    prefabName = entity.name;
+                    askPrefab = true;
+                }
+                if (!entity.prefab.empty()) {
+                    if (ImGui::MenuItem("Apply to the prefab and its instances"))
+                        pending = [&e, id] {
+                            attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.applyToPrefab(id)) + " instance(s)."); });
+                        };
+                    if (ImGui::MenuItem("Reload instances from the prefab"))
+                        pending = [&e, path = entity.prefab] {
+                            attempt(e, [&] { e.log("Updated " + std::to_string(e.doc.updateFromPrefab(path)) + " instance(s)."); });
+                        };
+                }
+                if (ImGui::MenuItem("Make a pool of 8")) pending = [&e, id] { attempt(e, [&] { e.doc.makePool(id, 7); }); };
             }
-            if (ImGui::MenuItem("Make a pool of 8")) pending = [&e, id] { attempt(e, [&] { e.doc.makePool(id, 7); }); };
             ImGui::EndPopup();
         }
         ImGui::PopID();
@@ -421,7 +578,7 @@ void hierarchyPanel(Editor& e)
 
             if (ImGui::IsItemClicked() || ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
                 e.selectedFolder = fid;
-                e.selected = 0;
+                e.clearEntitySelection();
             }
             if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
                 renameFolderId = fid;
@@ -436,7 +593,10 @@ void hierarchyPanel(Editor& e)
             if (ImGui::BeginDragDropTarget()) {
                 if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("entity")) {
                     const Id moved = *static_cast<const Id*>(p->Data);
-                    pending = [&e, moved, fid] { e.doc.moveEntityToFolder(moved, fid); };
+                    const std::vector<Id> batch = (e.isSelected(moved) && e.selectedEntities.size() > 1)
+                                                      ? e.topLevelSelection()
+                                                      : std::vector<Id>{moved};
+                    pending = [&e, batch, fid] { e.doc.moveEntitiesToFolder(batch, fid); };
                 } else if (const ImGuiPayload* fp = ImGui::AcceptDragDropPayload("folder")) {
                     const Id moved = *static_cast<const Id*>(fp->Data);
                     pending = [&e, moved, fid] {
@@ -453,7 +613,7 @@ void hierarchyPanel(Editor& e)
                 if (ImGui::MenuItem("New subfolder"))
                     pending = [&e, fid] {
                         e.selectedFolder = e.doc.addFolder(fid, "Folder");
-                        e.selected = 0;
+                        e.clearEntitySelection();
                     };
                 if (ImGui::MenuItem("Rename...")) {
                     renameFolderId = fid;
@@ -479,7 +639,7 @@ void hierarchyPanel(Editor& e)
                         e.hiddenFolders.erase(fid);
                         if (e.selectedFolder == fid) e.selectedFolder = 0;
                         e.doc.removeFolder(fid, true);
-                        if (!e.doc.scene.find(e.selected)) e.selected = 0;
+                        e.pruneSelection();
                     };
                 ImGui::EndPopup();
             }
@@ -519,7 +679,7 @@ void hierarchyPanel(Editor& e)
                 ImGui::TreeNodeEx("f", flags, "[F] %s", folder.name.c_str());
                 if (ImGui::IsItemClicked()) {
                     e.selectedFolder = folder.id;
-                    e.selected = 0;
+                    e.clearEntitySelection();
                 }
                 ImGui::PopID();
                 ImGui::PopID();
@@ -561,14 +721,21 @@ void hierarchyPanel(Editor& e)
                 drawEntityRow(entity, flags, [&] { drawEntityTree(entity.id, 1); });
             }
         }
-        // Dropping on empty space moves an entity or folder to the scene root.
+        // Dropping on empty space moves selected entities or a folder to the scene root; clicking clears selection.
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::Dummy(ImVec2(-1, ImGui::GetFrameHeight() * 2));
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::GetIO().KeyCtrl && !ImGui::GetIO().KeyShift) {
+            e.clearEntitySelection();
+            e.selectedFolder = 0;
+        }
         if (ImGui::BeginDragDropTarget()) {
             if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("entity")) {
                 const Id moved = *static_cast<const Id*>(p->Data);
-                pending = [&e, moved] { e.doc.moveEntityToFolder(moved, 0); };
+                const std::vector<Id> batch = (e.isSelected(moved) && e.selectedEntities.size() > 1)
+                                                  ? e.topLevelSelection()
+                                                  : std::vector<Id>{moved};
+                pending = [&e, batch] { e.doc.moveEntitiesToFolder(batch, 0); };
             } else if (const ImGuiPayload* fp = ImGui::AcceptDragDropPayload("folder")) {
                 const Id moved = *static_cast<const Id*>(fp->Data);
                 pending = [&e, moved] { e.doc.reparentFolder(moved, 0); };
@@ -652,6 +819,7 @@ void assetsPanel(Editor& e)
     }
 
     std::function<void()> pending;
+    std::vector<Id> visibleAssets;
     const auto& assets = e.doc.project.assets;
     std::optional<std::size_t> scrollIndex;
     if (e.scrollToAsset && e.selectedAsset) {
@@ -670,7 +838,7 @@ void assetsPanel(Editor& e)
         if (!filter.empty() || viewMode == 2) {
             for (const auto& a : assets) {
                 if (!matchesFilter(a.name, filter) && !matchesFilter(a.path.generic_string(), filter)) continue;
-                drawAssetRow(e, a, 0, true);
+                drawAssetRow(e, a, 0, true, visibleAssets, pending);
             }
         } else if (viewMode == 1) {
             static constexpr AssetType order[4] = {AssetType::Mesh, AssetType::Texture, AssetType::Sound, AssetType::Font};
@@ -692,7 +860,7 @@ void assetsPanel(Editor& e)
                 const bool open = ImGui::TreeNodeEx(title.c_str(), ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_SpanAvailWidth);
                 ImGui::TableNextColumn();
                 if (open) {
-                    for (const std::size_t idx : group) drawAssetRow(e, assets[idx], 0, true);
+                    for (const std::size_t idx : group) drawAssetRow(e, assets[idx], 0, true, visibleAssets, pending);
                     ImGui::TreePop();
                 }
             }
@@ -717,7 +885,7 @@ void assetsPanel(Editor& e)
                 ImGui::TableNextColumn();
                 ImGui::TextDisabled("Group");
                 if (open) {
-                    for (const std::size_t idx : builtins) drawAssetRow(e, assets[idx], 0, false);
+                    for (const std::size_t idx : builtins) drawAssetRow(e, assets[idx], 0, false, visibleAssets, pending);
                     ImGui::TreePop();
                 }
             }
@@ -746,10 +914,17 @@ void assetsPanel(Editor& e)
                 if (ImGui::BeginDragDropTarget()) {
                     if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("asset")) {
                         const Id moved = *static_cast<const Id*>(p->Data);
+                        std::vector<Id> batch;
+                        if (e.isAssetSelected(moved) && e.selectedAssets.size() > 1) {
+                            for (const auto& item : assets)
+                                if (!item.path.empty() && e.isAssetSelected(item.id)) batch.push_back(item.id);
+                        } else {
+                            batch.push_back(moved);
+                        }
                         const std::string targetFolder = node.fullPath;
-                        pending = [&e, moved, targetFolder] {
+                        pending = [&e, batch, targetFolder] {
                             attempt(e, [&] {
-                                e.doc.project.moveAsset(moved, targetFolder);
+                                for (const Id aid : batch) e.doc.project.moveAsset(aid, targetFolder);
                                 e.doc.bumpRevision();
                                 e.refreshBrowserCaches(true);
                             });
@@ -793,7 +968,7 @@ void assetsPanel(Editor& e)
 
                 if (open) {
                     for (const auto& child : node.children) drawNode(child);
-                    for (const std::size_t idx : node.items) drawAssetRow(e, assets[idx], 0, false);
+                    for (const std::size_t idx : node.items) drawAssetRow(e, assets[idx], 0, false, visibleAssets, pending);
                     ImGui::TreePop();
                 }
             };
@@ -871,15 +1046,18 @@ void scenesPanel(Editor& e)
     }
 
     std::function<void()> pending;
+    std::vector<std::string> visibleScenes;
     const auto& scenes = e.cachedSceneFiles;
 
     const auto drawSceneRow = [&](const std::string& path, bool showSubfolderHint) {
+        visibleScenes.push_back(path);
         ImGui::TableNextRow();
         ImGui::TableNextColumn();
         ImGui::PushID(path.c_str());
         const bool isCurrent = path == e.doc.scenePath;
         const bool isStartup = path == e.doc.project.startupScene;
         const bool isHud = path == e.doc.project.hudScene;
+        const bool isSel = e.isSceneSelected(path);
 
         std::string label = baseNameOf(path);
         if (showSubfolderHint) {
@@ -888,12 +1066,26 @@ void scenesPanel(Editor& e)
         }
 
         const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen |
-                                         ImGuiTreeNodeFlags_SpanAvailWidth | (isCurrent ? ImGuiTreeNodeFlags_Selected : 0);
+                                         ImGuiTreeNodeFlags_SpanAvailWidth |
+                                         ((isSel || (e.selectedScenes.empty() && isCurrent)) ? ImGuiTreeNodeFlags_Selected : 0);
         ImGui::TreeNodeEx("scene", flags, "%s", label.c_str());
+        const ImGuiIO& io = ImGui::GetIO();
+        if (ImGui::IsItemClicked(ImGuiMouseButton_Left)) {
+            if (io.KeyCtrl) e.toggleSelectScene(path);
+            else if (io.KeyShift) e.selectSceneRange(visibleScenes, path);
+            else if (!isSel || e.selectedScenes.size() <= 1) e.selectSingleScene(path);
+        } else if (ImGui::IsItemClicked(ImGuiMouseButton_Right)) {
+            if (!isSel) e.selectSingleScene(path);
+        } else if (isSel && e.selectedScenes.size() > 1 && ImGui::IsItemHovered() &&
+                   ImGui::IsMouseReleased(ImGuiMouseButton_Left) && !ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
+                   !io.KeyCtrl && !io.KeyShift) {
+            e.selectSingleScene(path);
+        }
 
         if (ImGui::BeginDragDropSource()) {
             ImGui::SetDragDropPayload("scene_path", path.c_str(), path.size() + 1);
-            ImGui::TextUnformatted(path.c_str());
+            if (isSel && e.selectedScenes.size() > 1) ImGui::Text("Move %zu scenes", e.selectedScenes.size());
+            else ImGui::TextUnformatted(path.c_str());
             ImGui::EndDragDropSource();
         }
         ImGui::SetItemTooltip("%s (double-click to open)", path.c_str());
@@ -901,36 +1093,56 @@ void scenesPanel(Editor& e)
             pending = [&e, path] { e.guarded([&e, path] { e.openScene(path); }); };
         }
         if (ImGui::BeginPopupContextItem("scontext")) {
-            if (ImGui::MenuItem("Open scene", nullptr, false, !isCurrent))
-                pending = [&e, path] { e.guarded([&e, path] { e.openScene(path); }); };
-            if (ImGui::MenuItem("Make startup scene", nullptr, isStartup, !isStartup)) {
-                pending = [&e, path] {
-                    attempt(e, [&] {
-                        Project changed = e.doc.project;
-                        changed.startupScene = path;
-                        saveProject(changed);
-                        e.doc.project = std::move(changed);
-                        e.doc.bumpRevision();
-                        e.refreshBrowserCaches(true);
-                    });
-                };
-            }
-            if (ImGui::MenuItem(isHud ? "Clear global HUD" : "Set as global HUD", nullptr, isHud)) {
-                pending = [&e, path, isHud] {
-                    attempt(e, [&] {
-                        e.doc.setHudScene(isHud ? std::string() : path);
-                        e.refreshBrowserCaches(true);
-                    });
-                };
-            }
-            if (parentFolderOf(path) != "scenes") {
-                if (ImGui::MenuItem("Move to root (scenes/)")) {
+            if (isSel && e.selectedScenes.size() > 1) {
+                std::vector<std::string> batch(e.selectedScenes.begin(), e.selectedScenes.end());
+                ImGui::TextDisabled("%zu scenes selected", batch.size());
+                if (ImGui::BeginMenu("Move selected to folder")) {
+                    for (const std::string& folder : e.cachedSceneFolders) {
+                        if (ImGui::MenuItem(folder.c_str())) {
+                            pending = [&e, batch, folder] {
+                                attempt(e, [&] {
+                                    e.selectedScenes.clear();
+                                    for (const std::string& sp : batch)
+                                        e.selectedScenes.insert(e.doc.moveScene(sp, folder));
+                                    e.refreshBrowserCaches(true);
+                                });
+                            };
+                        }
+                    }
+                    ImGui::EndMenu();
+                }
+            } else {
+                if (ImGui::MenuItem("Open scene", nullptr, false, !isCurrent))
+                    pending = [&e, path] { e.guarded([&e, path] { e.openScene(path); }); };
+                if (ImGui::MenuItem("Make startup scene", nullptr, isStartup, !isStartup)) {
                     pending = [&e, path] {
                         attempt(e, [&] {
-                            e.doc.moveScene(path, "scenes");
+                            Project changed = e.doc.project;
+                            changed.startupScene = path;
+                            saveProject(changed);
+                            e.doc.project = std::move(changed);
+                            e.doc.bumpRevision();
                             e.refreshBrowserCaches(true);
                         });
                     };
+                }
+                if (ImGui::MenuItem(isHud ? "Clear global HUD" : "Set as global HUD", nullptr, isHud)) {
+                    pending = [&e, path, isHud] {
+                        attempt(e, [&] {
+                            e.doc.setHudScene(isHud ? std::string() : path);
+                            e.refreshBrowserCaches(true);
+                        });
+                    };
+                }
+                if (parentFolderOf(path) != "scenes") {
+                    if (ImGui::MenuItem("Move to root (scenes/)")) {
+                        pending = [&e, path] {
+                            attempt(e, [&] {
+                                e.doc.moveScene(path, "scenes");
+                                e.refreshBrowserCaches(true);
+                            });
+                        };
+                    }
                 }
             }
             ImGui::EndPopup();
@@ -976,10 +1188,17 @@ void scenesPanel(Editor& e)
                 if (ImGui::BeginDragDropTarget()) {
                     if (const ImGuiPayload* p = ImGui::AcceptDragDropPayload("scene_path")) {
                         const std::string moved(static_cast<const char*>(p->Data));
+                        std::vector<std::string> batch;
+                        if (e.isSceneSelected(moved) && e.selectedScenes.size() > 1)
+                            batch.assign(e.selectedScenes.begin(), e.selectedScenes.end());
+                        else
+                            batch.push_back(moved);
                         const std::string targetFolder = node.fullPath;
-                        pending = [&e, moved, targetFolder] {
+                        pending = [&e, batch, targetFolder] {
                             attempt(e, [&] {
-                                e.doc.moveScene(moved, targetFolder);
+                                e.selectedScenes.clear();
+                                for (const std::string& sp : batch)
+                                    e.selectedScenes.insert(e.doc.moveScene(sp, targetFolder));
                                 e.refreshBrowserCaches(true);
                             });
                         };

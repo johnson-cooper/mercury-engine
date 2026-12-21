@@ -46,7 +46,7 @@ void Editor::levelTools()
             const auto& issue = levelInspection.issues[i];
             ImGui::PushID(static_cast<int>(i));
             if (issue.hasPoint && ImGui::SmallButton("Show")) {
-                if (issue.entity) selected = issue.entity;
+                if (issue.entity) selectSingle(issue.entity);
                 if (view2D) {
                     flat.fit = false;
                     flat.pan[0] = issue.point[0] - viewRect[2] / flat.zoom * 0.5f;

@@ -201,9 +201,17 @@ int main(int argc, char** argv)
     if (importArg) editor.importAsset(path(importArg));
     if (reportArg) editor.openReport(fs::path(std::u8string(reinterpret_cast<const char8_t*>(reportArg))));
     if (tab) editor.budgetTab = tab;
-    if (select)
-        for (const auto& e : editor.doc.scene.entities)
-            if (e.name == select) editor.selected = e.id;
+    if (select) {
+        std::string names(select);
+        for (std::size_t at = 0; at < names.size();) {
+            std::size_t comma = names.find(',', at);
+            if (comma == std::string::npos) comma = names.size();
+            const std::string wanted = names.substr(at, comma - at);
+            for (const auto& e : editor.doc.scene.entities)
+                if (e.name == wanted) editor.addSelect(e.id);
+            at = comma + 1;
+        }
+    }
     if (screenshot || buildOnce || networkClients) editor.askRecover = false;
     editor.showAbout = show && !std::strcmp(show, "about");
     editor.showGameData = show && !std::strcmp(show, "game-data");
